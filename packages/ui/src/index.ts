@@ -6,7 +6,7 @@ export type { CheckboxProps } from "./components/checkbox";
 export { Checkbox } from "./components/checkbox";
 // Components
 export { Switch } from "./components/switch";
-export { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/tabs";
+export { Tabs, TabsContent, TabsList, TabsTrigger, tabTriggerClass } from "./components/tabs";
 // Social brands
 export type { SocialBrand, SocialCategory } from "./social-brands";
 export { SOCIAL_CATEGORIES, socialBrandMap, socialBrands } from "./social-brands";

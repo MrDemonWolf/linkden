@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Tabs, TabsList, TabsTrigger } from "../components/tabs";
+import { Tabs, TabsList, TabsTrigger, tabTriggerClass } from "../components/tabs";
 
 afterEach(cleanup);
 
@@ -23,4 +23,12 @@ describe("TabsList", () => {
 			expect(screen.getByRole("tablist").className.split(/\s+/)).toContain("relative");
 		},
 	);
+
+	it("a real link styled as a tab shows the same selected look", () => {
+		const classes = tabTriggerClass.split(" ");
+		for (const look of ["border-primary", "text-foreground"]) {
+			expect(classes).toContain(`data-[active]:${look}`);
+			expect(classes).toContain(`aria-[current=page]:${look}`);
+		}
+	});
 });

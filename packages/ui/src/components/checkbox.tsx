@@ -4,6 +4,7 @@ import { cn } from "../utils";
 
 export interface CheckboxProps
 	extends React.ComponentPropsWithoutRef<typeof CheckboxPrimitive.Root> {
+	/** Kept for older callers. New code wraps the box and its text in one `<label>`. */
 	label?: string;
 }
 
@@ -19,12 +20,17 @@ const Checkbox = React.forwardRef<React.ComponentRef<typeof CheckboxPrimitive.Ro
 				data-slot="checkbox"
 				className={cn(
 					// The border is the whole unchecked control, so it takes the 3:1
-					// control boundary token (WCAG 1.4.11), not the ~1.4:1 hairline.
-					"peer h-4 w-4 shrink-0 rounded-sm border border-input-border shadow-sm transition-colors",
-					"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+					// control boundary token (WCAG 1.4.11), not the hairline.
+					"peer relative inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-input-border bg-card transition-[background-color,border-color,color] duration-fast focus-ring",
+					// The 18px box takes a 44px target on touch and 24px with a mouse.
+					"after:absolute after:-inset-3.5 after:content-[''] md:pointer-fine:after:-inset-1",
+					"not-data-[disabled]:not-aria-invalid:hover:border-muted-foreground",
+					"data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground",
+					"data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground",
+					"data-checked:not-data-[disabled]:hover:border-primary-hover data-checked:not-data-[disabled]:hover:bg-primary-hover data-indeterminate:not-data-[disabled]:hover:border-primary-hover data-indeterminate:not-data-[disabled]:hover:bg-primary-hover",
+					"aria-invalid:border-destructive aria-invalid:shadow-[inset_0_0_0_1px_var(--destructive)]",
 					// Base UI renders a <span>: `:disabled` never matches, `data-disabled` does.
-					"data-disabled:cursor-not-allowed data-disabled:opacity-50",
-					"data-[checked]:bg-primary data-[checked]:border-primary data-[checked]:text-primary-foreground",
+					"data-[disabled]:cursor-not-allowed data-[disabled]:border-border data-[disabled]:bg-muted data-[disabled]:text-muted-foreground",
 					className,
 				)}
 				{...props}
@@ -42,7 +48,7 @@ const Checkbox = React.forwardRef<React.ComponentRef<typeof CheckboxPrimitive.Ro
 						strokeLinecap="round"
 						strokeLinejoin="round"
 					>
-						<path d="M20 6 9 17l-5-5" />
+						<path d={props.indeterminate ? "M6 12h12" : "M20 6 9 17l-5-5"} />
 					</svg>
 				</CheckboxPrimitive.Indicator>
 			</CheckboxPrimitive.Root>
@@ -54,7 +60,7 @@ const Checkbox = React.forwardRef<React.ComponentRef<typeof CheckboxPrimitive.Ro
 					{checkbox}
 					<label
 						htmlFor={checkboxId}
-						className="text-sm font-medium leading-none text-foreground peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-70"
+						className="text-ui font-medium leading-none text-foreground peer-data-disabled:cursor-not-allowed"
 					>
 						{label}
 					</label>

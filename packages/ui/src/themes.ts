@@ -43,7 +43,7 @@ export const themePresets: ThemePreset[] = [
 	{
 		name: "dark",
 		label: "Graphite",
-		description: "Sleek dark theme with subtle contrasts",
+		description: "Cool grays with a soft blue accent",
 		cssVars: {
 			light: {
 				"--ld-primary": "#374151",
@@ -260,7 +260,7 @@ export const themePresets: ThemePreset[] = [
 	{
 		name: "hacker-terminal",
 		label: "Hacker Terminal",
-		description: "Matrix-inspired neon green on black",
+		description: "Green tones, neon in dark mode",
 		cssVars: {
 			light: {
 				"--ld-primary": "#15803D",

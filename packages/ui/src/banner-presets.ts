@@ -223,7 +223,7 @@ export function getPresetById(
 	themeColors?: { primary: string; accent: string; bg: string },
 ): BannerPreset | undefined {
 	// Remap legacy animated preset IDs to shader equivalents
-	const resolvedId = LEGACY_MAP[id] ?? id;
+	const resolvedId = (Object.hasOwn(LEGACY_MAP, id) && LEGACY_MAP[id]) || id;
 
 	if (themeColors && (resolvedId.startsWith("theme-") || resolvedId.startsWith("shader-"))) {
 		const presets = getBannerPresetsForTheme(
