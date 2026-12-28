@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -13,6 +14,9 @@ import {
 	publicationArtifactManifestJson,
 	publicationSourceJson,
 } from "../../../packages/validators/src/publication";
+import { prepareStaticPublicPage } from "../../web/src/lib/static-public-page";
+import { bundleReferencedPublicMedia, PUBLIC_MEDIA_LIMITS } from "../media";
+import { assertPublicationMediaReady } from "../publication-preflight";
 import {
 	type PublicationDatabase,
 	type PublicationRunnerOptions,
@@ -21,9 +25,19 @@ import {
 	verifyPublishedSite,
 } from "../publish";
 import { createStaticSecurityFiles } from "../security";
+import { libsqlPublicationDatabase, verifyWithShortDeadline } from "./helpers";
 
 const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const identity = { targetId: "local-test-adapter", rendererSourceId: "immutable-fixture-build" };
+const emptyBlock = {
+	title: null,
+	url: null,
+	icon: null,
+	embedType: null,
+	embedUrl: null,
+	position: 0,
+	config: "{}",
+};
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
 	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -37,6 +51,8 @@ async function fixtureBuild(root: string, snapshot: PublicSnapshot): Promise<Pub
 		["index.html", html],
 		["404.html", "<!doctype html><html><body>Page not found</body></html>"],
 		["snapshot.json", JSON.stringify(snapshot)],
+		["robots.txt", "User-agent: *\nAllow: /\n"],
+		["sitemap.xml", "<urlset></urlset>"],
 		["assets/app.js", `export const revision = "${snapshot.revision}";`],
 		...createStaticSecurityFiles({ html }),
 	]);
@@ -78,31 +94,25 @@ async function fixture() {
 	let lostCompletionAck = false;
 	let unreadableAfterCommit = false;
 	let reconciliationUnavailable = false;
+	const sqlite = libsqlPublicationDatabase(client);
 	const database: PublicationDatabase = {
 		async query(statement) {
 			sqlCalls.push(statement.sql);
 			if (reconciliationUnavailable && /^\s*select\b/i.test(statement.sql))
 				throw new Error("Completion reconciliation is unavailable");
-			const result = await client.execute({ sql: statement.sql, args: statement.params });
-			return { rows: result.rows.map((row) => ({ ...row })), changes: result.rowsAffected };
+			return sqlite.query(statement);
 		},
 		async batch(statements) {
 			events.push("receipt-batch");
-			const queries = statements.map((statement) => ({
-				sql: statement.sql,
-				args: statement.params,
-			}));
+			const queries = [...statements];
 			if (failCompletion)
-				queries[1] = { sql: "UPDATE table_that_does_not_exist SET value = 1", args: [] };
-			const results = await client.batch(queries, "write");
+				queries[1] = { sql: "UPDATE table_that_does_not_exist SET value = 1", params: [] };
+			const results = await sqlite.batch(queries);
 			if (lostCompletionAck) {
 				reconciliationUnavailable = unreadableAfterCommit;
 				throw new Error("Receipt committed but its network acknowledgement was lost");
 			}
-			return results.map((result) => ({
-				rows: result.rows.map((row) => ({ ...row })),
-				changes: result.rowsAffected,
-			}));
+			return results;
 		},
 	};
 
@@ -201,6 +211,7 @@ async function fixture() {
 			revision: snapshot.revision,
 			runnerId: `runner-${snapshot.revision}`,
 			now: () => clock,
+			verify: verifyWithShortDeadline,
 			build: vi.fn(async (frozen) => {
 				events.push(`build:${frozen.revision}`);
 				expect(frozen).toEqual(snapshot);
@@ -270,6 +281,9 @@ async function fixture() {
 		},
 		fault: (revision: string, kind: Fault) => {
 			fault = { revision, kind };
+		},
+		clearFault: () => {
+			fault = null;
 		},
 		active: () => live?.snapshot.revision,
 		failCompletion: () => {
@@ -357,6 +371,127 @@ describe("publication runner with real SQLite, files and local HTTP", () => {
 		}
 	});
 
+	it.each<[Fault, RegExp]>([
+		["bytes", /bytes do not match/],
+		["missing", /static 404/],
+		["not-found-bytes", /404 does not match/],
+		["security", /security headers/],
+		["cookie", /returned a cookie/],
+	])("retries a %s mismatch and reports it once the deadline passes", async (kind, reason) => {
+		const h = await fixture();
+		const snapshot = await h.enqueue("first");
+		const options = h.options(snapshot);
+		const verify = vi.fn(verifyWithShortDeadline);
+		options.verify = verify;
+		expect((await runPublication(options)).status).toBe("published");
+		const manifest = verify.mock.calls[0]![1];
+		h.fault("first", kind);
+		h.requests.length = 0;
+		await expect(verifyWithShortDeadline(snapshot, manifest)).rejects.toThrow(reason);
+		const first = h.requests[0]!.pathname;
+		expect(h.requests.filter((request) => request.pathname === first)).toHaveLength(2);
+
+		// A retry interrupted by the deadline still reports the mismatch, not the abort.
+		const deadline = new AbortController();
+		let waited = false;
+		const transport = Object.assign(
+			async (...input: Parameters<typeof fetch>) => {
+				if (waited) {
+					deadline.abort();
+					deadline.signal.throwIfAborted();
+				}
+				return fetch(...input);
+			},
+			{ preconnect: vi.fn() },
+		);
+		await expect(
+			verifyPublishedSite(snapshot, manifest, transport, {
+				deadline: deadline.signal,
+				wait: async () => {
+					waited = true;
+				},
+			}),
+		).rejects.toThrow(reason);
+	});
+
+	it("accepts only robots.txt with directives prepended at the edge, and still requires it to be served", async () => {
+		const h = await fixture();
+		const snapshot = await h.enqueue("first");
+		const options = h.options(snapshot);
+		const verify = vi.fn(verifyWithShortDeadline);
+		options.verify = verify;
+		expect((await runPublication(options)).status).toBe("published");
+		const manifest = verify.mock.calls[0]![1];
+		const verifyAltered = (pathname: string, alter: (body: string) => Response) => {
+			const deadline = new AbortController();
+			const altered = vi.fn(alter);
+			const transport = Object.assign(
+				async (...[input, init]: Parameters<typeof fetch>) => {
+					const response = await fetch(input, init);
+					return new URL(String(input)).pathname === pathname
+						? altered(await response.text())
+						: response;
+				},
+				{ preconnect: vi.fn() },
+			);
+			const result = verifyPublishedSite(snapshot, manifest, transport, {
+				deadline: deadline.signal,
+				wait: async () => deadline.abort(),
+			});
+			return { result, altered };
+		};
+		const prefixed = (body: string) => new Response(`# Managed content\n${body}`);
+
+		const robots = verifyAltered("/robots.txt", prefixed);
+		await expect(robots.result).resolves.toBeUndefined();
+		expect(robots.altered).toHaveBeenCalledOnce();
+		for (const pathname of ["/sitemap.xml", "/assets/app.js"])
+			await expect(verifyAltered(pathname, prefixed).result).rejects.toThrow(/bytes do not match/);
+		await expect(
+			verifyAltered("/robots.txt", (body) => new Response(body, { status: 404 })).result,
+		).rejects.toThrow(/unavailable or returned a cookie/);
+		await expect(
+			verifyAltered(
+				"/robots.txt",
+				(body) => new Response(body, { headers: { "set-cookie": "session=unexpected" } }),
+			).result,
+		).rejects.toThrow(/unavailable or returned a cookie/);
+	});
+
+	it("ends the default retry loop in the Bun runtime that publishes, after completed delays", () => {
+		const code = `
+import { verifyPublishedSite } from ${JSON.stringify(path.join(process.cwd(), "apps/public/publish.ts"))};
+const timer = globalThis.setTimeout;
+globalThis.setTimeout = (run, ms) => timer(run, ms === 120_000 ? 3_000 : ms);
+let requests = 0;
+const transport = async () => { requests++; return new Response("old", { status: 404 }); };
+await verifyPublishedSite(
+	{ revision: "r", publicOrigin: "https://public.example.test" },
+	{ schemaVersion: 1, revision: "r", files: [{ path: "a.js", sha256: "0" }] },
+	transport,
+).catch((error) => console.log(requests, error.message));
+`;
+		const run = spawnSync("bun", ["--no-install", "-e", code], {
+			encoding: "utf8",
+			timeout: 15_000,
+		});
+		expect(run.stdout, run.stderr).toBe("2 A public asset is unavailable or returned a cookie\n");
+	}, 20_000);
+
+	it("publishes a first revision whose activation is still propagating, with a fresh byte budget per pass", async () => {
+		const h = await fixture();
+		const snapshot = await h.enqueue("first");
+		h.fault("first", "not-found-bytes");
+		const options = h.options(snapshot);
+		const wait = vi.fn(async () => h.clearFault());
+		options.verify = (frozen, manifest) => verifyPublishedSite(frozen, manifest, fetch, { wait });
+		expect(await runPublication(options)).toMatchObject({ status: "published" });
+		expect(wait).toHaveBeenCalledExactlyOnceWith(2_000, expect.any(AbortSignal));
+		// The mismatch was the last check, so the second pass had to start over.
+		expect(h.requests.filter((request) => request.pathname === "/assets/app.js")).toHaveLength(2);
+		expect(await h.state()).toMatchObject({ lastGoodRevision: "first", recoveryRequired: false });
+	});
+
 	it("claims the frozen revision, stages and activates, verifies exact public behavior, then stores one atomic receipt", async () => {
 		const h = await fixture();
 		const snapshot = await h.enqueue("first");
@@ -428,6 +563,149 @@ describe("publication runner with real SQLite, files and local HTTP", () => {
 		});
 		expect(JSON.stringify(await h.revision("candidate"))).not.toContain("PRIVATE_BUILD_DIAGNOSTIC");
 	});
+
+	const bundleOneUpload = (snapshot: PublicSnapshot, read: () => Promise<Response>, suffix = "") =>
+		bundleReferencedPublicMedia(
+			{
+				...snapshot,
+				blocks: [
+					{
+						...emptyBlock,
+						id: "image",
+						type: "image",
+						config: JSON.stringify({
+							src: `${snapshot.publicOrigin}/api/images/block_image/1000.png${suffix}`,
+						}),
+					},
+				],
+			},
+			{ origins: [], read },
+		);
+
+	// Each case throws the renderer's real error, so rewording one without the mapping fails here.
+	const contentErrors: [string, string, (snapshot: PublicSnapshot) => unknown][] = [
+		[
+			"content_vcard_empty",
+			"an empty vCard block",
+			(snapshot) =>
+				prepareStaticPublicPage({
+					...snapshot,
+					settings: { vcard_enabled: "true" },
+					blocks: [{ ...emptyBlock, id: "card", type: "vcard" }],
+				}),
+		],
+		[
+			"content_contact_unavailable",
+			"a contact form without CAPTCHA",
+			(snapshot) =>
+				prepareStaticPublicPage({
+					...snapshot,
+					settings: { contact_form_enabled: "true" },
+					blocks: [{ ...emptyBlock, id: "contact", type: "connect" }],
+				}),
+		],
+		[
+			"content_media_unsupported",
+			"custom CSS",
+			() =>
+				assertPublicationMediaReady("https://public.example", {
+					pending: ["custom-css-media-review"],
+					media: { dependencies: [] },
+				}),
+		],
+		[
+			"content_media_unsupported",
+			"an HTTP image",
+			() =>
+				assertPublicationMediaReady("https://public.example", {
+					pending: [],
+					media: { dependencies: [{ url: "http://images.example/a.png" }] },
+				}),
+		],
+		[
+			"content_media_too_large",
+			"too many uploads",
+			(snapshot) =>
+				bundleReferencedPublicMedia(
+					{
+						...snapshot,
+						blocks: Array.from({ length: PUBLIC_MEDIA_LIMITS.files + 1 }, (_, index) => ({
+							...emptyBlock,
+							id: `image-${index}`,
+							type: "image" as const,
+							config: JSON.stringify({
+								src: `${snapshot.publicOrigin}/api/images/block_image/${1000 + index}.png`,
+							}),
+						})),
+					},
+					{ origins: [], read: async () => new Response() },
+				),
+		],
+		[
+			"content_media_unreadable",
+			"a missing upload",
+			(snapshot) => bundleOneUpload(snapshot, async () => new Response(null, { status: 404 })),
+		],
+		[
+			"content_media_unreadable",
+			"an upload the reader cannot fetch",
+			(snapshot) =>
+				bundleOneUpload(snapshot, async () => {
+					throw new Error("PRIVATE_READER_DIAGNOSTIC");
+				}),
+		],
+		[
+			"content_media_unreadable",
+			"an upload with the wrong type",
+			(snapshot) =>
+				bundleOneUpload(
+					snapshot,
+					async () => new Response("x", { headers: { "content-type": "text/html" } }),
+				),
+		],
+		[
+			"content_media_unreadable",
+			"an upload with damaged bytes",
+			(snapshot) =>
+				bundleOneUpload(
+					snapshot,
+					async () => new Response("not a png", { headers: { "content-type": "image/png" } }),
+				),
+		],
+		[
+			"content_media_unsupported",
+			"an upload link with a query string",
+			(snapshot) => bundleOneUpload(snapshot, async () => new Response(), "?v=2"),
+		],
+		[
+			"content_text_unsupported",
+			"a name the bundled font cannot draw",
+			() => {
+				const code = `import { generateStaticOgImage } from ${JSON.stringify(path.join(process.cwd(), "apps/public/og.ts"))};
+await generateStaticOgImage({ profile: { name: "狼", bio: "", image: null }, settings: { seoOgTemplate: "minimal" } }, "https://public.example", { files: new Map(), bundled: [] }).catch((error) => process.stdout.write(error.message));`;
+				const run = spawnSync("bun", ["--no-install", "-e", code], {
+					encoding: "utf8",
+					timeout: 25_000,
+				});
+				throw new Error(run.stdout);
+			},
+		],
+	];
+	it.each(contentErrors)(
+		"stores %s for %s, without the diagnostic",
+		async (code, _label, build) => {
+			const h = await fixture();
+			const options = h.options(await h.enqueue("candidate"));
+			options.build = vi.fn(async (snapshot) => {
+				await build(snapshot);
+				throw new Error("The content was accepted");
+			});
+			expect(await runPublication(options)).toMatchObject({ status: "failed", code });
+			expect(options.stage).not.toHaveBeenCalled();
+			expect(await h.revision("candidate")).toMatchObject({ status: "failed", failure_code: code });
+		},
+		30_000,
+	);
 
 	it.each(["head", "boundary", "approval"])(
 		"does not activate a staged revision after its %s becomes stale",

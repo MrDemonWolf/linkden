@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	claimPublicationStatement,
 	completePublicationStatements,
+	failPublicationStatement,
 } from "../../../packages/db/src/publication";
 import { createTestDb } from "../../../packages/db/src/testing";
 import {
@@ -16,6 +17,21 @@ import {
 import { type PublicationDatabase, verifyPublishedSite } from "../publish";
 import { type PublicationRecoveryOptions, recoverPublication } from "../recover";
 import { createStaticSecurityFiles } from "../security";
+import { libsqlPublicationDatabase, verifyWithShortDeadline } from "./helpers";
+
+const store = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock("../../../packages/env/src/server", () => ({ env: {} }));
+vi.mock("../../../packages/db/src/index", () => ({
+	get db() {
+		return store.db;
+	},
+}));
+const { dangerRouter } = await import("../../../packages/api/src/routers/danger");
+/** The real Delete page content, as the signed-in admin, on the latest fixture's database. */
+const deleteAllContent = () =>
+	dangerRouter
+		.createCaller({ session: { user: { id: "admin" } }, headers: new Headers() } as never)
+		.deleteAllContent();
 
 const digest = (bytes: string) => createHash("sha256").update(bytes).digest("hex");
 const identity = { targetId: "local-recovery-test", rendererSourceId: "previous-immutable-build" };
@@ -25,8 +41,16 @@ afterEach(async () => {
 });
 
 /** Local test adapter only: real SQLite and HTTP, with immutable in-memory asset versions. */
-async function fixture(status: "draft" | "publishing" = "publishing") {
-	const { client } = await createTestDb();
+async function fixture(
+	status: "draft" | "publishing" = "publishing",
+	{ olderFailed = false } = {},
+) {
+	const { client, db } = await createTestDb();
+	store.db = db;
+	// Delete page content only works while the signed-in account exists.
+	await client.execute(
+		"INSERT INTO user (id, name, email) VALUES ('admin', 'Ada', 'admin@example.com')",
+	);
 	const clock = Date.parse("2026-11-06T12:10:00Z");
 	const bodies = new Map<string, string>([
 		["index.html", "<!doctype html><html><body>Verified previous profile</body></html>"],
@@ -103,6 +127,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 	let lostAck = false;
 	let refuseRelatch = false;
 	let beforeCurrent: (() => Promise<void>) | undefined;
+	const sqlite = libsqlPublicationDatabase(client);
 	const database: PublicationDatabase = {
 		async query(statement) {
 			if (
@@ -114,22 +139,15 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 				await beforeCurrent();
 				beforeCurrent = undefined;
 			}
-			const result = await client.execute({ sql: statement.sql, args: statement.params });
-			return { rows: result.rows.map((row) => ({ ...row })), changes: result.rowsAffected };
+			return sqlite.query(statement);
 		},
 		async batch(statements) {
-			const results = await client.batch(
-				statements.map((statement) => ({ sql: statement.sql, args: statement.params })),
-				"write",
-			);
+			const results = await sqlite.batch(statements);
 			if (lostAck) throw new Error("Recovery committed but acknowledgement was lost");
-			return results.map((result) => ({
-				rows: result.rows.map((row) => ({ ...row })),
-				changes: result.rowsAffected,
-			}));
+			return results;
 		},
 	};
-	await enqueue("last-good", clock - 120_000);
+	await enqueue("last-good", clock - (olderFailed ? 180_000 : 120_000));
 	const previousClaim = {
 		...identity,
 		revision: "last-good",
@@ -151,6 +169,17 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			providerVersionId: "immutable-last-good-version",
 		}),
 	);
+	if (olderFailed) {
+		await enqueue("older-failed", clock - 120_000);
+		await database.query(
+			failPublicationStatement({
+				revision: "older-failed",
+				runnerId: null,
+				code: "dispatch_failed",
+				now: clock,
+			}),
+		);
+	}
 	await enqueue("abandoned", clock - 60_000);
 	if (status === "publishing")
 		await database.query(
@@ -174,6 +203,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		targetId: identity.targetId,
 		publicOrigin,
 		activate,
+		verify: verifyWithShortDeadline,
 		now: () => clock,
 	};
 	async function state() {
@@ -187,6 +217,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			})
 		).rows[0]!;
 	}
+	async function revisions() {
+		const { rows } = await client.execute(
+			"SELECT revision FROM publication_revision ORDER BY revision",
+		);
+		return rows.map((row) => row.revision);
+	}
 	return {
 		client,
 		options,
@@ -194,6 +230,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		requests,
 		state,
 		revision,
+		revisions,
 		enqueue: () => enqueue("new-request", clock + 60_000),
 		loseAck: (alsoLoseRelatch = false) => {
 			lostAck = true;
@@ -298,6 +335,91 @@ describe("explicit operator publication recovery with real SQLite and local HTTP
 			failure_code: "runner_failed",
 		});
 	});
+
+	it("recovers after Delete page content removed the older copies", async () => {
+		const h = await fixture("publishing", { olderFailed: true });
+		expect(await h.revision("older-failed")).toMatchObject({ status: "failed" });
+		const receiptBefore = await h.revision("last-good");
+		await deleteAllContent();
+		expect(await h.revisions()).toEqual(["abandoned", "last-good"]);
+		expect(await h.state()).toMatchObject({
+			current_revision: null,
+			recovery_required: 1,
+			recovery_revision: "abandoned",
+		});
+		expect(await recoverPublication(h.options)).toMatchObject({
+			status: "recovered",
+			restoredRevision: "last-good",
+		});
+		expect(await h.revision("last-good")).toEqual(receiptBefore);
+		expect(await h.state()).toMatchObject({
+			last_good_revision: "last-good",
+			recovery_required: 0,
+			recovery_revision: null,
+		});
+	});
+
+	it("a delete during recovery stops that recovery, and running it again works", async () => {
+		const h = await fixture("publishing");
+		const verify = h.options.verify!;
+		h.options.verify = async (snapshot, manifest) => {
+			await verify(snapshot, manifest);
+			await deleteAllContent();
+		};
+		expect(await recoverPublication(h.options)).toMatchObject({
+			status: "recovery_required",
+			reason: "fence_unconfirmed",
+		});
+		expect(await h.state()).toMatchObject({
+			recovery_required: 1,
+			recovery_revision: "abandoned",
+		});
+		expect(await h.revisions()).toEqual(["abandoned", "last-good"]);
+		h.options.verify = verify;
+		expect(await recoverPublication(h.options)).toMatchObject({
+			status: "recovered",
+			restoredRevision: "last-good",
+		});
+		expect((await h.state()).recovery_required).toBe(0);
+		await expect(h.enqueue()).resolves.toBeDefined();
+	});
+
+	it.each(["publishing", "failed"] as const)(
+		"a second delete stops a running recovery of a %s version",
+		async (status) => {
+			const h = await fixture("publishing");
+			if (status === "failed")
+				await h.options.database.query(
+					failPublicationStatement({
+						revision: "abandoned",
+						runnerId: "cancelled-runner",
+						code: "recovery_required",
+						now: Date.parse("2026-11-06T12:10:00Z"),
+					}),
+				);
+			// The first delete clears the current version, so only the generation can show the second.
+			await deleteAllContent();
+			const paused = { recovery_required: 1, recovery_revision: "abandoned" };
+			expect(await h.state()).toMatchObject({ current_revision: null, ...paused });
+			const verify = h.options.verify!;
+			h.options.verify = async (snapshot, manifest) => {
+				await verify(snapshot, manifest);
+				await deleteAllContent();
+			};
+			expect(await recoverPublication(h.options)).toMatchObject({
+				status: "recovery_required",
+				reason: "fence_unconfirmed",
+			});
+			expect(await h.state()).toMatchObject(paused);
+			expect((await h.revision("abandoned")).status).toBe(status);
+			h.options.verify = verify;
+			expect(await recoverPublication(h.options)).toMatchObject({
+				status: "recovered",
+				restoredRevision: "last-good",
+			});
+			expect((await h.state()).recovery_required).toBe(0);
+		},
+	);
 
 	it.each(["targetId", "publicOrigin", "revision"] as const)(
 		"does not activate or acquire a mismatched %s",

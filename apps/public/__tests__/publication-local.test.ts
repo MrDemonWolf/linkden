@@ -6,8 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
 import type { PublicSnapshot } from "../../../packages/validators/src/publication";
-import { type PublicationDatabase, type PublicBuild, runPublication } from "../publish";
+import { type PublicBuild, runPublication } from "../publish";
 import { nativeAssetConfiguration } from "../stage";
+import { libsqlPublicationDatabase } from "./helpers";
 
 type TestStore = Awaited<
 	ReturnType<typeof import("../../../packages/db/src/testing").createTestDb>
@@ -130,22 +131,7 @@ it("publishes profile edits through protected APIs and native local assets", asy
 		} as never;
 		const caller = router.createCaller(context);
 		const snapshots: PublicSnapshot[] = [];
-		const database: PublicationDatabase = {
-			async query(statement) {
-				const result = await client.execute({ sql: statement.sql, args: statement.params });
-				return { rows: result.rows.map((row) => ({ ...row })), changes: result.rowsAffected };
-			},
-			async batch(statements) {
-				const results = await client.batch(
-					statements.map((statement) => ({ sql: statement.sql, args: statement.params })),
-					"write",
-				);
-				return results.map((result) => ({
-					rows: result.rows.map((row) => ({ ...row })),
-					changes: result.rowsAffected,
-				}));
-			},
-		};
+		const database = libsqlPublicationDatabase(client);
 		async function publish(destination: string) {
 			await client.execute({
 				sql: "UPDATE block SET url = ? WHERE id = ?",
@@ -204,6 +190,28 @@ it("publishes profile edits through protected APIs and native local assets", asy
 					expect(html).toContain(direct);
 					expect(html).toContain(destination);
 					expect(html).not.toContain("PRIVATE_");
+					// Listed files are also fetched and compared by the HTTP verification below.
+					expect(manifest.files.map((file: { path: string }) => file.path)).toEqual(
+						expect.arrayContaining([
+							"favicon.ico",
+							"favicon/apple-touch-icon.png",
+							"favicon/favicon-96x96.png",
+							"favicon/web-app-manifest-192x192.png",
+							"favicon/web-app-manifest-512x512.png",
+							"favicon/web-app-manifest-maskable-512x512.png",
+							"favicon/web-app-manifest-monochrome-512x512.png",
+							"logo.svg",
+							"manifest.webmanifest",
+							"robots.txt",
+							"sitemap.xml",
+						]),
+					);
+					expect(await readFile(path.join(artifactDirectory, "robots.txt"), "utf8")).toContain(
+						`Sitemap: ${publicOrigin}/sitemap.xml`,
+					);
+					expect(await readFile(path.join(artifactDirectory, "sitemap.xml"), "utf8")).toContain(
+						`<loc>${publicOrigin}/</loc><lastmod>${frozen.builtAt}</lastmod>`,
+					);
 					built = { destination: artifactDirectory, manifest };
 					return built;
 				},

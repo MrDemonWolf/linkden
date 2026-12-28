@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import {
 	claimPublicationStatement,
 	completePublicationStatements,
 	currentPublicationStatement,
 	failPublicationStatement,
 	markPublicationRecoveryStatement,
+	type PublicationContentFailureCode,
 	type PublicationFailureCode,
 	type PublicationStatement,
 } from "../../packages/db/src/publication";
@@ -131,6 +133,9 @@ export async function responseBytes(response: Response, remaining: number): Prom
 	return bytes;
 }
 
+/** The policy security.ts writes, and the stricter one in revisions built before it changed. */
+const REFERRER_POLICIES = ["strict-origin-when-cross-origin", "no-referrer"];
+
 function verifySecurityHeaders(response: Response, html?: string) {
 	const policy = response.headers.get("content-security-policy") ?? "";
 	const scripts =
@@ -140,7 +145,7 @@ function verifySecurityHeaders(response: Response, html?: string) {
 			.find((part) => part.startsWith("script-src ")) ?? "";
 	if (
 		response.headers.get("x-content-type-options") !== "nosniff" ||
-		response.headers.get("referrer-policy") !== "no-referrer" ||
+		!REFERRER_POLICIES.includes(response.headers.get("referrer-policy") ?? "") ||
 		response.headers.get("x-frame-options")?.toLowerCase() !== "deny" ||
 		!policy.includes("object-src 'none'") ||
 		!policy.includes("base-uri 'none'") ||
@@ -152,15 +157,66 @@ function verifySecurityHeaders(response: Response, html?: string) {
 		throw new Error("Published security headers do not match the static policy");
 }
 
-/** Real HTTP checks: exact bytes and a real 404, without cookies or auth. */
+const VERIFICATION_DEADLINE_MS = 120_000;
+const VERIFICATION_RETRY_MS = 2_000;
+
+/** Injectable so tests can end or advance the retry loop without real waiting. */
+export interface VerificationTiming {
+	deadline?: AbortSignal;
+	/** Resolves after the delay, or as soon as the deadline passes. */
+	wait?(milliseconds: number, deadline: AbortSignal): Promise<void>;
+}
+
+/**
+ * Real HTTP checks, repeated until the whole site matches or the deadline passes. A new version
+ * takes a few seconds to reach every location, so an early mismatch is not yet a failure.
+ */
 export async function verifyPublishedSite(
 	snapshot: PublicSnapshot,
 	manifest: ArtifactManifest,
 	transport: typeof fetch = fetch,
+	timing: VerificationTiming = {},
 ): Promise<void> {
 	if (manifest.revision !== snapshot.revision) throw new Error("Publication revision mismatch");
+	// Not AbortSignal.timeout: in Bun 1.3 it never fires once a listener has been removed from it,
+	// which every completed delay below does, so a persistent mismatch would retry forever.
+	const controller = new AbortController();
+	const timer = setTimeout(
+		() => controller.abort(new DOMException("Verification timed out", "TimeoutError")),
+		VERIFICATION_DEADLINE_MS,
+	);
+	const deadline = timing.deadline ?? controller.signal;
+	const wait =
+		timing.wait ??
+		((milliseconds, signal) =>
+			// Rejects only when the deadline aborts it, which the loop checks itself.
+			delay(milliseconds, undefined, { signal }).catch(() => {}));
+	let mismatch: unknown;
+	try {
+		while (true) {
+			try {
+				return await verifySitePass(snapshot, manifest, transport, deadline);
+			} catch (error) {
+				// A request cut off by the deadline must not hide why earlier passes failed.
+				if (deadline.aborted) throw mismatch ?? error;
+				mismatch = error;
+			}
+			await wait(VERIFICATION_RETRY_MS, deadline);
+			if (deadline.aborted) throw mismatch;
+		}
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** One pass: exact bytes (except robots.txt) and a real 404, without cookies or auth. */
+async function verifySitePass(
+	snapshot: PublicSnapshot,
+	manifest: ArtifactManifest,
+	transport: typeof fetch,
+	deadline: AbortSignal,
+): Promise<void> {
 	const headers = { "Cache-Control": "no-cache" };
-	const deadline = AbortSignal.timeout(120_000);
 	const signal = () => AbortSignal.any([deadline, AbortSignal.timeout(10_000)]);
 	let totalBytes = 0;
 	for (const file of manifest.files) {
@@ -183,7 +239,9 @@ export async function verifyPublishedSite(
 			Math.min(MAX_FILE_BYTES, MAX_TOTAL_BYTES - totalBytes),
 		);
 		totalBytes += bytes.byteLength;
-		if (digest(bytes) !== file.sha256) throw new Error("Published bytes do not match the artifact");
+		// Cloudflare's managed robots.txt can prepend directives to this advisory file at the edge.
+		if (file.path !== "robots.txt" && digest(bytes) !== file.sha256)
+			throw new Error("Published bytes do not match the artifact");
 		if (file.path === "index.html")
 			verifySecurityHeaders(response, new TextDecoder().decode(bytes));
 	}
@@ -219,6 +277,30 @@ export async function verifyPublishedSite(
 	if (!notFound || digest(notFoundBytes) !== notFound.sha256)
 		throw new Error("Public 404 does not match the static artifact");
 	verifySecurityHeaders(missing);
+}
+
+/**
+ * The renderer's fixed errors for content it cannot publish. The start of the message is enough
+ * and carries no owner data; everything else stays a bare build_failed.
+ */
+const CONTENT_FAILURES: readonly [RegExp, PublicationContentFailureCode][] = [
+	[/^The OG template needs glyphs or emoji/, "content_text_unsupported"],
+	[/^Publication still has unresolved media or custom CSS/, "content_media_unsupported"],
+	[/^HTTPS publication cannot retain HTTP or loopback media/, "content_media_unsupported"],
+	[/^Only canonical, approved public upload keys/, "content_media_unsupported"],
+	[/^Public media exceeds/, "content_media_too_large"],
+	[
+		/^Public media (reader must return|read timed out|MIME type|signature|length)/,
+		"content_media_unreadable",
+	],
+	[/^Approved public media could not be read/, "content_media_unreadable"],
+	[/^Visible vCard block .* has no contact data$/, "content_vcard_empty"],
+	[/^Visible contact forms require/, "content_contact_unavailable"],
+];
+
+function buildFailureCode(error: unknown): PublicationFailureCode {
+	const message = error instanceof Error ? error.message : "";
+	return CONTENT_FAILURES.find(([pattern]) => pattern.test(message))?.[1] ?? "build_failed";
 }
 
 export interface PublicationRunnerOptions {
@@ -291,7 +373,13 @@ AND target_id = ?1 AND public_origin = ?2 AND status = 'published'`,
 				},
 			};
 		}
-		const build = await options.build(snapshot);
+		let build: PublicBuild;
+		try {
+			build = await options.build(snapshot);
+		} catch (error) {
+			code = buildFailureCode(error);
+			throw error;
+		}
 		const checked = await verifyPublicBuild(build);
 		if (checked.manifest.revision !== snapshot.revision) throw new Error("Built revision mismatch");
 		code = "deployment_failed";

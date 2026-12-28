@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { CAPTCHA_SOURCES } from "@linkden/validators/captcha-origins";
+import { EMBED_PROVIDER_MAP, getEmbedSrc } from "@linkden/validators/embed";
 import { publicContactEndpoint } from "../web/src/lib/public-contact";
 
 interface StaticSecurityOptions {
@@ -8,25 +10,26 @@ interface StaticSecurityOptions {
 	captchaProvider?: string | null;
 	imageOrigins?: readonly string[];
 	customCss?: string | null;
+	/** From `embedSources`. Left out, every https page may be framed. */
+	embedSources?: readonly string[] | "https:";
 }
 
-const CAPTCHA_SOURCES = {
-	turnstile: {
-		script: ["https://challenges.cloudflare.com"],
-		style: [],
-		connect: ["https://challenges.cloudflare.com"],
-	},
-	recaptcha: {
-		script: ["https://www.google.com/recaptcha/", "https://www.gstatic.com/recaptcha/"],
-		style: [],
-		connect: ["https://www.google.com/recaptcha/"],
-	},
-	hcaptcha: {
-		script: ["https://hcaptcha.com", "https://*.hcaptcha.com"],
-		style: ["https://hcaptcha.com", "https://*.hcaptcha.com"],
-		connect: ["https://hcaptcha.com", "https://*.hcaptcha.com"],
-	},
-} as const;
+/**
+ * The player origins the page's embeds load from. A custom embed needs every https
+ * page: the frame rule also applies to redirects, which this build cannot follow.
+ */
+export function embedSources(
+	blocks: readonly { type: string; embedType?: string | null; embedUrl?: string | null }[],
+): string[] | "https:" {
+	const origins = new Set<string>();
+	for (const { type, embedType, embedUrl } of blocks) {
+		if (type !== "embed") continue;
+		if (!embedType || !Object.hasOwn(EMBED_PROVIDER_MAP, embedType)) return "https:";
+		const src = getEmbedSrc(embedType, embedUrl ?? null);
+		if (src) origins.add(new URL(src).origin);
+	}
+	return [...origins];
+}
 
 function imageOrigin(value: string): string {
 	const url = new URL(value);
@@ -72,7 +75,7 @@ self.addEventListener("activate", event => {
 });
 `;
 
-/** Static-asset response policy. */
+/** Static-asset response policy. The referrer policy matches apps/web/next.config.ts; YouTube embeds need it. */
 export function createStaticSecurityFiles(options: StaticSecurityOptions): Map<string, string> {
 	const provider = options.contactAction ? options.captchaProvider : null;
 	if (options.contactAction && (!provider || !Object.hasOwn(CAPTCHA_SOURCES, provider)))
@@ -80,6 +83,8 @@ export function createStaticSecurityFiles(options: StaticSecurityOptions): Map<s
 	const captcha = provider ? CAPTCHA_SOURCES[provider as keyof typeof CAPTCHA_SOURCES] : null;
 	const images = [...new Set((options.imageOrigins ?? []).map(imageOrigin))].sort();
 	const contact = options.contactAction ? publicContactEndpoint(options.contactAction) : null;
+	const embeds = options.embedSources ?? "https:";
+	const frames = embeds === "https:" ? [embeds] : [...embeds, ...(captcha?.frame ?? [])].sort();
 	const policy = [
 		"default-src 'self'",
 		["script-src 'self'", ...inlineScriptHashes(options.html), ...(captcha?.script ?? [])].join(
@@ -95,8 +100,7 @@ export function createStaticSecurityFiles(options: StaticSecurityOptions): Map<s
 			...images,
 		].join(" "),
 		"font-src 'self' data:",
-		// Custom embeds are already validated HTTPS and retain the existing consent gate.
-		"frame-src https:",
+		`frame-src ${frames.length > 0 ? frames.join(" ") : "'none'"}`,
 		["connect-src 'self'", ...(contact ? [contact] : []), ...(captcha?.connect ?? [])].join(" "),
 		"media-src 'self'",
 		"object-src 'none'",
@@ -107,12 +111,15 @@ export function createStaticSecurityFiles(options: StaticSecurityOptions): Map<s
 	].join("; ");
 	const headers = `/*
   X-Content-Type-Options: nosniff
-  Referrer-Policy: no-referrer
+  Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   Content-Security-Policy: ${policy};
 
 /assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*.woff2
   Cache-Control: public, max-age=31536000, immutable
 
 /sw.js

@@ -14,14 +14,19 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	resolveOgImageSettings,
+	resolvePageMetadata,
+} from "../../packages/validators/src/public-settings";
+import {
 	createPublicationArtifactFromSnapshot,
 	createPublicationSnapshot,
 } from "../../scripts/lib/public-artifacts";
 import { renderStaticDocument } from "../web/src/components/public/static-document";
+import { publicManifest } from "../web/src/lib/public-manifest";
 import { prepareStaticPublicPage } from "../web/src/lib/static-public-page";
 import { bundleReferencedPublicMedia, type PublicMediaSource } from "./media";
 import { generateStaticOgImage, StaticOgError } from "./og";
-import { createStaticSecurityFiles } from "./security";
+import { createStaticSecurityFiles, embedSources } from "./security";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const web = path.join(repo, "apps/web");
@@ -30,6 +35,52 @@ const tailwindPath = webRequire.resolve("@tailwindcss/postcss");
 const postcss = createRequire(tailwindPath)("postcss");
 const tailwind = webRequire("@tailwindcss/postcss");
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
+
+/** Default icons at the live site's URLs; static-document.tsx links them without a custom favicon. */
+const DEFAULT_ICONS: Record<string, string> = {
+	"favicon.ico": "src/app/favicon.ico",
+	"favicon/apple-touch-icon.png": "public/favicon/apple-touch-icon.png",
+	"favicon/favicon-96x96.png": "public/favicon/favicon-96x96.png",
+	// Named by manifest.webmanifest.
+	"favicon/web-app-manifest-192x192.png": "public/favicon/web-app-manifest-192x192.png",
+	"favicon/web-app-manifest-512x512.png": "public/favicon/web-app-manifest-512x512.png",
+	"favicon/web-app-manifest-maskable-512x512.png":
+		"public/favicon/web-app-manifest-maskable-512x512.png",
+	"favicon/web-app-manifest-monochrome-512x512.png":
+		"public/favicon/web-app-manifest-monochrome-512x512.png",
+	"logo.svg": "public/logo.svg",
+};
+
+/** The owner's 404 page: plain, self-contained, and without LinkDen's name or look. */
+const NOT_FOUND_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Page not found</title>
+<style>
+:root { color-scheme: light dark; --ground: #f5f6f8; --text: #16181d; --muted: #4d5461; }
+@media (prefers-color-scheme: dark) { :root { --ground: #111318; --text: #f1f5f9; --muted: #a8b1c0; } }
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 40px 24px; background: var(--ground); color: var(--text); font: 16px/1.5 system-ui, sans-serif; text-align: center; -webkit-text-size-adjust: 100%; }
+h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; }
+p { max-width: 44ch; margin-top: 12px; color: var(--muted); text-wrap: pretty; }
+a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 24px; padding: 8px 20px; border: 1px solid transparent; border-radius: 8px; background: var(--text); color: var(--ground); font-weight: 500; text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+a:active { opacity: 0.85; }
+a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Page not found</h1>
+<p>There's no page at this address. The link may be old, or the address may have a typo.</p>
+<a href="/">Go to the home page</a>
+</main>
+</body>
+</html>
+`;
 
 export interface PublicBuildOptions {
 	media?: PublicMediaSource;
@@ -66,11 +117,22 @@ export async function buildStaticSnapshot(
 	try {
 		const media = await bundleReferencedPublicMedia(artifacts.snapshot, options?.media);
 		const { payload, files } = await prepareStaticPublicPage(media.snapshot, contactAction);
+		const { seo_og_mode, seo_og_template, seo_og_image } = media.snapshot.settings;
+		// The SEO form saves only what changed, so either key means the owner chose a template.
+		const chosen = seo_og_mode !== "custom" && !!(seo_og_mode || seo_og_template);
+		// "Upload image" with nothing uploaded still shares a picture: the template card.
 		const og =
-			media.snapshot.settings.seo_og_mode === "template"
-				? await generateStaticOgImage(payload.data, media.snapshot.publicOrigin, media)
+			resolveOgImageSettings(media.snapshot.settings).mode === "template" || !seo_og_image
+				? await generateStaticOgImage(payload.data, media.snapshot.publicOrigin, media, {
+						// A template nobody chose must not block publishing a name its fonts can't draw.
+						anyName: !chosen,
+					})
 				: null;
 		if (og) payload.data.settings.seoOgImage = `${media.snapshot.publicOrigin}/${og.path}`;
+		// The document's fallbacks, resolved exactly as the live page's metadata.
+		const metadata = resolvePageMetadata(payload.data.settings, payload.data.profile);
+		payload.data.settings.seoTitle = metadata.title;
+		payload.data.settings.seoDescription = metadata.description;
 		const binaryFiles = new Map(media.files);
 		if (og) binaryFiles.set(og.path, og.bytes);
 		const assetsDir = path.join(temporary, "assets");
@@ -81,6 +143,9 @@ export async function buildStaticSnapshot(
 		await mkdir(path.join(temporary, "fonts"));
 		for (const file of fonts)
 			await copyFile(path.join(web, "public/fonts", file), path.join(temporary, "fonts", file));
+		await mkdir(path.join(temporary, "favicon"));
+		for (const [file, source] of Object.entries(DEFAULT_ICONS))
+			await copyFile(path.join(web, source), path.join(temporary, file));
 		const cssSource = path.join(web, "src/index.css");
 		const css = (
 			await postcss([tailwind({ base: web, optimize: true })]).process(
@@ -122,6 +187,24 @@ export async function buildStaticSnapshot(
 						);
 					},
 				},
+				{
+					// Bun writes one file for each group of parts that share code, and has no setting to
+					// merge them. A part loaded on demand that also imports the page shares all of the
+					// page's code, so a first visit asks for a few files instead of eleven.
+					name: "one-shared-chunk",
+					setup(build) {
+						build.onLoad(
+							{
+								filter:
+									/[\\/]components[\\/]public[\\/](?:consent-banner|contact-dialog|contact-form|privacy-dialog|share-menu)\.tsx$/,
+							},
+							async ({ path: file }) => ({
+								contents: `${await readFile(file, "utf8")}\nimport "./static-page";\n`,
+								loader: "tsx",
+							}),
+						);
+					},
+				},
 			],
 		});
 		if (!bundle.success) throw new Error("Static browser bundle failed");
@@ -135,9 +218,18 @@ export async function buildStaticSnapshot(
 				stylesheet: `/${cssPath}`,
 			}),
 		);
+		files.set("404.html", NOT_FOUND_HTML);
+		// The web app manifest. `manifest.json` is taken: it is this build's private receipt.
+		// The payload's settings are complete (resolvePublicPageSettings); its type is only looser.
 		files.set(
-			"404.html",
-			'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page not found · LinkDen</title></head><body><main><h1>Page not found</h1><p>This path is not published.</p><a href="/">Open profile</a></main></body></html>',
+			"manifest.webmanifest",
+			JSON.stringify(publicManifest(payload.data as Parameters<typeof publicManifest>[0])),
+		);
+		const { publicOrigin, builtAt } = media.snapshot;
+		files.set("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${publicOrigin}/sitemap.xml\n`);
+		files.set(
+			"sitemap.xml",
+			`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>${publicOrigin}/</loc><lastmod>${builtAt}</lastmod></url>\n</urlset>\n`,
 		);
 		for (const [file, contents] of createStaticSecurityFiles({
 			html: files.get("index.html")!,
@@ -145,6 +237,7 @@ export async function buildStaticSnapshot(
 			captchaProvider: media.snapshot.settings.captcha_provider,
 			imageOrigins: media.externalMediaOrigins,
 			customCss: media.snapshot.settings.custom_css,
+			embedSources: embedSources(payload.data.blocks),
 		}))
 			files.set(file, contents);
 		for (const [file, contents] of files)
@@ -153,6 +246,7 @@ export async function buildStaticSnapshot(
 			...files.keys(),
 			...binaryFiles.keys(),
 			...fonts.map((file) => `fonts/${file}`),
+			...Object.keys(DEFAULT_ICONS),
 			cssPath,
 			...bundle.outputs.map((file) =>
 				path.relative(temporary, file.path).split(path.sep).join("/"),

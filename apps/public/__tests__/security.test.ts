@@ -1,8 +1,14 @@
 // @vitest-environment node
 import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
-import { createStaticSecurityFiles, RETIRED_PUBLIC_SERVICE_WORKER } from "../security";
+import {
+	createStaticSecurityFiles,
+	embedSources,
+	RETIRED_PUBLIC_SERVICE_WORKER,
+} from "../security";
 
 const html =
 	'<html><script>document.documentElement.dataset.ldMode="dark"</script><script id="public-profile-data" type="application/json">{"text":"not executable"}</script><script type="module" src="/assets/profile-abc.js"></script></html>';
@@ -24,6 +30,8 @@ describe("static response security", () => {
 		expect(policy).toContain("style-src 'self' 'unsafe-inline'");
 		expect(policy).toContain("connect-src 'self';");
 		expect(policy).toContain("frame-ancestors 'none'");
+		// Same as apps/web/next.config.ts: embedded players need the origin.
+		expect(policy).toContain("Referrer-Policy: strict-origin-when-cross-origin");
 		expect(policy).toContain(
 			"Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()",
 		);
@@ -53,15 +61,51 @@ describe("static response security", () => {
 		}
 	});
 
-	it.each(["recaptcha", "hcaptcha"])("retains supported %s widget sources", (captchaProvider) => {
+	it.each([
+		["turnstile", "https://challenges.cloudflare.com", "", "https://challenges.cloudflare.com"],
+		[
+			"recaptcha",
+			"https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
+			"",
+			"https://www.google.com/recaptcha/",
+		],
+		[
+			"hcaptcha",
+			"https://hcaptcha.com https://*.hcaptcha.com",
+			" https://hcaptcha.com https://*.hcaptcha.com",
+			"https://hcaptcha.com https://*.hcaptcha.com",
+		],
+	])("allows exactly the %s widget sources", (captchaProvider, script, style, connect) => {
 		const policy = headers({
+			html: "<html></html>",
 			contactAction: "https://actions.example.test/api/contact",
 			captchaProvider,
 		});
 		expect(policy).toContain(
-			captchaProvider === "recaptcha"
-				? "https://www.gstatic.com/recaptcha/"
-				: "https://*.hcaptcha.com",
+			`Content-Security-Policy: default-src 'self'; script-src 'self' ${script}; script-src-attr 'none'; style-src 'self' 'unsafe-inline'${style}; img-src 'self' data: blob:; font-src 'self' data:; frame-src https:; connect-src 'self' https://actions.example.test/api/contact ${connect}; media-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; worker-src 'self';\n`,
+		);
+	});
+
+	it("allows only the frames that the page's embeds and spam check load", () => {
+		const frames = (
+			blocks: Parameters<typeof embedSources>[0],
+			options: Parameters<typeof headers>[0] = {},
+		) =>
+			headers({ embedSources: embedSources(blocks), ...options }).match(/frame-src ([^;]*);/)?.[1];
+		const embed = (embedType: string, embedUrl: string) => ({ type: "embed", embedType, embedUrl });
+		const youtube = embed("youtube", "https://youtu.be/dQw4w9WgXcQ");
+		const captcha = {
+			contactAction: "https://actions.example.test/api/contact",
+			captchaProvider: "turnstile",
+		};
+		expect(frames([{ type: "link" }])).toBe("'none'");
+		expect(frames([youtube, embed("youtube", "https://www.youtube.com/watch?v=abc")])).toBe(
+			"https://www.youtube-nocookie.com",
+		);
+		expect(frames([youtube, embed("custom", "https://player.example.test/1")])).toBe("https:");
+		expect(frames([], captcha)).toBe("https://challenges.cloudflare.com");
+		expect(frames([youtube], captcha)).toBe(
+			"https://challenges.cloudflare.com https://www.youtube-nocookie.com",
 		);
 	});
 
@@ -99,6 +143,24 @@ describe("static response security", () => {
 				imageOrigins: Array.from({ length: 100 }, (_, i) => `https://image-${i}.example.test`),
 			}),
 		).toThrow(/line limit/);
+	});
+
+	it("caches only content-hashed files forever", async () => {
+		const policy = headers();
+		const immutable = "Cache-Control: public, max-age=31536000, immutable";
+		expect(policy).toContain(`/assets/*\n  ${immutable}\n`);
+		expect(policy).toContain(`/fonts/*.woff2\n  ${immutable}\n`);
+		expect(policy.match(/immutable/g)).toHaveLength(2);
+		// The rule is only safe while every font name carries its own hash.
+		const fonts = path.join(process.cwd(), "apps/web/public/fonts");
+		const files = (await readdir(fonts)).filter((file) => file.endsWith(".woff2"));
+		expect(files).not.toHaveLength(0);
+		for (const file of files) {
+			const digest = createHash("sha256")
+				.update(await readFile(path.join(fonts, file)))
+				.digest("hex");
+			expect(file).toContain(`-${digest.slice(0, 12)}.woff2`);
+		}
 	});
 
 	it("serves a revalidation-free retirement script at the former root URL", () => {

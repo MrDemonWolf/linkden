@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeOgParams } from "../web/src/lib/og-params";
-import { OG_IMAGE_SIZE, renderOgTemplate } from "../web/src/lib/og-template";
+import { loadOgFonts, OG_IMAGE_SIZE, renderOgTemplate } from "../web/src/lib/og-template";
 import { createOfflineOgFetch } from "./og-offline-fetch";
 
 // ImageResponse automatically loads missing fonts/emoji over HTTP. Isolate the
@@ -37,16 +37,14 @@ try {
 	const web = fileURLToPath(new URL("../web/", import.meta.url));
 	const require = createRequire(path.join(web, "package.json"));
 	const { ImageResponse } = await import(require.resolve("next/og"));
-	// Same bundled SIL-OFL Geist face as the installed live ImageResponse.
-	const font = await readFile(
-		path.join(
-			path.dirname(require.resolve("next/package.json")),
-			"dist/compiled/@vercel/og/Geist-Regular.ttf",
-		),
-	);
+	// The files the live route reads as static assets, so both cards match.
+	const fonts = await loadOgFonts(async (file) => {
+		const bytes = await readFile(path.join(web, "public/og-fonts", file));
+		return new Uint8Array(bytes).buffer;
+	});
 	const image = new ImageResponse(renderOgTemplate(params, input.avatarDataUrl), {
 		...OG_IMAGE_SIZE,
-		fonts: [{ name: "geist", data: font, weight: 400, style: "normal" }],
+		fonts,
 	});
 	const bytes = new Uint8Array(await image.arrayBuffer());
 	if (attemptedNetwork) throw new Error("Remote glyphs required");

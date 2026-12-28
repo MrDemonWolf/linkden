@@ -223,8 +223,9 @@ export async function bundleReferencedPublicMedia(
 	source?: PublicMediaSource,
 ) {
 	const rewritten = structuredClone(snapshot);
-	if (source && (source.origins.length === 0 || source.origins.length > 8))
-		throw new PublicMediaError("Configure between one and eight approved media origins");
+	if (source && source.origins.length > 8)
+		throw new PublicMediaError("Configure at most eight approved media origins");
+	// The public origin is always approved, so legacy upload origins are optional.
 	const origins = new Set([snapshot.publicOrigin, ...(source?.origins.map(sourceOrigin) ?? [])]);
 	const { refs, finish } = references(rewritten);
 	const uploads = new Map<string, MediaReference[]>();

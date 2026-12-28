@@ -1,11 +1,20 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { type OgSource, ogContentFromPage } from "../web/src/lib/og-params";
-import { OG_IMAGE_SIZE } from "../web/src/lib/og-template";
+import { familyCoverage, supportedName, supportedText } from "../web/src/lib/og-glyphs";
+import {
+	normalizeOgParams,
+	type OgParams,
+	type OgSource,
+	ogContentFromPage,
+	ogDrawsAvatar,
+} from "../web/src/lib/og-params";
+import { loadOgFonts, OG_IMAGE_SIZE } from "../web/src/lib/og-template";
 import type { BundledPublicMedia } from "./media";
 
 export class StaticOgError extends Error {}
+export class StaticOgGlyphError extends StaticOgError {}
 
 const MAX_RENDER_BYTES = 5 * 1024 * 1024;
 const RENDER_TIMEOUT_MS = 20_000;
@@ -53,7 +62,7 @@ function renderOffline(input: string): Promise<Buffer> {
 			if (budgetFailure) reject(new StaticOgError(budgetFailure));
 			else if (diagnostics.includes("STATIC_OG_NETWORK_REQUIRED"))
 				reject(
-					new StaticOgError(
+					new StaticOgGlyphError(
 						"The OG template needs glyphs or emoji outside the bundled font; use supported text or review an offline font",
 					),
 				);
@@ -65,15 +74,44 @@ function renderOffline(input: string): Promise<Buffer> {
 	});
 }
 
-/** Generate one configured template from public fields and approved in-memory media only. */
+/**
+ * The card's text without what its fonts can't draw, by the live route's rule (lib/og-glyphs.ts).
+ * Without `anyName` the name is left as it is, and one the fonts can't draw stops the publish.
+ */
+async function drawableText(
+	params: OgParams,
+	publicOrigin: string,
+	anyName: boolean,
+): Promise<OgParams> {
+	const faces = familyCoverage(
+		await loadOgFonts(
+			async (file) =>
+				new Uint8Array(await readFile(new URL(`../web/public/og-fonts/${file}`, import.meta.url)))
+					.buffer,
+		),
+	);
+	const name = anyName
+		? supportedName(params.name, faces) || new URL(publicOrigin).hostname
+		: params.name;
+	// The renderer accepts only normalized values, and a hostname can be longer than a name.
+	return normalizeOgParams(
+		new URLSearchParams({ ...params, name, bio: supportedText(params.bio, faces) }),
+	);
+}
+
+/**
+ * Generate one configured template from public fields and approved in-memory media only.
+ * `anyName` means the owner chose no template, so a name must never block the publish.
+ */
 export async function generateStaticOgImage(
 	page: OgSource,
 	publicOrigin: string,
 	media: { files: ReadonlyMap<string, Uint8Array>; bundled: readonly BundledPublicMedia[] },
+	{ anyName = false }: { anyName?: boolean } = {},
 ) {
 	const { params } = ogContentFromPage(page, null, publicOrigin, new Set([publicOrigin]));
 	let avatarDataUrl = "";
-	if (params.template === "profile" && page.profile?.image) {
+	if (ogDrawsAvatar(params.template) && page.profile?.image) {
 		const asset = media.bundled.find(
 			(file) =>
 				`${publicOrigin}/${file.path}` === page.profile?.image &&
@@ -83,7 +121,8 @@ export async function generateStaticOgImage(
 		if (asset && bytes)
 			avatarDataUrl = `data:${asset.contentType};base64,${Buffer.from(bytes).toString("base64")}`;
 	}
-	const bytes = await renderOffline(JSON.stringify({ params, avatarDataUrl }));
+	const text = await drawableText(params, publicOrigin, anyName);
+	const bytes = await renderOffline(JSON.stringify({ params: text, avatarDataUrl }));
 	if (
 		bytes.length < 24 ||
 		bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a" ||
@@ -99,11 +138,10 @@ export async function generateStaticOgImage(
 		sha256,
 		...OG_IMAGE_SIZE,
 		template: params.template,
-		avatar:
-			params.template === "profile"
-				? avatarDataUrl
-					? ("bundled" as const)
-					: ("initials" as const)
-				: ("unused" as const),
+		avatar: ogDrawsAvatar(params.template)
+			? avatarDataUrl
+				? ("bundled" as const)
+				: ("initials" as const)
+			: ("unused" as const),
 	};
 }

@@ -236,6 +236,22 @@ describe("referenced public media", () => {
 		).rejects.toThrow(/origins/);
 	});
 
+	it("bundles public-origin uploads when no legacy origins are configured, up to eight", async () => {
+		const input = raw();
+		input.profile.image = null;
+		input.blocks = [image("photo", `${origin}/api/images/block_image/1.png`)];
+		const snapshot = createPublicationSnapshot(input);
+		const result = await bundleReferencedPublicMedia(snapshot, { ...source(), origins: [] });
+		expect(result.bundled).toHaveLength(1);
+		expect(result.dependencies).toEqual([]);
+		await expect(
+			bundleReferencedPublicMedia(snapshot, {
+				...source(),
+				origins: Array.from({ length: 9 }, (_, i) => `https://legacy-${i}.example.test`),
+			}),
+		).rejects.toThrow(/at most eight/);
+	});
+
 	it.each(["text/html", "image/svg+xml", "image/jpeg", ""])(
 		"rejects a forged or mismatched MIME type %s",
 		async (mime) => {
