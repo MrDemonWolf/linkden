@@ -1,89 +1,90 @@
 ---
 title: Configuration
-description: Configure local authentication, app origins, and the rebuilt admin settings.
+description: Find where each LinkDen setting lives, from your theme and email in the editor to the secrets you keep in a file.
 ---
 
-Keep deployment secrets in the environment and ordinary preferences in the admin. Public page changes on an assets-only deployment need a successful publication after saving.
+Most settings are in the editor. A few, such as addresses and secrets, are environment variables that you put in a file before LinkDen starts.
 
-## App environment
+## Settings in the editor [#find-the-right-setting]
 
-Start from `.env.example`. Generate a real secret with:
+| Where | What you can change |
+| --- | --- |
+| **Page → Profile** | Your photo, name and bio |
+| **Page → Social links** | Icons that link to your accounts |
+| **Design → Theme** | One of 11 themes, your own colors, layout and custom CSS |
+| **Design → Banner** | The image or pattern at the top of your page |
+| **Design → Branding** | Site name, logo, footer, privacy policy and terms, contact card and privacy banner |
+| **Design → Sharing** | How your page looks in search and when someone shares it |
+| **Inbox** | Messages, and the **Accept messages** switch |
+| **Settings → Account** | Sign-in, two-factor, time zone and the editor's footer |
+| **Settings → Email** | Your Resend key, from address, and where new messages go |
+| **Settings → Spam protection** | The CAPTCHA service for your contact form and its keys |
+| **Settings → Wallet pass** | The Apple Wallet pass, its keys and the download switch |
+| **Settings → Data** | Backups, moving from LinkStack, and deleting or resetting |
+
+The editor's light or dark theme is separate from your page's theme. The sign-in page uses your site name and logo, and there's no separate setting for it. A Location block shows an address. If you add a map link, it opens the map in a new tab. LinkDen no longer shows embedded maps. A backup can still bring back the old MapKit on or off setting, but never the MapKit token.
+
+## Settings in a file [#app-environment]
+
+Start from `.env.example`. Make a secret with:
 
 ```bash
 openssl rand -base64 32
 ```
 
-| Variable | Purpose |
+| Variable | What it is |
 | --- | --- |
-| `BETTER_AUTH_SECRET` | Private authentication secret; use at least 32 random characters |
-| `BETTER_AUTH_URL` | Browser-facing auth origin; locally `http://localhost:3001` through the web bridge |
-| `CORS_ORIGIN` | Exact trusted editor origin, including protocol and no trailing slash |
-| `NEXT_PUBLIC_SERVER_URL` | Browser-facing API origin; locally `http://localhost:3001`, embedded in the frontend build |
-| `NEXT_PUBLIC_SITE_URL` | Public profile origin for metadata and links |
+| `BETTER_AUTH_SECRET` | The secret that protects sign-in. Use at least 32 random characters. |
+| `BETTER_AUTH_URL` | The address your browser uses to sign in. On your computer: `http://localhost:3001`. |
+| `CORS_ORIGIN` | The editor's exact address, with `http://` or `https://` and no slash at the end. |
+| `NEXT_PUBLIC_SERVER_URL` | The address your browser uses for API calls. On your computer: `http://localhost:3001`. It's built into the web app. |
+| `NEXT_PUBLIC_SITE_URL` | Your page's address, used for links, search and sharing. |
 
-Empty secrets fail closed. Outside plain-HTTP loopback, short or placeholder secrets also disable authentication. Production deployment validates these values before changing resources.
+Sign-in is off while the secret is empty. Anywhere except plain HTTP on your own computer, a short or example secret turns it off too. A deploy checks these values before it changes anything.
 
-### Where local values go
+### Files for your computer [#where-local-values-go]
 
-- **Alchemy development:** `packages/infra/.env` first, with `apps/web/.env` and `apps/server/.env` supplying unset development values.
-- **Standalone API:** `apps/server/.dev.vars`.
-- **Standalone web:** `apps/web/.env.local`.
-- **Standalone web API bridge:** set `INTERNAL_SERVER_URL=http://127.0.0.1:3000`; only a bare plain-HTTP loopback origin is accepted.
+- **Running the API and editor on their own:** the API reads `apps/server/.dev.vars` and the web app reads `apps/web/.env.local`.
+- **Running everything with Alchemy:** it reads `packages/infra/.env` first, then fills any gaps from `apps/web/.env` and `apps/server/.env`.
 
 ```dotenv
-# API values
+# apps/server/.dev.vars
 BETTER_AUTH_SECRET=replace-with-your-generated-secret
 BETTER_AUTH_URL=http://localhost:3001
 CORS_ORIGIN=http://localhost:3001
+```
 
-# Web values
+```dotenv
+# apps/web/.env.local
 NEXT_PUBLIC_SERVER_URL=http://localhost:3001
 NEXT_PUBLIC_SITE_URL=http://localhost:3001
 INTERNAL_SERVER_URL=http://127.0.0.1:3000
 ```
 
-Use port 3001 for all browser-facing local URLs. The API listener and its health route remain on port 3000; `INTERNAL_SERVER_URL` connects the web bridge and server-side requests to it.
+Use port 3001 for every address you open in a browser. The API itself listens on port 3000, and `INTERNAL_SERVER_URL` tells the web app how to reach it. That value must be a plain `http://` address on your own computer, with no path.
 
-Restart the frontend after changing public environment values. Do not put private keys in a `NEXT_PUBLIC_*` variable.
+Restart the web app after you change a `NEXT_PUBLIC_*` value. Those values are visible to anyone who opens your site, so never put a private key in one.
 
-### Deployment origins
+### Addresses for a live site [#deployment-origins]
 
-The legacy deployment uses one public HTTPS origin for auth, CORS, the browser API, and the profile: `https://SITE_DOMAIN`, or the web Worker's `workers.dev` URL when no custom domain is set. On `workers.dev` the web Worker forwards `/api/*` and `/trpc/*` to the API over its service binding, so admin sign-in works without a custom domain.
+A normal deploy uses one HTTPS address for everything: your page, the editor, sign-in and API calls. That's `https://` plus your `SITE_DOMAIN`, or your `workers.dev` address if you don't have a domain. Sign-in works on both. On `workers.dev`, the web Worker passes `/api/*` and `/trpc/*` to the API Worker for you.
 
-The opt-in split topology uses separate public and admin origins. The admin reaches its private API through a service binding; public profile assets are published separately. Do not switch an existing deployment by changing a few URLs: follow the [Cloudflare guide](/docs/self-hosting/cloudflare) and [environment reference](/docs/self-hosting/environment-variables). Access policies, alternate-host closure, public contact ingress, and staged verification remain deployment gates.
+You can also put the editor on its own address and publish your page as static files. That needs more than new addresses, so follow the [static publishing steps](/docs/self-hosting/cloudflare#split-deployment-and-public-publication) and don't switch a working site by editing a few values. The [list of environment variables](/docs/self-hosting/environment-variables) covers both setups.
 
-## Authentication
+## Sign-in settings [#authentication]
 
-Setup at `/admin/setup` creates one administrator. Until an admin exists, the home page and `/admin/login` redirect there. There is no setup token: whoever finishes setup first becomes the admin and registration then locks, so complete it right after the first deploy.
+Setup at `/admin/setup` makes the only account. Until it exists, your home page and `/admin/login` both send visitors to setup. There's no setup code, so create your account right after your first deploy.
 
-Under **Settings → Account**:
+Under **Settings → Account** you can:
 
-- Enable **Two-factor authentication**, scan the QR code or enter its key, verify a TOTP, and save the backup codes. Enrollment is incomplete until that first code verifies.
-- After password sign-in, enter a TOTP or a single-use backup code. The optional trusted-device choice lasts 30 days.
-- Enable **Magic link** only after configuring email and while two-factor is off. Links expire after ten minutes and never create another account.
-- Change your password or start the email-change confirmation flow.
+- Turn on **two-factor sign-in**. Scan the QR code or type the key, enter the code from your app, then save your backup codes. It isn't on until that first code works. After that, you enter an app code or a single-use backup code each time you sign in. You can trust a device for 30 days.
+- Turn on **email sign-in links**, once email is set up and while two-factor sign-in is off. A link works for 10 minutes and never makes a new account.
+- Change your password or your email address.
 
-Email recovery requires configured Resend delivery. Without it, the login page explains operator recovery. See [Security](/docs/guide/security) for the password-reset command.
+If you forget your password, LinkDen emails you a link when Resend is set up. Without email, the sign-in page shows the command that resets it. See [Getting back into your account](/docs/guide/security#account-recovery).
 
-### Local development login
+### Development sign-in [#local-development-login]
 
-`DEV_LOGIN="true"` belongs only in the standalone API's gitignored `.dev.vars`. `NEXT_PUBLIC_DEV_LOGIN=true` can show the matching local frontend button.
+When you work on the code, you can skip the password on your own computer. Set `DEV_LOGIN="true"` in `apps/server/.dev.vars`, and `NEXT_PUBLIC_DEV_LOGIN=true` for the web app to show the button.
 
-Both the configured auth URL and the actual request must pass strict plain-HTTP loopback checks. Non-development runtime modes, tunnels, forwarded hosts, public pages, and nonlocal origins cannot use it. Alchemy never binds the bypass into deployed Workers. Use real credentials for remote previews.
-
-## Find the right setting
-
-| Area | What it controls |
-| --- | --- |
-| **Profile page → Profile / Social** | Profile details and social links |
-| **Design → Theme / Banner / Branding / SEO** | Public layout, 11 presets, color overrides, images, legal text, vCard, consent, and share metadata |
-| **Inbox** | Messages and the **Accepting messages** switch |
-| **Settings → Account** | Security, account details, timezone, and editor preferences |
-| **Settings → Email** | Resend API key, sender, and contact delivery |
-| **Settings → Integrations** | CAPTCHA provider, site key, and secret |
-| **Settings → Wallet** | Pass design, private download switch, identity, and signing material |
-| **Settings → Data** | Backup/import, LinkStack migration, and confirmed destructive actions |
-
-Dedicated login-background and login-logo controls have been removed; sign-in uses normal site branding. MapKit settings remain accepted for compatibility, but the Integrations page no longer offers a map embed. Location blocks open an outbound map link.
-
-The admin footer contains LinkDen branding, build/development information, and the editor theme control. Public themes and public branding are separate settings.
+It only works over plain HTTP on your own computer. It never works on a deployed site, through a tunnel or on another hostname. [Security](/docs/guide/security#local-development-login) lists the exact checks.

@@ -1,63 +1,63 @@
 ---
 title: Blocks
-description: Build a public page from nine block types and a shared responsive preview.
+description: Add links, images, embeds and a contact form to your page, then put them in order, schedule them or hide them.
 ---
 
-Open **Profile page → Blocks** at `/admin/links`. Add, edit, hide, and reorder content. Social icons are managed separately under **Profile page → Social**.
+A block is one item on your page, such as a link, a picture or a contact form. Open **Page → Blocks** at `/admin/links` to work with them. The icons under your bio are separate; see [Social links](/docs/guide/social-networks).
 
 ## Block types
 
 | Type | What it does |
 | --- | --- |
-| **Link** | Opens an HTTP or HTTPS destination; choose a button, thumbnail, or featured-image card, with an optional icon |
-| **Header** | Adds an aligned section heading with H1–H6 size choices; the profile remains the page's top-level heading |
-| **Embed** | Shows YouTube, Spotify, SoundCloud, or a custom HTTPS iframe destination that permits embedding |
-| **Connect** | Opens a contact form with name, email, optional message, consent, and an optional where-we-met question |
-| **vCard** | Downloads this block's contact details as a `.vcf` file |
-| **Location** | Shows an address and optional Google Maps, Apple Maps, or custom outbound link |
-| **Image** | Shows an uploaded image, alt text, caption, aspect ratio, and Contain or Cover fit |
-| **Text** | Shows up to 2,000 characters of plain text |
-| **Divider** | Separates content with a line, dots, or empty space |
+| **Link** | A button that opens a web page. It can show an icon, a small picture or a large one. |
+| **Heading** | A title for a group of blocks |
+| **Text** | Up to 2,000 characters of plain text |
+| **Image** | A picture you upload, with a caption or a link if you want one |
+| **Embed** | A video, playlist or page from another site: YouTube, Spotify, SoundCloud or any HTTPS page that allows it |
+| **Divider** | A line, dots or empty space |
+| **Contact form** | Lets visitors send you a message |
+| **Contact card** | Lets visitors save your details to their phone as a `.vcf` file |
+| **Location** | An address, with a link to Google Maps, Apple Maps or an address of your own if you want one |
 
-Custom iframe providers can refuse embedding or require additional deployment CSP configuration. With embedded-media consent on, external media stays behind a click-to-load gate until allowed.
+Some sites don't allow their pages to be embedded. Others need a change to your site's security settings (its content security policy) when you deploy. By default, videos, maps and other embeds wait until the visitor chooses to load them.
 
-Connect blocks require **Inbox → Accepting messages**. The optional **Ask where we met** question is also enabled by the Connect preset. See [Contact form](/docs/guide/contact-form) for CAPTCHA and delivery setup.
+A contact form only shows while **Accept messages** is on in the Inbox. To ask visitors where you met, turn on **Ask where you met**. The Networking form type starts with it on. See [Contact form](/docs/guide/contact-form) to set up spam protection and email alerts.
 
 ## Add and edit
 
-1. Choose **Add block**, then select a type.
-2. Enter content and use the applicable Style controls.
-3. Open **Schedule** for start/end times or **Advanced** for a validated JSON config object.
-4. Save the block.
+1. Pick a type, or use **Paste a link** to start with that. An empty page already shows both. Once your page has a block, select **Add block** first.
+2. Fill in the details and choose how it looks.
+3. Open **Schedule** if you want to set when it starts or ends. **Advanced** has the block's settings as JSON; most people never need it.
+4. Select **Save changes**.
+5. New blocks start as drafts that only you can see. When yours is ready, open its **More** menu and select **Add to page**. To add every finished draft at once, use the button above the list, such as **Add 2 drafts to page**.
 
-New blocks start as drafts. **Apply n new** above the list includes them in the saved page content. **No block drafts** means every block has been applied; it does not confirm a public deployment.
+Once a block is on your page, saving it updates your page right away. If you use static publishing, select **Publish** afterwards.
 
-On the legacy dynamic page, enabled, applied blocks appear immediately. An assets-only public page keeps its last verified revision until the header's separate **Publish** action succeeds. Check that publishing status before sharing changes.
+The preview shows drafts and changes you haven't saved. Before you have any blocks, it shows example links. If you hide every block, your page shows none.
 
-Your editor preview includes eligible drafts and unsaved edits. A saved page with all blocks disabled or hidden shows an empty page; sample links appear only when there are no saved blocks.
+## Order, hide and delete [#order-visibility-and-deletion]
 
-## Order, visibility, and deletion
+- **Order:** drag a block by its handle, or use the keyboard: focus the handle, press Space, move with the arrow keys and press Space again. You can also choose **Move up**, **Move down**, **Move to top** or **Move to bottom** in the block's **More** menu. The new order saves by itself.
+- **Hide:** use the switch on the block. Hidden blocks stay in your list.
+- **Delete:** LinkDen asks first. You can select **Undo** until you leave the page, and the block goes back where it was.
 
-Drag the grip handle to reorder, or use the keyboard drag controls; the resulting position is announced and saved. The eye control hides a block without deleting it.
+## Layout on phones and wide screens [#responsive-page-layout]
 
-Delete asks for confirmation. The toast's **Undo** restores the block at its previous position; deleted historical click records are not restored.
+Choose the layout for wide screens under **Design → Theme → Page layout**:
 
-## Responsive page layout
+- **Side by side:** your profile stays on the left while your blocks scroll on the right.
+- **Stacked:** your profile sits above your blocks.
 
-Under **Design → Theme → Page layout**:
+Phones always show one column, with each block on its own row. Older versions could show the blocks under a heading in a grid or a carousel. LinkDen still accepts those saved settings, but shows the blocks in one column.
 
-- **Side by side:** on wide pages, the profile stays sticky on the left and blocks form one full-width vertical list on the right.
-- **Stacked:** the profile appears above that same block list.
-- **Mobile:** always one column, with each block on its own row.
+For pictures, **Fit whole image** shows the whole picture, and **Crop to fill** fills the shape and trims the edges. Describe the picture for people who can't see it.
 
-Legacy saved header grid/carousel values remain accepted for compatibility. The current renderer stacks section content; headers do not create a mobile carousel or multi-column block grid.
+Your name is your page's top heading (H1). Use **Main heading** (H2) to start a section, and **Subheading** (H3) or **Small heading** (H4) inside it.
 
-For images, **Contain** keeps the whole image visible and **Cover** fills the selected aspect ratio by cropping. Use alt text to describe meaningful image content.
+## Check your page [#preview-and-the-public-page]
 
-## Preview and the public page
+On a wide screen, the preview sits beside your work and you can hide it. On a phone or a narrow window, select **Show preview**. The light and dark buttons only change the preview.
 
-The desktop preview is a collapsible plain document viewport beside the editing tools. Smaller screens use the header **Preview** action. Light/dark controls affect the preview only.
+You can scroll the preview, but links, forms and embeds don't work there. Select **View page** to try them.
 
-Scroll to review layout, but the preview is inert: links, embeds, and contact actions do not execute. Use **View live** to test actual interactions.
-
-The legacy dynamic renderer reads saved, enabled, published blocks directly. An assets-only public page instead keeps its last verified revision until the header's **Publish** action succeeds. Its scheduled changes use the configured publication scheduler and can be delayed; review the publishing status before relying on timed content.
+If you use static publishing, scheduled blocks can show up or disappear later than the time you set. Check the publishing status before you count on a time.

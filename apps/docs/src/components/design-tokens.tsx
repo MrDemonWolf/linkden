@@ -260,6 +260,14 @@ export function RadiusScale() {
 	);
 }
 
+/** The clamp() bounds of a fluid size in px. A bound may be a var() with a fallback. */
+export function clampRange(size: string, scope: Map<string, string>): string {
+	const bounds = /^clamp\(\s*([\d.]+rem)\s*,.*,\s*([\d.]+rem)\s*\)$/.exec(
+		resolveVars(size, [scope]),
+	);
+	return bounds?.[1] && bounds[2] ? `${remToPx(bounds[1])}–${remToPx(bounds[2])}` : size;
+}
+
 const TYPE_STEPS = ["h1", "h2", "body", "small", "micro"] as const;
 
 /** The fluid `text-*` roles from `@theme inline`, with the clamp() bounds in px. */
@@ -270,9 +278,7 @@ export function TypeScale() {
 			{TYPE_STEPS.map((step) => {
 				const size = theme.get(`--text-${step}`);
 				if (!size) throw new Error(`design-tokens: @theme inline no longer sets --text-${step}`);
-				const bounds = /^clamp\(\s*([\d.]+rem)\s*,.*,\s*([\d.]+rem)\s*\)$/.exec(size);
-				const range =
-					bounds?.[1] && bounds[2] ? `${remToPx(bounds[1])}–${remToPx(bounds[2])}` : size;
+				const range = clampRange(size, theme);
 				return (
 					<tr key={step}>
 						<td>

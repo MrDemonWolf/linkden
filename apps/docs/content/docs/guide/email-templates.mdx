@@ -1,33 +1,33 @@
 ---
-title: Email Templates
-description: Preview the email template used by LinkDen's contact form notifications.
+title: Message alerts
+description: Preview the email LinkDen sends you for each contact form message, and turn it on with your own Resend key.
 ---
 
-This page previews LinkDen's contact notification template, built with React Email. Authentication messages such as password reset are separate from this notification preview.
+LinkDen can email you each time a visitor sends a message. This page shows that email. Sign-in links and password resets are separate emails and aren't shown here.
 
-## Contact Notification
+## What's in it [#contact-notification]
 
-When a visitor submits your contact form, you receive a **Contact Notification** email with the full submission details:
+- The sender's name and email address
+- Their message
+- Where you met, if the form asks
+- The form's title, if it has one
 
-- Sender name and email address
-- Message content
-- Optional fields: **Where we met** (when the form asks it) and **Form** (the Connect block's title)
+If the email can't be sent within 10 seconds, LinkDen gives up and keeps the message in your Inbox. The problem goes in the server log, without your API key.
 
-The email includes a LinkDen header and a footer linking to the project. Sends time out after 10 seconds; a failure is logged without your API key and the submission is kept in the Inbox. The preview below does not send mail or verify your provider configuration.
+## Try it [#live-preview]
 
-## Live Preview
-
-Edit the fields below to see how the email renders with different content.
+Change the text to see how the email looks. This doesn't send anything, and it doesn't check your email settings.
 
 <EmailPreview />
 
-## Setting Up Email Delivery
+## Turn it on [#setting-up-email-delivery]
 
-To receive contact form emails, configure an email provider in **Settings > Email**:
+1. Open **Settings → Email**.
+2. Paste your **Resend** API key. Resend is the email service LinkDen supports.
+3. Set a from address on a domain you verified in Resend.
+4. Under **New messages**, choose **Email only** or **Inbox and email**.
+5. Select **Save changes**.
 
-1. Configure **Resend**, the supported email provider.
-2. Enter your API key.
-3. Set your "From" email address (must be verified with the provider).
-4. Under **Contact-form delivery**, choose **Email only** or **Inbox and email**.
+Then send yourself a message from your page to check that it arrives.
 
-See the [Contact Form guide](/docs/guide/contact-form) for full setup instructions.
+See [Contact form](/docs/guide/contact-form) for the rest of the setup.

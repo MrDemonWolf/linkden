@@ -1,146 +1,197 @@
 ---
-title: Appearance & Themes
-description: Customize your page's look with theme presets, custom colors, banners, dark mode, and more.
+title: Themes and design
+description: Choose a theme, then change the colors, banner, layout, share image and privacy banner.
 ---
 
-Public design lives at `/admin/design` (Theme · Banner · Branding · SEO). Changes appear in the plain page preview beside the tools; use the header **Preview** action on smaller screens. The admin's neutral light/dark theme is separate and lives in its footer.
+Everything about how your page looks is under **Design** at `/admin/design`.
 
-## At a glance
-- **Presets:** 11 themes, each with light and dark variants.
-- **Custom:** Override any color, in both light and dark.
-- **Banners:** Gradients or custom images.
-- **Social icon shape:** Circle or rounded square.
-- **Consent banner:** On by default; asks visitors before embedded media. Profile analytics collection is retired.
-- **CSS:** Full custom code support.
+## Where things are [#at-a-glance]
 
-Save the page's form with the save bar. The preview can show unsaved values; an assets-only public page changes only after a successful publication. Its light/dark preview toggle does not save a visitor color mode.
+| Section | What you can change |
+|---|---|
+| **Theme** | Theme, colors, color mode, page layout, social icon shape and custom CSS |
+| **Banner** | The image or pattern behind your photo |
+| **Branding** | Site name, logo, footer, privacy policy, privacy banner and contact card |
+| **Sharing** | How your page looks in search and when someone shares it |
+
+The preview shows your changes before you save. On a phone or a narrow window, select **Show preview** to see it. Its light and dark buttons only change the preview. Your page changes when you select **Save changes**; if you use static publishing, select **Publish** as well.
+
+The editor has colors of its own. Changing them doesn't change your page.
+
+## Themes [#theme-presets]
+
+Pick one of 11 themes under **Design → Theme**. Each has light and dark colors.
+
+| Theme | Look |
+|-------|------|
+| **Classic** | Light gray with navy and cyan |
+| **Graphite** | Cool grays with soft blue |
+| **Ocean Blue** | Deep blues |
+| **Sunset** | Warm oranges and gold |
+| **Forest** | Greens with earthy tones |
+| **Minimal** | Black, white and gray |
+| **Corporate Classic** | Business blues |
+| **Blood Moon** | Strong crimson |
+| **Hacker Terminal** | Green, and neon in dark mode |
+| **Hellfire** | Fiery orange |
+| **Abyssal** | Deep purple |
+
+In dark mode, every theme uses the same dark gray background, cards and text, with its own main and accent colors. If you want a colored dark page, set a **Background** under [Custom colors](#custom-colors). It changes light mode too.
+
+Picking a theme clears your custom colors, so you see the theme as it was designed. You can undo that.
+
+## Custom colors
+
+Change one color and keep the rest of the theme:
+
+- **Primary:** buttons and links
+- **Secondary:** supporting parts
+- **Accent:** highlights
+- **Background:** the page behind everything
+
+Your colors are used in light **and** dark mode. Leave one blank to use the theme's color. Colors you set in an older version stay until you clear them.
+
+LinkDen warns you when text would be hard to read on your background. Check both modes in the preview.
+
+## Color mode
+
+**Color mode for new visitors** sets what people see first:
+
+- **Light:** always light
+- **Dark:** always dark
+- **System:** matches the visitor's device. This is the default. Chrome and similar browsers start in the right mode; others switch as soon as the page loads.
 
 ## Page layout
 
-Under **Theme → Page layout**, choose **Side by side** for a sticky profile on the left and one vertical block list on the right, or **Stacked** for the profile above the blocks. Mobile always stacks the profile and each block in one column. Saved header grid/carousel settings no longer create cramped multi-column sections.
+This only changes wide screens. Phones always show your profile above one column of blocks.
 
----
+- **Side by side** keeps your profile on the left while your blocks scroll on the right.
+- **Stacked** puts your profile above your blocks.
 
-## Theme Presets
+## Social icon shape
 
-Pick from **11 built-in themes**. Each has a Light and a Dark palette; your color mode picks between them.
+Choose **Circle** or **Rounded square** for the icons under your bio.
 
-| Theme | Vibe |
-|-------|------|
-| **Classic** | Clean and minimal with bright backgrounds |
-| **Graphite** | Sleek dark theme with subtle contrasts |
-| **Ocean Blue** | Deep blues inspired by the ocean |
-| **Sunset** | Warm oranges and golden tones |
-| **Forest** | Natural greens with earthy warmth |
-| **Minimal** | Ultra-clean with monochrome palette |
-| **Corporate Classic** | Professional blue tones for business |
-| **Blood Moon** | Bold crimson with dramatic contrasts |
-| **Hacker Terminal** | Matrix-inspired neon green on black |
-| **Hellfire** | Fiery orange with blazing intensity |
-| **Abyssal** | Deep purple with mysterious depth |
+## Profile and banner [#banners--profile]
 
-> **Tip:** Click any card to apply. Picking a preset clears your custom color overrides.
+- **Photo, name and bio** are under **Page → Profile**. You can crop your photo. With no photo, your page shows your initials. Your name can be up to 50 characters and your bio up to 300.
+- **The check mark by your name** is under **Design → Theme**. It's decoration in your theme's main color. LinkDen doesn't check who you are.
+- **The banner** is the strip behind your photo, under **Design → Banner**. Turn on **Show banner**, then pick one or upload your own.
 
----
+### Banner types
 
-## Custom Colors
+- **Patterns.** Midnight, Carbon Fiber, Grain Dark, Ember Glow, Wolf Shadow and Void Rift have their own colors. The rest use your theme's colors. Moving banners have a pause button and stay still for visitors who ask their device for less motion.
+- **Your image.** Upload a picture up to 5 MB and crop it.
 
-Override individual colors on top of any preset.
-- **Primary:** Buttons & Links.
-- **Secondary:** Supporting elements.
-- **Accent:** Highlights.
-- **Background:** Page background.
+## Search and sharing [#title-description-and-share-image]
 
-> **Note:** Overrides apply in **both light and dark mode**. Leave a field empty to use the preset's own color in each mode. Colors saved with an older version stay pinned until you clear them.
+**Design → Sharing** sets what people see before they open your page.
 
----
+- **Title:** if you leave it blank, your name is used. Without a name, it's "Links".
+- **Description:** if you leave it blank, your bio is used. Without a bio, it's "Links from Ada, all on one page." with your own name. Without a name, it's "Links, all on one page."
+- **Share image:** the picture that shows when someone shares your page. Choose **Template** and LinkDen makes one, or upload your own at 1200 × 630 pixels.
 
-## Color Mode
+A template uses your name, your bio and your page's main color. LinkDen makes text lighter or darker when it would be hard to read. Long names and bios get smaller text, and a very long bio can end with "…".
 
-Control what visitors see first.
+| Template | Look |
+|----------|------|
+| **Minimal** | Centered text on a light background. Used until you pick another. |
+| **Gradient** | A gradient in your main color |
+| **Bold** | A dark background with a bar in your main color |
+| **Profile** | A white card with your photo or initials |
+| **Doorway** | Your photo or initials in an arch, on your main color |
 
-- **Light:** Always light.
-- **Dark:** Always dark.
-- **System:** Matches their device (iOS/Android/Windows). Chromium browsers get the right mode on first paint; others switch instantly after load.
+Profile and Doorway can show PNG, JPEG and GIF photos. With any other kind, they show your initials.
 
----
+Social networks keep their own copy of a share image. Links you've already posted can show the old one for a while.
 
-## Banners & Profile
+## Branding [#branding--whitelabel]
 
-Customize the top of your page.
+**Design → Branding** sets your site name, logo, browser tab icon, footer, privacy policy and terms. The sign-in page uses the same name and logo.
 
-- **Avatar:** Upload and crop.
-- **Display Name:** 50 chars max.
-- **Bio:** 300 chars max.
-- **Verified Badge:** Toggle a blue checkmark (cosmetic).
+You can change the footer's text and link, or turn it off. LinkDen's MIT license allows that. The "Powered by LinkDen" line at the bottom of the editor has its own switch under **Settings → Account**.
 
-### Banner Types
-1. **Preset Gradients and shaders:** Adapt to your theme colors automatically. Animated shader banners freeze for visitors who prefer reduced motion and have a pause button.
-2. **Custom Image:** Upload a supported image up to 5 MiB and use the crop controls.
+[Contact card](/docs/guide/vcard) explains the **Save contact** button, which is also in this section.
 
----
+## Privacy policy and terms [#privacy-policy-and-terms]
 
-## Social Icon Shape
+**Design → Branding** has a place for your privacy policy and your terms. For each one, choose **Link** if it's on another site, or **Your own text** to write it here.
 
-Choose how social network icons appear on your public page.
+The templates are a starting point. LinkDen doesn't give legal advice. You run your site, so you're responsible for it and for what both texts say. If you aren't sure what your site needs, ask a lawyer.
 
-| Option | Description |
-|--------|-------------|
-| **Circle** | Fully round icons — clean and classic. |
-| **Rounded square** | Soft-cornered tiles — modern and app-like. |
+To start from a template:
 
-> Setting lives at `/admin/design` → **Social icon shape**.
+1. Choose **Your own text**.
+2. Select **Use the privacy policy template** or **Use the terms template**. If the box already has text, LinkDen asks before it replaces it.
+3. Look at each line that starts with a **Check** note. The note says when to keep that line. If you keep it, delete only the note. If you don't, delete the whole line. If nothing is left under a heading, delete the heading too.
+4. Then replace each part that starts with **Add** with your own words, such as your name and a contact address. Remove the brackets too. Some of these parts say you can delete the line instead.
+5. Read the rest and change what doesn't fit. For your privacy policy, compare it with [what a LinkDen site can hold](/docs/privacy-policy#data-held-by-a-self-hosted-instance).
+6. Save.
 
----
+For example, the template has this line:
 
-## Branding / Whitelabel
+> [Check: keep this line only if messages are emailed to you] Messages are emailed to the owner through Resend (https://resend.com/legal/privacy-policy). If an email can't be sent, the message is kept in the inbox. The owner keeps emailed messages for [Add how long you keep them].
 
-Control the footer on your public page. **Fully Allowed (MIT).**
+If messages are emailed to you and you keep them for a year, it becomes:
 
-- **Show footer:** On/Off.
-- **Custom Text:** Replace "Powered by LinkDen".
-- **Custom Link:** Change where it links.
+> Messages are emailed to the owner through Resend (https://resend.com/legal/privacy-policy). If an email can't be sent, the message is kept in the inbox. The owner keeps emailed messages for one year.
 
-Branding also includes the normal site logo/name, favicon, and privacy/terms documents. Sign-in uses the normal site branding; there are no separate login logo or background controls. **Settings → Account → Admin panel branding** separately controls branding in the editor footer.
+If they aren't emailed to you, delete the whole line.
 
----
+The editor counts the parts you still have to finish. If you change a text, or switch to it, and it still has square brackets when you save, LinkDen asks first, because people who open the text would see them. It doesn't ask when you save something else, such as a new logo.
 
-## Consent Banner
+The text doesn't change when you change a setting. Read it again after you turn on email for messages, a spam check or the privacy banner, or turn one off. Do the same when nightly copies go on or off, and when you start to keep your own copies.
 
-The consent banner is **on by default** and controls third-party embedded media. Profile pages and buttons are not tracked, regardless of this setting.
+Keep the line about nightly copies unless **Settings → Data** says that nightly copies are off. A warning there doesn't mean they're off, and "No nightly copy to show yet" doesn't either. LinkDen tries again the next day, and Cloudflare deletes each earlier copy about 30 days after it's made. If nightly copies were turned off less than a month ago, say that earlier copies can still be there.
 
-- **Banner on (default):** Embedded media shows a click-to-load placeholder until visitors click **Load** or allow **Embedded media**.
-- **Banner off:** Embeds load immediately. Their providers may process visitor data; review the public privacy notice before changing this setting.
+If you start the GitHub workflow **Copy the database by hand (fallback)**, add that GitHub handles the whole database while it runs, and that Cloudflare deletes that copy about 30 days after it's made. [Deploy from GitHub](/docs/self-hosting/cloudflare#github-deployment-and-backups) says more about it.
 
-Visitors can change their mind any time with the **Cookie settings** link in the footer. A choice expires after 12 months, or sooner when LinkDen changes what it asks. Escape hides the banner for the current page view without recording a choice.
+Both show on the sign-in page as soon as you save. The privacy policy also shows on your page, in the footer and by the contact form, and in the privacy banner unless the banner has its own link. If you use static publishing, your page changes when you publish.
 
-To configure it:
+## Privacy banner [#consent-banner]
 
-1. Go to `/admin/design/branding` → **Consent Banner**.
-2. Leave **Show consent banner** on unless you deliberately want embeds to load immediately.
-3. Edit the banner text and the privacy-policy link (it falls back to your branding privacy URL).
+LinkDen doesn't record visits or clicks. The privacy banner is about **embeds**: videos, maps and other content from other sites. Loading one shares the visitor's IP address with that site. The banner is on by default and asks first.
 
----
+| Your settings | What visitors see |
+|---|---|
+| Banner on, and your page has an embed | The banner, and a **Cookie settings** link at the bottom of the page. Each embed waits until the visitor loads it or allows them all. |
+| Banner on, but no embed | No banner and no link, because there's nothing to ask. Hidden blocks, drafts and blocks outside their schedule don't count. |
+| Banner on, **Embedded media** off | No banner and no link. Each embed waits for its own button, such as **Load YouTube**. |
+| Banner off | Embeds load right away, and those sites may collect data about your visitors. Check your privacy policy and your local privacy law first. |
+
+If you add an embed later, visitors who haven't chosen yet see the banner. They can change their mind with **Cookie settings**. LinkDen asks again after 12 months, or sooner if the choices change. Pressing Escape hides the banner for now and doesn't save a choice.
+
+To change it, open **Design → Branding** at `/admin/design/branding` and find **Privacy banner**:
+
+1. Leave the banner on unless you want embeds to load right away.
+2. Leave **Embedded media** on so visitors can allow them all at once.
+3. Change the banner's text and the link to your privacy policy if you like. If you leave the link blank, it uses the privacy policy from this page.
+
+Don't see the banner? Check that your page has an embed visitors can see, then check **Embedded media**. If you turned it off in an older version, it's still off.
 
 ## Custom CSS
 
-For advanced users. Add your own styles.
+If you know CSS, you can add your own styles under **Design → Theme**. They're applied after your theme, and a mistake can hide parts of your page.
 
-### Useful Classes
-- `.ld-page` - Main container.
-- `.ld-profile` - Profile section.
-- `.ld-link-block` - Link buttons.
-- `.ld-social-block` - Social icons under your profile.
-- `.ld-contact-block` - Contact (Connect) form.
-- `.ld-header-block`, `.ld-embed-block`, `.ld-image-block`, `.ld-text-block`, `.ld-divider-block`, `.ld-location-block`, `.ld-vcard-block` - The other block types.
+LinkDen removes unsafe CSS. In the editor, your styles only change the preview, and it doesn't load files from other sites. Static publishing refuses a page with custom CSS, so remove it before you publish. It also refuses images and media from other sites that it can't include.
 
-> The admin preview scopes CSS to the public page canvas and removes external fetches. The legacy public renderer applies the sanitized CSS. The static publisher rejects unresolved external media/CSS dependencies; it does not silently fetch arbitrary assets.
+### Classes [#useful-classes]
 
-### CSS Variables
+- `.ld-page`: the whole page
+- `.ld-profile`: your photo, name and bio
+- `.ld-social-block`: the icons under your bio
+- `.ld-link-block`: links
+- `.ld-contact-block`: contact form
+- `.ld-header-block`: headings
+- `.ld-vcard-block`: contact card
+- `.ld-embed-block`, `.ld-image-block`, `.ld-text-block`, `.ld-divider-block`, `.ld-location-block`: the other blocks
+
+### CSS variables
+
 `--ld-primary`, `--ld-accent`, `--ld-background`, `--ld-foreground`, `--ld-card`, `--ld-card-foreground`, `--ld-border`, `--ld-muted`, `--ld-muted-foreground`
 
 ```css
-/* Example: Gradient Background */
+/* Example: a gradient behind the page */
 .ld-page {
   background: linear-gradient(135deg, var(--ld-primary), var(--ld-accent));
 }

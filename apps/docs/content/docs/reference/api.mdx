@@ -1,22 +1,24 @@
 ---
-title: API Reference
-description: Architecture overview and endpoint reference for LinkDen's tRPC API.
+title: API reference
+description: How LinkDen's tRPC API fits together, how it checks who is signed in, and what each call does.
 ---
 
-LinkDen's API is built with [tRPC](https://trpc.io/) v11 on [Hono](https://hono.dev/), running on Cloudflare Workers. Every call is end-to-end type-safe -- no code generation required.
+This page is for people who write code against LinkDen. You don't need it to run a page.
 
-## Architecture
+The API uses [tRPC](https://trpc.io/) v11 on [Hono](https://hono.dev/) and runs on Cloudflare Workers. Types are shared from the server to the client, so there's no code to generate.
+
+## How it fits together [#architecture]
 
 ```
-Next.js Frontend (apps/web)
+Next.js web app (apps/web)
        |
-       | tRPC Client (HTTP requests)
+       | tRPC client (HTTP requests)
        |
        v
-Hono Server (apps/server)
+Hono server (apps/server)
        |
-       |-- Better Auth (session validation)
-       |-- tRPC Router (packages/api)
+       |-- Better Auth (checks who is signed in)
+       |-- tRPC router (packages/api)
        |
        v
 Drizzle ORM (packages/db)
@@ -27,203 +29,205 @@ Drizzle ORM (packages/db)
 Cloudflare D1 (SQLite)
 ```
 
-- **Hono** -- API request handling on Cloudflare Workers.
-- **tRPC v11** -- End-to-end type safety. Router definitions live in `packages/api`.
-- **Better Auth** -- Email/password authentication. Session cookies validated on protected procedures.
-- **Drizzle ORM** -- Type-safe SQL for Cloudflare D1. Schema lives in `packages/db/src/schema/`.
+- **Hono** takes the requests on Cloudflare Workers.
+- **tRPC v11** shares types from end to end. The routers are in `packages/api`.
+- **Better Auth** handles sign-in and checks the session cookie on protected calls.
+- **Drizzle ORM** writes typed SQL for D1. The schema is in `packages/db/src/schema/`.
 
-The web app shares an API transport: a private Cloudflare service binding when available, or a validated loopback transport for local development. The opt-in split topology publishes profile HTML, media, vCards, and OG images separately as static artifacts. Visiting that static profile does not fetch this API or probe the admin session.
+On Cloudflare, the web app reaches the API over a private service binding. On your computer it uses a checked local address. With static publishing, your page, images, contact cards and share images are separate files. A visit to that page never calls this API or checks whether you're signed in.
 
 ## Authentication
 
-LinkDen uses [Better Auth](https://www.better-auth.com/) with email/password sign-in, optional TOTP two-factor and an optional magic link. Auth routes live under `/api/auth/*`.
+[Better Auth](https://www.better-auth.com/) handles email and password sign-in, two-factor sign-in (TOTP) and email sign-in links. Its routes are under `/api/auth/*`.
 
-### Session Flow
+### Session flow
 
-1. Create an admin account during first-time setup at `/admin/setup`. Until one exists, `/` and `/admin/login` redirect there; whoever finishes setup first becomes the admin.
-2. Sign in at `/admin/login`. With two-factor on, Better Auth answers the password step with `twoFactorRedirect` and the login page asks for a TOTP or backup code.
-3. Better Auth issues a secure session cookie, sent with every API request to authenticate protected procedures.
+1. Make the account at `/admin/setup`. Until it exists, `/` and `/admin/login` redirect there. The first person to create an account owns the site.
+2. Sign in at `/admin/login`. With two-factor sign-in on, Better Auth answers the password step with `twoFactorRedirect`, and the page asks for a code or a backup code.
+3. Better Auth sets a session cookie that scripts on the page can't read (`HttpOnly`). On an `https` address it's also `Secure`; on local `http` it isn't. The browser sends it with every API call, and protected calls check it.
 
-### Environment Variables
+### Environment variables
 
 | Variable | Description |
 |----------|-------------|
-| `BETTER_AUTH_SECRET` | Secret key for session signing (32+ characters outside localhost, or auth answers 503) |
-| `BETTER_AUTH_URL` | Browser-facing auth origin; recommended local value `http://localhost:3001` |
-| `CORS_ORIGIN` | Trusted origin for the frontend |
-| `NEXT_PUBLIC_SERVER_URL` | Browser-facing API origin; recommended local value `http://localhost:3001` |
-| `INTERNAL_SERVER_URL` | Standalone web bridge/server-side transport; locally `http://127.0.0.1:3000` |
+| `BETTER_AUTH_SECRET` | Signs sessions. Always needed. It must have 32 or more characters, except over plain HTTP on your own computer (`localhost`, `127.0.0.1` or `[::1]`). Otherwise sign-in answers 503 |
+| `BETTER_AUTH_URL` | The address the browser uses to sign in; on your computer, `http://localhost:3001` |
+| `CORS_ORIGIN` | The editor's address |
+| `NEXT_PUBLIC_SERVER_URL` | The address the browser uses for API calls; on your computer, `http://localhost:3001` |
+| `INTERNAL_SERVER_URL` | How the web app reaches the API on your computer: `http://127.0.0.1:3000` |
 
-The recommended local setup keeps page, auth, and browser API requests on port 3001. The web bridge forwards to the actual API listener on port 3000, where `/api/health` can be checked directly.
+On your computer, use port 3001 for the page, sign-in and API calls. The web app passes them to the API on port 3000, where you can open `/api/health` directly.
 
-Generate a secret with: `openssl rand -base64 32`
+Make a secret with `openssl rand -base64 32`.
 
-> **Tip:** If you hit 401 errors, double-check that `CORS_ORIGIN` matches your frontend URL exactly -- including protocol, no trailing slash.
+> **Getting 401 errors?** Check that `CORS_ORIGIN` matches the editor's address exactly, with `http://` or `https://` and no slash at the end.
 
 ### Request rules
 
-- Write requests to `/trpc/*` and `/api/upload` must pass trusted-origin/Fetch Metadata checks (403 otherwise), independently of CORS.
-- Actual body bytes are capped at 64 KiB for auth, 1 MiB for ordinary tRPC, and 16 MiB only when every call in the batch is `backup.*`. A mixed batch uses the 1 MiB cap. Understated Content-Length does not bypass counting.
-- Batched requests (`/trpc/a,b?batch=1`) may contain at most 20 calls. Contact submissions and retired `public.trackView`/`public.trackClick` requests are rate limited **per call**, so a batch spends one token for each. Retired collectors return NOT_FOUND and write no new activity.
-- Errors never include stack traces; unexpected failures return "Internal server error".
+- Requests that change something at `/trpc/*` and `/api/upload` get a 403 if they come from another website. An `Origin` header must match `CORS_ORIGIN` or the API's own address. Without one, `Sec-Fetch-Site` must be `same-origin` or `none`. A request with neither header passes. CORS is separate.
+- The server counts the bytes it receives: 64 KiB for sign-in, 1 MiB for normal tRPC calls, and 16 MiB for a signed-in request when every call in the batch is `backup.*`. A mixed batch, or one without a session, gets 1 MiB. A false `Content-Length` doesn't get around the limit.
+- A batch (`/trpc/a,b?batch=1`) can have up to 20 calls. Contact messages and the old `public.trackView` and `public.trackClick` calls are rate limited **per call**, so each one in a batch counts. The old tracking calls return `NOT_FOUND` and save nothing.
+- Errors never include a stack trace. Anything unexpected returns "Internal server error".
 
 ---
 
-## Endpoint Reference
+## Endpoint reference
 
-All procedures use `/trpc/<router>.<procedure>`. **Public** procedures need no auth in the legacy serving mode. **Protected** procedures require a valid session cookie. Split-mode external ingress blocks legacy public API access; the admin's private binding remains available. The dedicated public contact action is separate.
+Calls use `/trpc/<router>.<procedure>`. **Protected** calls need a valid session cookie. **Public** calls don't. With static publishing, the API has no public address except the optional contact one; the editor still reaches everything over its private binding.
 
 ### Blocks
 
-Manage content blocks on your page. New blocks start as drafts. `publishAll` marks them eligible for published content; it does not deploy a static revision. The legacy renderer reads saved changes directly, while assets-only publication requires `publication.request` and a verified result.
+New blocks start as drafts unless you send a `status`. `publishAll` puts drafts on the page. In the direct setup, visitors see that right away. With static publishing, they see it after `publication.request` finishes and the new version is checked.
 
 | Procedure | Type | Auth | Description |
 |-----------|------|------|-------------|
 | `blocks.list` | Query | Protected | All blocks ordered by `(position, createdAt, id)` |
-| `blocks.create` | Mutation | Protected | Create a block. The server appends it at the end (`MAX(position)+1`) unless it is an Undo re-insert, which goes back to its old slot |
-| `blocks.update` | Mutation | Protected | Update by ID, validating the resulting type/config and embed provider together |
-| `blocks.delete` | Mutation | Protected | Delete a block by ID (its click history is deleted too) |
-| `blocks.reorder` | Mutation | Protected | Batch update block positions (max 500) |
-| `blocks.toggleEnabled` | Mutation | Protected | Toggle block visibility |
-| `blocks.publishAll` | Mutation | Protected | Include every draft block in published source content |
-| `blocks.hasDraft` | Query | Protected | `{ hasDraft }`: whether any block is unpublished |
+| `blocks.create` | Mutation | Protected | Create a block. Without a `status` it's a draft and goes at the end (`MAX(position)+1`), whatever `position` you send. With `status` set to `draft` or `published` it keeps that status and goes at your `position`; the editor uses this to undo a delete |
+| `blocks.update` | Mutation | Protected | Update by ID. Checks the type, config and embed service together. Send `base`, the values you started from for exactly the fields you change, and it answers `CONFLICT` if any of them changed since |
+| `blocks.delete` | Mutation | Protected | Delete a block by ID, with its old click records |
+| `blocks.reorder` | Mutation | Protected | Change up to 500 block positions |
+| `blocks.toggleEnabled` | Mutation | Protected | Show or hide a block |
+| `blocks.publishAll` | Mutation | Protected | Put drafts on the page: the ones in `{ ids?: string[] }`, or every draft. Leaves unfinished drafts alone. Returns `{ success, published, skipped }` |
+| `blocks.hasDraft` | Query | Protected | `{ hasDraft }`: whether any block is a draft |
 
 ### Settings
 
-Manage site-wide key-value configuration. Every key and value is checked against the settings registry; secret values are masked when read.
+Settings are saved as keys and values for the whole site. Each one is checked against a list of known settings. Secrets are masked when you read them.
 
 | Procedure | Type | Auth | Description |
 |-----------|------|------|-------------|
-| `settings.get` | Query | Protected | Get a single setting by key |
+| `settings.get` | Query | Protected | Get one setting by key |
 | `settings.getAll` | Query | Protected | Get all settings as a key-value map |
-| `settings.update` | Mutation | Protected | Upsert a single key-value pair |
-| `settings.updateBulk` | Mutation | Protected | Upsert multiple key-value pairs in one atomic batch |
+| `settings.update` | Mutation | Protected | Add or change one setting |
+| `settings.updateBulk` | Mutation | Protected | Add or change several settings in one step; all of them save or none do |
 
 ### Forms (Inbox)
 
-Contact form submissions. Filters: `isRead?: boolean`, `blockId?: string`.
+Messages from the contact form. Filters: `isRead?: boolean`, `blockId?: string`.
 
 | Procedure | Type | Auth | Description |
 |-----------|------|------|-------------|
-| `forms.list` | Query | Protected | Newest first, paged with `limit` (1-100, default 50) and `offset`, plus the filters |
+| `forms.list` | Query | Protected | Newest first, with `limit` (1 to 100, default 50) and the filters. For the next page, send the last message as `before: { createdAt, id }`. `offset` still works |
+| `forms.get` | Query | Protected | One message by ID, or `null` |
+| `forms.quota` | Query | Protected | `{ limit, reached, resetsAt }` for the daily message limit |
 | `forms.count` | Query | Protected | `{ total }` for the same filters, so "n of total" matches the list |
-| `forms.markRead` | Mutation | Protected | Mark a submission as read |
-| `forms.markUnread` | Mutation | Protected | Mark a submission as unread |
-| `forms.delete` | Mutation | Protected | Delete a submission |
-| `forms.markAllRead` | Mutation | Protected | Mark every submission as read |
-| `forms.deleteMultiple` | Mutation | Protected | Delete up to 100 submissions by ID |
-| `forms.unreadCount` | Query | Protected | Count of unread submissions |
+| `forms.markRead` | Mutation | Protected | Mark one message as read |
+| `forms.markUnread` | Mutation | Protected | Mark one message as unread |
+| `forms.setRead` | Mutation | Protected | Mark 1 to 100 messages as read or unread: `{ ids, isRead }` |
+| `forms.markAllRead` | Mutation | Protected | Mark every message as read, or those from one form with `{ blockId }` |
+| `forms.delete` | Mutation | Protected | Delete one message |
+| `forms.deleteMultiple` | Mutation | Protected | Delete up to 100 messages by ID |
+| `forms.unreadCount` | Query | Protected | How many messages are unread |
 
 ### Analytics
 
-The `analytics.*` queries read historical profile records. They do not indicate current collection.
+LinkDen no longer records visits or clicks. The `analytics.*` calls read [old records](#historical-analytics-queries). `analytics.overview` also counts the blocks and messages you have now.
 
-### Publication
+### Publishing [#publication]
 
-| Procedure | Type | Auth | Purpose |
+| Procedure | Type | Auth | Description |
 | --- | --- | --- | --- |
-| `publication.status` | Query | Protected | Availability, verified last-good receipt, current revision, failure/recovery state, scheduler status, and limits |
-| `publication.request` | Mutation | Protected | Freeze saved public source and request an authorized publication; deduplicate unchanged work and bound build frequency |
+| `publication.status` | Query | Protected | The setup (`mode` is `"direct"` or `"static"`), whether you can publish, the live and latest versions, failures, whether recovery is needed, the schedule and the limits |
+| `publication.request` | Mutation | Protected | Take a copy of the saved page and ask for it to be published. Does nothing new if the page hasn't changed, and limits how often you can publish |
 
-Publication is disabled by default until an approved target and runner are configured. A saved draft is not a live receipt. The publisher stages immutable assets, verifies activation, and retains last-good recovery; cloud adapter and routing proof still require the designated environment. Scheduled jobs use the approved frozen source, never fresh mutable authoring data.
+Publishing is off until you set up static publishing. A saved draft isn't a published page. The publisher uploads the files, makes them live, checks them over HTTP and keeps the last good version to go back to. Scheduled runs use the copy you published and never read newer edits. See [Static publishing](/docs/self-hosting/cloudflare#split-deployment-and-public-publication).
 
-### Historical analytics queries
+### Old visit and click records [#historical-analytics-queries]
 
-Page views and clicks. Every query takes `{ period: "7d" | "30d" | "90d" | "all" }` (default `"7d"`). Daily buckets follow the admin's timezone setting.
+Each call takes `{ period: "7d" | "30d" | "90d" | "all" }` (default `"7d"`). A period ends now. Days follow the time zone in your account settings, with the UTC offset it has today, so before a daylight saving change a record from within an hour of midnight can count for the day beside it.
 
 | Procedure | Type | Auth | Description |
 |-----------|------|------|-------------|
-| `analytics.overview` | Query | Protected | Total views and clicks for the period |
-| `analytics.viewsOverTime` | Query | Protected | Daily view counts |
-| `analytics.clicksOverTime` | Query | Protected | Daily click counts |
-| `analytics.topLinks` | Query | Protected | Top 10 links by clicks |
-| `analytics.referrers` | Query | Protected | Top 10 referrer hostnames |
-| `analytics.countries` | Query | Protected | Top 20 countries by views |
+| `analytics.overview` | Query | Protected | `totalViews` and `totalClicks` for the period, and `previousViews` and `previousClicks` for the one before it (0 with `"all"`). `activeLinks` is every published block that isn't hidden, of any type, including scheduled ones. `totalConnections` is the messages in the Inbox from the period |
+| `analytics.viewsOverTime` | Query | Protected | Views per day |
+| `analytics.clicksOverTime` | Query | Protected | Clicks per day |
+| `analytics.topLinks` | Query | Protected | The 10 links with the most clicks |
+| `analytics.referrers` | Query | Protected | The 10 sites that sent the most visitors |
+| `analytics.countries` | Query | Protected | The 20 countries with the most views |
 
 ### Social
 
-Social network links shown under the profile.
+The social links under the bio.
 
 | Procedure | Type | Auth | Description |
 |-----------|------|------|-------------|
 | `social.list` | Query | Protected | List saved networks |
-| `social.updateBulk` | Mutation | Protected | Create, update or remove networks in one batch |
+| `social.updateBulk` | Mutation | Protected | Add, change or remove networks in one step. Takes a list, or `{ changes, order }`, where `order` lists the network slugs as the page should show them |
 
 ### Wallet
 
-Configure and sign Apple Wallet passes. The `.pkpass` itself is downloaded from `GET /api/admin/wallet-pass` (session required).
+Set up and sign the Apple Wallet pass. The `.pkpass` file comes from `GET /api/admin/wallet-pass`, which needs a session.
 
 | Procedure | Type | Auth | Description |
 |-----------|------|------|-------------|
-| `wallet.getConfig` | Query | Protected | Get wallet settings |
-| `wallet.updateConfig` | Mutation | Protected | Update wallet settings (fields validated per section; an empty field key is rejected with its section and number) |
-| `wallet.getSigningStatus` | Query | Protected | Which signing items are configured **and loadable** |
-| `wallet.getSigningKeys` | Query | Protected | Saved Team ID / Pass Type ID and whether each key is saved (never the key material) |
-| `wallet.updateSigningKeys` | Mutation | Protected | Save signing material (raw or base64-wrapped PEM, base64 DER certs); unloadable material is rejected with `BAD_REQUEST` |
-| `wallet.generatePreview` | Query | Protected | Pass content as the signer would build it |
+| `wallet.getConfig` | Query | Protected | Get the pass settings |
+| `wallet.updateConfig` | Mutation | Protected | Change the pass settings. Each section's fields are checked, and an empty field key is refused with its section and number |
+| `wallet.getSigningStatus` | Query | Protected | Which signing items are set **and can be used**, where each one comes from, and in `problem` why one can't be used |
+| `wallet.getSigningKeys` | Query | Protected | The saved Team ID and pass type ID, and whether each key is saved (never the key) |
+| `wallet.updateSigningKeys` | Mutation | Protected | Save signing files (PEM, base64 PEM or base64 DER certificates). A file that can't be loaded gets `BAD_REQUEST` |
+| `wallet.generatePreview` | Query | Protected | The pass content as the signer would build it |
 
 ### vCard
 
-The global vCard (Design → Branding). The public download is `GET /api/vcard` (`?block=<id>` for a vCard block's card).
+The contact card in Design → Branding. Visitors download it from `GET /api/vcard`, with `?block=<id>` for a contact card block.
 
 | Procedure | Type | Auth | Description |
 |-----------|------|------|-------------|
-| `vcard.getConfig` | Query | Protected | Get the vCard toggle and data |
-| `vcard.updateConfig` | Mutation | Protected | Update the vCard toggle and fields |
+| `vcard.getConfig` | Query | Protected | Get the switch and the details |
+| `vcard.updateConfig` | Mutation | Protected | Change the switch and the details |
 
 ### Backup
 
-Import and export data.
-
 | Procedure | Type | Auth | Description |
 |-----------|------|------|-------------|
-| `backup.export` | Query | Protected | Export blocks, non-secret settings, social networks and contact messages; includes `notes` and referenced image keys, not image files |
-| `backup.import` | Mutation | Protected | Import a backup in `"merge"` or `"replace"` mode in one atomic batch. Replace keeps secret settings, upserts blocks in place (removing ones missing from the backup) and deletes only messages absent from the backup. Accepts ISO or epoch-ms dates; caps: 500 blocks, 500 settings, 5,000 messages on the wire (newest 500 written). Returns counts plus `skipped.{blocks, socialNetworks, settings, contactSubmissions}` |
-| `backup.importLinkStack` | Mutation | Protected | Import a LinkStack export (http(s) links appended after existing blocks, profile, matching theme preset) |
+| `backup.export` | Query | Protected | Export blocks, settings without secrets, social links and messages. Includes `notes` and a list of the images in use, not the image files |
+| `backup.nightlyStatus` | Query | Protected | The state of the nightly database copy (`off`, `waiting`, `running`, `ok`, `failed`, `too-large`, `missed` or `gone`), the time, size and file name of the last copy, and when the last, missed and next runs are |
+| `backup.import` | Mutation | Protected | Import a backup in `"merge"` or `"replace"` mode, in one step that fully works or changes nothing. Replace changes only the parts of `data` you send. It keeps secret settings, updates matching blocks in place, and deletes the blocks, other settings, social links and messages the backup doesn't have, and social links with an empty address in it. Data in the wrong shape, such as a message with an invalid email address, fails the whole call and saves nothing from it. A block, setting or social link it can't use is skipped and the stored one keeps its content, but a skipped block moves to its place in the backup, and email sign-in links go off if they can't be turned on. Takes ISO or epoch-ms dates. Limits: 500 blocks, 500 settings, 500 social links and 5,000 messages sent (the newest 500 are saved). To restore more messages, send them in groups of 500 with `"merge"`; sending one twice adds nothing. Returns counts and `skipped.{blocks, socialNetworks, settings, contactSubmissions}` |
+| `backup.importLinkStack` | Mutation | Protected | Import a LinkStack export: `http(s)` links after your existing blocks, the profile, and the theme if one matches |
 
-Backup exports do not include publication receipts, signing secrets, or uploaded file bytes.
+A backup leaves out published versions, signing secrets and the image files.
 
 ### Danger
 
-Destructive resets from Settings → Data. Both are audited and run as one atomic batch.
+These delete things for good. They're under Settings → Data. Each one deletes in one step that fully works or changes nothing. After deleting content, LinkDen tries to add a line to the activity log. A reset empties that log and adds no line.
 
 | Procedure | Type | Auth | Description |
 |-----------|------|------|-------------|
-| `danger.deleteAllContent` | Mutation | Protected | Delete blocks, historical analytics and messages; revoke approved scheduled source while preserving an uncertain in-flight activation; keeps account, settings, social links  |
-| `danger.resetEverything` | Mutation | Protected | Wipe every table (including the audit log and the admin account); the client then signs out and returns to setup |
+| `danger.deleteAllContent` | Mutation | Protected | Delete blocks, old visit and click records, messages, and the saved copies of versions that publishing no longer needs. Cancels scheduled publishing and any version waiting to publish. Keeps the last version LinkDen checked and found live, any version being recovered, any unfinished version that started publishing no more than a day ago, the account, settings and social links |
+| `danger.resetEverything` | Mutation | Protected | Empty every table, including the activity log and the account. The browser then signs out and goes to setup |
 
 ### Version
 
 | Procedure | Type | Auth | Description |
 |-----------|------|------|-------------|
-| `version.checkUpdate` | Query | Protected | Compare `version.json` with the latest GitHub release. Input `{ force?: boolean }`. Returns `status: "ok" \| "unavailable"` and a `reason` when unavailable. Cached per isolate (6h after success, 10 min after failure); `force` skips the cache but reuses an answer fetched in the last 60s |
+| `version.checkUpdate` | Query | Protected | Compare `version.json` with the latest GitHub release. Input `{ force?: boolean }`. Returns `status: "ok" \| "unavailable"`, with a `reason` when unavailable. Each Worker isolate remembers the answer for 6 hours, or 10 minutes after a failure; `force` skips that but reuses an answer from the last 60 seconds |
 
 ### Public
 
-Legacy public-facing procedures. They are not a public fallback for an assets-only deployment.
+These serve visitors in the direct setup. A static page doesn't use them.
 
 | Procedure | Type | Description |
 |-----------|------|-------------|
-| `public.getPage` | Query | Full page data: profile, published blocks, theme, public settings, `captchaProvider` and `captchaSiteKey` (never the secret) |
-| `public.submitContact` | Mutation | Submit the contact form. Input: `firstName`, `lastName`, `email`, `consent: true`, optional `message`, `whereMet`, `blockId`, `blockTitle`, `captchaToken`, and a `website` honeypot that must stay empty. Rate limited per call |
-| `public.trackView` | Mutation | Retired: bounded legacy inputs return NOT_FOUND; no new records |
-| `public.trackClick` | Mutation | Retired: bounded legacy inputs return NOT_FOUND; no new records |
-| `public.hasUsers` | Query | Whether an admin account exists |
-| `public.getSetupStatus` | Query | Setup complete, email configured, magic-link availability, and normal site branding for sign-in |
+| `public.getPage` | Query | Everything on the page: profile, blocks, theme, public settings, `captchaProvider` and `captchaSiteKey` (never the secret) |
+| `public.submitContact` | Mutation | Send a contact message. Input: `firstName`, `lastName`, `email`, `consent: true`, optional `message`, `whereMet`, `blockId`, `blockTitle`, `captchaToken`, and a hidden `website` field that must stay empty. Rate limited per call |
+| `public.trackView` | Mutation | No longer used. Returns `NOT_FOUND` and saves nothing |
+| `public.trackClick` | Mutation | No longer used. Returns `NOT_FOUND` and saves nothing |
+| `public.hasUsers` | Query | Whether the account exists |
+| `public.getSetupStatus` | Query | Whether setup is done, whether email is set up, whether sign-in links can be used, and the site name, logo, privacy policy and terms for the sign-in page. It doesn't test that email arrives |
 
-All input is validated with shared Zod schemas from `packages/validators`.
+All input is checked with Zod schemas. The shared ones are in `packages/validators`, and some are beside their procedure in `packages/api/src/routers`.
 
 ### REST routes on the API Worker
 
 | Route | Auth | Description |
 |-------|------|-------------|
-| `GET /api/health` | Public | D1 check, version, email and auth state (`503` when degraded) |
-| `POST /api/upload` | Protected | Multipart `file`, `purpose`, optional unsaved `replaces`; valid Content-Length required; 5 MiB file + 16 KiB framing cap; returns `{ publicUrl: "/api/images/..." }` |
-| `GET /api/images/*` | Public | Serve an uploaded image |
-| `GET /api/vcard` | Public | vCard download (`?block=<id>` optional) |
-| `GET /api/admin/wallet-pass` | Protected | Signed `.pkpass` download |
-| `POST /api/contact` | Exact public profile origin; no account credentials | Optional explicit public action; CAPTCHA required, actual 64 KiB body cap, shared 100-reservation UTC daily quota |
+| `GET /api/health` | Public | Checks D1 and reports the version, email and sign-in state (`503` when something is wrong) |
+| `POST /api/upload` | Protected | Multipart `file`, `purpose` and an optional `replaces` for an upload you haven't saved. Needs a valid `Content-Length`. Up to 5 MiB, plus 16 KiB for the form. Returns `{ publicUrl: "/api/images/..." }` |
+| `GET /api/images/*` | Public | An uploaded image |
+| `GET /api/vcard` | Public | The contact card (`?block=<id>` optional) |
+| `GET /api/admin/wallet-pass` | Protected | The signed `.pkpass` file |
+| `POST /api/contact` | Your page's exact address; no sign-in details | Optional, for static publishing. Needs a CAPTCHA, takes up to 64 KiB and shares the limit of 100 messages per UTC day |
 
-In split mode the legacy routes above are reachable through the private admin transport, not an alternate public API hostname. Only an explicitly configured contact action is allowed through public ingress. Existing assets-only profiles serve bundled images/vCards and do not rely on `/api/images/*` or `/api/vcard` per visit.
+With static publishing, these routes work only through the editor's private connection, apart from the contact address if you set one. A published page has its own copies of images and contact cards, so visits don't use `/api/images/*` or `/api/vcard`.
 
-Upload replacements never delete a saved referenced object immediately. The editor saves the relative upload path as returned, and image fields accept that path or an external HTTP(S) URL. Migration `0011` rewrote older absolute upload URLs to paths; public renderers reduce any remaining one to its path, and the publication compiler resolves upload paths against the public origin. See [Security](/docs/guide/security#uploads-and-media) for cleanup and validation behavior.
+Replacing an image never deletes a saved one right away. The editor saves the path an upload returns, and image fields take that path or an `http(s)` address. Migration `0011` changed older full addresses to paths, and your page shortens any that are left. When you publish, paths are resolved against your page's address. See [Security](/docs/guide/security#uploads-and-media) for checks and cleanup.

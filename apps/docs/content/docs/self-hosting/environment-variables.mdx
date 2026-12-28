@@ -1,32 +1,33 @@
 ---
-title: Environment Variables
-description: Deployment, split publication and local development configuration.
+title: Environment variables
+description: Every setting that goes in a file or in GitHub, what it does and when you need it.
 ---
 
+These are the settings LinkDen needs before it starts. Everything else is in the editor; see [where to find each setting](/docs/getting-started/configuration#find-the-right-setting).
 
-Copy `.env.example` as a starting point, then configure the intended environment. Its local HTTP examples are not production values.
+For a deploy, copy the example file and change its values. If you already have `packages/infra/.env`, this command leaves it as it is. The example uses addresses for your own computer, which won't work for a live site.
 
 ```bash
-cp .env.example packages/infra/.env
+cp -n .env.example packages/infra/.env
 ```
 
-Deployments read `packages/infra/.env` or CI values. Alchemy development also loads app-specific `.env` files; standalone Wrangler reads `apps/server/.dev.vars`, and standalone Next.js uses `apps/web/.env.local`. Do not rely on a development-only file to configure a deployment.
+A deploy reads `packages/infra/.env`, or the values you set in GitHub. On your own computer, Alchemy also reads the `.env` files in `apps/web` and `apps/server`. If you run the API and web app on their own, they read `apps/server/.dev.vars` and `apps/web/.env.local`. A deploy ignores those development files.
 
-## Required app configuration
+## Always needed [#required-app-configuration]
 
-| Variable | Purpose |
+| Variable | What it is |
 |----------|---------|
-| `BETTER_AUTH_SECRET` | Session/auth secret. Generate a separate random value with `openssl rand -base64 32`; deployment requires at least 32 characters and rejects the public default. |
-| `BETTER_AUTH_URL` | Bare origin the browser uses for authentication. |
-| `CORS_ORIGIN` | Exact admin/browser origin, including protocol and port where applicable; no trailing slash. |
-| `NEXT_PUBLIC_SERVER_URL` | Bare browser API origin (no path or trailing slash), baked into the web build. |
-| `NEXT_PUBLIC_SITE_URL` | Public profile origin used for metadata, sitemap and links; baked into the web build. |
+| `BETTER_AUTH_SECRET` | The secret that protects sign-in. Make one with `openssl rand -base64 32`. A deploy needs at least 32 characters and refuses the well-known default. |
+| `BETTER_AUTH_URL` | The address your browser uses to sign in, with no path. |
+| `CORS_ORIGIN` | The editor's exact address, with the port if there is one and no slash at the end. It starts with `https://` on a live site; on your computer it's `http://localhost:3001`. |
+| `NEXT_PUBLIC_SERVER_URL` | The address your browser uses for API calls, with no path and no slash at the end. It's built into the web app. |
+| `NEXT_PUBLIC_SITE_URL` | Your page's address, used for links, the sitemap and sharing. It's built into the web app. |
 
-Deploy validation requires HTTPS URLs and matching mode-specific origins. A missing/unsafe auth secret disables protected routes and reports `auth: "misconfigured"` through health checks. Restarting or redeploying with a different auth secret invalidates existing sessions.
+A deploy needs HTTPS addresses that match each other. If the secret is missing or unsafe, sign-in and the editor are off, and `/api/health` reports `auth: "misconfigured"`. If you change the secret later, everyone is signed out.
 
-### Legacy serving (default)
+### Direct setup, the default [#legacy-serving-default]
 
-`LINKDEN_SERVING_MODE` defaults to `legacy`. All four URL values use the web origin, including a `workers.dev` deployment without a custom domain. Browser requests use the web Worker's API bridge/service binding rather than the API Worker's separate hostname.
+`LINKDEN_SERVING_MODE` is `legacy` unless you change it. All four addresses are your site's address, with or without your own domain. Never use the API Worker's own address.
 
 ```bash
 LINKDEN_SERVING_MODE=legacy
@@ -37,112 +38,129 @@ NEXT_PUBLIC_SERVER_URL=https://links.example.com
 NEXT_PUBLIC_SITE_URL=https://links.example.com
 ```
 
-`SITE_DOMAIN` is optional in legacy mode. When present, Alchemy attaches the web custom hostname and the API's `/api/*` and `/trpc/*` routes there, and all four URL values must be `https://SITE_DOMAIN`. When unset, the site, admin included, runs on the web Worker's `workers.dev` origin, and the auth, CORS and API values must equal `NEXT_PUBLIC_SITE_URL`. See [Custom Domain](/docs/self-hosting/custom-domain) before changing DNS or existing routes.
+`SITE_DOMAIN` is optional. With it, the deploy connects that domain to the web Worker, sends `/api/*` and `/trpc/*` to the API Worker, and expects all four addresses to be `https://` plus that domain. Without it, your page and the editor run on the web Worker's `workers.dev` address, and the other three must equal `NEXT_PUBLIC_SITE_URL`. Read [Custom domain](/docs/self-hosting/custom-domain) before you change DNS or routes.
 
-### Split serving (opt-in)
+### Static publishing, optional [#split-serving-opt-in]
 
-| Variable | Purpose |
+| Variable | What it is |
 |----------|---------|
-| `LINKDEN_SERVING_MODE` | Set exactly `split` for the separately approved routing cutover. |
-| `ADMIN_SITE_URL` | Bare HTTPS custom origin for the editor and browser authentication/API. Must differ from public. |
-| `PUBLIC_SITE_URL` | Bare HTTPS public profile origin. Also defines the allowed public-contact Origin. |
-| `PUBLIC_CONTACT_URL` | Optional exact HTTPS `/api/contact` action on an approved custom hostname distinct from admin. Without it, the API has no public route. |
+| `LINKDEN_SERVING_MODE` | Set to `split`. |
+| `ADMIN_SITE_URL` | The editor's address: HTTPS, your own domain, no path. It must differ from the public one. |
+| `PUBLIC_SITE_URL` | Your page's address: HTTPS, no path. The contact form only accepts messages from here. |
+| `PUBLIC_CONTACT_URL` | Optional. The full HTTPS address for contact form messages. It ends in `/api/contact` and uses your own domain, on a different hostname from the editor. Without it, the API has no public address. |
 
-Leave `SITE_DOMAIN` unset. Set `BETTER_AUTH_URL`, `CORS_ORIGIN` and `NEXT_PUBLIC_SERVER_URL` to `ADMIN_SITE_URL`; set `NEXT_PUBLIC_SITE_URL` to `PUBLIC_SITE_URL`.
+Leave `SITE_DOMAIN` out. Set `BETTER_AUTH_URL`, `CORS_ORIGIN` and `NEXT_PUBLIC_SERVER_URL` to the editor's address, and `NEXT_PUBLIC_SITE_URL` to your page's address.
 
-The serving mode is part of the web build hash. Changing a runtime value alone does not switch the built app. Split mode requests closed Workers/preview aliases and checks provider state, but does not provision an admin Access policy. Public delivery, alternate-URL closure and Access protection still require cloud verification.
+The mode is built into the web app, so changing the variable on a running site does nothing until you deploy again. The deploy asks Cloudflare to switch off the other Worker addresses and checks that it worked. It doesn't make an Access policy for the editor. Follow [Static publishing](/docs/self-hosting/cloudflare#split-deployment-and-public-publication) for the checks to do yourself.
 
 ## Cloudflare and Alchemy
 
-| Variable | Purpose |
+You need these to deploy.
+
+| Variable | What it is |
 |----------|---------|
-| `CLOUDFLARE_API_TOKEN` | Scoped token for the approved Workers/D1/R2 operation and, when needed, custom-domain/route/DNS/certificate changes. Never a browser value. |
-| `CLOUDFLARE_ACCOUNT_ID` | Target Cloudflare account ID. |
-| `ALCHEMY_PASSWORD` | Encrypts secrets in Alchemy state. Preserve it and the state store across upgrades. |
-| `ALCHEMY_STATE_TOKEN` | Token for the configured shared state Worker. Third-party self-hosters must configure their own store. |
-| `ALCHEMY_STAGE` | Defaults to `prod`. Other stages use suffixed resource names; inspect the exact target before deploying or destroying it. |
-| `LINKDEN_DB_NAME` | Existing production D1 name to adopt for an upgrade/restore; ignored outside `prod`. |
-| `LINKDEN_IMAGES_BUCKET` | Existing production image bucket name to adopt; ignored outside `prod`. |
-| `LINKDEN_CONFIRM_DESTROY_PROD` | `yes` permits the otherwise refused production destroy operation. This is destructive operations configuration, not normal setup. |
+| `CLOUDFLARE_API_TOKEN` | A token for your account, with [these permissions](#cloudflare-token-permissions). Never put it in a value the browser can see. |
+| `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID. |
+| `ALCHEMY_PASSWORD` | Encrypts the secrets in Alchemy's records. Keep it, and your state store, for later deploys. |
+| `ALCHEMY_STATE_TOKEN` | The token for your shared state store. Leave it out if you [keep the state on your computer](/docs/self-hosting/cloudflare#local-alchemy-state). |
+| `ALCHEMY_STAGE` | `prod` unless you change it. Other stages add their name to every resource. Check the name before you deploy or delete. |
+| `LINKDEN_DB_NAME` | The name of a database you already have, for updates and restores. Only works on `prod`. |
+| `LINKDEN_IMAGES_BUCKET` | The name of an image bucket you already have. Only works on `prod`. |
+| `LINKDEN_CONFIRM_DESTROY_PROD` | Set to `yes` to let `bun run destroy` remove your live site. You don't need this for normal use. |
 
-Production D1/R2 use `delete: false` after that configuration has been recorded in state. This is not permission to destroy or repoint an existing installation.
+After a deploy has saved the setting, removing the live site keeps its database and buckets (`delete: false`). Don't rely on that instead of a backup.
 
-No variable guards first-run setup. Until an admin exists, the site redirects to `/admin/setup` and whoever finishes it first becomes the admin, so complete setup right after the first deploy.
+There's no variable that protects setup. Until your site has an account, it sends visitors to `/admin/setup`, and the first person to create an account owns it. Create your account right after your first deploy.
 
-## Public publisher API bindings
+### Cloudflare token permissions
 
-These are server-only opt-ins supplied to the API by the app deployment:
+Create a custom token with these, limited to the account and domain you use. Cloudflare sometimes renames permissions, so pick the closest match.
 
-| Variable | Purpose |
+| Permission | Level | When you need it |
+|---|---|---|
+| Account: Workers Scripts | Edit | Always |
+| Account: D1 | Edit | Always |
+| Account: Workers R2 Storage | Edit | Always |
+| Zone: Zone | Read | With your own domain |
+| Zone: Workers Routes | Edit | With your own domain |
+| Zone: DNS | Edit | With your own domain |
+| Zone: SSL and Certificates | Edit | With your own domain |
+
+## Static publishing, on the API [#public-publisher-api-bindings]
+
+Only the server sees these. Set them with your deploy settings.
+
+| Variable | What it is |
 |----------|---------|
-| `PUBLICATION_ENABLED` | Exactly `true` enables an approved target; omitted/false leaves publishing off. |
+| `PUBLICATION_ENABLED` | `true` turns publishing on. Leave it out, or set `false`, to keep it off. |
 | `PUBLICATION_TARGET` | `staging` or `production`. |
-| `PUBLICATION_RENDERER_SOURCE_ID` | Approved full 40-character `main` commit SHA for the renderer. |
-| `PUBLICATION_GITHUB_TOKEN` | Private token allowed to dispatch the fixed publication workflow. Never place it in saved browser settings or public snapshots. |
-| `PUBLIC_SITE_URL` | Approved public origin for snapshots and verification. |
-| `PUBLICATION_SCHEDULER_ENABLED` | Exactly `true`, with enabled publication, installs the optional five-minute boundary tick. |
+| `PUBLICATION_RENDERER_SOURCE_ID` | The full 40-character commit on `main` that builds your page. |
+| `PUBLICATION_GITHUB_TOKEN` | A private token that can start the publishing workflow. Keep it out of the editor and anything public. |
+| `PUBLIC_SITE_URL` | Your page's address, used to build and check it. |
+| `PUBLICATION_SCHEDULER_ENABLED` | `true` checks for due blocks every five minutes. Publishing must be on too. |
 
-Enabling these bindings is not proof that the runner, environment approvals, target, credentials or routing work. The default disabled status does not query publication tables, allowing existing editor databases to operate while publication stays off.
+Setting these doesn't prove that the workflow, its access or your domain works. Publish once and look at the page. While publishing is off, the editor also works on a database that doesn't have the publishing tables yet. Only **Reset LinkDen** needs them: without them it fails and deletes nothing. Your next deploy adds them.
 
-## Public publisher environments
+## Static publishing, in GitHub [#public-publisher-environments]
 
-The workflow uses `public-staging` and `public-production`. Configure their required reviewers and branch policy before enabling them. Automation is currently pinned to `MrDemonWolf/linkden` and `main`; forks need a reviewed adaptation of the workflow, dispatcher and runner checks.
+The workflow uses two GitHub environments, `public-staging` and `public-production`. To fill one in, open your repository on GitHub, then **Settings → Environments**, and choose it. In the table, the names marked Secret go under the environment secrets, and the others under the environment variables. Set the reviewers and branch rules of both environments before you turn publishing on. It only runs on `main` in `MrDemonWolf/linkden`. To use your own repository, [change that name in the code](/docs/self-hosting/cloudflare#split-deployment-and-public-publication) first.
 
-| Variable or secret | Purpose |
+| Variable or secret | What it is |
 |--------------------|---------|
-| `PUBLICATION_RUNNER_APPROVED` | Environment variable exactly `true`; explicit owner opt-in. |
-| `PUBLICATION_RENDERER_SOURCE_ID` | Same approved full renderer SHA used by the API. The job must run that exact `main` commit after successful CI. |
-| `PUBLIC_SITE_URL` | Exact public target origin. |
-| `PUBLICATION_DATABASE_ID` | Actual D1 database ID holding the frozen publication job, not its display name. |
-| `PUBLICATION_IMAGES_BUCKET` | Optional R2 bucket containing approved referenced public uploads. |
-| `PUBLICATION_IMAGE_ORIGINS` | Optional JSON array of explicitly approved bare HTTPS legacy upload origins; not an arbitrary-fetch allowlist. |
-| `PUBLICATION_CONTACT_ACTION` | Optional public contact action URL in the built page. Match the API deployment's `PUBLIC_CONTACT_URL`. |
-| `CLOUDFLARE_ACCOUNT_ID` | Environment secret selecting the Cloudflare account. |
-| `CLOUDFLARE_PUBLICATION_TOKEN` | Environment secret for the publication operation; mapped to `CLOUDFLARE_API_TOKEN` inside the job. |
+| `PUBLICATION_RUNNER_APPROVED` | `true` is your opt-in. Nothing runs without it. |
+| `PUBLICATION_RENDERER_SOURCE_ID` | The same commit you gave the API. The job runs that commit, and only after its checks pass. |
+| `PUBLIC_SITE_URL` | Your page's exact address. |
+| `PUBLICATION_DATABASE_ID` | The database's ID, not its name. |
+| `PUBLICATION_IMAGES_BUCKET` | Optional. The bucket with your uploaded images. |
+| `PUBLICATION_IMAGE_ORIGINS` | Optional. A JSON list of older HTTPS addresses your uploads used. It doesn't allow images from any other site. |
+| `PUBLICATION_CONTACT_ACTION` | Optional. Where the contact form sends messages. Must match the API's `PUBLIC_CONTACT_URL`. |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret. Your Cloudflare account ID. |
+| `CLOUDFLARE_PUBLICATION_TOKEN` | Secret. The token for publishing. The job uses it as `CLOUDFLARE_API_TOKEN`. |
 
-The workflow supplies `PUBLICATION_TARGET`, `PUBLICATION_OPERATION`, `PUBLICATION_REVISION`, `PUBLICATION_SOURCE_DIGEST` and `PUBLICATION_JOB_RENDERER_SOURCE_ID` from validated dispatch inputs. It supplies normal `GITHUB_*` and `CI` job context. Do not invent these job identities in the browser.
+The workflow fills in `PUBLICATION_TARGET`, `PUBLICATION_OPERATION`, `PUBLICATION_REVISION`, `PUBLICATION_SOURCE_DIGEST` and `PUBLICATION_JOB_RENDERER_SOURCE_ID`, along with GitHub's own `GITHUB_*` and `CI` values. Don't set those yourself.
 
-The staging public target uses its approved canonical Workers hostname; production uses an approved custom hostname. The separate target must already be owned and bootstrapped with preview aliases closed. Local artifact generation does not create those resources.
+The staging site uses its `workers.dev` address and the live one uses your own domain. Both must already exist in your account with their preview addresses closed. Building files on your computer doesn't create them.
 
-### Optional Access smoke-test credentials
+### Test through an Access policy [#optional-access-smoke-test-credentials]
 
-`CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` are paired `production` environment secrets for smoke probes through an approved admin Access policy. Both must be present together. They are sent only to admin health/OG probes, not public assets or redirect destinations. They do not create an Access policy.
+If a Cloudflare Access policy protects your editor, the checks after a deploy need a way in. Add `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` as secrets in the `production` environment. Set both or neither. They're sent only to the editor's health and share image checks, never to your public page or a redirect. They don't make the policy.
 
-## Settings managed in the editor
+## Set in the editor instead [#settings-managed-in-the-editor]
 
-| Setting | Location |
+| Setting | Where |
 |---------|----------|
-| Resend key, verified sender and contact delivery | Settings → Email |
-| CAPTCHA provider and keys | Settings → Integrations |
-| Wallet design, IDs and signing material | Settings → Wallet |
-| Public branding, vCard and embedded-media consent | Design → Branding |
-| Magic links, two-factor, timezone and admin branding | Settings → Account |
+| Resend key, from address and where new messages go | **Settings → Email** |
+| CAPTCHA service and keys | **Settings → Spam protection** |
+| Wallet pass design, IDs and signing keys | **Settings → Wallet pass** |
+| Site name, logo, footer, contact card and privacy banner | **Design → Branding** |
+| Email sign-in links, two-factor sign-in, time zone and editor footer | **Settings → Account** |
 
-MapKit and dedicated login-background/logo controls are no longer exposed. Existing compatibility keys remain accepted for backup/restore and are not silently cleared by unrelated saves. Resend is the supported email provider; choosing a future provider is not available in this UI.
+Resend is the only email service you can choose. The editor no longer shows MapKit, sign-in background or sign-in logo settings. LinkDen still restores them from a backup, except the MapKit token: like every saved key, it's left out of backups and skipped if an older file has one. Saving something else doesn't erase any of them.
 
-## Optional Apple Wallet signing fallback
+## Apple Wallet keys, optional [#optional-apple-wallet-signing-fallback]
 
-Settings → Wallet can store signing material; saved values take precedence over environment fallbacks. Downloads are authenticated admin actions, not a public visitor endpoint.
+You can add these in **Settings → Wallet pass** instead. What you save there wins. Only you can download the signed pass, while you're signed in.
 
-| Variable | Purpose |
+| Variable | What it is |
 |----------|---------|
-| `WALLET_SIGNER_CERT` | Pass Type signing certificate. |
-| `WALLET_SIGNER_KEY` | RSA signing private key. |
-| `WALLET_SIGNER_KEY_PASSPHRASE` | Passphrase when that key is encrypted. |
-| `WALLET_WWDR_CERT` | Apple WWDR intermediate certificate. |
-| `WALLET_TEAM_ID` | Apple Developer Team ID. |
-| `WALLET_PASS_TYPE_ID` | Pass Type identifier. |
+| `WALLET_SIGNER_CERT` | Your pass signing certificate |
+| `WALLET_SIGNER_KEY` | Its private key (RSA) |
+| `WALLET_SIGNER_KEY_PASSPHRASE` | The key's passphrase, if it has one |
+| `WALLET_WWDR_CERT` | Apple's WWDR certificate |
+| `WALLET_TEAM_ID` | Your Apple Developer Team ID |
+| `WALLET_PASS_TYPE_ID` | Your pass type ID |
 
-Certificates accept raw/base64 PEM or base64 DER; keys accept supported RSA PEM forms, not `.p12` bundles. Missing or unusable material blocks signing. The UI preview is not proof of a pass accepted by Apple Wallet; see the [Wallet guide](/docs/guide/apple-wallet).
+Certificates can be PEM, base64 PEM or base64 DER. Keys must be RSA in PEM form; `.p12` files don't work. If one is missing or can't be read, LinkDen can't sign the pass. The preview in the editor doesn't prove that Apple accepts it. See [Apple Wallet](/docs/guide/apple-wallet).
 
-## Local development only
+## For development only [#local-development-only]
 
-| Variable | Purpose |
+| Variable | What it is |
 |----------|---------|
-| `DEV_LOGIN` | Exactly `true` in standalone Wrangler's local `.dev.vars` enables the development endpoint only with strict plain-HTTP loopback auth/request/Host/origin/proxy checks. Explicit non-development runtime modes disable it. Never bound by Alchemy. |
-| `NEXT_PUBLIC_DEV_LOGIN` | Local development UI opt-in. It does not bypass the server boundary and does not enable a production-page login button. |
-| `INTERNAL_SERVER_URL` | Strict bare HTTP loopback target for standalone Next.js API bridging and SSR when no Worker service binding exists. Set it in the recommended local development setup; it also supports local production-build previews. Never a public/tunnel target. |
-| `DEV_API_ORIGIN` | Local Next.js rewrite target for standalone API development. |
-| `PW_BASE_URL` / `PW_API_URL` | Local Playwright web/API target overrides. |
+| `DEV_LOGIN` | `true` in `apps/server/.dev.vars` turns on the development sign-in, on your own computer over plain HTTP. [Security](/docs/guide/security#local-development-login) lists the checks. A deploy never uses it. |
+| `NEXT_PUBLIC_DEV_LOGIN` | Shows the button for it. It doesn't get around the server's checks and doesn't show on a live site. |
+| `INTERNAL_SERVER_URL` | How the web app reaches the API on your computer, such as `http://127.0.0.1:3000`. Plain HTTP with no path. Never a public or tunnel address. It also works when you test a production build on your computer. |
+| `DEV_API_ORIGIN` | Where the development server sends API requests. It must be a local `http://` address, such as `http://127.0.0.1:3000`. |
+| `PW_BASE_URL` / `PW_API_URL` | Other web and API addresses for the Playwright tests. |
+| `PW_ADMIN_REVIEW` | `1` runs the Playwright tests that sign in, which are skipped otherwise. They need a copy on your computer with `DEV_LOGIN=true`, and `PW_BASE_URL` must match `BETTER_AUTH_URL`. |
 
-Deployment smoke tests and local development checks are different evidence. Never enable a bypass or change production routing to make a local check pass.
+Checks on your computer and checks on a live site prove different things. Don't turn on the development sign-in or change live addresses to make a test pass.

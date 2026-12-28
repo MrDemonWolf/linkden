@@ -89,7 +89,7 @@ import loginBackupCodeDark from "./images/stateful/login-backup-code-dark.webp";
 
 This page shows how the [components](/docs/design-system/components) combine into screens and flows. The [overview](/docs/design-system) names each region of the editor and the public page; here you see how those regions behave when something is edited, saved, previewed, emptied, or signed into.
 
-Every capture is the running app with the synthetic Rowan Ellis profile: desktop at 1440 × 900, phones at 390 × 844. A few states cannot exist on the sample stack without changing saved data: an empty block list, an empty Inbox, a failed request, the first-run wizard, and the two-factor prompt. For those, the capture script rewrites one response inside its own browser, so the real components render the state while the database stays unchanged. The captions say when this was done.
+Every capture is the running app with the synthetic Rowan Ellis profile: desktop at 1440 × 900, phones at 390 × 844. A few states cannot exist on the sample stack without changing saved data: an empty block list, an empty Inbox, a failed request, the first-run wizard, and the two-factor prompt. For those, the capture script rewrites one response inside its own browser, so the real components render the state while the database stays unchanged. The later wizard steps also answer the account-creation request there, so no user is created. The captions say when this was done.
 
 ## Admin page structure
 
@@ -98,16 +98,16 @@ Every capture is the running app with the synthetic Rowan Ellis profile: desktop
 <Screenshot
   light={adminShellLight}
   dark={adminShellDark}
-  alt="The Links destination at 1440px: a sidebar with Profile page selected, a top bar reading Profile page with Publishing off, Share and View live, the Links heading over Blocks, Profile and Social sub-tabs, the All 17, Drafts 1 and Hidden 1 filters with Apply 1 new, the block list, and a Preview rail showing the public profile."
-  caption="The shell at 1440px on /admin/links. The tool column stops at 760px and the preview rail takes its own width, with a 32px gap between them."
+  alt="The Profile page destination at 1440px: a sidebar with Profile page selected, a top bar reading Profile page with Publishing off, Share and View live, the Profile page heading over Blocks, Profile and Social sub-tabs, the All 17, Drafts 1 and Hidden 1 filters with Apply 1 new, an Add block button beside them, the block list, and a Preview rail showing the public profile."
+  caption="The shell at 1440px on /admin/links. The preview rail takes its own width, with a 40px gap beside it at this width, and the tool column gets the rest: 722px here, 760px at most."
 />
 
 | Region | Value | Source |
 | --- | --- | --- |
-| Sidebar | 16rem (256px) expanded, 3rem (48px) as an icon rail; `collapsible="icon"`; open state kept in the `sidebar_state` cookie for 7 days | `components/ui/sidebar.tsx` |
+| Sidebar | 14rem (224px) expanded, 3rem (48px) as an icon rail; `collapsible="icon"`; open state kept in the `sidebar_state` cookie for 7 days | `admin-shell.tsx` (width), `components/ui/sidebar.tsx` |
 | Top bar | 64px (`h-16`), `sticky top-0 z-30`, `bg-card` with a bottom border, 16px side padding | `admin-shell.tsx` |
 | Main | Up to 1680px wide; 16px side padding, 24px from `sm`, 32px from `lg`; 24px vertical padding, 32px from `lg` | `admin-shell.tsx` |
-| Grid with a preview | `minmax(0,1fr) auto` from `lg` with a 32px gap; the tool column is capped at 760px | `MainGrid` |
+| Grid with a preview | `minmax(0,1fr) auto` from `lg` with a 24px gap, increasing to 40px at `xl`; the tool column is capped at 760px | `MainGrid` |
 | Grid without a preview | One column capped at 1120px | `MainGrid` |
 | Bottom tab bar (below 1024px) | Fixed, 56px items, plus the bottom safe-area inset | `BottomTabBar` |
 | Scroll padding on `<html>` | Top `calc(64px + 0.75rem)`, bottom `calc(56px + env(safe-area-inset-bottom) + 8rem)`, set only while the shell is mounted | `admin-shell.tsx` |
@@ -125,7 +125,7 @@ A "Skip to main content" link is the first focusable element. The scroll padding
 From left to right:
 
 - **Sidebar trigger** and a vertical divider, from `lg` only.
-- **Breadcrumb.** The destination label links to the destination root. On a sub-tab, the current label follows a chevron. The label comes from `PageHeader`'s `kicker` when the page sets one (Settings reports its section this way). Otherwise the shell passes the path segment to `subTabLabel` (`components/admin/nav-list.tsx`): `seo` reads "SEO", and any other segment is title-cased word by word (`profile` → "Profile", `two-words` → "Two Words"), matching the destination's `SubTabs` labels. Add a segment to its `SEGMENT_LABELS` map, or pass `kicker`, when a label needs other casing. A destination root shows only the destination name.
+- **Breadcrumb.** The destination label links to the destination root. On a sub-tab, the current label follows a chevron. Below 640px the destination link and chevron are hidden, so the bar shows the full name of the current page. The label comes from `PageHeader`'s `kicker` when the page sets one (Settings reports its section this way). Otherwise the shell passes the path segment to `subTabLabel` (`components/admin/nav-list.tsx`): `seo` reads "SEO", and any other segment is title-cased word by word (`profile` → "Profile", `two-words` → "Two Words"), matching the destination's `SubTabs` labels. Add a segment to its `SEGMENT_LABELS` map, or pass `kicker`, when a label needs other casing. A destination root shows only the destination name.
 - **`StatePill`**, the publication status. See [Save, discard, and publication state](#save-discard-and-publication-state).
 - **Preview action**, below `lg` and only when the page registered a preview. It is an icon button named "Open live preview".
 - **`SharePopover`**.
@@ -163,8 +163,8 @@ export default function DesignLayout({ children }: { children: React.ReactNode }
 ```
 
 - `PageShell` adds vertical rhythm only: 16px between children, 24px from `sm`. It has no entrance fade.
-- `PageHeader` renders one `h1` in the display font: 24px, 28px from `sm`, semibold, `tracking-[-0.025em]`. An optional `badge` sits beside the title. From `sm`, `actions` move to a second column. On phones they follow the title and description.
-- `SubTabs` are plain Next `Link`s styled as a tab strip. They are 44px tall, 40px from `md`, with 12px text. The strip scrolls horizontally and never wraps. The current tab gets `aria-current="page"`. The longest matching `href` wins, so a destination root never outranks its own child route.
+- `PageHeader` renders one `h1` in the display font: 24px, 28px from `sm`, weight 700, `tracking-[-0.025em]`. An optional `badge` sits beside the title. From `sm`, `actions` move to a second column. On phones they follow the title and description.
+- `SubTabs` are plain Next `Link`s styled as a tab strip. They are 44px tall, 40px from `md`, with 14px text. The strip scrolls horizontally and never wraps. The current tab gets `aria-current="page"`. The longest matching `href` wins, so a destination root never outranks its own child route.
 - Every admin route has a server `layout.tsx` that exports metadata. Titles follow the `'<Page> · <Destination> · LinkDen Admin'` template.
 
 ### Collapsed sidebar
@@ -183,7 +183,7 @@ The sidebar trigger, the `SidebarRail` edge, and the keyboard shortcut all toggl
   <Screenshot
     light={shellMobileLight}
     dark={shellMobileDark}
-    alt="The Links page on a 390px phone: a top bar with Profile page, the Publishing off pill, a phone icon, Share and the RE avatar; the Links heading, sub-tabs, filters and block rows; and a bottom tab bar with Profile, Inbox with a badge of 2, and More."
+    alt="The Profile page destination on a 390px phone: a top bar with Profile page, the Publishing off pill, a phone icon, Share and the RE avatar; the Profile page heading, sub-tabs, filters with Apply 1 new, a full-width Add block button and block rows; and a bottom tab bar with Profile, Inbox with a badge of 2, and More."
     caption="Below 1024px: no sidebar, a compact top bar with the account avatar, and the 56px bottom tab bar."
   />
   <Screenshot
@@ -208,11 +208,11 @@ usePreviewSlot({ overrides: { profile: { name, bio } } });
 
 | Field | Purpose | Used by |
 | --- | --- | --- |
-| `overrides` | Unsaved `profile`, `settings`, `blocks`, or `socialNetworks` layered over `public.getPage` | Links (Blocks, Profile, Social) and Design (Theme, Banner, Branding, SEO) |
+| `overrides` | Unsaved `profile`, `settings`, `blocks`, or `socialNetworks` layered over `public.getPage` | Profile page (Blocks, Profile, Social) and Design (Theme, Banner, Branding, SEO) |
 | `mode`, `onModeChange` | Control the preview's light or dark mode | Design → Theme (follows its color-mode control) |
 | `preview` | A custom node that replaces `PagePreview` | Settings → Wallet |
-| `size` | `"default"` or `"wide"` (425px rail) | Settings → Wallet |
-| `panel` | A panel that replaces the preview at `lg` and stacks above it at `xl` | Links → Blocks (the block editor) |
+| `size` | `"default"` or `"wide"` (320px rail at `lg`, 425px at `xl`) | Settings → Wallet |
+| `panel` | A panel that replaces the preview at `lg` and stacks above it at `xl` | Profile page → Blocks (the block editor) |
 | `altView` | `{ label, node }`, a second view the rail header can switch to | Design → SEO (Social card) |
 
 <ScreenshotGrid>
@@ -226,7 +226,7 @@ usePreviewSlot({ overrides: { profile: { name, bio } } });
     light={previewRailSocialLight}
     dark={previewRailSocialDark}
     alt="The preview rail on Design, SEO switched to Social card: a Page button in the header, and Twitter / X and Facebook / LinkedIn previews of the generated profile card with the SEO title and description."
-    caption="SEO registers an altView. The header button toggles between Social card and Page."
+    caption="SEO registers an altView. The header button toggles between Social card and Page. The cards show the site's own domain, which is localhost:3101 on the screenshot stack."
   />
 </ScreenshotGrid>
 
@@ -238,10 +238,10 @@ usePreviewSlot({ overrides: { profile: { name, bio } } });
 
 | Rail property | Value |
 | --- | --- |
-| Width | 300px at `lg`, 372px at `xl`, 425px for `size: "wide"`, 40px collapsed (44px with a coarse pointer) |
+| Width | 300px at `lg`, 390px at `xl`, 320px at `lg` / 425px at `xl` for `size: "wide"`, 40px collapsed (44px with a coarse pointer) |
 | Position | `sticky` at `top: calc(64px + 1.5rem)`, `max-height: calc(100dvh - 64px - 3rem)`, with its own vertical scroll |
 | Header | At least 56px: the "Preview" label, then the alt-view toggle, Show preview or Back to editor (between `lg` and `xl` with a panel), and Hide preview |
-| Body | A `bg-muted/30` canvas with 16px padding, inside a bordered `rounded-2xl` card |
+| Body | An unframed canvas with 16px top spacing; only the document viewport has a border |
 | Collapse | Stored as `admin.preview.collapsed`. The width animates over 220ms. The 112px collapsed button shows panel and eye icons with a "Show preview" tooltip. A registered panel stays mounted while collapsed |
 
 The toolbar has a Light preview and Dark preview toggle (`aria-pressed`), Copy link (toast "Link copied"), and Open live page. The first mode follows `default_color_mode`, and `system` uses the browser's preference. A status line under the toolbar says what the viewport contains:
@@ -255,7 +255,7 @@ The toolbar has a Light preview and Dark preview toggle (`aria-pressed`), Copy l
 
 `PagePreview` renders the real `PublicPage`. Do not fork block markup for the preview. It takes everything except blocks from `public.getPage`. Blocks come from `blocks.list`, so enabled drafts appear before they are applied. The same feature gates as the live page apply: Connect blocks hide while the contact form is off, and vCard blocks hide while vCard is off. Saves that invalidate `settings.*`, `social.*`, or `vcard.*` queries also refetch the page data, and unsaved overrides stay layered on top. If either query fails, the viewport is replaced by `QueryError` ("Couldn't load the preview").
 
-`PagePreviewViewport` is a plain bordered document viewport. It renders the page at 390px and scales it to the available width, measuring the scaled height so short pages keep their natural height. Long pages scroll inside a 570px cap. There is no phone bezel, clock, status bar, or notch. The content is `inert` and exposed as one `role="img"` named "Live preview of your page". The outer scroller stays outside the inert subtree, so wheel scrolling still works. Use View live for interactive checking. Responsive public content measures `.ld-page`, so a narrow inline preview never adopts the editor's desktop width.
+`PagePreviewViewport` is a plain bordered document viewport. It renders the page at 390px and scales it to the available width, measuring the scaled height so short pages keep their natural height. Long pages scroll inside a 570px cap. On low windows the rail lowers the cap (`max(320px, min(570px, 100dvh - 272px))`) so the frame ends inside the window. There is no phone bezel, clock, status bar, or notch. Entrance animation is disabled inside the editor preview. Its descendants are hidden from the accessibility tree; the viewport keeps one accessible image label. The content is `inert` and exposed as one `role="img"` named "Live preview of your page". The outer scroller stays outside the inert subtree, so wheel scrolling still works. Use View live for interactive checking. Responsive public content measures `.ld-page`, so a narrow inline preview never adopts the editor's desktop width.
 
 ### Mobile preview sheet
 
@@ -271,7 +271,7 @@ The toolbar has a Light preview and Dark preview toggle (`aria-pressed`), Copy l
 
 ## Save, discard, and publication state
 
-Saving and publishing are separate steps. A save writes authoring data. Only a verified publication receipt means the public site changed.
+With static publishing set up, saving and publishing are separate steps. A save writes authoring data, and only a verified publication receipt means the public site changed. Without static publishing, the pill reads Publishing off and saved changes go live right away; new blocks stay drafts until you apply them.
 
 <Screenshot
   light={unsavedLight}
@@ -347,7 +347,7 @@ Use one `useSettingsForm` scope and one `StickySaveBar` per settings page. `vali
 
 <Screenshot
   light={saveBarMobileLight}
-  alt="Design on a phone with Stacked chosen in the Page layout select: the top pill reads Unsaved and the save bar, with its message above Discard and Save changes, sits just above the bottom tab bar."
+  alt="Design on a phone with Stacked selected in the Page layout choices: the top pill reads Unsaved and the save bar, with its message above Discard and Save changes, sits just above the bottom tab bar."
   caption="On a phone the bar stacks its message over the buttons and sits 8px above the 56px tab bar."
   maxWidth={390}
 />
@@ -362,16 +362,17 @@ Use one `useSettingsForm` scope and one `StickySaveBar` per settings page. `vali
 | Check status | The `publication.status` query failed | Neutral |
 | Checking… | The status has not loaded yet | Neutral |
 | Failed | Recovery is required | Destructive |
-| Publishing off | Publication is not available (this sample stack: "Publishing has not been enabled") | Neutral |
+| Publishing off | Publication is not available (this sample stack has no static publishing) | Neutral |
 | Publishing | A revision is queued or publishing; status is polled every 10s for up to 2 minutes | Neutral |
+| Needs changes | The saved content can't be published as it is, such as a page with custom CSS; the popover says what to fix, after any failed or expired publication | Neutral |
 | Published | The last publication succeeded and the live page was verified | Success |
 | Failed | The last publication failed | Destructive |
 | Draft | Anything else: saved content that is not yet published | Neutral |
 
 <Screenshot
   light={pillPopoverLight}
-  alt="A popover titled Publish changes with the description Publishing has not been enabled, a Review block drafts link, Refresh status and a disabled Publish button, and the note At least 60 seconds between new revisions, up to 20 per UTC day."
-  caption="The popover behind the pill. With publishing off, Publish stays disabled; Review block drafts opens Links with the Drafts filter."
+  alt="A popover titled Publish changes with the description Static publishing isn't set up. Saved changes go live right away; new blocks stay drafts until you apply them. Below it are a Review block drafts link, Refresh status and a disabled Publish button, and the note At least 60 seconds between new revisions, up to 20 per UTC day."
+  caption="The popover behind the pill. With publishing off, Publish stays disabled; Review block drafts opens Profile page → Blocks with the Drafts filter."
   maxWidth={353}
 />
 
@@ -379,76 +380,76 @@ The popover (320px) holds the title "Publish changes", a description for the cur
 
 ## Block editor
 
-Links → Blocks edits one block at a time in a panel whose home depends on the width:
+Profile page → Blocks edits one block at a time in a panel whose home depends on the width:
 
 | Viewport | Where the editor opens | Page preview |
 | --- | --- | --- |
-| Below 1024px | A page-owned `BottomSheet` ("Edit block", `h-[90vh]`) over the block list | The top bar's Preview action and sheet |
+| Below 1024px | A page-owned `BottomSheet` ("Edit block", `h-[90dvh]`) over the block list | The sheet's own Show preview, then Back to editor |
 | 1024–1279px | In the rail, replacing the preview | "Show preview" peeks at the page; "Back to editor" returns |
 | From 1280px | In the rail, above the preview | Below the editor, in the same scrolling rail |
 
 <Screenshot
   light={editorXlLight}
   dark={editorXlDark}
-  alt="Links at 1440px with Book a design review highlighted in the list and an Edit link panel in the rail: Title changed to Book a 30-minute design review, URL, Card style Button, Description, and an open Style section with the Calendar Days icon and Highlighted, Open in new tab and No follow switches. The pill reads Unsaved."
-  caption="At 1440px the editor stacks above the preview. The edited row is tinted, and the unsaved title already makes the pill read Unsaved."
+  alt="Profile page → Blocks at 1440px with Book a design review highlighted in the list and an Edit link panel in the rail: Title, focused, changed to Book a 30-minute design review, URL, Card style Button, Description, and an open Style section with the Calendar Days icon and Highlighted and Open in new tab switches, above a delete icon button and Save Changes. The pill reads Unsaved."
+  caption="At 1440px the editor fills the rail, with its Save Changes footer pinned at the bottom; scroll the rail to reach the page preview below it. The edited row is tinted, and the unsaved title already makes the pill read Unsaved."
 />
 
 <Screenshot
   light={editorLgLight}
-  alt="Links at 1200px: the rail shows Preview with a Show preview button, and the Edit link panel fills the rail in place of the page preview."
+  alt="Profile page → Blocks at 1200px: the rail shows Preview with a Show preview button, and the Edit link panel fills the rail in place of the page preview."
   caption="At 1200px the panel takes the preview's place. Show preview peeks at the page without closing the editor."
 />
 
 <ScreenshotGrid>
   <Screenshot
     light={editorSeamLight}
-    alt="The rail at 1440px scrolled down: the end of the Style section, collapsed Schedule and Advanced sections, a delete icon button and Save Changes, then the preview toolbar, Includes block drafts, and the profile card."
-    caption="From 1280px, scroll the rail past Save Changes to reach the page preview."
+    alt="The rail at 1440px scrolled down: the lower part of the editor card with the Calendar Days icon picker, the Highlighted and Open in new tab switches, and a delete icon button and Save Changes in its footer, then the preview toolbar, Includes block drafts, and the profile card."
+    caption="From 1280px, scroll the rail past the editor card to reach the page preview. The fields keep their own scroll position."
   />
   <Screenshot
     light={editorMobileLight}
-    alt="A phone with a dimmed, blurred page behind a bottom sheet titled Edit link holding Title, URL, Card style, Description and the Style section, with a delete button and Save Changes pinned at the bottom."
-    caption="Below 1024px the editor is a 90vh bottom sheet, the only mounted editor at this width."
+    alt="A phone with a dimmed, blurred page behind a bottom sheet titled Edit link, with Show preview above it, holding Title, URL, Card style, Description and the Style section, with a delete button and Save Changes pinned at the bottom."
+    caption="Below 1024px the editor is a bottom sheet, 90% of the visible height, the only mounted editor at this width."
   />
 </ScreenshotGrid>
 
 - The page mounts the panel in exactly one place, chosen by a `(min-width: 1024px)` media query, so input IDs never repeat. The panel is keyed by block id.
 - The panel stays mounted (hidden) while you peek or collapse the rail, so in-progress fields survive. Opening another block or closing the editor ends a peek.
 - While you edit, the preview shows the enabled blocks with your in-progress values applied through `overrides.blocks`.
-- The panel header reads "Edit" plus the block type (for example "Edit link") with a Close button named "Close edit panel". The body uses `Field` stacks. The footer has a delete icon button and Save Changes ("Saving..." while pending).
-- `CollapsibleSection` groups the optional fields: Style (Link, Connect, vCard, and Embed blocks) and Form Fields (Connect), both open by default, then Schedule and Advanced. Headers are at least 44px. An open section gets a 2px `border-l-primary/40`. A collapsed section's content is `inert`. `forceOpen` opens Schedule or Advanced when a failed save flags a field inside them.
+- The panel header reads "Edit" plus the block type (for example "Edit link") with a Close button named "Close edit panel". The body uses `Field` stacks. The footer has a delete icon button and Save Changes ("Saving…" while pending). Only the fields scroll, inside the panel: its title row and footer stay visible. In the rail the panel is a card as tall as its fields need, up to the height left under the rail header.
+- `CollapsibleSection` groups the optional fields: Style (Link, Connect, vCard, and Embed blocks) and Form Fields (Connect), both open by default, then Schedule and Advanced. Headers are at least 44px. The chevron turns when a section is open; there is no other open-state styling, so its fields line up with the ones above. A collapsed section's content is `inert`. `forceOpen` opens Style, Schedule or Advanced when a failed save flags a field inside them, and focus moves to the first field that needs fixing.
 - A field shows its error after you leave it. A save attempt reveals every error at once. Errors use `role="status"`, so they are announced politely. Config JSON must be a plain object.
 
 ### Block list, filters, and drafts
 
 <Screenshot
   light={filtersDraftsLight}
-  alt="The block filters with Drafts 1 selected and one row, Spring workshop sign-ups, with an amber draft dot; Apply 1 new on the right."
-  caption="Drafts: the one draft row and its dot. Apply 1 new changes block status only; it does not publish."
+  alt="The block filters with Drafts 1 selected, an outline Apply 1 new button and a blue Add block button on the right, and one row, Spring workshop sign-ups, with an amber draft dot."
+  caption="Drafts: the one draft row and its dot. Apply 1 new changes block status only. With static publishing set up it does not publish; without it, the applied block goes live right away."
 />
 
 <Screenshot
   light={filtersHiddenLight}
-  alt="The block filters with Hidden 1 selected and one dimmed row, 2025 conference talk, with its switch off."
-  caption="Hidden: disabled rows are dimmed to 60% opacity with their switch off."
+  alt="The block filters with Hidden 1 selected, an outline Apply 1 new button and a blue Add block button on the right, and one row, 2025 conference talk, with a faded icon, a muted title and its switch off."
+  caption="Hidden: disabled rows have a faded icon, a muted title and their switch off. The text itself is not faded, because the row can still be edited."
 />
 
 - The All, Drafts, and Hidden pills filter the list in the browser, with counts in tabular mono. They are 44px tall, 32px from `md`. The StatePill's Review block drafts link opens this page with Drafts selected.
-- "Apply n new" calls `blocks.publishAll`, a status update. It reads "No block drafts" and is disabled when there is nothing to apply, and "Applying…" while pending. Applying content is not deploying it. Keep the two apart in labels, toasts, and previews.
-- A draft row shows a dot named "Block draft". A block whose feature is off shows a warning link, "Hidden — turn on in" plus where the switch lives ("Hidden" on phones), that opens that page.
+- "Apply n new" calls `blocks.publishAll`, a status update. It reads "No block drafts" and is disabled when there is nothing to apply, and "Applying…" while pending. With static publishing set up, applying content is not deploying it; without it, applied blocks go live right away. Keep the two apart in labels, toasts, and previews.
+- A draft row shows a dot named "Block draft". A block whose feature is off shows a warning link, "Hidden — turn on in" plus where the switch lives ("Hidden" when the row is narrower than 520px), that opens that page. Its accessible name always includes the destination.
 - Rows share one bordered card with dividers; they are never individually rounded. The drag handle is named "Reorder" plus the block title and supports the keyboard: Space or Enter picks a block up, the arrow keys move it, Space or Enter drops it, and Escape cancels.
 
 <Screenshot
   light={featureHiddenLight}
-  alt="Four block rows: Get in touch (Header), Work with me (Connect) with an amber Hidden — turn on in Inbox link, Save my contact (Vcard) with an amber Hidden — turn on in Branding link, and Studio (Location). Every row's visibility switch is still on."
+  alt="Four block rows: Get in touch (Header), Work with me (Connect With Me) with an amber Hidden — turn on in Inbox link, Save my contact (vCard) with an amber Hidden — turn on in Branding link, and Studio (Location). Every row's visibility switch is still on."
   caption="With the contact form and vCard turned off, their rows keep the switch on but warn that the public page skips them. Captured after saving both features off on the screenshot stack, then restored."
 />
 
 <Screenshot
   light={addBlockLight}
-  alt="The Add block control opened: a dashed button now reading Cancel, above a three-column grid of block types: Link, Header, Embed, Connect With Me, vCard, Location, Image, Text and Divider, each with an icon chip and a one-line description."
-  caption="Add block turns into Cancel and opens the flat type picker: two columns, three from sm."
+  alt="The Add block control opened: an outline button at the right end of the filter row now reading Cancel, above a three-column grid of block types: Link, Header, Embed, Connect With Me, vCard, Location, Image, Text and Divider, each with an icon chip and a one-line description."
+  caption="Add block turns into Cancel and opens the flat type picker: two columns, three from sm. The button is full width on phones; from md it sits at the right end of the filter row."
 />
 
 ## Settings forms
@@ -460,17 +461,17 @@ Links → Blocks edits one block at a time in a panel whose home depends on the 
   caption="Settings at 1440px: a 176px section column beside the form cards. Email registers no preview (of the Settings pages only Wallet does), so the content can use the full 1120px."
 />
 
-`SettingsShell` (`app/admin/settings/settings-shell.tsx`) renders one `h1` and reports the current section as the breadcrumb `kicker`. From `xl` it shows a sticky 176px column of Next `Link`s styled with `buttonVariants` (ghost, `lg`), with a 32px gap. The current link has `aria-current="page"` and a `bg-primary/10` fill. Below `xl` the same sections become a `SubTabs` strip. Links stay real anchors, so the unsaved guard can catch them.
+`SettingsShell` (`app/admin/settings/settings-shell.tsx`) renders one `h1` and reports the current section as the breadcrumb `kicker`. When its own content area is at least 760px wide, it shows a sticky 176px column of Next `Link`s styled with `buttonVariants` (ghost, `lg`), with a 32px gap. The current link has `aria-current="page"` and a `bg-primary/10` fill. Below that container width, the same sections become a `SubTabs` strip. This keeps the Wallet form usable beside its preview even in a wide browser window. Links stay real anchors, so the unsaved guard can catch them.
 
 <Screenshot
   light={settingsMobileLight}
-  alt="Settings, Email on a phone: the breadcrumb Settings then Email, the Settings heading, a scrolling tab strip with Account, Email, Integrations, Wallet and Data, and the Email provider and Contact-form delivery cards."
-  caption="Below xl the section column becomes a scrolling SubTabs strip."
+  alt="Settings, Email on a phone: the top bar reading Email, the Settings heading, a scrolling tab strip with Account, Email, Integrations, Wallet and Data, and the Email provider and Contact-form delivery cards."
+  caption="When the settings content area is narrower than 760px, the section column becomes a scrolling SubTabs strip."
   maxWidth={390}
 />
 
 - Each sub-page owns its form scope and its `StickySaveBar`. While loading it shows a skeleton with `role="status"`; a failed first load shows `QueryError`.
-- Most sections are `SectionCard`s: a 32px icon chip, a `CardTitle` `h2`, and a `text-micro` description in a bordered header band. Account's Login & Security and Data's Danger zone use a `Card` with a muted `SectionHeader` instead. See [Components](/docs/design-system/components).
+- Most sections are `SectionCard`s: a muted 16px icon, a `CardTitle` `h2`, and a `text-micro` description with no separate header band. Account's Login & Security and Data's Danger zone use a `Card` with a `SectionHeader` instead, which looks the same. See [Components](/docs/design-system/components).
 - Instant-save switches are the exception to the save bar. They save on toggle and confirm with a toast: Accepting messages in the Inbox header, Downloads enabled on Settings → Wallet, and Magic link sign-in on Settings → Account.
 - Write-only secrets use `SecretInput`: the stored mask is selected on focus and never kept in an edit.
 
@@ -495,7 +496,7 @@ Links → Blocks edits one block at a time in a panel whose home depends on the 
 
 <Screenshot
   light={inboxLoadOlderLight}
-  alt="The bottom of the Inbox list: two older read messages dated 9/20/2026 and 9/19/2026, then a footer with an outline Load older messages button and the line Showing 50 of 56."
+  alt="The bottom of the Inbox list: two older read messages with a date instead of a relative time, then a footer with an outline Load older messages button and the line Showing 50 of 56."
   caption="Past one page the list ends in a footer: an outline sm Load older messages button and a polite Showing n of total line. Messages older than a week show a date in the admin time zone instead of a relative time. Captured with 52 extra sample messages imported, then removed."
 />
 
@@ -525,7 +526,7 @@ Every list and form has an empty, loading, and error state built from the same f
 <Screenshot
   light={linksEmptyLight}
   dark={linksEmptyDark}
-  alt="Links with no blocks: zero counts on the filters, a disabled No block drafts button, an empty-state card reading No blocks yet with Add your first block below to start building your page, the Add block button, and a preview rail with a Sample chip, Sample content, no blocks yet, and sample My Links, My Website and Get in Touch blocks."
+  alt="Profile page → Blocks with no blocks: zero counts on the filters, a disabled No block drafts button, the Add block button, then an empty-state card reading No blocks yet and Use Add block to add a link, image, text, or another type of content., and a preview rail with a Sample chip, Sample content, no blocks yet, the profile card, and the first sample blocks, My Links and My Website."
   caption="No blocks saved: the list shows EmptyState, and the preview shows labeled sample blocks so theming is still visible. Captured with the block list emptied in the capture browser only."
 />
 
@@ -576,7 +577,7 @@ Sample blocks appear only when the saved block inventory is empty. Disabling or 
 <ScreenshotGrid>
   <Screenshot
     light={setupProfileLight}
-    alt="Step 2, Set up your profile: Account checked in the indicator, Display Name Rowan Ellis, a Short Bio with a 95/300 counter, and Back, Skip and Continue."
+    alt="Step 2, Set up your profile: Account checked in the indicator, Display Name Rowan Ellis, a Short Bio with a 95/300 counter, and Skip and Continue."
     caption="Step 2: display name and bio."
   />
   <Screenshot
@@ -593,7 +594,7 @@ Sample blocks appear only when the saved block inventory is empty. Disabling or 
   maxWidth={512}
 />
 
-Steps 2 to 4 above were restored from saved wizard progress, which is why step 2 offers Back. Right after step 1 creates the account in the same tab, step 2 offers only Skip and Continue, because sign-up cannot run twice.
+Step 2 has no Back, because step 1 created the account and sign-up cannot run twice. Step 3 can go back to step 2.
 
 | Step | Indicator | Card heading | Writes |
 | --- | --- | --- | --- |
@@ -603,7 +604,7 @@ Steps 2 to 4 above were restored from saved wizard progress, which is why step 2
 | 4 | (hidden) | Your editor is ready, plus the owner's name | Nothing; Open editor goes to `/admin/links` |
 
 - The step indicator is a `nav` named "Setup progress". The current step has `aria-current="step"`, and finished steps show a check. On each step change, focus moves to the new card heading.
-- Progress (step, name, display name, bio, theme) is saved in local storage under `linkden_setup_progress`. Email and password never are. Restored progress shows "Progress saved — start over" under the card.
+- The name, display name, bio and theme you enter are saved in local storage under `linkden_setup_progress`. Email and password never are. After a reload the wizard starts at step 1 with those details filled in.
 - A failed profile or theme save shows a toast and the wizard moves on; everything stays editable later. If the API is unreachable, a "Can't reach the server" card offers Retry.
 - `?test=true` prefills dev values only in development on a local URL.
 
@@ -621,7 +622,7 @@ On a phone the wizard keeps the same single column with 16px side padding. The t
 <Screenshot
   light={loginLight}
   dark={loginDark}
-  alt="The login page at 1440px: a centered card with the wolf mark, Welcome back, Sign in to LinkDen, an Email field with a mail icon, a Password field with a lock icon, a show toggle and a Forgot password? link, a checked Keep me signed in box, and a blue Sign in button. Below it, First time setting up this instance? Set up LinkDen, and at the bottom Privacy Policy and Terms of Service."
+  alt="The login page at 1440px: a centered card with the wolf mark, Welcome back, Sign in to LinkDen, an Email field with a mail icon, a Password field with a lock icon, a show toggle and a Forgot password? link, a checked Keep me signed in box, and a blue Sign in button. At the bottom, Privacy Policy and Terms of Service."
   caption="Login uses ordinary site branding in a compact 420px card. Local development adds a dashed Dev login (bypass) button under Sign in; it is hidden in these captures."
 />
 
@@ -629,7 +630,7 @@ On a phone the wizard keeps the same single column with 16px side padding. The t
   <Screenshot
     light={loginMobileLight}
     dark={loginMobileDark}
-    alt="The login card on a 390px phone with the Email and Password fields, Keep me signed in, Sign in, the Set up LinkDen link, and Privacy Policy and Terms of Service at the bottom."
+    alt="The login card on a 390px phone with the Email and Password fields, Keep me signed in, Sign in, and Privacy Policy and Terms of Service at the bottom."
     caption="On a phone the card fills the width; touch controls are 44px."
   />
   <Screenshot
@@ -651,6 +652,7 @@ On a phone the wizard keeps the same single column with 16px side padding. The t
 - The card is `rounded-xl`, bordered, `bg-card`, with 24px padding (32px from `sm`). It shows a 44px logo (the branding logo or the wolf mark), "Welcome back", and "Sign in to" plus the site name. Primary buttons are full width; controls follow the shared sizes (36px with a fine pointer on desktop, 44px on touch).
 - "Keep me signed in" is checked by default. A magic-link option appears only when magic link is enabled and email is configured.
 - Forgot password shows a "Reset password" email form when email is configured, and "Reset from the server" with `bun reset:password` when it is not.
+- `authErrorMessage` (`components/admin/auth-form.tsx`) picks the error text. A rate limit says to wait a minute, 502 and 504 say the server couldn't be reached, and any other server error gives the server's reason and points to the logs. None of them may read as a wrong password.
 - When Better Auth answers a password sign-in with `twoFactorRedirect`, the card becomes "Two-factor check". The code field is centered mono text with `autocomplete="one-time-code"`. You can trust the device for 30 days, or switch to a backup code (`xxxxx-xxxxx`). Never ship a two-factor path without this step.
 - After any sign-in method, `?from=` is honored only for plain `/admin` paths (`safeAdminRedirect`), never login, setup, or reset-password. Sign out returns to login.
 - Privacy Policy and Terms of Service appear when branding provides them: a link in URL mode, a dialog in text mode. Dedicated login-logo and background controls are gone; saved legacy values stay compatible with backups.
@@ -681,8 +683,8 @@ These captures ran the real flow on the disposable screenshot stack: enable, ver
   <Screenshot
     light={accountTwoFactorOnLight}
     dark={accountTwoFactorOnDark}
-    alt="The Login & Security card with Email and Password rows, a Two-factor authentication row with a solid blue enabled badge and an on switch, and the Magic link sign-in row with an off switch and Needs an email provider — configure Email."
-    caption="Two-factor on: the badge switches from secondary disabled to default enabled. Turning it off opens Disable two-factor, which asks for the password again."
+    alt="The Login & Security card with Email and Password rows, a Two-factor authentication row with a solid blue Enabled badge and an on switch, and the Magic link sign-in row with an off switch and Needs an email provider — configure Email."
+    caption="Two-factor on: the badge switches from secondary Disabled to default Enabled. Turning it off opens Disable two-factor, which asks for the password again."
   />
   <Screenshot
     light={loginBackupCodeLight}
@@ -696,13 +698,13 @@ These captures ran the real flow on the disposable screenshot stack: enable, ver
 | --- | --- | --- |
 | Switch | Enable two-factor dialog with Current password | Nothing is saved; Cancel closes the dialog |
 | Continue | Verify authenticator with a 200px QR (`qrcode` `toDataURL`), a Manual entry key disclosure, and ten backup codes | `authClient.twoFactor.enable` stores an unverified secret; the toast reads "Scan the QR code with your authenticator app" |
-| Verify & activate | The dialog closes; toast "Two-factor authentication enabled"; badge "enabled" | `twoFactor.verifyTotp` turns two-factor on and replaces the session |
+| Verify & activate | The dialog closes; toast "Two-factor authentication enabled"; badge "Enabled" | `twoFactor.verifyTotp` turns two-factor on and replaces the session |
 | Next password sign-in | Two-factor check (code or backup code) | Better Auth answers `twoFactorRedirect`; the session exists only after the code verifies |
 
 - The backup-code panel uses the warning treatment (`border-warning/30 bg-warning/10`) and says the codes won't be shown again. Copy codes writes them to the clipboard; Download .txt saves `linkden-backup-codes.txt`.
 - The verification field is numeric, keeps digits only, and allows six characters with `autocomplete="one-time-code"`.
 - While two-factor is on, magic-link sign-in is unavailable; the magic-link row explains this once email is configured.
-- The dialog is `sm:max-w-md`: 448px wide from `sm`, and full width less a 1rem gutter on phones. It is capped at `max-h-[90vh]`, so the taller verify step scrolls inside the dialog on short windows.
+- The dialog is `sm:max-w-md`: 448px wide from `sm`, and full width less a 1rem gutter on phones. It uses the shared `DialogContent` cap (viewport height less 2rem), so the taller verify step scrolls inside the dialog on short windows.
 
 ## Public layouts and blocks
 
@@ -716,14 +718,14 @@ These captures ran the real flow on the disposable screenshot stack: enable, ver
 <Screenshot
   light={publicSplitLight}
   dark={publicSplitDark}
-  alt="The public page at 1440px: the profile card with banner, avatar, Rowan Ellis with a verified badge, bio and five social icons in a left column; on the right the Latest work header, a featured Field Notes image link, and Portfolio, a highlighted Book a design review, Open-source UI kit and Newsletter links. Share and color-mode buttons float at the top right."
-  caption="split at 1440px: the profile column stays put while the blocks scroll. The Share and color-mode buttons float outside .ld-page."
+  alt="The public page at 1440px: the profile card with banner, avatar, Rowan Ellis with a verified badge, bio and five social icons in a left column; on the right the Latest work header, a featured Field Notes image link, and Portfolio, a highlighted Book a design review, Open-source UI kit and Newsletter links. Share and color-mode buttons sit in a toolbar at the top of the page, at the right."
+  caption="split at 1440px: the profile column stays put while the blocks scroll. The Share and color-mode buttons sit in an in-flow toolbar at the top of .ld-page and scroll with the page."
 />
 
 <Screenshot
   light={publicNarrowLight}
   dark={publicNarrowDark}
-  alt="The same page in an 860px window: the profile card is centered above the Latest work section in one column, with the floating Share and color-mode buttons at the top right."
+  alt="The same page in an 860px window: the profile card is centered above the Latest work section in one column, with the Share and color-mode toolbar above the content."
   caption="An 860px window is under the 896px container threshold, so split stacks."
   maxWidth={600}
 />
@@ -731,7 +733,7 @@ These captures ran the real flow on the disposable screenshot stack: enable, ver
 <Screenshot
   light={publicMobileLight}
   dark={publicMobileDark}
-  alt="The public page on a 390px phone: the profile card with the floating Share and color-mode buttons over the banner, then Latest work and the featured image link."
+  alt="The public page on a 390px phone: the Share and color-mode toolbar above the profile card, then Latest work and the featured image link."
   caption="On a phone every layout is one column."
   maxWidth={390}
 />
@@ -739,7 +741,7 @@ These captures ran the real flow on the disposable screenshot stack: enable, ver
 <Screenshot
   light={publicStackedLight}
   dark={publicStackedDark}
-  alt="The public page at 1440px with the stacked layout: one centered column with the profile card (banner, avatar, Rowan Ellis with a verified badge, bio, five social icons), then the Latest work header and the featured Field Notes image link, with wide empty margins on both sides and the Share and color-mode buttons at the top right."
+  alt="The public page at 1440px with the stacked layout: one centered column with the Share and color-mode buttons above the profile card, lined up with its right edge, then the profile card (banner, avatar, Rowan Ellis with a verified badge, bio, five social icons), the Latest work header and the top of the featured Field Notes image link, with wide empty margins on both sides."
   caption="stacked at 1440px: the same content as split, in one max-w-2xl column with the profile card on top. Captured with page_layout saved as stacked on the screenshot stack, then restored to split."
 />
 
@@ -750,25 +752,25 @@ These captures ran the real flow on the disposable screenshot stack: enable, ver
 
 ## Wallet preview
 
-Settings → Wallet registers `WalletPassPreview` as a custom `preview` with `size: "wide"`, so the rail is 425px and shows the pass card itself. There is no phone frame or simulated Wallet app.
+Settings → Wallet registers `WalletPassPreview` as a custom `preview` with `size: "wide"`, so the rail is 320px at `lg` and 425px at `xl`, and shows the pass card itself. There is no phone frame or simulated Wallet app.
 
 <Screenshot
   light={walletLight}
   dark={walletDark}
-  alt="Settings, Wallet at 1440px: the Apple Wallet pass heading with a Setup required badge and a Downloads enabled switch that is off; an editor whose tab strip shows Business (active), Images, Context and Colors with the Background icon at its edge, template choices with Contact card selected, Identity fields and a QR code switch; and a 425px preview rail with a navy pass card showing Ellis Studio, Your Name, a thumbnail, Role and Phone, and a QR code."
+  alt="Settings, Wallet at 1440px: the Apple Wallet pass heading with a Setup required badge and a Downloads enabled switch that is off; an editor whose tab strip shows Business (active), Images, Context, Colors and Background, template choices with Contact card selected, Identity fields and a QR code switch; and a 425px preview rail with a navy pass card showing Ellis Studio, Rowan Ellis, a thumbnail, Role and Phone, and a QR code."
   caption="The pass editor beside the wide rail. The header holds the signing status badge and the instant-save Downloads enabled switch."
 />
 
 <ScreenshotGrid>
   <Screenshot
     light={walletCard}
-    alt="The pass card: an E logo chip, STUDIO and Ellis Studio at the top right, ELLIS STUDIO over Your Name with a rounded thumbnail, Role Product designer and Phone +1 555 0100, a white QR tile, and Scan to view profile."
+    alt="The pass card: an E logo chip, STUDIO and Ellis Studio at the top right, ELLIS STUDIO over Rowan Ellis with a rounded thumbnail, Role Product designer and Phone +1 555 0100, a white QR tile, and Scan to view profile."
     caption="The card at 2x: system fonts, the saved pass colors, a QR preview."
   />
   <Screenshot
     light={walletZone}
-    alt="The same pass card with a cyan outline around the Role and Phone row."
-    caption="Focus in an editor's field section outlines the matching zone on the card."
+    alt="The same pass card with a closed, rounded cyan outline around the Role and Phone row."
+    caption="Focus in an editor's field section outlines the matching zone on the card, inside the card's edges."
   />
 </ScreenshotGrid>
 
@@ -782,12 +784,12 @@ Settings → Wallet registers `WalletPassPreview` as a custom `preview` with `si
 | --- | --- | --- | --- | --- | --- |
 | Fields | 3 | 1 | 4 | 4 | 20 |
 
-Each field allows a 64-character key, a 40-character label, and a 200-character value. Context-aware relevance allows up to 10 locations (`PASS_LOCATION_LIMIT`). `resolvePassContent` resolves the same capped content for the preview and the `.pkpass` generator.
+Each field allows a 64-character key, a 40-character label, and a 200-character value. Context-aware relevance allows up to 10 locations (`PASS_LOCATION_LIMIT`). `resolvePassContent` resolves the content of the `.pkpass` file. The preview draws the editor's current fields, saved or not, under the same caps. Both use `withProfileFallback`, so an empty Primary section shows the admin account's name and an empty Secondary section shows its sign-in email (not the public Display Name or the vCard email), each unless its show setting is off. With no name to show, the preview and the pass have no primary field. A field with a blank value previews as a placeholder ("Your Name" for Primary, or "—" over a strip image, and "—" in the other sections); the signed pass leaves blank fields out.
 
 <ScreenshotGrid>
   <Screenshot
     light={walletFrontWithBack}
-    alt="The front of the pass card with back fields saved: the E logo chip, STUDIO and Ellis Studio at the top right, ELLIS STUDIO over Your Name with a thumbnail, Role and Phone, the QR tile and Scan to view profile, and a faint BACK › control alone in the bottom-right corner."
+    alt="The front of the pass card with back fields saved: the E logo chip, STUDIO and Ellis Studio at the top right, ELLIS STUDIO over Rowan Ellis with a thumbnail, Role and Phone, the QR tile and Scan to view profile, and a faint BACK › control alone in the bottom-right corner."
     caption="The front with back fields: Back › gets its own bottom-right row under the QR caption, clear of the header field."
   />
   <Screenshot
@@ -799,7 +801,7 @@ Each field allows a 64-character key, a 40-character label, and a 200-character 
 
 Both sides were captured with three back fields saved on the screenshot stack, then removed.
 
-The editor's section tabs (Business, Images, Context, Colors, Background) use `WalletTabBar`, which matches the look of `SubTabs`. The preview is not proof of signing or installation in Apple Wallet. Pass downloads remain an authenticated admin action (`GET /api/admin/wallet-pass`), offered as Download pass only when downloads are on and signing material is configured. There is no public pass route or footer button.
+Each top-level section heading in the editor has a muted 16px icon; the field groups inside Card fields (Header, Primary, Secondary, Auxiliary, Back of pass) show a name and count instead. The editor's section tabs (Business, Images, Context, Colors, Background) use `WalletTabBar`, which matches the look of `SubTabs`. The preview is not proof of signing or installation in Apple Wallet. Pass downloads remain an authenticated admin action (`GET /api/admin/wallet-pass`), offered as Download pass only when downloads are on and signing material is configured. There is no public pass route or footer button.
 
 ## Motion
 
@@ -822,4 +824,8 @@ All paths below start at `apps/web/src/`.
 | Public layout and media | `components/public/{public-page,public-page-content,image-block}.tsx` |
 | Wallet | `components/admin/wallet-pass-preview.tsx`, `components/admin/wallet/*`, `app/admin/settings/wallet/page.tsx`; shared pass rules in `packages/validators/src/wallet.ts` from the repository root |
 
-The captures come from `scripts/design-screenshots/groups/patterns.ts`. Regenerate them with `bun scripts/design-screenshots/capture.ts patterns`; `PATTERNS_ONLY=shell,preview` limits a run to some sections.
+The captures come from `scripts/design-screenshots/groups/patterns.ts`. Regenerate them with `bunx --package=tsx tsx scripts/design-screenshots/capture.ts patterns`; `PATTERNS_ONLY=shell,preview` limits a run to some sections.
+
+## Advanced design controls
+
+Custom CSS starts collapsed when empty. Saved CSS remains immediately available, and a validation error opens the editor. The lazy editor initializes with the latest controlled text, including a reset made while its chunks load. A failed load falls back to a labeled plain-text field.

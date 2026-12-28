@@ -3,76 +3,617 @@
 @import "fumadocs-ui/css/preset.css";
 
 @theme inline {
-	--font-sans: var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
-	--font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
+/* Palette. The first six are the brand colors. The roles below them equal the editor's tokens in
+   apps/web/src/index.css, and app/__tests__/palette-parity.test.ts compares the two files. */
 :root {
-  --color-fd-background: #ffffff;
-  --color-fd-foreground: #18181b;
-  --color-fd-card: #fafafa;
-  --color-fd-card-foreground: #18181b;
+  --ld-navy: #0a1633;
+  --ld-smoke: #0d2a56;
+  --ld-deep: #0d4d8c;
+  --ld-sky: #3aaee3;
+  --ld-frost: #90ddfc;
+  --ld-ice: #eff7ff;
+
+  --color-fd-background: #eff7ff;
+  --color-fd-foreground: #0a1633;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #0a1633;
   --color-fd-popover: #ffffff;
-  --color-fd-popover-foreground: #18181b;
-  --color-fd-muted: #f4f4f5;
-  --color-fd-muted-foreground: #64646e;
-  --color-fd-secondary: #f4f4f5;
-  --color-fd-secondary-foreground: #18181b;
-  --color-fd-accent: #eff6ff;
-  --color-fd-accent-foreground: #1d4ed8;
-  --color-fd-primary: #2563eb;
+  --color-fd-popover-foreground: #0a1633;
+  --color-fd-muted: #e1edf9;
+  --color-fd-muted-foreground: #465c78;
+  --color-fd-secondary: #e1edf9;
+  --color-fd-secondary-foreground: #0d2a56;
+  --color-fd-accent: #d9ecfb;
+  --color-fd-accent-foreground: #0d4d8c;
+  /* Sky Blue is 2.52:1 on white, so light mode acts in Deep Blue. */
+  --color-fd-primary: #0d4d8c;
   --color-fd-primary-foreground: #ffffff;
-  --color-fd-border: #e4e4e7;
-  --color-fd-ring: #2563eb;
-  --color-fd-overlay: #10101266;
+  --color-fd-border: #c6d9ec;
+  --color-fd-ring: #0d4d8c;
+  --color-fd-overlay: #0a163399;
+  --ld-control-edge: #66809d;
+  --ld-primary-hover: #0a3d70;
+  --ld-primary-pressed: #082f57;
   --ld-control-radius: 8px;
+}
+
+/* The landing page's navy bands, its header and the skip link over that header use the dark
+   palette in both modes. */
+.dark,
+.ld-hero,
+.ld-band,
+.ld-closing,
+.ld-command,
+body:has(.ld-home) .ld-skip,
+body:has(.ld-home) #nd-nav {
+  --color-fd-background: #0a1633;
+  --color-fd-foreground: #eff7ff;
+  --color-fd-card: #112446;
+  --color-fd-card-foreground: #eff7ff;
+  --color-fd-popover: #1a315a;
+  --color-fd-popover-foreground: #eff7ff;
+  --color-fd-muted: #1a3158;
+  --color-fd-muted-foreground: #a9bfd9;
+  --color-fd-secondary: #1a3158;
+  --color-fd-secondary-foreground: #d3e2f2;
+  --color-fd-accent: #1a416f;
+  --color-fd-accent-foreground: #90ddfc;
+  --color-fd-primary: #3aaee3;
+  --color-fd-primary-foreground: #0a1633;
+  --color-fd-border: #2c456c;
+  --color-fd-ring: #90ddfc;
+  --ld-control-edge: #7e9cc2;
+  --ld-primary-hover: #62c3ee;
+  --ld-primary-pressed: #90ddfc;
 }
 
 .dark {
   color-scheme: dark;
-  --color-fd-background: #101012;
-  --color-fd-foreground: #f4f4f5;
-  --color-fd-card: #18181b;
-  --color-fd-card-foreground: #f4f4f5;
-  --color-fd-popover: #18181b;
-  --color-fd-popover-foreground: #f4f4f5;
-  --color-fd-muted: #242427;
-  --color-fd-muted-foreground: #a1a1aa;
-  --color-fd-secondary: #242427;
-  --color-fd-secondary-foreground: #f4f4f5;
-  --color-fd-accent: #1e293b;
-  --color-fd-accent-foreground: #bfdbfe;
-  --color-fd-primary: #60a5fa;
-  --color-fd-primary-foreground: #101012;
-  --color-fd-border: #343438;
-  --color-fd-ring: #60a5fa;
-  --color-fd-overlay: #00000099;
-  --shiki-dark-bg: #18181b;
+  --color-fd-overlay: #040a18b3;
+  --shiki-dark-bg: var(--color-fd-card);
+}
+
+html {
+  /* Keeps a focused or linked place clear of the header that stays at the top. */
+  scroll-padding-top: 4.5rem;
 }
 
 body {
-	font-family: var(--font-sans);
+  font-family: var(--font-sans);
   background: var(--color-fd-background);
   color: var(--color-fd-foreground);
   -webkit-font-smoothing: antialiased;
 }
 
 h1, h2, h3 {
-	font-family: var(--font-montserrat), var(--font-sans);
+  font-family: var(--font-montserrat), var(--font-sans);
 }
 
 :focus-visible {
   outline: 2px solid var(--color-fd-ring);
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+
+/* First Tab stop on every page, above the window until it has focus. */
+.ld-skip {
+  position: fixed;
+  top: 6px;
+  left: 1rem;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 1rem;
+  border-radius: var(--ld-control-radius);
+  background: var(--color-fd-primary);
+  color: var(--color-fd-primary-foreground);
+  font-weight: 500;
+}
+
+.ld-skip:not(:focus) {
+  transform: translateY(-200%);
+}
+
+/* The skip link's target takes focus but is not a control, so it draws no ring. */
+#main-content {
+  scroll-margin-top: 3rem;
+}
+
+#main-content:focus {
+  outline: none;
 }
 
 ::selection {
   background: color-mix(in srgb, var(--color-fd-primary) 22%, transparent);
 }
 
-#nd-nav, #nd-subnav {
+code {
+  font-variant-ligatures: none;
+}
+
+pre code {
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+
+/* Buttons and links that look like buttons. */
+.ld-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0.75rem 1.375rem;
+  border: 1px solid var(--ld-control-edge);
+  border-radius: var(--ld-control-radius);
+  color: var(--color-fd-foreground);
+  font-weight: 500;
+  text-align: center;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.ld-action:hover {
+  background: var(--color-fd-muted);
+}
+
+.ld-action:active {
+  background: var(--color-fd-accent);
+}
+
+.ld-action-primary,
+.ld-header .ld-header-action,
+.ld-header .ld-menu-action {
+  border-color: transparent;
+  background: var(--color-fd-primary);
+  color: var(--color-fd-primary-foreground);
+}
+
+:is(.ld-action-primary, .ld-header .ld-header-action, .ld-header .ld-menu-action):hover {
+  background: var(--ld-primary-hover);
+  color: var(--color-fd-primary-foreground);
+}
+
+:is(.ld-action-primary, .ld-header .ld-header-action, .ld-header .ld-menu-action):active {
+  background: var(--ld-primary-pressed);
+}
+
+.ld-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.ld-icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ld-control-radius);
+  color: var(--color-fd-muted-foreground);
+}
+
+.ld-icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+:is(.ld-icon-button, .ld-search-icon):hover {
+  background: var(--color-fd-muted);
+  color: var(--color-fd-foreground);
+}
+
+:is(.ld-icon-button, .ld-search-icon):active {
+  background: var(--color-fd-accent);
+  color: var(--color-fd-accent-foreground);
+}
+
+/* Search button, as a field in the header and as an icon on phones. */
+.ld-search-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 36px;
+  margin-block: auto;
+  padding-inline: 0.75rem 0.5rem;
+  border: 1px solid var(--ld-control-edge);
+  border-radius: var(--ld-control-radius);
+  background: var(--color-fd-card);
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.ld-search-field:hover {
+  border-color: var(--color-fd-foreground);
+  color: var(--color-fd-foreground);
+}
+
+.ld-search-field svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.ld-search-keys {
+  display: inline-flex;
+  gap: 0.125rem;
+  margin-inline-start: auto;
+}
+
+.ld-search-keys kbd {
+  min-width: 1.375rem;
+  padding: 0.0625rem 0.3125rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.ld-search-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--ld-control-radius);
+  color: var(--color-fd-muted-foreground);
+}
+
+.ld-search-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Light, dark or the device's own setting. */
+.ld-theme-switch {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: calc(var(--ld-control-radius) + 2px);
+}
+
+.ld-theme-switch label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--ld-control-radius);
+  color: var(--color-fd-muted-foreground);
+  cursor: pointer;
+}
+
+.ld-theme-switch label:hover {
+  background: var(--color-fd-muted);
+  color: var(--color-fd-foreground);
+}
+
+.ld-theme-switch label:has(:checked) {
+  background: var(--color-fd-accent);
+  box-shadow: inset 0 0 0 1px var(--color-fd-accent-foreground);
+  color: var(--color-fd-accent-foreground);
+}
+
+.ld-theme-switch label:has(:focus-visible) {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}
+
+.ld-theme-switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ld-theme-switch svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Header of the landing page and the 404 page. Solid, so nothing shows through it. */
+.ld-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ld-brand img {
+  width: 28px;
+  height: 28px;
+}
+
+.ld-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-bottom: 1px solid var(--color-fd-border);
   background: var(--color-fd-background);
+  color: var(--color-fd-foreground);
+}
+
+.ld-header-bar {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  max-width: 77rem;
+  min-height: 56px;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 4vw, 2.5rem);
+}
+
+.ld-header .ld-brand {
+  min-height: 44px;
+}
+
+.ld-header-links {
+  display: none;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.ld-header-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 0.625rem;
+  border-radius: var(--ld-control-radius);
+  color: var(--color-fd-muted-foreground);
+}
+
+.ld-header-links a:hover {
+  background: var(--color-fd-muted);
+  color: var(--color-fd-foreground);
+}
+
+.ld-header-tools {
+  display: none;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.ld-header-tools .ld-search-field {
+  max-width: 15rem;
+}
+
+.ld-header-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 0.875rem;
+  border-radius: var(--ld-control-radius);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.ld-header-phone {
+  display: flex;
+  gap: 0.25rem;
+  margin-inline: auto -0.75rem;
+}
+
+.ld-header-phone .ld-icon-button {
+  width: 44px;
+  height: 44px;
+}
+
+.ld-menu {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  gap: 1rem;
+  max-height: calc(100dvh - 56px);
+  padding: 1rem clamp(1.25rem, 4vw, 2.5rem) 1.5rem;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--color-fd-border);
+  background: var(--color-fd-background);
+  box-shadow: 0 16px 32px -8px rgb(4 10 24 / 0.6);
+}
+
+.ld-menu a {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 48px;
+  border-radius: var(--ld-control-radius);
+  font-weight: 500;
+}
+
+.ld-menu a:not(.ld-menu-action) {
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+}
+
+.ld-menu a:not(.ld-menu-action):hover {
+  background: var(--color-fd-muted);
+}
+
+.ld-menu .ld-menu-action {
+  justify-content: center;
+  margin-bottom: 0.5rem;
+}
+
+.ld-menu svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ld-menu .ld-theme-switch {
+  justify-self: start;
+}
+
+.ld-menu .ld-theme-switch label {
+  width: 52px;
+  height: 44px;
+}
+
+/* Search dialog. Fumadocs puts its top 250px above the middle of a wide window, which is off the
+   screen when the window is under 500px tall, and lets the list grow to 460px. */
+.ld-search {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+@media (width >= 48rem) {
+  .ld-search {
+    top: max(1rem, calc(50% - 250px));
+  }
+}
+
+.ld-search #ld-search-list > div {
+  max-height: min(460px, calc(100dvh - 9rem));
+}
+
+.ld-search .ld-search-row {
+  gap: 0.75rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-radius: inherit;
+}
+
+/* The outline goes around the whole row, not a box inside a box. */
+.ld-search .ld-search-row:has(input:focus) {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: -2px;
+}
+
+.ld-search .ld-search-row input {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.ld-search .ld-search-row input:focus-visible {
+  outline: none;
+}
+
+.ld-search .ld-search-row button {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  border-color: var(--ld-control-edge);
+  border-radius: var(--ld-control-radius);
+  color: var(--color-fd-foreground);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+}
+
+.ld-search .ld-search-row button:hover {
+  background: var(--color-fd-muted);
+}
+
+.ld-search > .ld-search-label {
+  padding: 0.75rem 1rem 0.25rem;
+  border: 0;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.ld-search [role="option"] {
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  line-height: 1.45;
+}
+
+/* Two lines at most, so page titles stay easy to find. */
+.ld-search-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.ld-search [role="option"][aria-selected="true"] {
+  box-shadow: inset 2px 0 0 var(--color-fd-accent-foreground);
+}
+
+/* Fumadocs draws the matched word in the primary color, 4.11:1 on the dark active row. */
+.ld-search [role="option"] .text-fd-primary {
+  color: var(--color-fd-accent-foreground);
+}
+
+.ld-search [role="option"][aria-selected="true"] .text-fd-muted-foreground {
+  color: var(--color-fd-foreground);
+}
+
+.ld-search-message {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+  padding: 2.5rem 1.5rem;
+  color: var(--color-fd-foreground);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.ld-search-message a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--color-fd-accent-foreground);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+:is(.ld-search-message, .ld-picker-status) button {
+  min-height: 44px;
+  padding-inline: 1.25rem;
+  border: 1px solid var(--ld-control-edge);
+  border-radius: var(--ld-control-radius);
+  font-weight: 500;
+}
+
+:is(.ld-search-message, .ld-picker-status) button:hover {
+  background: var(--color-fd-muted);
+}
+
+.ld-search-unavailable:not([open]) {
+  display: none;
+}
+
+.ld-search-unavailable {
+  width: min(calc(100% - 2rem), 26rem);
+  margin: auto;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+  background: var(--color-fd-popover);
+}
+
+.ld-search-unavailable::backdrop {
+  background: var(--color-fd-overlay);
+}
+
+.ld-search-unavailable > div {
+  display: flex;
+  gap: 0.75rem;
+}
+
+/* Docs pages */
+#nd-subnav {
   border-color: var(--color-fd-border);
+  background: var(--color-fd-background);
+  backdrop-filter: none;
+}
+
+#nd-subnav a:has(.ld-brand) {
+  display: inline-flex;
+  align-items: center;
 }
 
 .ld-docs {
@@ -84,33 +625,53 @@ h1, h2, h3 {
 }
 
 .ld-docs #nd-page > main {
-	width: 100%;
-	max-width: 46rem;
+  width: 100%;
+  max-width: 44rem;
 }
 
 .ld-docs h1 {
   font-size: clamp(1.875rem, 3vw, 2.5rem);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.2;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 
-.ld-docs .prose {
-	font-size: 1rem;
-  line-height: 1.8;
+/* 32px from the description to the text: this margin and the 16px gap of the column. */
+.ld-docs #nd-page > main > h1 + p {
+  margin-bottom: 1rem;
 }
 
-.ld-docs .prose h2 {
+/* `prose` sits on every contents link too, so these name the article. */
+.ld-docs #nd-page .prose {
+  font-size: 1rem;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+
+.ld-docs #nd-page .prose > :first-child {
+  margin-top: 0;
+}
+
+.ld-docs #nd-page .prose h2 {
   margin-block: 2.5rem 1rem;
   font-size: 1.375rem;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
 }
 
-.ld-docs .prose h3 {
+.ld-docs #nd-page .prose h3 {
   margin-block: 1.75rem 0.75rem;
   font-size: 1.0625rem;
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.ld-docs #nd-toc a,
+.ld-docs [data-toc-popover-content] a {
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 .ld-docs #nd-sidebar {
@@ -120,118 +681,1269 @@ h1, h2, h3 {
 
 .ld-docs #nd-sidebar a,
 .ld-docs #nd-sidebar button {
-  border-radius: var(--ld-control-radius);
   min-height: 36px;
   margin-block: 2px;
+  border-radius: var(--ld-control-radius);
 }
 
-.ld-docs #nd-sidebar a[data-active="true"] {
-  color: var(--color-fd-primary);
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"] {
   background: var(--color-fd-accent);
+  color: var(--color-fd-accent-foreground);
+  font-weight: 500;
 }
 
-.ld-docs .prose table {
-  font-size: 0.8125rem;
-  line-height: 1.7;
+/* The page list scrolls in a box that cuts off anything outside it. */
+:is(#nd-sidebar, #nd-sidebar-mobile, #nd-toc, [data-toc-popover]) :is(a, button):focus-visible {
+  outline-offset: -2px;
 }
 
-.ld-docs .prose th,
-.ld-docs .prose td {
+/* So does the frame around a code block. */
+.shiki > div:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A doorway without a page has no page to cast a shadow. */
+.ld-picker .ld-door-page:empty {
+  box-shadow: none;
+}
+
+/* Fumadocs removes the outline here and puts nothing back. */
+[data-toc-popover-trigger]:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+}
+
+[data-toc-popover] > header {
+  background: var(--color-fd-background);
+  backdrop-filter: none;
+}
+
+.ld-docs-links {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.ld-docs-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 0.625rem;
+  border-radius: var(--ld-control-radius);
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.875rem;
+}
+
+.ld-docs-links a:hover {
+  background: var(--color-fd-muted);
+  color: var(--color-fd-foreground);
+}
+
+.ld-docs-links a[aria-current] {
+  color: var(--color-fd-accent-foreground);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.375em;
+}
+
+/* DocsPhoneTools brings its own menu button, which says whether the menu is open. */
+#nd-subnav button[aria-label="Open Sidebar"] {
+  display: none;
+}
+
+.ld-drawer-top {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.375rem 0.5rem 0;
+}
+
+:is(#nd-subnav, .ld-drawer-top) .ld-icon-button {
+  width: 44px;
+  height: 44px;
+}
+
+.ld-table {
+  margin-block: 1.5rem;
+  overflow-x: auto;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+}
+
+.ld-docs #nd-page .prose .ld-table table {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.ld-docs #nd-page .prose :is(th, td) {
+  min-width: 7rem;
   padding: 0.75rem;
   border-color: var(--color-fd-border);
 }
 
-pre code {
-  font-size: 0.8125rem;
-  line-height: 1.7;
+/* Long code breaks rather than widening the table. The first column holds the names people look
+   up, so those only break after an underscore, and only on phones. */
+.ld-docs #nd-page .prose td code {
+  overflow-wrap: anywhere;
 }
 
-.ld-home {
-  max-width: 76rem;
-  margin-inline: auto;
-  padding: 5rem 2rem;
+.ld-docs #nd-page .prose td:first-child code {
+  overflow-wrap: normal;
 }
 
-.ld-eyebrow {
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+/* Only phones need the breaks that InlineCode offers. */
+@media (min-width: 768px) {
+  .ld-docs wbr { display: none; }
+}
+
+/* Two colors of the code theme are too faint: comments are 2.9:1 on the dark card, and orange is
+   3.49:1 on white. */
+.dark .shiki span[style*="--shiki-dark:#6A737D" i] {
+  --shiki-dark: #a9bfd9 !important;
+}
+
+html:not(.dark) .shiki span[style*="--shiki-light:#E36209" i] {
+  --shiki-light: #b35900 !important;
+}
+
+/* Fumadocs sets neutral grays on the dark sidebar; keep the brand ones. */
+.dark #nd-sidebar {
+  --color-fd-muted: #1a3158;
+  --color-fd-secondary: #1a3158;
+  --color-fd-muted-foreground: #a9bfd9;
+}
+
+/* 404 page. The snow and the panel under it are one surface. */
+.ld-404 {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: clip;
+}
+
+/* The sky takes only spare height, so it never pushes the message down. */
+.ld-404::before {
+  content: "";
+  flex: 1 1 0px;
+  min-height: 1rem;
+}
+
+.ld-404 .den-scene {
+  --den-ground: var(--color-fd-card);
+  flex-shrink: 0;
+  align-self: center;
+  width: min(30rem, 108%);
+  height: auto;
+}
+
+.ld-404 > div {
+  position: relative;
+  flex: 1.8 1 0px;
+  min-height: max-content;
+  padding: 1rem 1.5rem 4rem;
+  background: var(--color-fd-card);
+  text-align: center;
+}
+
+.ld-404 h1 > span {
+  display: block;
+}
+
+.ld-404 h1 > span:first-child {
   color: var(--color-fd-muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.ld-404 h1 > span:last-child {
+  margin-top: 0.5rem;
+  font-size: clamp(1.75rem, 7.5vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.ld-404 p {
+  max-width: 44ch;
+  margin: 0.75rem auto 0;
+  color: var(--color-fd-muted-foreground);
+  text-wrap: pretty;
+}
+
+.ld-404 .ld-actions {
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+.ld-404 .ld-action {
+  min-height: 44px;
+  padding-block: 0.5rem;
+  font-size: 0.9375rem;
+}
+
+@media (min-height: 800px) {
+  .ld-404 .den-scene { width: min(40rem, 108%); }
+}
+
+@media (min-width: 1600px) and (min-height: 1000px) {
+  .ld-404 .den-scene { width: 60rem; }
+}
+
+@media (max-height: 600px) {
+  .ld-404 .den-scene { width: min(17.5rem, 100%); }
+  .ld-404 > div { padding: 0.75rem 1.5rem 1.5rem; }
+  .ld-404 h1 > span:last-child { margin-top: 0.25rem; font-size: 1.75rem; }
+  .ld-404 .ld-actions { margin-top: 1rem; }
+}
+
+/* On a phone held sideways, height is the scarce side. */
+@media (max-height: 440px) {
+  .ld-404::before { flex: none; height: 0.5rem; min-height: 0; }
+  .ld-404 p { max-width: none; margin-top: 0.5rem; }
+}
+
+/* A phone-sized window at 400% zoom: the way out matters more than the picture. The site header
+   takes 57px here, so the picture goes sooner than on the app's pages. */
+@media (max-height: 460px) and (max-width: 480px) {
+  .ld-404::before { display: none; }
+  .ld-404 .den-scene { display: none; }
+}
+
+@media (max-height: 300px) and (max-width: 480px) {
+  .ld-404 > div { padding: 0.5rem 1rem 1rem; }
+  .ld-404 h1 > span:last-child { margin-top: 0.125rem; font-size: 1.25rem; }
+  .ld-404 p { margin-top: 0.25rem; line-height: 1.4; }
+  .ld-404 .ld-actions { margin-top: 0.5rem; }
+}
+
+/* Footer */
+.ld-footer {
+  border-top: 1px solid var(--color-fd-border);
+  padding-block: 2.5rem 2rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.875rem;
+}
+
+.ld-footer nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+}
+
+.ld-footer h2 {
+  margin-bottom: 0.5rem;
+  color: var(--color-fd-foreground);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.ld-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+.ld-footer a:hover {
+  color: var(--color-fd-foreground);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.ld-footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.5rem;
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-fd-border);
+}
+
+/* The docs layout centers a 100rem column, so its footer lines up with that. */
+body:has(.ld-docs) .ld-footer > .ld-wrap {
+  max-width: 100rem;
+  padding-inline: 1.5rem;
+}
+
+/* Landing page. The doorway (`.ld-door`) is the one decorative device: hero, theme picker and
+   closing band, nowhere else. */
+.ld-home {
+  width: 100%;
+  overflow-x: clip;
+  line-height: 1.6;
+}
+
+.ld-wrap {
+  width: 100%;
+  max-width: 77rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 4vw, 2.5rem);
+}
+
+.ld-home :is(h2, h3) {
+  text-wrap: balance;
 }
 
 .ld-home h1 {
-  max-width: 14ch;
-  margin-top: 1.5rem;
-  font-size: clamp(2.75rem, 6vw, 4.75rem);
-  font-weight: 600;
-  line-height: 1.07;
-  letter-spacing: -0.055em;
+  font-size: clamp(2.25rem, 1.25rem + 4.2vw, 4.25rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
 }
 
-.ld-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.625rem;
-  min-height: 44px;
-  padding: 0.75rem 1rem;
+.ld-home h2 {
+  font-size: clamp(1.875rem, 1.25rem + 2.2vw, 2.875rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.ld-home h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.ld-home :is(p, dd, li) {
+  text-wrap: pretty;
+}
+
+.ld-home :where(p, dd) {
+  color: var(--color-fd-muted-foreground);
+}
+
+.ld-home :is(p, dd) a {
+  color: var(--color-fd-accent-foreground);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.ld-home :is(p, dd) a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.ld-home img {
+  width: 100%;
+  height: auto;
+}
+
+.ld-section {
+  padding-top: clamp(4.5rem, 9vw, 8rem);
+}
+
+.ld-intro {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: clamp(2rem, 4vw, 3rem);
+}
+
+.ld-intro p {
+  max-width: 40rem;
+  font-size: 1.125rem;
+}
+
+.ld-after {
+  max-width: 44rem;
+  margin-top: 2rem;
+}
+
+.ld-card {
+  padding: clamp(1.25rem, 2.5vw, 2rem);
   border: 1px solid var(--color-fd-border);
-  border-radius: var(--ld-control-radius);
-  font-size: 0.875rem;
-  font-weight: 500;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  border-radius: 16px;
+  background: var(--color-fd-card);
 }
 
-.ld-action:hover {
+.ld-card p {
+  margin-top: 0.5rem;
+}
+
+/* Doorway: a lit, round-topped opening with the product standing in it. */
+.ld-door {
+  --ld-door-frame: 12px;
+  position: relative;
+  overflow: hidden;
+  border: var(--ld-door-frame) solid var(--ld-deep);
+  border-bottom: 0;
+  border-radius: 100vmax 100vmax 0 0;
+  background: var(--ld-door-light, var(--ld-sky));
+}
+
+/* The page starts below the curve, where the doorway is wide enough for it. */
+.ld-door-page {
+  position: relative;
+  width: 74%;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 0 40px rgb(10 22 51 / 0.35);
+}
+
+.ld-hero,
+.ld-band,
+.ld-closing {
+  background: var(--ld-navy);
+  color: var(--ld-ice);
+}
+
+/* The light stays inside the band: past its edge it would tint the next section. */
+.ld-hero {
+  overflow: clip;
+}
+
+.ld-hero > .ld-wrap {
+  display: grid;
+}
+
+.ld-hero-copy {
+  padding-top: 2rem;
+}
+
+.ld-hero-lead {
+  max-width: 34rem;
+  margin-top: 1rem;
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+}
+
+.ld-hero .ld-actions {
+  margin-top: 1.25rem;
+}
+
+.ld-hero-needs {
+  max-width: 34rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.ld-hero-door {
+  width: min(100%, 27rem);
+  height: clamp(26rem, 100vw, 30rem);
+  margin: 1.5rem auto 0;
+  /* 56px from the top of the arch, with its frame, to the page inside it. */
+  padding-top: calc(56px - var(--ld-door-frame));
+  box-shadow: 0 1.5rem 7rem rgb(58 174 227 / 0.28);
+}
+
+.ld-hero-more {
+  position: relative;
+  display: grid;
+  gap: 0.5rem;
+  margin-inline: calc(clamp(1.25rem, 4vw, 2.5rem) * -1);
+  padding: 1.25rem clamp(1.25rem, 4vw, 2.5rem) 1.5rem;
+  border-top: 1px solid var(--color-fd-border);
+  background: var(--ld-navy);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/* The lamp comes on once, when the page loads. */
+@media (prefers-reduced-motion: no-preference) {
+  .ld-hero-door {
+    animation: ld-lights-on 900ms 150ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+}
+
+@keyframes ld-lights-on {
+  from { background-color: var(--ld-smoke); box-shadow: 0 1.5rem 7rem transparent; }
+}
+
+.ld-address {
+  padding-block: 0.625rem;
+  background: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  text-align: center;
+}
+
+.ld-home .ld-address {
+  color: #465c78;
+}
+
+.ld-hero-page {
+  overflow: hidden;
+}
+
+/* Skips the empty strip above the profile card in the capture. */
+.ld-hero-page img {
+  margin-top: -19%;
+}
+
+/* Text beside images, not another row of cards. */
+.ld-reasons {
+  display: grid;
+  gap: 2rem;
+}
+
+.ld-reasons > div {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-fd-border);
+}
+
+.ld-reasons p {
+  margin-top: 0.5rem;
+}
+
+/* Crops: only the working area of a capture, without the app's own chrome. */
+.ld-shot {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+  background: var(--color-fd-background);
+}
+
+.ld-shot-blocks {
+  --ld-crop-x: 232;
+  --ld-crop-y: 70;
+  --ld-crop-width: 1194;
+  --ld-crop-height: 814;
+  aspect-ratio: var(--ld-crop-width) / var(--ld-crop-height);
+}
+
+.ld-shot-blocks img {
+  position: absolute;
+  top: calc(var(--ld-crop-y) / var(--ld-crop-height) * -100%);
+  left: calc(var(--ld-crop-x) / var(--ld-crop-width) * -100%);
+  width: calc(1440 / var(--ld-crop-width) * 100%);
+  max-width: none;
+}
+
+.ld-shot-phone {
+  width: min(100%, 22rem);
+  aspect-ratio: 4 / 5;
+  margin-inline: auto;
+}
+
+/* Theme picker: each doorway takes the chosen theme's primary color. */
+.ld-picker {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.ld-picker > * {
+  min-width: 0;
+}
+
+.ld-picker-options legend {
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+}
+
+.ld-picker-options > div {
+  position: relative;
+  display: flex;
+  gap: 0.5rem;
+  margin-inline: calc(clamp(1.25rem, 4vw, 2.5rem) * -1);
+  padding: 4px clamp(1.25rem, 4vw, 2.5rem) 0.75rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+
+.ld-picker label {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 48px;
+  padding-inline: 0.75rem 1rem;
+  border: 1px solid var(--ld-control-edge);
+  border-radius: var(--ld-control-radius);
+  background: var(--color-fd-card);
+  cursor: pointer;
+  scroll-snap-align: center;
+}
+
+.ld-picker label:hover {
   background: var(--color-fd-muted);
 }
 
-.ld-action-primary {
-  background: var(--color-fd-primary);
-  color: var(--color-fd-primary-foreground);
-  border-color: var(--color-fd-primary);
+.ld-picker label:has(:checked) {
+  border-color: var(--color-fd-accent-foreground);
+  background: var(--color-fd-accent);
+  box-shadow: inset 0 0 0 1px var(--color-fd-accent-foreground);
+  color: var(--color-fd-accent-foreground);
+  font-weight: 500;
 }
 
-.ld-action-primary:hover {
-	background: color-mix(in srgb, var(--color-fd-primary) 92%, var(--color-fd-foreground));
+.ld-picker label:has(:focus-visible) {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
 }
 
-.ld-doc-card {
+.ld-picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ld-swatch {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: var(--swatch-light);
+  box-shadow: 0 0 0 1px var(--ld-control-edge);
+}
+
+.dark .ld-swatch {
+  background: var(--swatch-dark);
+}
+
+.ld-picker-stage {
   display: flex;
-  flex-direction: column;
+  justify-content: center;
+  gap: clamp(1.5rem, 4vw, 3rem);
+}
+
+.ld-picker-stage figure {
+  width: min(100%, 25rem);
+}
+
+.ld-picker-stage figcaption {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-fd-border);
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.ld-picker-stage .ld-door {
+  padding-top: 4.75rem;
+  border-color: var(--color-fd-accent);
+  transition: background-color 450ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Phones show the palette that matches the site; wider screens show both. */
+@media (max-width: 767px) {
+  html:not(.dark) .ld-picker-stage figure[data-palette="dark"],
+  .dark .ld-picker-stage figure[data-palette="light"] {
+    display: none;
+  }
+}
+
+.ld-picker-stage .ld-door-page {
+  aspect-ratio: 780 / 1500;
+}
+
+.ld-picker-page {
+  position: absolute;
+  inset: 0;
+}
+
+/* Skips the empty strip above the profile card in each capture. */
+.ld-picker-page img {
+  position: absolute;
+  bottom: 0;
+}
+
+.ld-picker-page[data-state="current"] {
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ld-picker-page[data-state="previous"] ~ .ld-picker-page[data-state="current"] {
+    animation: ld-wipe 450ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@keyframes ld-wipe {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0); }
+}
+
+.ld-picker-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem 1rem;
+}
+
+.ld-picker-status:not(:empty) {
+  margin-top: 1rem;
+}
+
+.ld-home .ld-picker-status p {
+  color: var(--color-fd-foreground);
+}
+
+.ld-build {
+  display: grid;
+  gap: 2rem;
+}
+
+.ld-blocks {
+  display: grid;
+  gap: 1.25rem 2.5rem;
+}
+
+.ld-blocks li {
+  display: flex;
+  gap: 0.875rem;
+}
+
+/* Muted, so the links and buttons are the only blue things to press. */
+.ld-blocks svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.125rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+.ld-blocks strong,
+.ld-map strong {
+  display: block;
+  font-weight: 600;
+}
+
+.ld-blocks span,
+.ld-map span {
+  display: block;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.ld-people {
+  display: grid;
+  gap: 1rem;
+}
+
+.ld-people > .ld-card {
+  display: grid;
+  align-content: space-between;
+  gap: 2rem;
+}
+
+/* The captures have a strip of page color around the card, so the frame crops to its edge. */
+.ld-stage {
+  overflow: hidden;
+  width: min(100%, 25rem);
+  margin-inline: auto;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 14px;
+}
+
+.ld-stage img {
+  scale: 1.085;
+}
+
+.ld-stage-pass {
+  width: min(100%, 23rem);
+  border: 0;
+  border-radius: 20px;
+}
+
+.ld-band {
+  margin-top: clamp(4.5rem, 9vw, 8rem);
+  padding-block: clamp(4rem, 8vw, 7rem);
+}
+
+.dark .ld-hero {
+  border-bottom: 1px solid var(--color-fd-border);
+}
+
+/* Navy bands sit on a navy page in dark mode, so they step down instead. */
+.dark .ld-band {
+  background: #070f23;
+}
+
+.ld-hosting {
+  display: grid;
+  gap: 3rem;
+}
+
+.ld-map {
+  display: grid;
+  justify-items: center;
   gap: 0.75rem;
-  padding: 1.5rem;
+  text-align: center;
+}
+
+.ld-map svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--ld-sky);
+}
+
+.ld-map-visitor {
+  color: var(--ld-ice);
+  font-weight: 500;
+}
+
+.ld-map-account {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 1.25rem;
+  border: 2px solid var(--ld-sky);
+  border-radius: 16px;
+}
+
+.ld-map-account > p {
+  color: var(--ld-frost);
+  font-weight: 500;
+}
+
+.ld-map-account > div:not(.ld-map-stores),
+.ld-map-stores > div {
+  width: 100%;
+  padding: 0.875rem 1rem;
+  border-radius: 10px;
+  background: var(--ld-smoke);
+}
+
+.ld-map-stores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.ld-home dt {
+  color: var(--color-fd-foreground);
+  font-weight: 600;
+}
+
+.ld-safeguards {
+  display: grid;
+  gap: 1.75rem 2.5rem;
+  align-content: center;
+}
+
+.ld-safeguards dt {
+  margin-bottom: 0.25rem;
+  font-size: 1.125rem;
+}
+
+.ld-suits {
+  display: grid;
+  gap: 2rem;
+  padding: clamp(1.25rem, 2.5vw, 2rem);
+  border-radius: 16px;
+  background: var(--color-fd-card);
+}
+
+.ld-suits ul {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.ld-suits li {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-fd-border);
+}
+
+.ld-needs {
+  display: grid;
+  gap: 1.5rem 2rem;
+}
+
+.ld-needs dd {
+  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+}
+
+.ld-steps {
+  counter-reset: step;
+  margin-top: 2rem;
+  border-top: 1px solid var(--color-fd-border);
+}
+
+.ld-steps > li {
+  counter-increment: step;
+  display: grid;
+  gap: 1rem 3rem;
+  padding-block: 2rem;
+  border-bottom: 1px solid var(--color-fd-border);
+}
+
+.ld-steps > li > * {
+  min-width: 0;
+}
+
+.ld-steps h3::before {
+  content: counter(step) ". ";
+  color: var(--color-fd-muted-foreground);
+}
+
+.ld-steps p {
+  margin-top: 0.5rem;
+}
+
+.ld-steps p code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.ld-commands {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+}
+
+.ld-command figcaption {
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+}
+
+.ld-command > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 1.25rem;
   border: 1px solid var(--color-fd-border);
   border-radius: 12px;
-  background: var(--color-fd-card);
-  transition: border-color 150ms ease;
+  background: var(--ld-navy);
+  color: var(--ld-ice);
 }
 
-.ld-doc-card:hover {
-  border-color: var(--color-fd-primary);
+.ld-command pre {
+  flex: 1;
+  min-width: 0;
+  padding-block: 0.5rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ld-command button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ld-control-radius);
+  color: var(--color-fd-muted-foreground);
+}
+
+.ld-command button:hover {
+  background: var(--color-fd-muted);
+  color: var(--color-fd-foreground);
+}
+
+.ld-command button:active {
+  background: var(--color-fd-accent);
+  color: var(--color-fd-accent-foreground);
+}
+
+.ld-command button svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* The block is navy, but its label and its message stand on the page. */
+.ld-steps .ld-command > p {
+  margin-top: 0.25rem;
+  color: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: end;
+}
+
+/* Not `display: none`: screen readers only announce a line they already know. */
+.ld-steps .ld-command > p:empty {
+  margin: 0;
+}
+
+.ld-command span {
+  white-space: nowrap;
+}
+
+.dark .ld-command > div {
+  background: #070f23;
+}
+
+.ld-faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 56px;
+  padding-block: 0.75rem;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ld-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.ld-faq summary::after {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline-end: 0.375rem;
+  border: solid var(--color-fd-accent-foreground);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  transition: rotate 180ms ease-out;
+}
+
+.ld-faq details[open] summary::after {
+  rotate: 225deg;
+}
+
+.ld-faq summary:hover {
+  color: var(--color-fd-accent-foreground);
+}
+
+.ld-faq details {
+  border-bottom: 1px solid var(--color-fd-border);
+}
+
+.ld-faq details p {
+  max-width: 42rem;
+  padding-bottom: 1.25rem;
+}
+
+.ld-closing {
+  overflow: clip;
+  margin-top: clamp(4.5rem, 9vw, 8rem);
+}
+
+.ld-closing > .ld-wrap {
+  display: grid;
+  gap: 2.5rem;
+}
+
+.ld-closing > .ld-wrap > div:first-child {
+  padding-top: clamp(3rem, 7vw, 5rem);
+}
+
+.ld-closing p {
+  max-width: 32rem;
+  margin-block: 1rem 2rem;
+  font-size: 1.125rem;
+}
+
+.ld-closing-door {
+  width: 9rem;
+  height: 11rem;
+  margin-inline: auto;
+  box-shadow: 0 1.5rem 7rem rgb(58 174 227 / 0.28);
+}
+
+@media (max-width: 639px) {
+  .ld-wide-only { display: none; }
 }
 
 @media (max-width: 767px) {
-  .ld-home { padding: 3rem 1.25rem; }
+  .ld-hero .ld-actions { display: grid; gap: 0; }
+
+  .ld-hero .ld-action-secondary {
+    justify-self: center;
+    min-height: 44px;
+    padding: 0 0.5rem;
+    border: 0;
+    background: none;
+    color: var(--color-fd-accent-foreground);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  .ld-hero .ld-action-secondary:is(:hover, :active) { text-decoration-thickness: 2px; }
+
   .ld-docs #nd-page { padding-block: 1.5rem 3rem; }
-  #nd-nav button, #nd-subnav button,
-  .ld-docs #nd-sidebar a, .ld-docs #nd-sidebar button,
-  #nd-sidebar-mobile a, #nd-sidebar-mobile button {
+
+  #nd-sidebar-mobile :is(a, button) {
     min-width: 44px;
     min-height: 44px;
-  }
-  #nd-nav a, #nd-subnav a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-  }
-  #nd-sidebar-mobile a, #nd-sidebar-mobile button {
     margin-block: 2px;
     border-radius: var(--ld-control-radius);
   }
+
+  #nd-subnav a:has(.ld-brand) {
+    min-height: 44px;
+  }
 }
 
+@media (min-width: 640px) {
+  .ld-narrow-only { display: none; }
+  .ld-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ld-safeguards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ld-needs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 768px) {
+  .ld-footer nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  /* The last two rows of the left column sit together, with the free space above and below. */
+  .ld-hero > .ld-wrap {
+    grid-template: "copy door" auto "more door" 1fr / minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 2rem;
+  }
+  .ld-hero-copy { grid-area: copy; padding-top: clamp(3rem, 6vw, 5.5rem); }
+  .ld-hero-lead { margin-top: 1.5rem; font-size: 1.1875rem; line-height: 1.875rem; }
+  .ld-hero .ld-actions { margin-top: 2rem; }
+  .ld-hero-needs { margin-top: 1rem; }
+  .ld-hero-more {
+    grid-area: more;
+    align-content: start;
+    margin: 1.25rem 0 0;
+    padding: 0 0 3rem;
+    border: 0;
+    background: none;
+  }
+  .ld-hero-door { grid-area: door; align-self: end; height: clamp(30rem, 48vw, 40rem); margin-top: 2.5rem; padding-top: 5.5rem; }
+  .ld-reasons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ld-suits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem; }
+  .ld-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ld-steps > li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ld-closing > .ld-wrap { grid-template-columns: minmax(0, 1fr) auto; gap: 4rem; }
+  .ld-closing > .ld-wrap > div:first-child { padding-bottom: clamp(3rem, 7vw, 5rem); }
+  .ld-closing-door { align-self: end; width: 13rem; height: 16rem; margin-inline: 0 2rem; }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .ld-home h1 { font-size: 2.5rem; }
+}
+
+@media (min-width: 1024px) {
+  .ld-header-links, .ld-header-tools { display: flex; }
+  .ld-header-phone { display: none; }
+  .ld-hero-door { padding-top: 6rem; }
+  .ld-picker { grid-template-columns: 14rem minmax(0, 1fr); gap: 3rem; }
+  .ld-picker-options > div { flex-direction: column; gap: 0.25rem; margin: 0; padding: 0; overflow: visible; }
+  .ld-picker label:not(:has(:checked)) { border-color: transparent; }
+  .ld-picker label:not(:hover, :has(:checked)) { background: none; }
+  .ld-picker label { min-height: 44px; }
+  .ld-build { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 3rem; align-items: center; }
+  .ld-blocks { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .ld-hosting { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 5rem; }
+  .ld-needs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ld-faq { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: 4rem; }
+  .ld-faq .ld-intro { align-content: start; }
+}
+
+/* Fingers need more room than a mouse, at any width. */
+@media (pointer: coarse) {
+  .ld-header .ld-header-action,
+  .ld-search-field,
+  .ld-header-links a,
+  .ld-docs-links a,
+  .ld-footer a,
+  .ld-docs #nd-sidebar a,
+  .ld-docs #nd-sidebar button,
+  .ld-docs #nd-toc a,
+  .ld-search-message a,
+  #nd-subnav a:has(.ld-brand),
+  [data-toc-popover-content] a { min-height: 44px; }
+
+  .ld-icon-button,
+  .ld-command button,
+  .ld-theme-switch label,
+  .ld-docs :is(#nd-subnav, #nd-sidebar) a[aria-label="GitHub"],
+  .shiki button { width: 44px; height: 44px; }
+
+  .ld-home :is(.ld-hero-more, .ld-after, .ld-card, .ld-intro, .ld-faq) p a { padding-block: 0.625rem; }
+
+  .ld-docs #nd-toc a,
+  [data-toc-popover-content] a { display: flex; align-items: center; }
+
+  .ld-docs:has([data-toc-popover]) { --fd-toc-popover-height: 2.75rem !important; }
+  [data-toc-popover-trigger] { height: 2.75rem; }
+}
+
+/* Every entrance, wipe and hover change stops for people who ask for less motion. */
 @media (prefers-reduced-motion: reduce) {
-  .ld-action, .ld-doc-card { transition: none; }
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}
+
+/* A filled background disappears in forced colors, so a chosen item gets an outline. */
+@media (forced-colors: active) {
+  :is(.ld-picker, .ld-theme-switch) label:has(:checked):not(:has(:focus-visible)),
+  .ld-search [role="option"][aria-selected="true"],
+  :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"]:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* Printed guides: the article alone, black on white, with the addresses behind its links. */
+@media print {
+  :root, .dark {
+    color-scheme: light;
+  }
+
+  #nd-nav, #nd-subnav, #nd-sidebar, #nd-toc, [data-sidebar-placeholder], [data-toc-popover],
+  .ld-skip, .ld-footer, #nd-page button {
+    display: none !important;
+  }
+
+  html, body, .ld-docs, .ld-docs * {
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+  }
+
+  .ld-docs {
+    display: block !important;
+  }
+
+  .ld-docs #nd-page, .ld-docs #nd-page > * {
+    width: auto !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  /* Room for list markers and frames, which the edge of the paper would cut off. */
+  .ld-docs #nd-page {
+    padding-inline: 0.5rem !important;
+  }
+
+  .ld-docs #nd-page .prose {
+    flex: none;
+  }
+
+  .ld-docs :is(.shiki, .shiki > div, .ld-table) {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  /* Paper can't scroll, so columns may be narrower than on screen. */
+  .ld-docs #nd-page .prose :is(th, td) {
+    min-width: 0;
+  }
+
+  .ld-docs pre, .ld-docs pre * {
+    width: auto !important;
+    overflow-wrap: anywhere !important;
+    white-space: pre-wrap !important;
+  }
+
+  .ld-docs :is(h2, h3) { break-after: avoid; }
+  .ld-docs :is(figure, tr) { break-inside: avoid; }
+
+  .ld-docs #nd-page .prose a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+
+  .ld-home :is(.ld-hero, .ld-band, .ld-closing) {
+    print-color-adjust: exact;
+  }
 }

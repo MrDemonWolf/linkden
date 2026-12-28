@@ -1,20 +1,27 @@
 ---
-title: Custom Domain
-description: Plan legacy or split hostnames without silently replacing existing DNS and routes.
+title: Custom domain
+description: Use your own domain for your page, and keep what already runs on it working.
 ---
 
+You don't need your own domain. Your page, the editor and sign-in all work on the free `workers.dev` address. A domain gives you a shorter address and slightly faster API calls, because Cloudflare sends `/api/*` and `/trpc/*` straight to the API Worker instead of through the web Worker.
 
-Choose the serving mode before changing hostnames. The default remains legacy; split native publication is a separate opt-in cutover.
+The domain has to be in the same Cloudflare account as LinkDen. You can use the domain itself or a subdomain, such as `links.example.com`.
 
-In legacy mode a custom domain is optional. With or without one, the browser talks to a single origin, so admin sign-in works on `workers.dev` too. A custom domain gives a nicer URL and is faster: Cloudflare sends `/api/*` and `/trpc/*` straight to the API Worker instead of through the web Worker.
+## Check what's there now [#inspect-the-existing-hostname-first]
 
-## Inspect the existing hostname first
+A deploy can take over an address that something else is using. Before you change anything, look in the Cloudflare dashboard for that hostname's:
 
-Inventory DNS records, Worker routes/custom domains, certificates, Access policies and alternate Workers URLs read-only. Confirm the account, zone and current owner of each hostname. Do not delete a working DNS record or repoint an existing hostname just to make a deployment succeed.
+- DNS records
+- Worker routes and custom domains
+- Certificates
+- Access policies
+- Other `workers.dev` addresses
 
-Cloudflare's [Custom Domains documentation](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) describes current provider requirements. DNS, routing and certificate changes require explicit operator approval.
+If the address already works for something else, pick another one or plan the move. Don't delete a working DNS record just to get a deploy through. Cloudflare's [Custom Domains page](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) lists what a domain needs.
 
-## Legacy: one browser origin
+## Use one address for everything [#legacy-one-browser-origin]
+
+This is the normal setup. Put the same address in all four values in `packages/infra/.env`:
 
 ```bash
 LINKDEN_SERVING_MODE=legacy
@@ -25,15 +32,15 @@ NEXT_PUBLIC_SERVER_URL=https://links.example.com
 NEXT_PUBLIC_SITE_URL=https://links.example.com
 ```
 
-Alchemy attaches the web custom hostname and routes `/api/*` and `/trpc/*` to the API Worker on it. Routes are matched before the custom-domain Worker, so those paths reach the API directly and everything else reaches the web app. Browser cookies stay on that origin.
+Then run `bun run deploy`. Alchemy, the deploy tool, connects the domain to the web Worker and sends `/api/*` and `/trpc/*` on it to the API Worker. Sign-in cookies stay on that one address.
 
-With `SITE_DOMAIN` unset, the deploy runs on the web Worker's `workers.dev` origin; use it for all four URL values. The web Worker's API bridge forwards `/api/*` and `/trpc/*` to the API Worker over its service binding. Never point the URL values at the API Worker's own `workers.dev` hostname: the session cookie would land on a different site.
+Without `SITE_DOMAIN`, use the web Worker's `workers.dev` address for all four values. Never use the API Worker's own `workers.dev` address. Browsers treat it as a different site, so you couldn't stay signed in.
 
-After an approved deployment, verify the profile page, health response, sign-in, 2FA, sign-out and cookie persistence. A health response alone does not prove authentication or public rendering.
+After the deploy, open your page, then `/api/health`. Sign out and back in with your two-factor code, and reload to check that you stay signed in. A good health check on its own doesn't prove that sign-in or your page works.
 
-## Split: public profile and private admin
+## Use a separate address for the editor [#split-public-profile-and-private-admin]
 
-For an approved split deployment:
+You only need this for [static publishing](/docs/self-hosting/cloudflare#split-deployment-and-public-publication). Read that section first, and switch over only after a test publish has worked. Then publish with the `production` target right away, because the test page isn't at your real address. With these settings, LinkDen no longer serves your page itself.
 
 ```bash
 LINKDEN_SERVING_MODE=split
@@ -43,35 +50,34 @@ BETTER_AUTH_URL=https://admin.example.com
 CORS_ORIGIN=https://admin.example.com
 NEXT_PUBLIC_SERVER_URL=https://admin.example.com
 NEXT_PUBLIC_SITE_URL=https://example.com
-
 ```
 
-| Host | Responsibility |
+| Address | What it does |
 |------|----------------|
-| `admin.example.com` | Editor and same-origin browser API/auth bridge. |
-| `example.com` | Separately published immutable native assets. |
-| Optional `api.example.com/api/contact` | Exact POST/OPTIONS public contact action. Other public API paths remain unavailable. |
+| `admin.example.com` | The editor, sign-in and the editor's API calls |
+| `example.com` | Your published page |
+| `api.example.com/api/contact` (optional) | Takes contact form messages, with `POST` and `OPTIONS` requests only. No other API address is public. |
 
-The public hostname belongs to the separate publisher. Setting `PUBLIC_SITE_URL` does not attach it to an Alchemy Worker, publish content, or authorize DNS changes. The publisher's `PUBLICATION_CONTACT_ACTION` must match the deployed contact action URL.
+`PUBLIC_SITE_URL` only tells LinkDen where your page will be. It doesn't connect the domain, change DNS or publish anything; the separate publisher does that. Its `PUBLICATION_CONTACT_ACTION` must match the contact address you deployed.
 
-Protect the admin origin with the intended [Cloudflare Access policy](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) where required. The checked-in IaC does not create that policy. Access protection also requires checking alternate origins and existing version-preview URLs; protecting only the custom hostname is insufficient.
+To limit who can open the editor's address, add a [Cloudflare Access policy](https://developers.cloudflare.com/workers/configuration/cloudflare-access/). LinkDen doesn't make one for you. Check the Workers' other addresses and version previews too, because a policy on your own domain doesn't cover them.
 
-The split deploy guard checks both web/API Workers' `workers.dev` and preview-subdomain settings before provisioning and after finalization. It refuses open aliases instead of closing them silently. The API's only private transport uses its service binding; a hostname check is not a replacement for that network boundary or authentication.
+Before and after a deploy, LinkDen checks that both Workers have their `workers.dev` and preview addresses switched off. If one is open, the deploy stops and leaves it for you to close. The editor reaches the API over a private connection between the two Workers. That check doesn't replace the private connection or sign-in.
 
-## Cutover checks
+## Before you switch over [#cutover-checks]
 
-Before moving production traffic:
+For static publishing, test these on a separate copy before you move your real address:
 
-- [ ] Prove the assets-only target serves HTML, bundled images and static 404s without application fallback.
-- [ ] Disable the application API in designated staging and confirm the published profile continues working.
-- [ ] Verify admin Access, session/2FA behavior and alternate-URL closure.
-- [ ] If contact is enabled, test profile-Origin CORS, CAPTCHA, delivery limits and an emergency endpoint-disable procedure.
-- [ ] Preserve the last-good public version, database backup/bookmark and tested recovery steps.
+- [ ] The static site serves your page, its images and a 404 page with no Worker behind it.
+- [ ] Your published page still works with the API switched off.
+- [ ] The Access policy, sign-in and two-factor work, and the other addresses are closed.
+- [ ] If you use the contact form: a message from your page's address arrives, the CAPTCHA and daily limit work, and you know how to switch the form off in a hurry.
+- [ ] You have the last good version, a database backup or bookmark, and restore steps you've tried.
 
-These are required verification tasks, not claims that this checkout has passed them in Cloudflare.
+These are checks for you to do. LinkDen hasn't done them for your account.
 
-## Change or remove a hostname
+## Change or remove a domain [#change-or-remove-a-hostname]
 
-Treat this as another routing cutover. Review existing resource adoption and Alchemy state first, prepare a rollback, then approve the exact DNS/routes/certificate changes. Preserve existing services until a deliberate migration plan is accepted.
+Treat this like the first setup. See what uses the address now, keep a way back, and leave the old address running until the new one works.
 
-Removing `SITE_DOMAIN` returns legacy mode to the web Worker's `workers.dev` origin; point all four URL values back at it before the approved redeploy. Do not assume that removing `SITE_DOMAIN` or restoring a DNS record reverses every routing, certificate, cookie, data or public-publication change. See [Rollback](/docs/self-hosting/cloudflare#rollback).
+To go back to `workers.dev`, remove `SITE_DOMAIN`, set all four values to the web Worker's `workers.dev` address and deploy again. This may not undo every route, certificate or DNS change, so check them in Cloudflare. You'll need to sign in again at the new address, and a published static page stays where it was. See [Undo a deploy](/docs/self-hosting/cloudflare#rollback).

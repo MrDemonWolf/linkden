@@ -1,94 +1,103 @@
 ---
-title: Contact Form
-description: Enable a built-in contact form with CAPTCHA protection, an Inbox, and optional email notifications via Resend.
+title: Contact form
+description: Let visitors write to you, keep spam out and get an email for each message.
 ---
 
-Let visitors send you messages without displaying your email address. Delivery can go to the built-in Inbox, your email, or both.
+Visitors can send you a message without seeing your email address. Messages go to your Inbox, your email or both.
 
-## How It Works
+## Set it up [#setting-up]
 
-1. A visitor opens a **Connect** block's form on your public page (first and last name, email, an optional message, and a consent checkbox).
-2. If CAPTCHA is configured, its provider checks the challenge and the server verifies the token. A hidden honeypot field catches simple bots either way.
-3. The message is saved to your Inbox and/or emailed to you, depending on the delivery mode.
-4. View and manage messages stored in the Inbox at `/admin/inbox`. Successfully delivered **Email only** messages are not stored there.
+### 1. Add the form [#1-enable-the-form]
 
-Visitors are never told a message failed once it is saved. If an email notification fails (or email isn't set up) the message is kept in your Inbox, and the failure is written to the server log and the audit log (`contact.email_failed`).
+1. Open the **Inbox** and turn on **Accept messages**.
+2. Open **Page → Blocks** and choose **Contact form**. If your page already has blocks, select **Add block** first.
+3. Select **Save changes**. The form is a draft for now. Open its **More** menu and select **Add to page**. If you use static publishing, do [the extra steps for it](#static-public-contact-setup) before you select **Publish**.
 
-## Setting Up
+### 2. Keep spam out [#3-configure-captcha-recommended]
 
-### 1. Enable the Form
+A CAPTCHA helps keep bots out of your form. Without one, a bot could use up your [100 messages a day](#daily-limit).
 
-Go to `/admin/inbox` and turn on **Accepting messages** in the header, then add a **Connect** block at `/admin/links`.
+Open **Settings → Spam protection** and choose a service. You need both its site key and its secret key. Register the form for your site's exact hostname, because LinkDen refuses checks made for another one.
 
-### 2. Configure Email (Optional)
+**Cloudflare Turnstile** protects your privacy and is usually invisible.
 
-At `/admin/settings/email`:
+1. Open **Turnstile** in the Cloudflare dashboard.
+2. Add your site and copy the site key and secret key.
+3. Paste both into LinkDen, then select **Save changes**.
 
-1. Configure **Resend**, the supported email provider.
-2. Enter your API key.
-3. Set the "From" email address (must be verified with your provider).
-4. Pick the **Contact-form delivery**:
-   - **Inbox only** (database) — the default.
-   - **Email only** — sends you a notification; if the send fails, the message is saved to the Inbox instead.
-   - **Inbox and email** — saves to the Inbox and emails you.
-
-The email modes need an API key and a sender address. The notification contains the visitor's name, email, message, "where we met" (if asked) and the form's block title. You can preview it in the [Email Templates](/docs/guide/email-templates) section.
-
-### 3. Configure CAPTCHA (Recommended)
-
-At `/admin/settings/integrations` → **CAPTCHA**, choose a provider. Both the site key and the secret key are required once a provider is selected. Register the widget for your site's exact hostname (the server rejects tokens issued for another hostname).
-
-**Cloudflare Turnstile** -- A privacy-friendly, usually invisible challenge.
-
-1. Go to **Turnstile** in the Cloudflare dashboard.
-2. Add your site and get the site key and secret key.
-3. Enter both keys in the CAPTCHA settings.
-
-**Google reCAPTCHA (v2 checkbox)** -- The "I'm not a robot" checkbox.
+**Google reCAPTCHA** shows the "I'm not a robot" checkbox.
 
 1. Register a **reCAPTCHA v2 → "I'm not a robot" Checkbox** site at [google.com/recaptcha](https://www.google.com/recaptcha).
-2. Get the site key and secret key.
-3. Enter both keys in the CAPTCHA settings.
+2. Copy the site key and secret key.
+3. Paste both into LinkDen, then select **Save changes**.
 
-**hCaptcha** -- A checkbox challenge from [hcaptcha.com](https://www.hcaptcha.com).
+**hCaptcha** shows a checkbox too.
 
-1. Add your site in the hCaptcha dashboard.
-2. Get the site key and secret key.
-3. Enter both keys in the CAPTCHA settings.
+1. Add your site at [hcaptcha.com](https://www.hcaptcha.com).
+2. Copy the site key and secret key.
+3. Paste both into LinkDen, then select **Save changes**.
 
-The widget loads from the provider in the visitor's browser, and the server sends the provider the token and the visitor's IP to verify it. Mention your provider in your privacy notice.
+The CAPTCHA loads from that service in your visitor's browser. LinkDen then sends the service the result and the visitor's IP address to check it. Name the service in your [privacy policy](/docs/guide/appearance#privacy-policy-and-terms); the template has a line for it.
 
-The legacy form transport can work without CAPTCHA, relying on its other controls. The dedicated static-public contact action **requires CAPTCHA** and fails closed if it is absent or misconfigured.
+In the normal setup the form works without a CAPTCHA. With [static publishing](#static-public-contact-setup), it needs one.
 
-## Static-public contact setup
+### 3. Get an email for each message [#2-configure-email-optional]
 
-An assets-only profile does not call the private admin API. Its operator must explicitly configure the public contact action and matching profile origin, then publish that action into the page. No public action is enabled automatically.
+Open **Settings → Email**:
 
-The action accepts credential-free JSON from the exact configured profile origin. It rejects account cookies/Authorization, caps the body at 64 KiB, and verifies CAPTCHA for the profile hostname. All contact transports share **100 delivery reservations per UTC day**; a failed delivery does not return a reservation. These limits do not cap arbitrary incoming traffic or provider billing.
+1. Paste your **Resend** API key. Resend is the email service LinkDen supports.
+2. Set the from address. It must use a domain you verified in Resend.
+3. Under **New messages**, choose where they go:
+   - **Inbox only** is the default.
+   - **Email only** sends you an email. If it can't be sent, the message is kept in your Inbox.
+   - **Inbox and email** does both.
+4. Select **Save changes**.
 
-Test a real CAPTCHA and delivery on the designated environment before advertising the form. Opening the dialog or seeing its validation errors does not prove delivery.
+The email has the visitor's name, email and message, where you met (if the form asks) and the form's title. [Message alerts](/docs/guide/email-templates) shows how it looks.
 
-## Managing Submissions
+### 4. Send yourself a message
 
-Navigate to `/admin/inbox` to view stored submissions, including messages saved after an email failure. Each one shows:
+If you use static publishing, select **Publish** first and wait for it to finish. Then select **View page**, fill in the form and send it. Opening the form doesn't prove that messages arrive, so check your Inbox or your email.
 
-- Sender name and email
-- Message content
-- Date and time
-- Read/unread status
+## What happens to a message [#how-it-works]
 
-You can **mark as read**, **mark as unread**, or **delete** any submission, or use **Select** to act on several at once.
+1. A visitor fills in the form on your page and checks the consent box.
+2. If you set up a CAPTCHA, the server checks its result. A hidden field also catches simple bots.
+3. LinkDen saves the message to your Inbox, emails it to you or both.
+4. Read it in the [Inbox](/docs/guide/connections). **Email only** messages aren't kept there once the email is sent.
 
-The **Inbox** item in the navigation shows an unread badge.
+If an email can't be sent, the message is kept in your Inbox. The visitor sees that it was sent, because you have it. LinkDen notes the problem in the server log and in the admin activity log as `contact.email_failed`.
 
-## Form Fields
+The daily cleanup deletes Inbox messages once they are more than 365 days old. It can't reach emailed copies, so clear those from your mailbox yourself. If someone asks what you have about them, see [When someone asks about their data](/docs/guide/connections#visitor-data-requests).
 
-| Field | Required |
+### Daily limit
+
+Your whole site takes **100 messages a day**, across every form and wherever messages go. After that, the form asks the visitor to try again tomorrow, and the message isn't saved. The count starts again at midnight UTC. A message counts even if its email can't be sent.
+
+Your Inbox shows a notice while the limit is reached. It doesn't count the messages that were turned away. Each one leaves an error line in the API Worker's log, with the path `public.submitContact` and the stage `quota`.
+
+## What the form asks [#form-fields]
+
+| Question | Required |
 |-------|----------|
 | First name | Yes |
 | Last name | Yes |
 | Email | Yes |
 | Message | No |
-| Consent checkbox | Yes |
-| Where did we meet? | Only when **Ask where we met** is on (or the Connect preset is used) |
-| CAPTCHA | Only if configured |
+| Consent box | Yes |
+| Where did we meet? | Only while **Ask where you met** is on. The Networking form type starts with it on. |
+| CAPTCHA | Only if you set one up |
+
+## Read your messages [#managing-submissions]
+
+Open the [Inbox](/docs/guide/connections). Each message shows who sent it, what they wrote and when. Open one to reply, mark it as read or unread, or delete it. To mark or delete several together, use **Select**. The menu shows how many messages you haven't read.
+
+## Static publishing [#static-public-contact-setup]
+
+A published static page doesn't use the editor's private API, so the form needs an address of its own. LinkDen doesn't turn one on for you.
+
+1. Set `PUBLIC_CONTACT_URL` and `PUBLIC_SITE_URL` for the API, and the matching `PUBLICATION_CONTACT_ACTION` for the publisher. See [Environment variables](/docs/self-hosting/environment-variables#public-publisher-environments).
+2. Set up a CAPTCHA. Without a working one, the form refuses every message.
+3. Publish your page again, then send yourself a message.
+
+That address only takes JSON messages from your page's exact address, up to 64 KiB each. It refuses requests that carry sign-in cookies or an `Authorization` header, and checks that the CAPTCHA was solved on your page. It shares the [daily limit](#daily-limit) with the rest of your site. The limit covers messages, not every request, so it doesn't cap your traffic or your bill.

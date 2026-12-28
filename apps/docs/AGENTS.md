@@ -1,9 +1,47 @@
+# apps/docs agent instructions
+
+Read the [root guidance](../../AGENTS.md) first. This file applies to `apps/docs/` and its descendants.
+
+Keep the design-system articles aligned with [DESIGN.md](../../DESIGN.md) and the [web implementation](../web/AGENTS.md). Screenshot setup and capture instructions are indexed in the root guide.
+
+## Documentation site
+
+`apps/docs` uses the installed Fumadocs Notebook layout with a top bar, one page-tree sidebar and a table of contents. Its brand palette lives in `src/app/global.css` (`--ld-navy` to `--ld-ice`); Montserrat/Roboto/JetBrains Mono match the admin's type roles, and the mono variable is still named `--font-geist-mono`. Keep the existing deliberate dependency pins. Articles supply their title through frontmatter, so body content starts at `##` rather than repeating an H1.
+
+Search is a static English Orama index exported by `src/app/api/search/route.ts`. The dialog loads `${NEXT_PUBLIC_BASE_PATH}/api/search`; the shared base path also prefixes plain logo/favicon URLs for the `/linkden` GitHub Pages build. Next links handle the configured base path. No dynamic search service is required. Verify both root and `/linkden` static exports, and test search results in the browser after docs/navigation changes.
+
+The root layout starts with a "Skip to main content" link. Every page type must put `id="main-content"` and `tabIndex={-1}` on its content. `src/app/not-found.tsx` is exported as `404.html`, which GitHub Pages serves for every missing address. `theme-color` is navy on the landing page. Everywhere else it follows the device's light or dark setting, not the site's theme switch.
+
+`turbo.json` caches the export (`out/**`). The build reads files outside this app: list each one under `inputs` there, or a change to it will not rebuild the site.
+
+## Landing page
+
+- `src/app/(home)/page.tsx` is the page. Its nav comes from `homeOptions()` in `src/lib/layout.shared.tsx`, which the 404 page shares. The Fumadocs home layout already renders `<main>`, so the page itself must not. The navy bands and the home nav use the dark palette in both modes through the shared selector that starts with `.dark` in `global.css`.
+- Every image is listed in `src/components/home/captures.ts`. Most are design-system captures, so recapturing them updates this page: keep their names and sizes, and check the `--ld-crop-*` values in `global.css` if the admin's sidebar or top bar changes size.
+- The 22 images in `src/components/home/themes/` show the static page builder's output. Regenerate them after a theme or public page change (section 4 of the [screenshot README](../../scripts/design-screenshots/README.md)). Theme names and primary colors in `captures.ts` are copied by hand from `packages/ui/src/themes.ts`; update both together.
+
+## Search and link previews
+
+- `src/lib/site.ts` holds the site address, title, description and home card text. The path of `siteUrl` must match `NEXT_PUBLIC_BASE_PATH` in `.github/workflows/deploy-docs.yml`; a test checks this. Keep `homeCard` in step with the landing page's headline.
+- `src/components/seo/metadata.ts` builds each docs page's canonical link and share tags and the sitemap entries; `json-ld.tsx` holds the structured data. State nothing there the repository cannot prove, such as ratings or edit dates.
+- There is no robots file on purpose: crawlers read `robots.txt` only at the root of the host, which this repository does not publish. Submit `sitemap.xml` in the search engines' own tools.
+- Share cards: `bun run build` runs `scripts/share-cards/generate.ts` after `next build`. It writes `out/og/home.png`, `out/og/docs.png` and `out/og/docs/<slug>.png`, which are not committed, so `next dev` has none. Preview them with `bun scripts/share-cards/generate.ts <folder>` from `apps/docs`.
+- Cards use the MDX `title` and `description`, the folder's `meta.json` title, the mark in `packages/ui/brand` and the fonts in `scripts/share-cards/fonts` ([sources](scripts/share-cards/fonts/README.md)). Keep both frontmatter values on one line. The build fails on a page without a card, or on a character in the title, section or description that those Latin fonts lack; the error names the card.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

@@ -10,11 +10,15 @@ import {
 	TypeScale,
 } from "@/components/design-tokens";
 import { EmailPreview } from "@/components/email-preview";
+import { InlineCode } from "@/components/inline-code";
 import { Screenshot, ScreenshotGrid } from "@/components/screenshot";
+import { TableBox } from "@/components/table-box";
 
 export function getMDXComponents(components?: MDXComponents): MDXComponents {
 	return {
 		...defaultMdxComponents,
+		table: TableBox,
+		code: InlineCode,
 		EmailPreview,
 		Screenshot,
 		ScreenshotGrid,

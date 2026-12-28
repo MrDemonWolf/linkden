@@ -1,65 +1,101 @@
 ---
 title: Privacy Policy
-description: Data handling on the documentation site and in self-hosted LinkDen instances.
+description: What this documentation site and the LinkDen software do with data, as a starting point for your own policy.
 ---
 
 
-**Last updated:** November 2026
+**Last updated:** December 2026
 
-This page describes the LinkDen documentation site at `mrdemonwolf.github.io/linkden` and the data handling in the current project source. A self-hosted instance is operated by its owner; that instance's own policy and configured providers apply.
+<Callout className="text-base" style={{ "--callout-color": "var(--color-fd-primary)" }}>
+
+**This page is a template, not legal advice.** The section about this documentation site is the LinkDen project's own. The rest says what the software does with data, so you can write a policy for your own site.
+
+LinkDen is free software, provided as is under its [MIT License](https://github.com/MrDemonWolf/linkden/blob/main/LICENSE), with no warranty.
+
+Each LinkDen site is run by its owner, who is responsible for that site and for what its policy says. The project and the people who make it don't run other people's sites and aren't responsible for them.
+
+</Callout>
+
+## Write your own policy [#write-your-own-policy]
+
+LinkDen comes with a short privacy policy you can edit. Open **Design → Branding**, find **Privacy policy and terms**, choose **Your own text**, then select **Use the privacy policy template**. Before you save, go through the text. Each **Check** note says when to keep its line: delete only the note to keep the line, or delete the whole line. Then replace each **Add** part with your own words, and change anything else that isn't true for your site. See [how to use the privacy policy template](/docs/guide/appearance#privacy-policy-and-terms).
 
 ## Documentation site
 
-The docs are a static GitHub Pages site. The current source does not add application visitor analytics or advertising trackers. Search uses the site's static index. Display preferences, such as theme, may be stored in the browser.
+This part is about the documentation site at `mrdemonwolf.github.io/linkden`.
 
-GitHub processes hosting/request information under its [Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Loading a hosted site is not a promise that its hosting provider receives no IP address or request metadata.
+The docs are a static GitHub Pages site. They have no visitor analytics or advertising trackers. Search uses a file from the same site. Your browser may remember display choices, such as light or dark.
 
-## Data held by a self-hosted instance
+GitHub handles hosting and request information under [GitHub's Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). GitHub receives your IP address and request details when you load this site.
 
-The operator controls its database, storage, backups, publication settings and integrations. Depending on the configured features, records can include:
+## Data held by a LinkDen site [#data-held-by-a-self-hosted-instance]
 
-- Profile information, blocks, social links, images, public branding and vCard contact details.
-- Admin account/authentication data, two-factor configuration, recovery material and session security metadata.
-- Contact submissions: the submitted name, email, message and any enabled optional meeting question.
-- Settings and private integration/signing credentials.
-- Audit records, publication jobs and frozen/approved source required for publication and recovery.
-- Previously collected historical profile view/click records, if that instance still retains them.
+A LinkDen site that someone hosts is run by its owner. That site's own policy applies, and so do those of the services it uses. The owner controls its database, storage, backups, publishing settings and connected services. Depending on what is turned on, the site can hold:
 
-Cloudflare D1/R2 and the configured deployment/state/backup services process or store the relevant data. This is self-hosting in the operator's account, not a claim that no service provider can process the data. See [Cloudflare's Privacy Policy](https://www.cloudflare.com/privacypolicy/) for the provider's policy.
+- Profile information, blocks, social links, images, branding and contact card details.
+- The owner's account: name, email, a hash of the password, two-factor settings and backup codes.
+- Sign-in sessions. Each one can have the IP address and browser details (the user agent) of the device that signed in. A session is deleted when the owner signs out. An expired one is deleted by the daily cleanup.
+- Messages from the contact form: the name, the email address, the message if the visitor wrote one, the answer to "Where did we meet?" if the form asks, the form's title if it has one, and the time. The visitor's IP address isn't saved with the message. Messages from an earlier version or a restored backup can also have a phone number, a subject, a company, a rating, whether the person is coming, and the number of guests.
+- Settings, and private keys for connected services and Wallet signing.
+- An activity log of changes in the editor, publishing jobs, and the saved copies needed for publishing and recovery.
+- Old visit and click records, if the site collected them in an earlier version and still has them. Each one has the time, and can have the country, the page or site the visitor came from, and browser details. A click record also says which link it was.
 
-## Collection is Off
+The database and files are in the owner's own Cloudflare account. Cloudflare still handles the data as the hosting provider, along with the IP address and details of each request. See [Cloudflare's Privacy Policy](https://www.cloudflare.com/privacypolicy/).
 
-Profile page-view and button-click collection is retired in this source. The current public renderer sends no profile analytics events. Legacy records are left in existing databases until the operator explicitly chooses to delete them.
+## Nightly copies [#nightly-copies]
 
-Historical records can remain in the database and backups under the previous methodology. Their presence does not mean current collection is active. The retired profile dashboard is removed; protected historical read APIs and backup compatibility remain.
+LinkDen is set up to save a [nightly copy](/docs/self-hosting/cloudflare#nightly-copies) of the whole database every day. The site's API Worker writes it to a private storage bucket in the owner's own Cloudflare account, and Cloudflare deletes each copy about 30 days after it's made. **Settings → Data** shows the owner whether the last one worked. Each copy includes the messages and sign-in sessions in the database at that time. A session can include the IP address and browser details of the device that signed in. Anything deleted from the site can stay in nightly copies until they are deleted too.
 
-Hosting providers may still process ordinary request/security information. Contact submissions, authentication, CAPTCHA and embedded media have separate purposes and behavior.
+An owner can also start a GitHub workflow that copies the database. GitHub then handles the whole database while the workflow runs. The copy goes into the same private bucket, and Cloudflare deletes it about 30 days after it's made.
 
-## Public publication
+The backup an owner downloads from **Settings → Data** is a separate file, and it includes the messages in the Inbox at that time. LinkDen can't delete it, so its owner decides how long to keep it.
 
-Opt-in native publication creates public files from approved profile content. The builder excludes private settings and unpublished future content from public artifacts; the separate approved scheduling source stays private.
+A message that was sent only by email isn't in any of these copies.
 
-An enabled GitHub publication workflow processes the approved build and retains public artifacts according to its configured retention. Previously published files or provider versions can remain accessible until the operator replaces or withdraws them. Deleting editor data or resetting D1 does not automatically remove the separate published site. Database backups and exported files also have their own retention.
+## Visits and clicks aren't recorded [#profile-analytics-are-off]
 
-## Contact forms, email and external content
+LinkDen doesn't record page visits or link clicks. Earlier versions could. An update doesn't remove those old records. The daily cleanup deletes them once they are more than 365 days old, and the site's owner can delete them sooner. Until then they can be in the database, and in nightly copies for about 30 days longer. The page that showed them is gone, but the site's owner can still sign in and get totals from them through the API, such as visits for each day or country.
 
-- **Contact forms:** configured delivery can store submissions in the Inbox and/or send them by email. Failed or unavailable notification delivery falls back to the Inbox. Server-side validation, throttling, CAPTCHA and a daily reservation limit protect the action; rejected requests can still be processed by the hosting/security layer.
-- **Resend:** configured password-reset, email-change, magic-link and contact-notification delivery sends the necessary message/address data to the email provider. Unconfigured or unsupported providers do not send. See [Resend's Privacy Policy](https://resend.com/legal/privacy-policy).
-- **CAPTCHA:** a configured Turnstile, reCAPTCHA or hCaptcha widget contacts its provider. Server verification includes the submitted token and transient visitor IP address. CAPTCHA is separate from analytics consent.
-- **Embeds:** YouTube, Spotify, SoundCloud or a configured custom embed receives browser requests when loaded, including the visitor's IP address. With the consent banner enabled, embeds wait for an explicit load action or permission for Embedded media. Disabling that banner permits direct loading.
-- **External images and links:** retained third-party image URLs are requested by the browser; following a link contacts its destination. A static snapshot does not make those providers local.
-- **Gravatar:** the admin UI can request an avatar using an MD5 hash of the admin email when no uploaded image is set. Public visitors do not use that admin avatar lookup.
-- **Maps:** Location blocks provide outbound map links; the map provider is contacted when the visitor follows the link.
-- **GitHub:** Settings → Data performs a server-side version lookup. Enabled publication automation also uses GitHub; it is not the application's only possible outbound integration.
+Hosting providers may still handle ordinary request and security information. Contact forms, sign-in, spam checks and embeds each work as described below.
 
-Embedded-media consent choices and theme preferences can use browser storage. They do not activate retired profile collection.
+## Static publishing [#public-publication]
 
-## Retention and deletion
+Static publishing is off unless the site's owner turns it on. It makes public files from the content the owner approved. Private settings and content that isn't public yet are left out of those files. The approved source for scheduled content stays private.
 
-The current daily maintenance defaults prune contact submissions and legacy analytics older than 365 days, audit entries older than 180 days, and expired sessions/verification records. Actual removal depends on successful scheduled execution. Exports, provider logs, emails, R2 backups and published versions have separate retention; deleting a database row does not recall those copies.
+If the GitHub publishing workflow is on, GitHub handles the approved files and keeps a copy for the time set in the workflow. Files or versions that were already published can stay available until the owner replaces or withdraws them. Deleting content in the editor, or resetting the database, doesn't remove the separate published site.
 
-Operators can use the protected data tools to export or delete stored content. Before making a privacy request, identify the operator of the particular instance: the open-source project's maintainers cannot access every self-hoster's database. Removing public content also requires the operator's publication/takedown procedure.
+## Contact forms, email and content from other sites [#contact-forms-email-and-external-content]
+
+- **Contact forms:** a message goes to the Inbox, to the owner's email or both. If the email can't be sent, the message is kept in the Inbox. The form refuses a message unless the consent box is checked. Limits on requests, an optional spam check and a daily limit protect the form. The hosting provider can still handle a request that is refused.
+- **Resend:** when email is set up, password resets, email changes, sign-in links and message alerts go through Resend, which receives the address and the content of each email. With no email set up, nothing is sent. See [Resend's Privacy Policy](https://resend.com/legal/privacy-policy).
+- **Spam check (CAPTCHA):** Turnstile, reCAPTCHA or hCaptcha loads from its own service when the owner sets one up. To check the result, LinkDen also sends that service the visitor's IP address when it has it, and doesn't save it.
+- **Embeds:** YouTube, Spotify, SoundCloud or another site receives the visitor's IP address and browser details when its embed loads, and may set cookies. With the privacy banner on, embeds wait until the visitor loads one. If **Embedded media** is on too, the visitor can also allow them all at once. With the banner off, they load without asking.
+- **Images from other sites:** a photo, banner, image, link picture, browser tab icon or the logo on the sign-in page can have an address on another site. The visitor's browser gets it from that site without asking the visitor, and that site sees the visitor's IP address and browser details. Static publishing doesn't change this for an address it keeps.
+- **Custom CSS:** the owner's own styles can load images from other sites in the same way.
+- **Links and maps:** a link, or the map link on a Location block, contacts the other site only when the visitor opens it.
+- **GitHub:** the update check in **Settings → Data** asks GitHub for the newest version number. The GitHub deploy and publishing workflows also use GitHub when they are on.
+
+## What is saved in the browser [#browser-storage]
+
+- **On the public page:** the visitor's light or dark choice, in a cookie named `linkden-color-mode`, for one year. The choice made in the privacy banner, in local storage, asked again after 12 months. Loading one embed by itself isn't remembered. In the direct setup, a copy of the page and its static files, so the page opens offline.
+- **In the editor:** sign-in cookies, an optional cookie that remembers a trusted device until 30 days after its last sign-in, and display choices. Until first setup is finished, local storage keeps the step, the name, the display name, the bio, the first link's title, address and ID, and the theme. It never keeps the email or password.
+
+None of these records visits or clicks.
+
+## How long data is kept [#retention-and-deletion]
+
+A daily cleanup deletes contact messages and old visit and click records once they are more than 365 days old, activity log entries once they are more than 180 days old, and sign-in sessions and codes that have expired. That depends on the cleanup running. The cleanup doesn't delete downloaded backups, provider logs, emails, nightly copies or published versions. Cloudflare deletes nightly copies about 30 days after they're made. Some of the others can stay until the owner or the provider deletes them. Deleting something from the database doesn't remove it from any of these.
+
+**Delete page content** deletes every block, every message in the Inbox, and old visit and click records. It also deletes the saved copies that publishing no longer needs, including versions that failed or were waiting to publish. Those copies can include profile and contact card details. The account, sign-in sessions, settings, social links and activity log stay.
+
+It keeps three kinds of saved copy: the last version LinkDen checked and found live, which recovery may need; one that is being recovered; and an unfinished one whose publishing started no more than a day ago. The first can include scheduled blocks that were never shown. Kept copies have no automatic expiry. You can also [delete only the old versions](/docs/self-hosting/cloudflare#prune-publication-revisions).
+
+**Reset LinkDen** deletes the account, settings, messages and everything else in the database, including every saved copy.
+
+After either one, the daily cleanup deletes uploaded images that nothing uses once they are at least 24 hours old. Neither action removes files already published, earlier published versions still on Cloudflare, the publishing files GitHub keeps for 30 days, or [nightly copies](#nightly-copies).
+
+Owners can use **Settings → Data** to download or delete stored content. Before you make a privacy request, find out who owns that site. The people who maintain LinkDen can't open other sites' databases. Taking down a published static page is a separate step for its owner.
 
 ## Contact
 
-For this documentation site's policy, [open a project issue](https://github.com/MrDemonWolf/linkden/issues). For information stored by another LinkDen instance, contact the operator identified on that instance.
+For this documentation site, [open an issue on GitHub](https://github.com/MrDemonWolf/linkden/issues). Issues are public, so leave out personal details. For information held by another LinkDen site, contact that site's owner.

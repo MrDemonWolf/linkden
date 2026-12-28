@@ -1,11 +1,20 @@
 ---
-title: Installation
-description: Install dependencies and run the editor and API locally.
+title: Try it on your computer
+description: Try LinkDen without a Cloudflare account. Run the editor and API on your computer, or work on the code.
 ---
 
-Use Bun for repository commands and Node.js 24 for Alchemy. The repository pins Bun in `package.json`; use that version when reproducing CI.
+This runs LinkDen on your own computer, and you don't need a Cloudflare account. It isn't on the internet, but other devices on your network may be able to open it, so use a network you trust. To put a page online, see [Deploy your page](/docs/self-hosting/deploy).
 
-## Clone and install
+You need:
+
+- [Git](https://git-scm.com/downloads)
+- [Bun](https://bun.sh). LinkDen pins a version in [`package.json`](https://github.com/MrDemonWolf/linkden/blob/main/package.json), after `bun@`; use that one if you want to match the project's own checks.
+- [Node.js 24](https://nodejs.org/en/download) and OpenSSL. A Mac already has OpenSSL.
+- A terminal, such as Terminal on a Mac. You run each command below there, in order.
+
+## Get the code [#clone-and-install]
+
+Open your terminal in the folder where you want to keep LinkDen.
 
 ```bash
 git clone https://github.com/MrDemonWolf/linkden.git
@@ -13,81 +22,116 @@ cd linkden
 bun install --frozen-lockfile
 ```
 
-## Choose a local development path
+## Choose how to run it [#choose-a-local-development-path]
 
-### Alchemy development
+There are two ways. Start with the first one. The second runs everything through Alchemy, the tool that also does deploys, and needs more setup.
 
-`bun run dev` starts the API, web app, and docs through the workspace tasks. Alchemy applies local migrations and uses the shared state-store Worker, so this path needs its configured `ALCHEMY_STATE_TOKEN`. Follow the [state-store setup](/docs/self-hosting/cloudflare#alchemy-state) first.
+### Run the editor and API [#standalone-api-and-web]
 
-Copy `.env.example` into Alchemy's `packages/infra/.env` and replace the example secret:
+This way keeps the database and images in local files.
 
-```bash
-cp .env.example packages/infra/.env
-openssl rand -base64 32
-bun run dev
-```
+1. Make a secret:
 
-The five app URL/auth values in the example are required. Alchemy also loads app-level `apps/web/.env` and `apps/server/.env` in development. See [Configuration](/docs/getting-started/configuration) for file locations and production differences.
+   ```bash
+   openssl rand -base64 32
+   ```
 
-### Standalone API and web
+2. Make the file `apps/server/.dev.vars` and open it in a text editor. Your file browser may hide it, because its name starts with a dot. On a Mac, run these from the `linkden` folder:
 
-This path uses Wrangler's local D1 and R2 emulation without the Alchemy state store.
+   ```bash
+   touch apps/server/.dev.vars
+   open -e apps/server/.dev.vars
+   ```
 
-Create `apps/server/.dev.vars` with a generated secret:
+   Put these lines in it, with your secret in the first one, and save the file:
 
-```dotenv
-BETTER_AUTH_SECRET=replace-with-your-generated-secret
-BETTER_AUTH_URL=http://localhost:3001
-CORS_ORIGIN=http://localhost:3001
-```
+   ```dotenv
+   BETTER_AUTH_SECRET=replace-with-your-generated-secret
+   BETTER_AUTH_URL=http://localhost:3001
+   CORS_ORIGIN=http://localhost:3001
+   ```
 
-Create `apps/web/.env.local`:
+3. Do the same with `apps/web/.env.local`. On a Mac:
 
-```dotenv
-NEXT_PUBLIC_SERVER_URL=http://localhost:3001
-NEXT_PUBLIC_SITE_URL=http://localhost:3001
-INTERNAL_SERVER_URL=http://127.0.0.1:3000
-```
+   ```bash
+   touch apps/web/.env.local
+   open -e apps/web/.env.local
+   ```
 
-The browser uses one origin, `http://localhost:3001`, for the page, authentication, and API calls. The web app bridges API requests to the private local listener on port 3000.
+   Put these lines in it and save the file:
 
-From the repository root, apply local migrations before first use and after pulling new migrations:
+   ```dotenv
+   NEXT_PUBLIC_SERVER_URL=http://localhost:3001
+   NEXT_PUBLIC_SITE_URL=http://localhost:3001
+   INTERNAL_SERVER_URL=http://127.0.0.1:3000
+   ```
 
-```bash
-bun run --cwd apps/server wrangler d1 migrations apply linkden-db --local
-```
+4. From the main `linkden` folder, set up the database on your computer. This applies LinkDen's migrations, the numbered files that build and change the database. Run it again after an update that brings new ones:
 
-Run these in separate terminals:
+   ```bash
+   bun run --cwd apps/server wrangler d1 migrations apply linkden-db --local
+   ```
 
-```bash
-bun run dev:server
-```
+5. Start the API:
 
-```bash
-bun run dev:web
-```
+   ```bash
+   bun run dev:server
+   ```
 
-Start the documentation site separately when needed:
+6. Leave that running. Open a second terminal in the same `linkden` folder and start the editor:
+
+   ```bash
+   bun run dev:web
+   ```
+
+7. Open `http://localhost:3001`. You should see setup.
+
+Your browser only uses `http://localhost:3001`, for your page, sign-in and API calls. The web app passes API calls on to port 3000.
+
+To run this documentation site as well:
 
 ```bash
 bun run --cwd apps/docs dev
 ```
 
-| App | Local URL |
+| What | Address |
 | --- | --- |
-| Editor and public development page | `http://localhost:3001` |
-| API listener / health check | `http://localhost:3000` |
+| Your page and the editor | `http://localhost:3001` |
+| API, with a health check at `/api/health` | `http://localhost:3000` |
 | Documentation | `http://localhost:3002` |
 
-The Alchemy and standalone paths use separate local databases. Switching paths does not move your account or content. Keep listeners local; development login is unavailable through tunnels or nonlocal hostnames.
+### Run everything with Alchemy [#alchemy-development]
 
-## Complete setup
+`bun run dev` starts the API, web app and docs together, and applies database migrations for you. It uses the shared Alchemy state store, so it needs an `ALCHEMY_STATE_TOKEN`. Follow the [state store setup](/docs/self-hosting/cloudflare#alchemy-state) first.
 
-Open `http://localhost:3001`. Until an admin exists, it redirects to `/admin/setup`. The wizard takes you through **Account → Profile → Theme → Done**. The first account becomes the single administrator; subsequent registration is blocked.
+Copy the example settings and make a secret. If you already have `packages/infra/.env`, the first command leaves it as it is:
 
-Open the editor, save a profile change, and reload to confirm persistence. Enable [two-factor authentication](/docs/guide/security#two-factor-sign-in) before using a public instance.
+```bash
+cp -n .env.example packages/infra/.env
+openssl rand -base64 32
+```
 
-## Development checks
+Open `packages/infra/.env` in a text editor, replace the example secret with the one you made and save the file. On a Mac, `open -e packages/infra/.env` opens it. Then start it:
+
+```bash
+bun run dev
+```
+
+All five address and secret values in the example are required. In development, Alchemy also reads `apps/web/.env` and `apps/server/.env`. See [Configuration](/docs/getting-started/configuration) for which file does what.
+
+The two ways use separate databases. Switching between them doesn't bring your account or content along.
+
+## Finish setup [#complete-setup]
+
+Open `http://localhost:3001`. Until there's an account, it sends you to `/admin/setup`. Make your account, fill in your page and pick a look. The first account is the only one, and nobody can sign up after it.
+
+Then follow the [quick start](/docs/getting-started/quick-start#2-add-your-first-link) to add a link. Before you put a page online, read about [two-factor sign-in](/docs/guide/security#two-factor-sign-in).
+
+Keep these servers on your own machine. The [development sign-in](/docs/guide/security#local-development-login) doesn't work through tunnels or on other hostnames.
+
+## Checks for contributors [#development-checks]
+
+Run these before you send a change:
 
 ```bash
 bun run check-types
@@ -97,4 +141,6 @@ bun run test
 bun run build
 ```
 
-Use `bun run test` for Vitest; `bun test` invokes a different runner. Database schema changes go through checked-in migrations. `bun run db:generate` is for contributors changing schemas, not routine installation. Avoid resetting an existing database to solve setup problems.
+Use `bun run test`, which runs Vitest. `bun test` starts a different test runner.
+
+Database changes go through the migrations in the repository. `bun run db:generate` makes a new one after a schema change; you don't need it to install LinkDen. Don't reset a database you want to keep to get past a setup problem. See [Troubleshooting](/docs/self-hosting/troubleshooting) instead.

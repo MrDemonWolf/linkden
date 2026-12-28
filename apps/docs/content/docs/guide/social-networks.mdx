@@ -1,30 +1,35 @@
 ---
-title: Social Networks
-description: Add social media links with brand icons that show under your profile.
+title: Social links
+description: Add icons under your bio that link to your accounts, put them in the order you want and choose their shape.
 ---
 
-LinkDen includes 50+ social network icons based on [Simple Icons](https://simpleicons.org/). Manage them at `/admin/links/social`; active networks appear as a row of icons under your profile on the public page (there is no separate block to add).
+Social links are the small icons under your name and bio. LinkDen has more than 50 networks, with icons based on [Simple Icons](https://simpleicons.org/). Open **Page → Social links** at `/admin/links/social`. You don't need to add a block.
 
-## Finding and Activating Networks
+## Add a social link [#finding-and-activating-networks]
 
-### Search
+### Find the network [#search]
 
-Use the search box under **Add Social Network** to find an available service by name.
+Under **Add a social link**, type a name in **Search networks**. Each network shows its category below its name.
 
-### Add a Network
+### Add your address [#add-a-network]
 
-Select a service under **Add Social Network**. Enter its full profile URL in the dialog, including `https://` or `http://`, then choose **Add Network**. Choose **Save changes** in the sticky save bar to save your edits.
+1. Select the network.
+2. Enter your username, such as `@rowan` or `rowan`, or the full web address. LinkDen shows the address it will save. Some networks don't have a standard address, so those ask for the full web address. WhatsApp asks for your phone number with the country code, Discord for an invite code, Stack Overflow for your user number and name, and Apple Music for your artist number.
+3. Select the button to add it, such as **Add GitHub**, then select **Save changes**.
 
-Each available service shows its category below its name.
+The address has to belong to the network you picked. LinkDen doesn't save an Instagram link under GitHub. If you use your own domain with a network that allows it, such as Substack, enter the full address, starting with `https://`. A link you saved earlier stays on your page, and the list tells you if it goes somewhere else.
 
-### Toggle and URL
+### Change, hide or remove [#toggle-and-url]
 
-Existing networks have a toggle switch and a username/URL field. Enter a URL before enabling a network. For services with a profile template, you can edit the row using a handle, an `@handle`, or a full profile URL; LinkDen stores a clean link. Switching a network off keeps it in your list; use the trash button to remove it. Choose **Save changes** to save your changes, or **Discard** to restore the saved list.
+- **Change:** edit the address in the list. You can enter the same things as when you add a link.
+- **Order:** open the link's menu and choose **Move up**, **Move down**, **Move to top** or **Move to bottom**. Your page shows the icons in this order, starting at the top.
+- **Hide:** use the switch. LinkDen keeps the address so you can show it again. You need an address before you can turn one on.
+- **Remove:** open the link's menu and choose **Remove**. You can undo it until you save.
 
-> **Tip:** Dark brand icons are automatically inverted in dark mode so they stay visible regardless of your theme.
+Select **Save changes** to keep your edits, or **Discard** to go back to what you had. The preview shows your changes before you save. If you use static publishing, select **Publish** afterwards.
 
-The preview shows unsaved social edits. Save your changes, then publish a new revision to update an assets-only public page. Switching a network off keeps its saved URL; only the trash action removes it.
+## How they look [#how-they-appear]
 
-## How They Appear
+Choose round icons or rounded squares under **Design → Theme → Social icon shape**. In dark mode, dark brand icons switch to light so you can still see them.
 
-Active networks show as icons under your name and bio. Choose **circle** or **rounded square** icons under Design → Theme (**Social icon shape**). Style them further with Custom CSS (`.ld-social-block`).
+If you write CSS, style them with `.ld-social-block` under [Custom CSS](/docs/guide/appearance#custom-css).

@@ -1,58 +1,68 @@
 ---
-title: Quick Start
-description: Create your profile, add content, and understand preview and publication.
+title: Quick start
+description: Create your account on your own site, add your first link, make the page yours and check what visitors see.
 ---
 
-Start with the [local installation](/docs/getting-started/installation) or an instance your operator has already configured.
+You need a running copy of LinkDen first. [Deploy your page](/docs/self-hosting/deploy) to put it online, or [try it on your computer](/docs/getting-started/installation).
 
-## 1. Create your administrator account
+## 1. Create your account [#1-create-your-administrator-account]
 
-Open your site. Until an admin account exists, it redirects you to the setup wizard at `/admin/setup`. Enter your name, email, and password, then complete the **Profile**, **Theme**, and **Done** steps.
+Did you already make your account? Go to [Add your first link](#2-add-your-first-link).
 
-The first account becomes the single administrator and registration locks. Until then, anyone who reaches the wizard first can claim the site, so finish setup right after deploying. If setup is complete, sign in at `/admin/login`.
+Otherwise, open your site. Until it has an account, it sends you to setup at `/admin/setup`. There are three steps:
+
+1. **Account:** enter your name, email and password, then select **Create account**.
+2. **Your page:** add your name, a bio and your first link. For the link, fill in both the title and the web address, or leave both blank. Then select **Save and continue**. To do this later, select **Skip for now**.
+3. **Look:** pick a theme, then select **Finish setup**.
+
+Your site has one account. The first person to create it owns the site, even if they stop before the last step. Nobody can sign up after that. If your site is online, create your account right away.
+
+Next time, sign in at `/admin/login`.
 
 ## 2. Add your first link
 
-1. Open **Profile page → Blocks** at `/admin/links`.
-2. Choose **Add block → Link**.
-3. Enter a title and an HTTP or HTTPS destination.
-4. Choose an icon or card style if needed, then save the block.
-5. Use **Apply n new** above the block list to include new blocks in the saved page content. This is separate from publishing an assets-only public revision.
+If you added a link during setup, it's already listed under **Page → Blocks** and it isn't a draft. To add one in the editor:
 
-Saving and including blocks prepares the source for publication. On an assets-only deployment, the public page keeps its previous revision until a publication succeeds.
+1. Open **Page**, then **Blocks**. The address is `/admin/links`. An empty page already shows a **Paste a link** field and the block types. Once there's a block, select **Add block** to see them.
+2. Paste your link and select **Add link**, or choose **Link**.
+3. Check the title and the web address. An icon and a card style are optional.
+4. Select **Save changes**. The link is saved as a draft that only you can see.
+5. Select **Add 1 draft to page**. Your link is on your page now. If you use static publishing, visitors see it after you publish: see [Check your page](#5-review-publication).
+
+After that, saving a change to this link updates your page. With static publishing, select **Publish** again.
 
 ## 3. Make the page yours
 
-- **Profile page → Profile:** name, avatar, bio, and badge.
-- **Profile page → Social:** find networks, enter handles or URLs, toggle visibility, and save.
-- **Design → Theme:** public theme, colors, desktop layout, and social icon shape.
-- **Design → Banner:** a preset banner or your own image.
-- **Design → Branding:** public branding, legal notices, vCard, and embedded-media consent.
-- **Design → SEO:** title, description, and share image.
-
-The desktop preview sits beside your editing tools and can be collapsed. On smaller screens, use **Preview** in the header. It has light/dark controls and a plain document canvas. Its buttons, forms, and embeds are inert placeholders; test them on the real page.
-
-Choose **Side by side** or **Stacked** under Design → Theme. Mobile always places the profile above a single column of blocks.
-
-## 4. Set up the features you need
-
-| Task | Location |
+| To change | Open |
 | --- | --- |
-| Accept messages | **Inbox → Accepting messages** |
-| Configure Resend and delivery mode | **Settings → Email** |
-| Configure CAPTCHA | **Settings → Integrations** |
-| Enable TOTP and save backup codes | **Settings → Account** |
-| Design and download a private Wallet pass | **Settings → Wallet** |
-| Export a backup or import existing data | **Settings → Data** |
+| Name, photo and bio | **Page → Profile** |
+| Icons that link to your accounts | **Page → Social links** |
+| Theme, colors, layout and the check mark by your name | **Design → Theme** |
+| The strip behind your photo | **Design → Banner** |
+| Site name, logo, footer, contact card, privacy policy and privacy banner | **Design → Branding** |
+| Title, description and share image | **Design → Sharing** |
 
-Profile pages and their buttons do not collect analytics.
+On a wide screen, the preview sits beside your work and you can hide it. On a phone or a narrow window, select **Show preview**. You can check light and dark mode there. Links, forms and embeds don't work in the preview, so try them on your page.
 
-## 5. Review publication
+For wide screens, choose **Side by side** or **Stacked** under **Design → Theme**. Phones always show your profile above one column of blocks.
 
-Open the publishing status in the header. Save or discard unsaved edits first. When an approved target and runner are enabled, **Publish** requests a public revision; **Published** requires a verified receipt.
+## 4. Set up what you need [#4-set-up-the-features-you-need]
 
-If publication is unavailable, the status explains the missing setup. Saving locally does not enable cloud publication. Scheduled content also needs the publication scheduler; its status explains the configured cadence or need for a manual publish.
+| To do this | Open |
+| --- | --- |
+| Let visitors write to you | **Inbox**, turn on **Accept messages**, then [add a contact form](/docs/guide/contact-form) |
+| Get email from LinkDen | **Settings → Email** |
+| Keep bots out of your contact form | **Settings → Spam protection** |
+| Turn on two-factor sign-in and save backup codes | **Settings → Account** |
+| Make an Apple Wallet pass | **Settings → Wallet pass** |
+| Download a backup or bring in old links | **Settings → Data** |
 
-Use **View live** to inspect the current public page. Confirm the intended content and interactions before sharing its URL.
+LinkDen doesn't record visits or clicks, so there is nothing to set up for that.
 
-Continue with [Blocks](/docs/guide/blocks) or [Security](/docs/guide/security).
+## 5. Check your page [#5-review-publication]
+
+If you use static publishing, select **Publish** first and wait for it to finish. See [Static publishing](/docs/self-hosting/cloudflare#split-deployment-and-public-publication). Then select **View page** and try each link. If you added a contact form, send yourself a test message.
+
+Then share the address.
+
+Next, read about [blocks](/docs/guide/blocks), or [turn on two-factor sign-in](/docs/guide/security#two-factor-sign-in).

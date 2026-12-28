@@ -1,0 +1,95 @@
+---
+title: Deploy your page
+description: Follow step-by-step instructions to deploy LinkDen in your own Cloudflare account.
+---
+
+Your page gets a free `workers.dev` address, or your own domain.
+
+## What you need
+
+- A [Cloudflare account](https://dash.cloudflare.com/sign-up). In its dashboard, open **R2 Object Storage** and turn it on. Cloudflare may ask for a payment method.
+- [Git](https://git-scm.com/downloads), [Node.js 24](https://nodejs.org/en/download), OpenSSL and [Bun](https://bun.sh). The Bun version is after `bun@` in [this file](https://github.com/MrDemonWolf/linkden/blob/main/package.json). A Mac already has OpenSSL.
+- A terminal, such as Terminal on a Mac. Run each command below there, in order.
+
+## 1. Get the code
+
+Open your terminal in the folder where you want to keep LinkDen.
+
+```bash
+git clone https://github.com/MrDemonWolf/linkden.git
+cd linkden
+bun install --frozen-lockfile
+cp -n .env.example packages/infra/.env
+```
+
+You should now have a file called `packages/infra/.env`. If you already had one, it's unchanged. Your file browser may hide it. Keep it private.
+
+## 2. Choose a state store
+
+Alchemy, the deploy tool, keeps a record of what it made in a state store. The one named in the code belongs to MrDemonWolf and you can't use it, so set up your own:
+
+- **Deploying from this computer?** [Keep the record in a folder](/docs/self-hosting/cloudflare#local-alchemy-state) and leave out `ALCHEMY_STATE_TOKEN`. Not sure? Choose this.
+- **Deploying from GitHub or several computers?** You need a [shared store](/docs/self-hosting/cloudflare#shared-alchemy-state). These guides don't cover setting one up.
+
+## 3. Create a Cloudflare token
+
+In the Cloudflare dashboard, open **My Profile → API Tokens** and create a custom token with [these permissions](/docs/self-hosting/environment-variables#cloudflare-token-permissions). Cloudflare shows it once, so copy it now. Then open **Workers & Pages** and copy your account ID.
+
+## 4. Add your settings
+
+Run this twice, once for each secret below.
+
+```bash
+openssl rand -base64 32
+```
+
+Open `packages/infra/.env` in a text editor. On a Mac, `open -e packages/infra/.env` does that. Change the values there and add the missing ones. All four addresses are the same, start with `https://` and have no slash at the end.
+
+```bash
+BETTER_AUTH_URL=https://linkden.your-name.workers.dev
+CORS_ORIGIN=https://linkden.your-name.workers.dev
+NEXT_PUBLIC_SERVER_URL=https://linkden.your-name.workers.dev
+NEXT_PUBLIC_SITE_URL=https://linkden.your-name.workers.dev
+
+BETTER_AUTH_SECRET=first-secret
+ALCHEMY_PASSWORD=second-secret
+# Only with a shared state store
+ALCHEMY_STATE_TOKEN=your-state-store-token
+
+CLOUDFLARE_API_TOKEN=your-token
+CLOUDFLARE_ACCOUNT_ID=your-account-id
+```
+
+Replace `your-name` with your account's `workers.dev` subdomain. Find or create it under **Workers & Pages**.
+
+Using your own domain? Put it in all four addresses and add `SITE_DOMAIN=links.example.com`. Read [Custom domain](/docs/self-hosting/custom-domain) first.
+
+## 5. Deploy
+
+This creates the database, storage and Workers in your Cloudflare account. **It takes over anything with the same name.** First look for the Workers `linkden` and `linkden-api`, the database `linkden-db`, and the buckets `linkden-images` and `linkden-backups`. If one belongs to another site, or your domain is in use, stop and read [Before you deploy](/docs/self-hosting/cloudflare#before-deploying).
+
+```bash
+bun run deploy
+```
+
+LinkDen checks your addresses and sign-in secret first, and names any that are wrong. It can't check your Cloudflare token. If a later step fails, read the error and check your account before you run it again. When it works, open the `Site ->` address for your own domain, or the `Web ->` address for `workers.dev`.
+
+## 6. Claim your page
+
+Open the address right away. You should see setup. **The first person to create an account owns the site**, so do it now.
+
+Then:
+
+1. Turn on two-factor sign-in under **Settings → Account** and save your backup codes.
+2. Sign out and back in to check that it works.
+3. [Add your first link](/docs/getting-started/quick-start#2-add-your-first-link).
+
+Keep `packages/infra/.env` and your state store. Updates need both.
+
+## If something goes wrong
+
+- [The deploy stops with a list of settings](/docs/self-hosting/troubleshooting#deployment-configuration-fails)
+- [Sign-in keeps sending you back](/docs/self-hosting/troubleshooting#admin-sign-in-loops)
+- [Setup says it's closed](/docs/self-hosting/troubleshooting#setup-is-closed-or-already-claimed)
+
+For costs, updates, backups and undoing a deploy, see the [Cloudflare guide](/docs/self-hosting/cloudflare).

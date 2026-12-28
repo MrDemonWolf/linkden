@@ -1,33 +1,38 @@
 ---
-title: Welcome to LinkDen
-description: Own your profile page and a single-admin editor on Cloudflare.
+title: LinkDen documentation
+description: See what LinkDen can do, try it on your computer, or put your own link in bio page online with Cloudflare.
 ---
 
-LinkDen is an open-source, self-hosted profile page builder. Build your page, keep control of its data, and customize the public design separately from the admin interface.
-
-## What you can do
-
-- **Build a profile page:** nine block types, social icons, an avatar, a bio, banners, and search previews.
-- **Choose your layout:** a sticky profile beside a vertical block list on desktop, or a stacked page. Mobile always uses one column.
-- **Customize your brand:** 11 public theme presets with light and dark palettes, color overrides, custom CSS, and optional LinkDen branding.
-- **Handle messages:** a built-in Inbox, optional Resend delivery, CAPTCHA, and embedded-media consent.
-- **Share contact details:** public vCard downloads and a private, signed Apple Wallet pass.
-- **Protect the editor:** one administrator, password sign-in, optional TOTP with backup codes, and local-only development login.
-- **Back up your data:** JSON export/import.
-
-## Know what is saved and what is public
-
-The editor preview shows your current work in a plain page viewport. It is a visual preview; use **View live** to test real public interactions.
-
-Saving changes updates authoring data. An assets-only public deployment updates after a successful explicit publication. The header's publishing status reports whether publication is configured and verified; saving alone does not prove a deployment.
-
-**Profile analytics collection is retired.** Public pages and buttons send no tracking events.
+LinkDen is a free, open source link in bio page that you host yourself. You edit it in a private editor, and your content stays in your own Cloudflare account.
 
 ## Start here
 
-- [Install locally](/docs/getting-started/installation), then [create your page](/docs/getting-started/quick-start).
-- Explore [blocks](/docs/guide/blocks) and [appearance](/docs/guide/appearance).
-- Read [security](/docs/guide/security) before exposing setup or the editor publicly.
-- Follow the [Cloudflare hosting guide](/docs/self-hosting/cloudflare) for deployment requirements and approval gates.
+1. [Deploy your page](/docs/self-hosting/deploy) to put LinkDen online in your own Cloudflare account.
+2. Follow the [quick start](/docs/getting-started/quick-start#2-add-your-first-link) to add your first link and make the page yours.
 
-LinkDen is MIT licensed. Hosting, domains, email, Apple membership, and other providers can have their own costs and limits.
+Not ready for that? [Try it on your computer](/docs/getting-started/installation) first. You don't need a Cloudflare account.
+
+## Use your page [#what-you-can-do]
+
+- [Blocks](/docs/guide/blocks): add links, images, videos and forms, and put them in order.
+- [Themes and design](/docs/guide/appearance): 11 themes with light and dark colors, your own colors, a banner and a share image.
+- [Social links](/docs/guide/social-networks): icons under your bio.
+- [Contact form](/docs/guide/contact-form) and [Inbox](/docs/guide/connections): let people write to you, and read what they send.
+- [Contact card](/docs/guide/vcard) and [Apple Wallet](/docs/guide/apple-wallet): share your details.
+- [Backups and import](/docs/guide/export-import): save a copy of your content, or move from LinkStack.
+- [Security](/docs/guide/security): two-factor sign-in and getting back into your account.
+
+## When visitors see a change [#know-what-is-saved-and-what-is-public]
+
+Your page updates as soon as you save. New blocks start as drafts, and visitors don't see them until you add them to your page. If you set up static publishing, visitors see the last published version until you select **Publish**.
+
+The preview in the editor shows your work before you save it. Links, forms and embeds don't work there, so select **View page** to try them.
+
+LinkDen doesn't record visits or clicks.
+
+## Fix a problem
+
+- [Troubleshooting](/docs/self-hosting/troubleshooting): sign-in, deploys, email and uploads.
+- [Questions and answers](/docs/reference/faq): short answers to common questions.
+
+LinkDen is free and MIT licensed. It has one account per site. Hosting, a domain, email and an Apple Developer membership can cost money and have limits of their own.

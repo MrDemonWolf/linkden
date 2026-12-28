@@ -36,7 +36,7 @@ function Field({
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
 				placeholder={placeholder}
-				className="w-full rounded-lg border border-fd-border bg-fd-background px-3 py-2 text-sm text-fd-foreground placeholder:text-fd-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-fd-ring transition-colors"
+				className="w-full rounded-lg border border-(--ld-control-edge) bg-fd-background px-3 py-2 text-sm text-fd-foreground placeholder:text-fd-muted-foreground pointer-coarse:min-h-11"
 			/>
 		</div>
 	);
@@ -56,10 +56,11 @@ export function EmailPreview() {
 					name: data.name,
 					email: data.email,
 					message: data.message,
+					siteUrl: "https://links.example.com",
 					whereMet: data.whereMet || undefined,
 					blockTitle: data.blockTitle || undefined,
 				});
-				const result = await render(element, { pretty: true });
+				const result = await render(element);
 				if (!cancelled) setHtml(result);
 			} catch {
 				if (!cancelled) setHtml("<p>Error rendering template</p>");
@@ -111,7 +112,7 @@ export function EmailPreview() {
 							value={data.message}
 							onChange={(e) => setData({ ...data, message: e.target.value })}
 							rows={4}
-							className="w-full rounded-lg border border-fd-border bg-fd-background px-3 py-2 text-sm text-fd-foreground placeholder:text-fd-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-fd-ring transition-colors resize-none"
+							className="w-full rounded-lg border border-(--ld-control-edge) bg-fd-background px-3 py-2 text-sm text-fd-foreground placeholder:text-fd-muted-foreground pointer-coarse:min-h-11 resize-none"
 						/>
 					</div>
 				</div>

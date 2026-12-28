@@ -1,129 +1,189 @@
 ---
 title: Troubleshooting
-description: Diagnose local, deployment and publication failures before changing existing data or routes.
+description: Fix sign-in, deploys, email, uploads and publishing without losing your content.
 ---
 
-Start with the exact environment, Worker/resource names and last verified revision. Source configuration, local tests and a green CI run are different from a successful live deployment. See [Cloudflare Deployment](/docs/self-hosting/cloudflare) for the approved deployment flow.
+Find your problem below. Before you change anything on a live site, check which site, database and Cloudflare account you're working on.
 
-## Deployment configuration fails
+## The deploy stops with a list of settings [#deployment-configuration-fails]
 
-The deploy preflight lists missing variables/secrets by name. Check the selected GitHub environment or `packages/infra/.env`; app-specific development files do not configure deployment.
+The deploy names each value that's missing or wrong. Fix it in `packages/infra/.env`, or in the GitHub environment you deploy from. The files in `apps/web` and `apps/server` don't count for a deploy.
 
-- Legacy mode uses the web origin for auth, CORS, browser API and public site URLs, including a `workers.dev` deployment without `SITE_DOMAIN`.
-- `BETTER_AUTH_URL`, `CORS_ORIGIN` and `NEXT_PUBLIC_SERVER_URL` must be bare origins: no path, query or trailing slash. A trailing slash would make the client call `//trpc`, which neither the zone Routes nor the web API bridge match. `NEXT_PUBLIC_SITE_URL` must also be a bare origin, though one trailing slash is allowed.
-- Split mode requires separate bare HTTPS admin/public origins, admin auth/CORS/browser API values, public metadata values, and an unset `SITE_DOMAIN`.
-- An optional split contact URL must be the exact HTTPS `/api/contact` action on an approved custom hostname distinct from admin.
-- Changing the built serving mode or public frontend variables requires a new build.
+- In the direct setup (`legacy`), all four address values are your site's address. That's true with your own domain and on `workers.dev`.
+- `BETTER_AUTH_URL`, `CORS_ORIGIN` and `NEXT_PUBLIC_SERVER_URL` can't have a path or a slash at the end. A slash makes the editor call `//trpc`, which nothing answers. `NEXT_PUBLIC_SITE_URL` can have one slash at the end.
+- With static publishing (`split`), the editor and your page need different HTTPS addresses. Sign-in, CORS and API values use the editor's address, `NEXT_PUBLIC_SITE_URL` uses your page's address, and `SITE_DOMAIN` stays out.
+- A contact address for static publishing is the full HTTPS address ending in `/api/contact`, on a hostname of your own that isn't the editor's.
+- After you change the setup mode or a `NEXT_PUBLIC_*` value, deploy again. Those values are built in.
 
-Do not weaken validation, enable dev login, or point a staging run at production resources to make preflight pass.
+Don't remove the checks, turn on the development sign-in or point a test copy at your live database to get past this.
 
-## Admin sign-in loops
+## Sign-in keeps sending you back [#admin-sign-in-loops]
 
-Check `BETTER_AUTH_URL`, `CORS_ORIGIN` and `NEXT_PUBLIC_SERVER_URL` against the actual browser/admin origin. A trailing slash, different hostname, direct API hostname or changed auth secret can break the session flow.
+You enter the right password, then land on `/admin/login` again. The address in your settings probably isn't the one in your browser.
 
-The web API bridge keeps requests on the web origin through a service binding. `workers.dev` alone is not a reason to configure the browser to call the separate API Worker: on `workers.dev`, all four URL values must be the web Worker's origin (`https://linkden.<workers-subdomain>.workers.dev`). Pointing any of them at the API Worker's `linkden-api` hostname puts the session cookie on a different site (`workers.dev` is on the Public Suffix List), and `/admin` bounces back to `/admin/login`. The deploy preflight refuses auth, CORS and API values that differ from `NEXT_PUBLIC_SITE_URL`. In split mode, also verify the intended Access policy and alternate-URL closure. A successful password response does not prove that the subsequent session/2FA step succeeded.
+1. Compare `BETTER_AUTH_URL`, `CORS_ORIGIN` and `NEXT_PUBLIC_SERVER_URL` with your browser's address bar. They must match exactly, with no slash at the end.
+2. On `workers.dev`, check that all four values are the web Worker's address, `https://linkden.<workers-subdomain>.workers.dev`. If one uses `linkden-api`, your sign-in is saved for a different site. (`workers.dev` is on the Public Suffix List.) The deploy refuses this now.
+3. If you changed `BETTER_AUTH_SECRET`, everyone was signed out. Sign in again.
+4. With static publishing, check your Cloudflare Access policy and that the other Worker addresses are closed.
 
-## Dev login is unavailable
+If your password works but the two-factor code doesn't, see [Security](/docs/guide/security#two-factor-sign-in).
 
-This is expected outside strict local development. The endpoint requires `DEV_LOGIN="true"`, plain-HTTP loopback auth/request/Host values, local Origin/Referer and trusted local proxy metadata. An explicit non-development runtime disables it. The button also requires `NEXT_PUBLIC_DEV_LOGIN` and a local development page.
+## The development sign-in is missing [#dev-login-is-unavailable]
 
-Tunnels, public hostnames, production pages and edge/proxy headers must not establish trust. Use normal credentials in those environments.
+It only works on your own computer, by design. You need all of these:
 
-## Authentication is misconfigured
+- `DEV_LOGIN="true"` in `apps/server/.dev.vars`
+- `NEXT_PUBLIC_DEV_LOGIN=true` for the web app, which shows the button
+- A plain `http://` address on your own computer, for both the setting and the page you open
 
-A missing, weak or placeholder `BETTER_AUTH_SECRET` disables auth and protected routes; health reports `auth: "misconfigured"`. Configure a proper private secret and approve the required redeployment. Rotating that secret invalidates sessions.
+It stays off on a live site, through a tunnel, behind a proxy or when the server is set to run as anything other than development. Use your real password there.
 
-## Setup is closed or already claimed
+## Sign-in is not set up correctly [#authentication-is-misconfigured]
 
-An existing admin closes registration with 403 "Registration is closed"; the database enforces the single-admin rule. Go to `/admin/login` rather than resetting the database.
-
-Until an admin exists, `/` and `/admin/login` redirect to `/admin/setup`. There is no setup token: the first signup on an unclaimed public installation becomes the admin, so finish setup right after deploying. If an unknown account claimed a fresh install, treat it as a security incident: export the database for review, then factory-reset the still-empty install (`bun reset:factory -- --confirm --remote`) and complete setup immediately.
-
-For owner-controlled recovery, the repository provides a password-reset command. Confirm the target database before using a remote action; it signs existing sessions out. Add `--disable-2fa` only when deliberately removing two-factor protection after losing both the authenticator and backup codes.
-
-```bash
-bun reset:password -- --email you@example.com --remote
-```
-
-The password comes from a prompt/stdin or the supported private environment variable, not command-line arguments.
-
-## Database or image binding failures
-
-Inspect the deployed `DB` and `IMAGES_BUCKET` bindings and the exact resource names. The standalone local config is `apps/server/wrangler.jsonc`; cloud deployment uses `packages/infra/alchemy.run.ts`.
-
-Read-only inventory commands from the repository root include:
+`/api/health` reports `auth: "misconfigured"`, and the editor won't let you in. `BETTER_AUTH_SECRET` is missing, too short or still the example. Set a new one and deploy again. Everyone will need to sign in again.
 
 ```bash
-bunx wrangler d1 list
-bunx wrangler r2 bucket list
+openssl rand -base64 32
 ```
 
-Older production deployments may need `LINKDEN_DB_NAME` and `LINKDEN_IMAGES_BUCKET` to preserve adoption. Fix the approved configuration and redeploy only after confirming the target. Do not destroy resources or create an empty replacement to repair a missing binding.
+## Setup says it's closed [#setup-is-closed-or-already-claimed]
 
-## Migrations fail or filenames disagree
+You see "Registration is closed" (403). The site already has its one account, so sign in at `/admin/login`. Don't reset the database.
 
-Alchemy uses the full `d1_migrations.name` filename and skips names it has already applied. The history runs from `0000` to `0015`; `0011_relative_image_paths` is a data-only rewrite of absolute upload URLs to `/api/images/…` paths (see [Migration history](/docs/self-hosting/cloudflare#migration-history)).
+If you forgot the password, this command sets a new one. It asks for the password, so it never ends up in your command history. You can also pass it through standard input or the `LINKDEN_RESET_PASSWORD` variable. It signs out every device. [Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) in your terminal first, and [look up your site's database name](/docs/self-hosting/cloudflare#database-name). Put that name in place of `your-database-name`:
 
-Preserve applied filenames and the current snapshot chain. Do not rename applied SQL files or replay raw SQL loops. Inspect an existing database read-only and test its upgrade/restore in isolation before an approved migration. Never use `drizzle-kit push` to bypass this history.
+```bash
+bun run reset:password -- --email you@example.com --remote --db your-database-name
+```
 
-A local development store created from an unreleased checkout that numbered the contact-quota and publication migrations `0011`–`0014` fails on `0012_parallel_gertrude_yorkes` because `contact_quota` already exists. That only affects local stores: wipe them with `bun db:reset` and apply the migrations again. Never edit ledger rows to silence the error.
+If you've lost your authenticator app and your backup codes, add `--disable-2fa` to turn off two-factor sign-in as well. [Getting back into your account](/docs/guide/security#account-recovery) has the details.
+
+**If someone else claimed your new site,** treat it as a break-in. There's no setup code, so the first person to create an account owns the site. Use these steps only while the site holds nothing of yours, because they delete everything in it.
+
+1. [Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) in your terminal. Then [look up the database name](/docs/self-hosting/cloudflare#database-name) of the site that was claimed. A test copy and your live site have different databases, so don't guess.
+2. [Make a full copy of that database](/docs/self-hosting/cloudflare#copy-by-hand), so you can look at it later. Go on only if the copy was saved.
+3. Reset the site. **This deletes the account, blocks, settings, messages and everything else in that database. You can't undo it.** From the main `linkden` folder, run this with the name from step 1 in place of `your-database-name`:
+
+```bash
+bun reset:factory -- --confirm --remote --db your-database-name
+```
+
+Before it deletes anything, the command shows the name of the database and the email address of its account, or says that it has no account yet. Then it asks you to type the name. Look at the API Worker's `DB` binding again, and type the name only if the two are the same. The address should be one you don't use. If it's your own, this may be a site you already have. If anything looks wrong, press Enter without typing anything, and nothing is changed.
+
+4. When it says `Factory reset complete`, open the site and create your account straight away.
+
+## The database or images don't connect [#database-or-image-binding-failures]
+
+Check that the deployed API Worker has `DB`, `IMAGES_BUCKET` and `BACKUPS_BUCKET`, and that they point to the right names. [Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) in your terminal first. These commands only read:
+
+```bash
+./apps/server/node_modules/.bin/wrangler d1 list
+./apps/server/node_modules/.bin/wrangler r2 bucket list
+```
+
+A copy on your computer uses `apps/server/wrangler.jsonc`. A deploy uses `packages/infra/alchemy.run.ts`.
+
+If you first deployed before 0.5.0, you may need `LINKDEN_DB_NAME` and `LINKDEN_IMAGES_BUCKET` to [keep using your existing data](/docs/self-hosting/cloudflare#upgrading-a-deploy-made-before-050). Correct the settings, then deploy again. Don't delete anything or make an empty replacement.
+
+## A database update fails [#migrations-fail-or-filenames-disagree]
+
+Alchemy records each migration it applies by its full filename and skips the ones it knows. The history runs from `0000` to `0015`. `0011_relative_image_paths` only changes data: it shortens full upload addresses to `/api/images/…` paths. See [Migration history](/docs/self-hosting/cloudflare#migration-history).
+
+- Don't rename a migration that has been applied, run the SQL files again by hand or edit the record of what was applied.
+- Don't use `drizzle-kit push`. It skips the history.
+- Look at the database without changing it, then test the update and a restore on a separate copy.
+
+**Only on your computer:** if `0012_parallel_gertrude_yorkes` fails because `contact_quota` already exists, your local database probably came from an unreleased version. Start again with an empty one. If the editor still opens, [download a backup](/docs/guide/export-import) first, and keep the originals of your images. Then stop the development servers and run `bun db:reset`. It deletes the local databases and uploaded images of **both** local setups, `bun run dev` and `bun run dev:server`. It doesn't touch your live site. `bun run dev` then applies the migrations when it starts. For `bun run dev:server`, [set up the database](/docs/getting-started/installation#standalone-api-and-web) again.
 
 ## Publishing is off, stuck or failed
 
-- **Publishing off:** check the server's approved target, public origin, renderer SHA and runner configuration. Saving settings does not enable the runner.
-- **Draft versus Published:** saved authoring data and block visibility are separate from a verified public publication receipt.
-- **Publishing:** do not start another writer or transfer runner ownership while the original job is active. Inspect that exact workflow run and its target.
-- **Recovery required:** confirm the interrupted job has stopped, then use the explicit protected recovery operation. It requires a matching last-good immutable version and successful HTTP verification; missing or ambiguous receipts remain unresolved.
+This is about static publishing. Without it, your page updates when you save, and there's nothing to publish.
 
-Do not label a saved form or successful upload as a live publication.
+| What you see | What to do |
+| --- | --- |
+| **Publishing not set up** | Check the [publishing variables](/docs/self-hosting/environment-variables#public-publisher-api-bindings) on the API and in GitHub. Saving in the editor doesn't turn it on. |
+| **Can't publish yet** | Something on your page can't be published, such as custom CSS, a contact card with no details, or a contact form without a CAPTCHA. Open the status to see what, fix it, save and publish. |
+| **Ready to publish** | You have saved changes that visitors can't see yet. Select **Publish**. |
+| **Status unknown** | LinkDen couldn't check the live version. Open the status and select **Check status**. |
+| **Publishing** | Wait. Don't start the workflow again while a run is active. You can watch that run in GitHub. |
+| **Publishing failed** | Open the status to see why. Your last published version is still up unless the status says otherwise. |
+| **Publishing failed**, and the status says LinkDen can't tell which version is live | [Recover the stuck publish](/docs/self-hosting/cloudflare#recover-publishing). |
+| It stopped after 100 versions | [Delete old versions](/docs/self-hosting/cloudflare#prune-publication-revisions). |
 
-If old content remains, inspect the active provider version and exact HTTP responses before blaming browser cache. Deleting editor content or resetting D1 does not withdraw an already published native site.
+If visitors still see old content, check which version is active in Cloudflare and open the page in a private window before you blame the cache. Deleting content in the editor or resetting the database doesn't take down a published page.
 
-## Public contact is unavailable
+## The contact form doesn't send [#public-contact-is-unavailable]
 
-In split mode, compare the API's `PUBLIC_CONTACT_URL` with the public publisher's `PUBLICATION_CONTACT_ACTION`. The request must target that exact endpoint, use the configured profile `PUBLIC_SITE_URL` Origin, omit credentials, and pass configured CAPTCHA and limits.
+First, check that **Accept messages** is on in the Inbox, and that both CAPTCHA keys are right under **Settings → Spam protection**. The form also stops for the day after [100 messages](/docs/guide/contact-form#daily-limit).
 
-The public endpoint intentionally does not expose auth, health, tRPC, uploads, images or Wallet routes. Do not open a broad `/api/*` route as a workaround. Test the separately approved contact ingress and emergency disable procedure in staging.
+With static publishing, also check that:
 
-## Local preview shows an old interface
+- `PUBLIC_CONTACT_URL` on the API and `PUBLICATION_CONTACT_ACTION` in GitHub are the same address
+- `PUBLIC_SITE_URL` is your page's exact address
+- A CAPTCHA is set up, because the static form needs one
 
-An old service worker can retain development JavaScript even after the source changes. Development now retires LinkDen's own root worker and caches, and the updated worker passes loopback requests through. After retirement, reload once more to release the old controller.
+That address only takes contact messages. It doesn't serve sign-in, health checks, uploads, images or Wallet passes. Don't open all of `/api/*` to fix a form.
 
-If an older worker has not received that update, use the browser's service-worker controls to update or unregister only LinkDen's `localhost` registration, then reload. Keep the database and unrelated site data. Local loopback previews deliberately bypass offline caching; verify deployed offline behavior separately.
+## Your local copy shows an old design [#local-preview-shows-an-old-interface]
 
-## Email does not arrive
+Your browser may be running an old LinkDen service worker, which saves pages for offline use. LinkDen removes its own when you open a development page. Reload once more after that.
 
-Use Settings → Email to configure the supported Resend provider, a valid key and a verified sender. A restored unsupported provider does not send until explicitly changed. Magic links are unavailable without configured email or while two-factor is enabled.
+If it's still old, open your browser's developer tools, find the service workers and remove the one for `localhost`. You don't need to clear your database or other sites' data. Offline use is off on your own computer, so test it on a live site.
 
-Contact notifications can fall back to the Inbox when delivery fails or email is unavailable. Check the selected delivery setting and server result; a UI preview is not a delivery receipt.
+## Email doesn't arrive [#email-does-not-arrive]
 
-## Uploads or previews fail
+1. Open **Settings → Email**. Check your Resend key, and that the from address uses a domain you verified in Resend.
+2. Look in your spam folder.
+3. For contact form messages, look at **New messages** in the same place, then in your Inbox. A message is kept there if its email can't be sent.
 
-- Resize a file rejected by the app's upload size limit.
-- Check the supported extension and the actual image signature; renaming an HTML file to `.png` does not make it an image.
-- Submit authenticated uploads from the configured admin origin and verify R2 binding/access.
-- For static publication, inspect unresolved legacy origins, public upload keys, media byte limits and custom-CSS dependencies. The builder does not fetch arbitrary media to make a candidate pass.
-- A Wallet preview is a design preview. Signed downloads additionally require usable certificates, an RSA key, IDs and any needed key passphrase.
+Email sign-in links need working email and don't work while two-factor sign-in is on. If you restored a backup that used a different email service, LinkDen can't send until you set up Resend.
 
-## Logs and throttling
+## An image won't upload or show [#uploads-or-previews-fail]
 
-The API emits path-only request lines and structured errors, with token-bearing reset segments and Drizzle bound parameters redacted. Invocation logs are disabled in the checked-in IaC. Inspect your provider's actual logging configuration separately.
+- **It's too big.** Images can be up to 5 MB.
+- **It's the wrong type.** Use PNG, JPG, GIF, WebP or ICO. Renaming another kind of file doesn't change what's inside it.
+- **Nothing happens.** Open the editor at its normal address, sign in again and check that the [image bucket is connected](#database-or-image-binding-failures).
+- **It shows in the editor but blocks publishing.** Static publishing needs uploaded images or HTTPS ones it can include. Upload the image again if it uses an old address. Publishing also refuses custom CSS.
+- **The Wallet pass preview works but the download doesn't.** The download needs your certificates, an RSA key, your IDs and the key's passphrase if it has one. See [Apple Wallet](/docs/guide/apple-wallet).
+
+## Read the logs [#logs-and-throttling]
+
+This shows the API's log as it happens. [Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) first. The API Worker is called `linkden-api`. If you deploy to another stage, use `linkden-api-<stage>` in the command instead. Press Ctrl+C to stop:
 
 ```bash
-bunx wrangler tail linkden-api --format=pretty
+./apps/server/node_modules/.bin/wrangler tail linkden-api --format=pretty
 ```
 
-Daily maintenance reports failed prune/orphan-sweep steps and rejects the scheduled run. Optional publication scheduling has its own outcomes. Inspect the actual cron/workflow result; a configured schedule is not evidence that cleanup or publication succeeded.
+Each line has the path but not the full address, and secrets in reset links and database values are hidden. LinkDen turns off Cloudflare's own request logs. Check your account in case you've changed that.
 
-A rate-limited request should be retried after its limit window. Limits apply per tRPC procedure in a batch; sign-in also has a global cap.
+The daily job logs an error and marks its run as failed if the cleanup or the nightly copy fails. A failed copy has `nightly-copy` in its log line. The publishing schedule reports its own results. A schedule that's set up doesn't prove it ran, so look at the last run.
 
-## Restore or roll back
+**"Too many attempts. Wait a minute and try again."** You've hit a limit. It isn't a wrong password. Sign-in has a limit for the whole site, and some other requests have limits of their own, even when several are sent together.
 
-Take a current export and confirm the exact environment before an approved recovery. Code rollback, database restore and public-version rollback are separate operations.
+## The nightly copy failed or wasn't made [#nightly-copy-failed]
 
-- [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) restores the whole database in place. Check the current provider requirements and chosen bookmark; it can discard newer data.
-- The scheduled D1 export goes to `linkden-backups/d1/<date>.sql` with the configured lifecycle. Restore an export into a new isolated database first and verify it before repointing production.
-- Preserve migration ledgers, auth constraints and resource adoption settings when restoring. Do not edit ledger rows merely to silence a duplicate-table error.
-- Use the publisher's last-good version/recovery flow for native public files; restoring D1 alone does not restore or withdraw those files.
+**Settings → Data** shows this. If it shows an earlier copy, that one is still in the bucket, and you can [restore it](/docs/self-hosting/cloudflare#restore-a-nightly-copy). If it shows none, there may still be one: those steps also say where to look in Cloudflare. Cloudflare deletes each copy about 30 days after it's made.
 
-Do not factory-reset an instance as routine troubleshooting. Production restore, deletion, DNS and routing changes require explicit operator approval.
+**If you need a new copy now,** [make a full copy yourself](/docs/self-hosting/cloudflare#copy-by-hand). **Download backup** is quicker, but it's only part of your site: it leaves out your account, saved keys, image files, old visit and click records and published versions.
+
+Then, in Cloudflare, open the API Worker. It's called `linkden-api`, or `linkden-api-<stage>` if you deploy to another stage.
+
+- **Settings says the copy wasn't made.** Look for the daily schedule, `0 3 * * *`. Cloudflare lists it under the Worker's Cron Triggers. If it isn't there, deploy LinkDen again. If it is, look at its last run: it may have reached its CPU limit during the cleanup. If you've just restored a database, wait for the next daily run.
+- **The last run failed.** Look for `nightly-copy` in the Worker's logs. The next daily run tries again.
+- **The run went over its CPU limit.** This can happen on the free plan. See [Workers Free and Paid](/docs/self-hosting/cloudflare#workers-free-and-paid).
+- **The database is too large.** [Make a full copy yourself](/docs/self-hosting/cloudflare#copy-by-hand), then get back under the limit with the steps at the end of that section.
+- **Settings can't find the last copy.** Someone deleted or replaced the file, or the bucket was changed. The next daily run tries to make a new one.
+- **Settings says nightly copies are off.** The Worker has no `BACKUPS_BUCKET`. Deploy LinkDen again.
+- **Settings couldn't check the nightly copy.** Select **Try again**. If it keeps failing, look at the Worker's logs, and check in Cloudflare that R2 is on and the backup bucket is there.
+
+## Restore a backup or go back [#restore-or-roll-back]
+
+Export the current database before you start. Going back to older code, restoring the database and restoring a published page are three separate jobs.
+
+- **To rewind the database,** use [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/). It replaces the whole database, so you lose anything newer than the point you pick.
+- **To use a nightly copy,** follow [Restore a nightly copy](/docs/self-hosting/cloudflare#restore-a-nightly-copy). Cloudflare deletes each copy about 30 days after it's made.
+- **To fix a published page,** see [Recover a stuck publish](/docs/self-hosting/cloudflare#recover-publishing). Restoring the database doesn't change the published files.
+
+Keep the record of applied migrations, the one-account rule and your `LINKDEN_DB_NAME` and `LINKDEN_IMAGES_BUCKET` settings when you restore. Don't edit the migration record to hide a "table already exists" error.
+
+A full reset deletes everything. Don't use it to fix an everyday problem.

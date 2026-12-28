@@ -1,52 +1,62 @@
 ---
-title: vCard
-description: Set up a downloadable digital business card (vCard) for your visitors.
+title: Contact card
+description: Let visitors save your name, phone number and email to their phone or computer with one button.
 ---
 
-Give visitors a one-tap way to save your contact info. When enabled, a **Save vCard** button appears in your public page's footer and downloads a `.vcf` file compatible with iOS, Android, macOS, and Windows. You can also add a **vCard block** with its own details anywhere on the page.
+A contact card lets visitors save your details in one go. It downloads as a vCard (a `.vcf` file), which works on iPhone, Android, Mac and Windows.
 
-## Enabling vCard
+It can be in one of two places:
 
-1. Go to `/admin/design/branding`.
-2. Find the **vCard** section.
-3. Toggle it on.
+- **At the bottom of your page,** as a **Save contact** button. It shows only when your page has no contact card block.
+- **Anywhere on your page,** as a **Contact card** [block](/docs/guide/blocks) with details of its own.
 
-The footer button uses the first visible vCard block's details when they are nonempty; otherwise it falls back to the global details. A block's own button downloads its own details. Save changes and publish a new revision to update static downloads.
+**Everything you fill in becomes public.** Leave out anything you don't want visitors to have, such as your home address or birthday.
 
-## Filling In Your Details
+## Turn on the button [#enabling-vcard]
 
-Edit your vCard fields in the vCard section of Design → Branding. Only fields you fill in are included in the downloaded file -- everything else is left out automatically. Phone numbers, work phone and birthday are checked as you type.
+1. Open **Design → Branding** at `/admin/design/branding`.
+2. Find **Contact card** and turn on **Show the Save contact button**.
+3. Fill in your details and select **Save changes**.
+4. If you use static publishing, select **Publish** and wait for it to finish.
+5. Select **View page**, then **Save contact**, and check the card in your contacts app.
 
-### Personal Information
+If your page has a contact card block that visitors can see, the button at the bottom isn't shown. The button on a block always saves that block's own details, so fill them in there. Without a block, the button at the bottom saves the details from **Design → Branding**. It shows once they have a name, an organization, an email address or a phone number.
 
-- **Full Name** -- Your name as it should appear in contacts.
-- **Nickname** -- An alternative name or handle.
-- **Birthday** -- Your birthday.
-- **Photo** -- Profile photo URL.
+**Show the Save contact button** is the switch for both. When it's off, contact card blocks don't show either.
 
-### Professional Information
+## Your details [#filling-in-your-details]
 
-- **Organization** -- Company or organization name.
-- **Title** -- Your role or position.
-- **Department** -- Department within the organization.
+Leave a field blank to keep it out of the card. LinkDen checks phone numbers and your birthday as you type.
 
-### Contact Details
+### You [#personal]
 
-- **Email** -- Personal email address.
-- **Work Email** -- Work email address.
-- **Phone** -- Personal phone number.
-- **Work Phone** -- Work phone number.
+- **Full name**, as it should show in someone's contacts
+- **Nickname**
+- **Birthday**
+- **Photo link**, the web address of a picture of you
 
-### Address
+### Work [#organization]
 
-Your full mailing address.
+- **Organization**, your company or group
+- **Job title**
+- **Department**
 
-### URLs
+### Contact details [#contact]
 
-Add links to your websites, social profiles, or any other URLs. Each entry has a label and a URL.
+- **Personal email** and **Work email**
+- **Personal phone** and **Work phone**
+- **Address**, your full mailing address
 
-## Format
+### Links [#urls]
 
-LinkDen generates vCard 3.0 files. Values are escaped (no line breaks can inject extra fields), the file always has a structured name (`N`), and the department is written as part of the organization.
+Add your websites, social profiles or other addresses. Give each one a label.
 
-The legacy renderer downloads through `/api/vcard`; assets-only publication generates `.vcf` assets for the approved revision. Test the actual file in your contacts app when verifying a deployment.
+## If the card doesn't save
+
+Some apps, such as Instagram, open links in their own small browser, and it can block downloads. Ask the visitor to open your page in their phone's browser and select **Save contact** again.
+
+## About the file [#format]
+
+LinkDen makes vCard 3.0 files. Each one has your name split into its parts (`N`), and your department is part of the organization. Line breaks and special characters are made safe, so nobody can use a field to add extra details.
+
+In the normal setup, the file comes from `/api/vcard`. With static publishing, it's a `.vcf` file made with the rest of your page.

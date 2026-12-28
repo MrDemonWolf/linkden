@@ -1,82 +1,85 @@
 ---
-title: FAQ
-description: Answers about LinkDen's editor, hosting, privacy, and recovery.
+title: Questions and answers
+description: Short answers about LinkDen, hosting, privacy and getting back into your account.
 ---
 
 ## What is LinkDen?
 
-A self-hosted, MIT-licensed profile page builder with one administrator per instance.
+A page for your links that you host yourself, with a private editor for one person. It's open source under the MIT license.
 
 ## Is hosting free?
 
-The software is free to use under the MIT license. Cloudflare services, a domain, email delivery, Apple membership, and traffic can have their own charges and quotas. A free account does not guarantee that every build, authentication workload, or traffic level fits its limits.
+LinkDen is free. Cloudflare, a domain, email and an Apple Developer membership can cost money and have limits of their own. The free Cloudflare plan may not be enough for every feature or for a busy page. See [Workers Free and Paid](/docs/self-hosting/cloudflare#workers-free-and-paid).
 
-## Can I use it commercially or remove branding?
+## Can I use it for work, or remove the LinkDen name? [#can-i-use-it-commercially-or-remove-branding]
 
-Yes, subject to the MIT license. Public footer branding is under **Design → Branding**; admin branding is under **Settings → Account**. Keep required license notices when distributing the software.
+Yes to both, under the MIT license. The footer on your page is under **Design → Branding**, and the line at the bottom of the editor is under **Settings → Account**. If you share the code, keep its license notice.
 
 ## Where does it run?
 
-The supported deployment uses Cloudflare Workers, D1, and R2, managed through Alchemy. The separately published public target uses native static assets. The docs site is a static export. See [Self-hosting](/docs/self-hosting/cloudflare).
+In your own Cloudflare account. Two Workers, small programs that Cloudflare runs, serve your page and the editor. Your content is in a database, which Cloudflare calls D1. Your images and your nightly copies are in two storage buckets, which Cloudflare calls R2. Alchemy, the deploy tool, sets them all up. With static publishing, your page is a set of files with no Worker behind it. This documentation is a static site too. See [Deploy your page](/docs/self-hosting/deploy).
 
-## Does it support multiple administrators?
+## Can several people edit the page? [#does-it-support-multiple-administrators]
 
-No. Setup creates one administrator, and a database trigger prevents a second account. Deploy separate instances for separate profiles.
+No. Each site has one account, and the database refuses a second one. If you want another page, deploy another copy.
 
-## Why did saving not change my public page?
+## Why can't I see my change on my page? [#why-did-saving-not-change-my-public-page]
 
-Saving updates authoring data. Include new blocks with **Apply n new**. **No block drafts** confirms only that all blocks are applied. The legacy dynamic page reads enabled, applied blocks immediately; an assets-only public page needs the header's separate **Publish** action, a configured target and runner, and a verified publication receipt.
+New blocks start as drafts. Open the block's **More** menu and select **Add to page**. If you can't select it, the menu says what the draft still needs. Check that the block isn't hidden or scheduled for later. If you use static publishing, select **Publish** too.
 
-**Published** means a verified publication receipt. An unavailable publisher or a failed build does not make a saved draft live.
+## Why don't links work in the preview? [#is-the-preview-interactive]
 
-## Is the preview interactive?
+The preview shows how your page looks, including drafts and changes you haven't saved. You can scroll it and switch between light and dark. To try links, forms, embeds and downloads, select **View page**.
 
-It is a visual preview in a plain page canvas. Scroll and switch light/dark mode there; use **View live** to test links, embeds, contact submissions, and downloads. The preview may show drafts and unsaved edits that are absent from the public page.
+## Can phones and computers have different layouts? [#can-desktop-and-mobile-have-different-layouts]
 
-## Can desktop and mobile have different layouts?
+Wide screens can show your page **Side by side** or **Stacked**; choose under **Design → Theme**. Phones always show your profile above one column of blocks.
 
-Choose **Side by side** or **Stacked** under **Design → Theme**. Side by side keeps the profile sticky beside a vertical list on wide pages. Mobile always stacks the profile and all blocks in one column.
+## How many themes and blocks are there? [#how-many-themes-and-block-types-are-available]
 
-## How many themes and block types are available?
+There are 11 themes, each with light and dark colors, and you can add your own colors and CSS. There are nine blocks: Link, Heading, Text, Image, Embed, Divider, Contact form, Contact card and Location. Social links are separate.
 
-There are **11 public theme presets**, each with light and dark palettes, plus custom colors and CSS. The nine block types are Link, Header, Embed, Connect, vCard, Location, Image, Text, and Divider. Social icons are separate.
+The editor has light and dark colors of its own. Changing them doesn't change your page.
 
-The admin uses its own neutral light/dark appearance. Changing its theme does not overwrite your public design.
+## Does LinkDen track my visitors? [#does-linkden-collect-profile-analytics]
 
-## Does LinkDen collect profile analytics?
-
-Profile pages and buttons send no LinkDen analytics beacons. Historical records remain available through protected APIs; no analytics dashboard or collection job is enabled.
+No. LinkDen doesn't record visits or clicks, so there are no numbers for you to see either. If you used an older version that did, the daily cleanup deletes those records once they're more than 365 days old. You can delete them sooner under **Settings → Data**, along with your blocks and messages.
 
 ## How do I reset my password?
 
-Use **Forgot password?** on the login page when Resend is configured. A password reset signs out existing sessions.
+Select **Forgot password?** on the sign-in page. That needs email set up under **Settings → Email**. A reset signs you out everywhere.
 
-Without email, an operator with the repository and database access can run this from the repository root:
+Without email, [sign in to Cloudflare in your terminal](/docs/self-hosting/cloudflare#terminal-sign-in), then [look up your site's database name](/docs/self-hosting/cloudflare#database-name). Run this in your `linkden` folder, with that name in place of `your-database-name`:
 
 ```bash
-bun run reset:password -- --email you@example.com --remote
+bun run reset:password -- --email you@example.com --remote --db your-database-name
 ```
 
-The command prompts for the new password. Confirm the intended database using the [recovery instructions](/docs/guide/security#account-recovery) before using `--remote`.
+It asks for the new password. For a copy on your computer, see [Getting back into your account](/docs/guide/security#account-recovery).
 
-## What if I lose my authenticator?
+## What if I lose my authenticator app? [#what-if-i-lose-my-authenticator]
 
-Use an unused backup code. If none remain, an operator can reset the password with `--disable-2fa`, then enroll again and save new backup codes. The recovery command changes account security; use it only for the instance you administer.
+Sign in with one of your backup codes. If you don't have any left, add `--disable-2fa` to the command above. It resets your password and turns off two-factor sign-in. Then turn it on again and save the new codes.
 
-## Why is Dev sign-in unavailable?
+## Why can't I use the development sign-in? [#why-is-dev-sign-in-unavailable]
 
-It works only with an explicitly enabled standalone local API and strict plain-HTTP loopback configuration. It is unavailable on deployed sites, tunnels, nonlocal hosts, or explicit non-development runtimes. Use your real account remotely.
+It only works on your own computer, and only when you turn it on. It never works on a live site or through a tunnel. Use your real password there. See [Security](/docs/guide/security#local-development-login).
 
-## How do I troubleshoot failed admin requests?
+## Why can't the editor reach the server? [#how-do-i-troubleshoot-failed-admin-requests]
 
-Check that both local servers are running and that your browser API URL, auth URL, and exact CORS origin match the [configuration](/docs/getting-started/configuration). Restart the frontend after public environment changes. A weak secret produces a named authentication configuration error instead of a working login.
+On your own computer, check that:
 
-The recommended local setup uses `http://localhost:3001` for `BETTER_AUTH_URL`, `NEXT_PUBLIC_SERVER_URL`, and the editor origin. Set `INTERNAL_SERVER_URL=http://127.0.0.1:3000` in the standalone web environment so the bridge reaches the actual API listener.
+1. Both servers are running.
+2. `BETTER_AUTH_URL`, `NEXT_PUBLIC_SERVER_URL` and `CORS_ORIGIN` are all `http://localhost:3001`.
+3. `INTERNAL_SERVER_URL=http://127.0.0.1:3000` is set for the web app.
+4. You restarted the web app after changing its settings.
 
-For a type/build problem, run `bun run check-types` and inspect its actual error; missing dependencies and environment values are different problems.
+If the secret is too weak, you'll see an error that says so. [Configuration](/docs/getting-started/configuration) has the full list. For an error in the code itself, run `bun run check-types` and read what it says.
 
-## How do I update an existing installation?
+On a live site, see [Troubleshooting](/docs/self-hosting/troubleshooting).
 
-Preserve local changes and take a verified backup before updating. Review the release notes and migration requirements, install the locked dependencies, and run the repository checks. Deploy only through your approved Alchemy workflow.
+## How do I update LinkDen? [#how-do-i-update-an-existing-installation]
 
-Do not generate new migrations just to upgrade, reset a database to resolve a migration error, or assume a code rollback reverses schema or data changes. See the [Cloudflare guide](/docs/self-hosting/cloudflare) for the deployment procedure.
+Back up first, read the [changelog](/docs/changelog), then get the new code and deploy again. [The steps are here](/docs/self-hosting/cloudflare#update-linkden).
+
+If a database update fails, don't reset the database or make a new migration to get past it. Going back to older code doesn't undo changes to your data.

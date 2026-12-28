@@ -1,25 +1,44 @@
-import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
+import type { HomeLayoutProps } from "fumadocs-ui/layouts/home";
+import type { DocsLayoutProps } from "fumadocs-ui/layouts/notebook";
+import { DocsLinks, DocsPhoneTools, DocsSidebarTop } from "../components/docs-menu";
+import { SiteHeader } from "../components/home/site-header";
+import { SearchButton } from "../components/search-button";
+import { ThemeSwitch } from "../components/theme-switch";
 import { basePath } from "./site";
 
-export function baseOptions(): BaseLayoutProps {
+const brand = (
+	<>
+		<img src={`${basePath}/favicon.svg`} alt="" width={28} height={28} />
+		<span>LinkDen</span>
+	</>
+);
+
+/** Header of the docs pages, and the menu that replaces the page list on phones. */
+export function docsOptions(): Omit<DocsLayoutProps, "tree" | "children"> {
 	return {
 		nav: {
-			title: (
-				<span className="inline-flex items-center gap-2.5 font-semibold tracking-tight">
-					<img src={`${basePath}/favicon.svg`} alt="" width={28} height={28} />
-					<span>LinkDen</span>
-				</span>
-			),
+			title: <span className="ld-brand">{brand}</span>,
 			url: "/",
-			transparentMode: "top",
+			mode: "top",
+			transparentMode: "none",
 		},
-		githubUrl: "https://github.com/mrdemonwolf/linkden",
-		links: [
-			{ text: "Docs", url: "/docs", active: "nested-url" },
-			{ text: "Design system", url: "/docs/design-system", active: "nested-url" },
-			{ text: "Changelog", url: "/docs/changelog", active: "url" },
-		],
-		themeSwitch: { enabled: true, mode: "light-dark-system" },
-		searchToggle: { enabled: true },
+		githubUrl: "https://github.com/MrDemonWolf/linkden",
+		links: [{ type: "custom", on: "nav", children: <DocsLinks /> }],
+		themeSwitch: { component: <ThemeSwitch /> },
+		searchToggle: {
+			components: { lg: <SearchButton look="field" />, sm: <DocsPhoneTools /> },
+		},
+		sidebar: {
+			collapsible: false,
+			tabs: false,
+			banner: DocsSidebarTop,
+			"aria-label": "Docs pages",
+		},
+		containerProps: { className: "ld-docs" },
 	};
+}
+
+/** Header of the landing page and the 404 page. */
+export function homeOptions(): HomeLayoutProps {
+	return { nav: { component: <SiteHeader brand={brand} /> } };
 }

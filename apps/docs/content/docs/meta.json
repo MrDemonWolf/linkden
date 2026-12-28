@@ -1,6 +1,7 @@
 {
 	"title": "Documentation",
 	"pages": [
+		"index",
 		"getting-started",
 		"guide",
 		"self-hosting",

@@ -1,71 +1,63 @@
 ---
 title: Apple Wallet
-description: Build a signed Apple Wallet business-card pass that you download from the admin and share.
+description: Make a signed Apple Wallet card with your details and a QR code, then share it yourself.
 ---
 
-Build an Apple Wallet pass with your contact info and a QR code back to your page. The pass is **private**: you download it from **Settings → Wallet** and share it yourself (AirDrop, Messages, email). There is no button for visitors on your public page, and no public download link. Visitors save your contact details with the **Save vCard** button instead.
+You can make an Apple Wallet pass with your contact details and a QR code that opens your page. The pass is **private**. You download it from **Settings → Wallet pass** and send it to people yourself, for example with AirDrop, Messages or email. Visitors have no button or link for it. To let visitors save your details, use a [contact card](/docs/guide/vcard).
 
-## Prerequisites
+## What you need [#prerequisites]
 
-Before you start, make sure you have:
+- A paid **Apple Developer Program** membership, with access to identifiers and certificates at [developer.apple.com](https://developer.apple.com)
+- A Mac with Keychain Access
+- A terminal with `openssl` and `curl`
 
-- An **Apple Developer Program** membership with access to pass identifiers and certificates at [developer.apple.com](https://developer.apple.com)
-- A registered **Pass Type Identifier**
-- A **signing certificate** and the **Apple WWDR** intermediate certificate
+Apple requires a certificate to sign each pass. The first five steps get you that certificate and its key. You do them once, and again when the certificate expires.
 
-## Setup Guide
+## Set it up [#setup-guide]
 
-### 1. Register a Pass Type ID
+### 1. Register a pass type ID
 
-1. Log in to [developer.apple.com](https://developer.apple.com).
-2. Go to **Certificates, Identifiers & Profiles > Identifiers**.
-3. Click **+** and select **Pass Type IDs**.
-4. Enter a description (e.g., "LinkDen Business Card") and an identifier (e.g., `pass.com.yourdomain.linkden`).
-5. Click **Register**.
+1. Sign in at [developer.apple.com](https://developer.apple.com).
+2. Open **Certificates, Identifiers & Profiles → Identifiers**.
+3. Select **+**, then **Pass Type IDs**.
+4. Enter a description, such as "LinkDen business card", and an identifier, such as `pass.com.yourdomain.linkden`.
+5. Select **Register**.
 
-### 2. Create a Signing Certificate
+### 2. Create a signing certificate
 
-1. In the Apple Developer portal, go to **Certificates**.
-2. Click **+** and select **Pass Type ID Certificate**.
-3. Choose the Pass Type ID you just created.
-4. Follow the instructions to generate a CSR using Keychain Access on macOS.
+1. In the Apple Developer site, open **Certificates**.
+2. Select **+**, then **Pass Type ID Certificate**.
+3. Choose the pass type ID you just made.
+4. Follow Apple's steps to make a certificate signing request (CSR) in Keychain Access.
 5. Upload the CSR and download the certificate.
-6. Double-click the `.cer` file to install it in Keychain Access.
+6. Open the `.cer` file to add it to Keychain Access.
 
-### 3. Export the Certificate and Key
+### 3. Export the certificate and key
 
-1. Open **Keychain Access** on macOS.
-2. Find the pass certificate (it shows your Pass Type ID).
-3. Expand it to see the private key.
-4. Select both, right-click, and choose **Export 2 items**.
-5. Save as `.p12` with a passphrase.
+1. In **Keychain Access**, find the pass certificate. It shows your pass type ID.
+2. Expand it to see the private key.
+3. Select both, right-click and choose **Export 2 items**.
+4. Save them as `pass.p12` with a passphrase.
 
-### 4. Extract PEM Files
+### 4. Make the files LinkDen needs [#4-extract-pem-files]
 
-LinkDen does not read `.p12` bundles, so split it into a certificate and an unencrypted RSA key:
+LinkDen can't read a `.p12` file, so split it into a certificate and an RSA key. Work in a private folder outside `linkden`, with `pass.p12` in it. The first command downloads Apple's WWDR certificate, the second gets your signing certificate, and the last one gets your private key. That key isn't encrypted. To keep it encrypted, leave out `-nodes` and choose a passphrase when `openssl` asks for one:
 
 ```bash
-# Download the Apple WWDR intermediate certificate
 curl -O https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer
-
-# Extract the signer certificate
 openssl pkcs12 -in pass.p12 -clcerts -nokeys -out signer_cert.pem
-
-# Extract the signer private key, unencrypted (-nodes)
 openssl pkcs12 -in pass.p12 -nocerts -nodes -out signer_key.pem
 ```
 
-Use the intermediate matching your signing certificate. Apple's [WWDR certificate guidance](https://developer.apple.com/support/expiration/) identifies G4 for current Pass Type ID certificates.
+You need the WWDR certificate that matches yours. Apple's [guide](https://developer.apple.com/support/expiration/) lists G4 for current pass certificates.
 
-Keeping the key encrypted? Drop `-nodes`, and set `WALLET_SIGNER_KEY_PASSPHRASE` to the passphrase you choose. A wrong passphrase shows up as "Unable to load wallet signer key (wrong passphrase?)" in the API logs.
+Keep `signer_key.pem` private and delete it once LinkDen has it. If you left out `-nodes`, set `WALLET_SIGNER_KEY_PASSPHRASE` to the passphrase you chose. If the passphrase is wrong, the API log says "Unable to load wallet signer key (wrong passphrase?)".
 
-### 5. Add the Keys
+### 5. Add the files to LinkDen [#5-add-the-keys]
 
-Pick **one** of these (a key saved in the admin overrides the environment variable):
+**In the editor (easiest).** Open **Settings → Wallet pass** and find the signing keys. Upload `signer_cert.pem`, `signer_key.pem` and `AppleWWDRCAG4.cer`, or paste the PEM text. Add your **Team ID** and **Pass type ID** too. LinkDen checks each file and refuses one it can't use, such as an EC key, a `.p12` or the wrong file. Each field takes one certificate or one key, so a file that holds both is refused.
 
-**In the admin (easiest):** Settings → Wallet → **Signing keys**. Upload `signer_cert.pem`, `signer_key.pem` and `AppleWWDRCAG4.cer` (or paste PEM text). Each file is checked before it is saved, and an unusable one (an EC key, a `.p12`, the wrong file) is refused with a message. **Clear saved** removes a saved key so the environment value applies again.
-
-**As environment variables / GitHub secrets:** one line each, so base64-encode the files:
+**Or as environment variables or GitHub secrets.** Each value has to be on one line, so encode the files. Encoding doesn't protect the key, so delete `signer_key_base64.txt` too when you're done:
 
 ```bash
 base64 -i signer_cert.pem | tr -d '\n' > signer_cert_base64.txt
@@ -75,41 +67,41 @@ base64 -i AppleWWDRCAG4.cer | tr -d '\n' > wwdr_base64.txt
 
 | Variable | Value |
 |----------|-------|
-| `WALLET_SIGNER_CERT` | Contents of `signer_cert_base64.txt` (raw PEM also works) |
-| `WALLET_SIGNER_KEY` | Contents of `signer_key_base64.txt` (raw PEM also works) |
-| `WALLET_WWDR_CERT` | Contents of `wwdr_base64.txt` |
+| `WALLET_SIGNER_CERT` | What's in `signer_cert_base64.txt` (plain PEM works too) |
+| `WALLET_SIGNER_KEY` | What's in `signer_key_base64.txt` (plain PEM works too) |
+| `WALLET_WWDR_CERT` | What's in `wwdr_base64.txt` |
 | `WALLET_SIGNER_KEY_PASSPHRASE` | Only for an encrypted key |
-| `WALLET_TEAM_ID`, `WALLET_PASS_TYPE_ID` | Or set them in the admin |
+| `WALLET_TEAM_ID`, `WALLET_PASS_TYPE_ID` | Your IDs, unless you add them in the editor |
 
-The **Signing Status** panel reports whether each item is configured and loadable. It does not prove that Apple will accept the certificate chain or the finished pass; test a signed download on the intended device.
+A key you save in the editor wins over the environment variable. If you clear it in the editor, LinkDen uses the environment variable again.
 
-### 6. Configure in Admin
+The editor checks that each item can be read, that the key belongs to the certificate, that the certificates haven't expired and that your IDs match. If something is wrong, it says what to replace. Only Apple decides whether a pass is accepted, so test a real download in step 7.
 
-Go to `/admin/settings/wallet`, turn on **Downloads enabled** in the header, and fill in the settings:
+### 6. Design the pass [#6-configure-in-admin]
 
-**Identity:**
+Open **Settings → Wallet pass** at `/admin/settings/wallet`. Start from a template, or fill in the tabs:
 
-- **Team ID** -- Your Apple Developer team identifier.
-- **Pass Type ID** -- The identifier you registered (e.g., `pass.com.yourdomain.linkden`).
-- **Organization Name** -- Name shown on the pass.
-- **Pass Description** -- Brief description of the pass.
+- **Details:** the organization, a short description, the QR code switch and the text on the pass. The QR code always opens your page. Drag a field, or use its menu, to change the order.
+- **Images:** the logo, icon and thumbnail.
+- **When to show** (optional): a date and up to 10 places. iPhone can show the pass on the Lock Screen around that date or near those places.
+- **Colors:** pick a palette, or set the text and label colors.
+- **Background:** the background color and the strip image.
 
-**Appearance:**
+**Check for your sign-in email.** If the main field is empty, the pass shows the name on your account. If the second row is empty, it shows the email you sign in with, not the one on your page or contact card. To keep that email off a pass you share, add your own second-row field.
 
-- **Background Color** -- Hex color for the pass background.
-- **Foreground Color** -- Hex color for the pass text.
-- **Label Color** -- Hex color for field labels.
-- **Images** -- Upload logo, icon, thumbnail, and strip images using the image controls.
-- **Custom QR URL** -- Optional custom URL for the QR code.
+### 7. Download and share it [#downloading-and-sharing]
 
-**Context-aware (optional):** a relevant date and up to 10 locations make Wallet surface the pass on the Lock Screen at the right time and place.
+1. Save your changes, then turn on **Allow downloads**. It takes effect right away. You can't turn it on until every signing item is ready.
+2. Select **Download pass**. Only you can do this, while you're signed in.
+3. Open the `.pkpass` file on an iPhone or Mac to add it to Wallet.
+4. Check the details and scan the QR code. Then send the file to people.
 
-## Pass Preview
+## The preview [#pass-preview]
 
-The admin page uses a simple Wallet-style card preview with your current colors, logo, fields, and QR code. It has no phone frame. Start with a template, then use the **Business**, **Images**, **Context**, **Colors**, and **Background** sections. Field sections share the generated pass's limits.
+The editor shows a picture of the pass with your colors, logo, fields and QR code. It's a guide to the design. Only a pass that opens in Wallet proves that signing works.
 
-The preview is illustrative; its styling and QR do not prove a signed pass has been accepted by Apple Wallet.
+## If the download doesn't work
 
-## Downloading and Sharing
-
-Click **Download pass** in the Settings → Wallet header. You must be signed in; the download is rate limited and never cached. If downloads are switched off the link returns 404, and if signing material is missing or unusable it returns 503 ("Wallet pass is not available yet."); the API logs say why. Open the `.pkpass` on an iPhone or Mac to add it to Wallet, or send it to someone.
+- **Page not found (404):** **Allow downloads** is off.
+- **"Wallet pass is not available yet" (503):** a certificate, key or ID is missing or can't be used. **Signing keys** in the editor shows which one and why.
+- **Too many tries:** downloads are rate limited. Wait a minute.
