@@ -3,13 +3,22 @@
  * on write (httpUrlSchema), but the page renders rows verbatim, so anything
  * that is not http(s) is dropped here rather than emitted as an href/src.
  */
-import { UPLOADED_IMAGE_PATH } from "@linkden/validators/primitives";
+import { UPLOADED_IMAGE_PATH } from "@linkden/validators/upload-path";
 
+/**
+ * Returns the parsed address, not the stored text: a browser resolves text like
+ * `https:a.test/x` against the page, which is a different place from the one
+ * checked here. A sign-in name or password in the address is left out: the page
+ * must not print it.
+ */
 export function safeHttpUrl(value: unknown): string | null {
 	if (typeof value !== "string" || !value) return null;
 	try {
-		const { protocol } = new URL(value);
-		return protocol === "http:" || protocol === "https:" ? value : null;
+		const url = new URL(value);
+		if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+		url.username = "";
+		url.password = "";
+		return url.href;
 	} catch {
 		return null;
 	}

@@ -2,84 +2,76 @@
 
 import { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
 import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group";
-import type { VariantProps } from "class-variance-authority";
-import * as React from "react";
-import { toggleVariants } from "@/components/ui/toggle";
 import { cn } from "@/lib/utils";
 
-const ToggleGroupContext = React.createContext<
-	VariantProps<typeof toggleVariants> & {
-		spacing?: number;
-		orientation?: "horizontal" | "vertical";
-	}
->({
-	size: "default",
-	variant: "default",
-	spacing: 2,
-	orientation: "horizontal",
-});
+/** Accepted from older callers and ignored: chips have one look and one size. */
+interface LegacyToggleProps {
+	variant?: "default" | "outline" | null;
+	size?: "default" | "sm" | "lg" | null;
+}
 
+/**
+ * Filter chips for a list. To pick one of a few settings use SegmentedControl.
+ * A count is part of the chip's name: "Drafts, 1".
+ */
 function ToggleGroup({
 	className,
-	variant,
-	size,
-	spacing = 2,
-	orientation = "horizontal",
-	children,
+	variant: _variant,
+	size: _size,
+	spacing,
+	required = false,
+	style,
+	onValueChange,
 	...props
-}: ToggleGroupPrimitive.Props &
-	VariantProps<typeof toggleVariants> & {
+}: ToggleGroupPrimitive.Props<string> &
+	LegacyToggleProps & {
+		/** @deprecated The gap in steps of 4px, in place of `style`. Use a `gap-*` class. */
 		spacing?: number;
-		orientation?: "horizontal" | "vertical";
+		/** One chip always stays pressed: pressing it again changes nothing. */
+		required?: boolean;
 	}) {
 	return (
 		<ToggleGroupPrimitive
 			data-slot="toggle-group"
-			data-variant={variant}
-			data-size={size}
-			data-spacing={spacing}
-			data-orientation={orientation}
-			style={{ "--gap": spacing } as React.CSSProperties}
+			style={spacing === undefined ? style : { gap: `${spacing * 0.25}rem` }}
 			className={cn(
-				"group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-md data-vertical:flex-col data-vertical:items-stretch",
+				"flex w-fit flex-row items-center gap-2 rounded-md data-vertical:flex-col data-vertical:items-stretch",
 				className,
 			)}
+			onValueChange={(value, details) => {
+				if (required && value.length === 0) {
+					details.cancel();
+					return;
+				}
+				onValueChange?.(value, details);
+			}}
 			{...props}
-		>
-			<ToggleGroupContext.Provider value={{ variant, size, spacing, orientation }}>
-				{children}
-			</ToggleGroupContext.Provider>
-		</ToggleGroupPrimitive>
+		/>
 	);
 }
 
 function ToggleGroupItem({
 	className,
-	children,
-	variant = "default",
-	size = "default",
+	variant: _variant,
+	size: _size,
 	...props
-}: TogglePrimitive.Props & VariantProps<typeof toggleVariants>) {
-	const context = React.useContext(ToggleGroupContext);
-
+}: TogglePrimitive.Props<string> & LegacyToggleProps) {
 	return (
 		<TogglePrimitive
 			data-slot="toggle-group-item"
-			data-variant={context.variant || variant}
-			data-size={context.size || size}
-			data-spacing={context.spacing}
 			className={cn(
-				"shrink-0 group-data-[spacing=0]/toggle-group:rounded-md group-data-[spacing=0]/toggle-group:px-2 focus:z-10 focus-visible:z-10 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t",
-				toggleVariants({
-					variant: context.variant || variant,
-					size: context.size || size,
-				}),
+				"inline-flex h-(--control-height-compact) min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-input-border px-3 text-ui font-medium whitespace-nowrap text-muted-foreground select-none md:pointer-fine:min-w-8",
+				"transition-[background-color,border-color,color] duration-fast state-layer focus-ring hover:text-foreground",
+				// Pressed also doubles the border on the inside, so it is not colour alone
+				// and no neighbour moves.
+				"aria-pressed:not-disabled:border-accent-foreground aria-pressed:not-disabled:bg-accent aria-pressed:not-disabled:text-accent-foreground aria-pressed:not-disabled:shadow-[inset_0_0_0_1px_var(--accent-foreground)]",
+				"disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground",
+				"aria-pressed:disabled:border-muted-foreground aria-pressed:disabled:shadow-[inset_0_0_0_1px_var(--muted-foreground)]",
+				"[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				className,
 			)}
 			{...props}
-		>
-			{children}
-		</TogglePrimitive>
+		/>
 	);
 }
 

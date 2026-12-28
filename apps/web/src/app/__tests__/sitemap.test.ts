@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const SITE_URL = "https://links.example.test";
 
@@ -7,14 +7,12 @@ beforeAll(() => {
 	process.env.NEXT_PUBLIC_SERVER_URL = "https://api.example.test";
 	process.env.NEXT_PUBLIC_SITE_URL = SITE_URL;
 });
+afterEach(() => vi.unstubAllEnvs());
 
 describe("sitemap + robots", () => {
-	it("sitemap uses NEXT_PUBLIC_SITE_URL as the only entry", async () => {
+	it("sitemap lists NEXT_PUBLIC_SITE_URL and claims no change date", async () => {
 		const { default: sitemap } = await import("../sitemap");
-		const entries = sitemap();
-		expect(entries).toHaveLength(1);
-		expect(entries[0]?.url).toBe(SITE_URL);
-		expect(JSON.stringify(entries)).not.toContain("example.com");
+		expect(sitemap()).toEqual([{ url: SITE_URL }]);
 	});
 
 	it("robots points at an absolute sitemap under the site origin", async () => {
@@ -22,5 +20,24 @@ describe("sitemap + robots", () => {
 		const result = robots();
 		expect(result.sitemap).toBe(`${SITE_URL}/sitemap.xml`);
 		expect(JSON.stringify(result)).not.toContain("example.com");
+	});
+
+	it("robots lets crawlers fetch uploaded images and the editor's noindex, not the API", async () => {
+		const { default: robots } = await import("../robots");
+		expect(robots().rules).toEqual([
+			{
+				userAgent: "*",
+				allow: ["/", "/api/images/"],
+				disallow: ["/api/", "/trpc/"],
+			},
+		]);
+	});
+
+	it("a split editor host advertises no sitemap and blocks no crawl", async () => {
+		vi.stubEnv("LINKDEN_SERVING_MODE", "split");
+		const { default: robots } = await import("../robots");
+		const { default: sitemap } = await import("../sitemap");
+		expect(robots()).toEqual({ rules: [{ userAgent: "*", allow: "/" }] });
+		expect(sitemap()).toEqual([]);
 	});
 });

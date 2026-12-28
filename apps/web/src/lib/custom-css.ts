@@ -9,6 +9,7 @@
 //   - rejected outright if its braces don't balance, since an early `}` would
 //     close the scope and let the rest apply to the whole admin page.
 
+// Mirrors SETTING_REGISTRY.custom_css.maxLength; a test pins them (the registry would pull zod into the page).
 const MAX_CSS = 20_000;
 
 /** Keep a `</style` in the CSS from closing the inline <style> element. */

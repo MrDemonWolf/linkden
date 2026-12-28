@@ -1,71 +1,62 @@
 "use client";
 
 import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
-import { Check, Image, Layout } from "lucide-react";
-import { z } from "zod";
-import { FieldError } from "@/components/admin/field-feedback";
+import { ImageIcon, Search } from "lucide-react";
 import { ImageUploadField } from "@/components/admin/image-upload-field";
-import { SectionLabel } from "@/components/admin/section-header";
+import { SectionCard } from "@/components/admin/section-header";
+import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
+import {
+	canonicalOgSearch,
+	normalizeOgAvatar,
+	normalizeOgParams,
+	ogAllowedOrigins,
+	ogDrawsAvatar,
+} from "@/lib/og-params";
+import { ogPalette } from "@/lib/og-template";
 import { OG_TEMPLATES } from "@/lib/og-templates";
-import { cn } from "@/lib/utils";
-import { fieldError } from "@/lib/validate";
-import { FieldGroup } from "./field-group";
 
 // Hard limits are the server's (settings registry); a value it accepts must
 // stay editable, e.g. one restored from a backup.
 const SEO_TITLE_MAX = SETTING_REGISTRY.seo_title?.maxLength ?? 100;
 const SEO_DESCRIPTION_MAX = SETTING_REGISTRY.seo_description?.maxLength ?? 250;
-// Search engines truncate titles past ~70 and descriptions past ~160 chars:
+// Search engines cut titles past ~70 and descriptions past ~160 chars:
 // guidance only, never a validation error.
 const SEO_TITLE_RECOMMENDED = 70;
 const SEO_DESCRIPTION_RECOMMENDED = 160;
 
-/** `n/recommended` counter: amber past the search-engine guideline, red past the hard limit. */
-function LengthHint({
-	value,
-	recommended,
-	max,
-}: {
-	value: string;
-	recommended: number;
-	max: number;
-}) {
-	const n = value.length;
-	return (
-		<p
-			className={cn(
-				"shrink-0 text-right text-micro tabular-nums",
-				n > max ? "text-destructive" : n > recommended ? "text-warning" : "text-muted-foreground",
-			)}
-		>
-			{n}/{recommended}
-			{n > recommended && n <= max && (
-				<span className="sr-only"> — may be cut off in search results</span>
-			)}
-		</p>
-	);
+/** The advice for a length, with a live count next to it. Never an error. */
+function lengthAdvice(length: number, best: number): string {
+	if (length === 0) return `Keep it under ${best} characters.`;
+	return length < best
+		? `Keep it under ${best} characters. ${length} so far.`
+		: `Keep it under ${best} characters. ${length} so far, so search results may cut off the end.`;
 }
 
 /**
- * Field → message for every invalid SEO value; `{}` when all valid. The OG
+ * Field → message for every invalid value; `{}` when all valid. The share
  * image is upload-only (a relative `/api/images/…` path), so it is not checked.
  */
 export function seoErrors(v: { seoTitle: string; seoDescription: string }): Record<string, string> {
 	const errors: Record<string, string> = {};
-	const title = fieldError(z.string().max(SEO_TITLE_MAX), v.seoTitle);
+	// Counts as the server and the counter do, so most emoji are two. Zod's `max` takes them as one.
+	const limit = (text: string, max: number) =>
+		text.length > max ? `Shorten this to ${max} characters or fewer.` : null;
+	const title = limit(v.seoTitle, SEO_TITLE_MAX);
 	if (title) errors.seoTitle = title;
-	const description = fieldError(z.string().max(SEO_DESCRIPTION_MAX), v.seoDescription);
+	const description = limit(v.seoDescription, SEO_DESCRIPTION_MAX);
 	if (description) errors.seoDescription = description;
 	return errors;
 }
 
-const focusRing =
-	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
-
-/** The `/og` template render for the social preview card (same params the live page uses). */
+/**
+ * The `/og` template render for the preview (same params the live page uses).
+ * Uploaded avatars are saved as relative paths, so they are resolved here exactly as the
+ * route resolves them; otherwise every preview would take a redirect first.
+ */
 export function ogTemplatePreviewUrl(v: {
 	template: string;
 	profileName: string;
@@ -73,15 +64,107 @@ export function ogTemplatePreviewUrl(v: {
 	primaryColor: string;
 	avatarUrl: string;
 }): string {
-	return `/og?template=${encodeURIComponent(v.template || "minimal")}&name=${encodeURIComponent(v.profileName || "My Links")}&bio=${encodeURIComponent(v.bio || "")}&theme=${encodeURIComponent(v.primaryColor || "#6366f1")}${v.avatarUrl ? `&avatar=${encodeURIComponent(v.avatarUrl)}` : ""}`;
+	const params = normalizeOgParams(
+		new URLSearchParams({
+			template: v.template,
+			name: v.profileName,
+			bio: v.bio,
+			theme: v.primaryColor,
+		}),
+	);
+	// Settings load in the browser, so there is nothing to resolve during server rendering.
+	const origin = typeof window === "undefined" ? "" : window.location.origin;
+	const avatar = ogDrawsAvatar(params.template)
+		? normalizeOgAvatar(v.avatarUrl, origin, ogAllowedOrigins(origin))
+		: "";
+	return `/og?${canonicalOgSearch(params, avatar)}`;
 }
 
+/** A template in outline, at the size of the real image and in the colors it will have. */
+function TemplateDrawing({ template, primaryColor }: { template: string; primaryColor: string }) {
+	// The same clean-up as the route, so an unknown template or color draws what it would.
+	const params = normalizeOgParams(new URLSearchParams({ template, theme: primaryColor }));
+	const colors = ogPalette(params.template, params.theme);
+	const lines = (x: number, y: number, width: number, centered = true) => (
+		<>
+			<rect x={x} y={y} width={width} height={56} rx={12} fill={colors.ink} />
+			<rect
+				x={centered ? x + width * 0.15 : x}
+				y={y + 92}
+				width={width * 0.7}
+				height={28}
+				rx={8}
+				fill={colors.soft}
+			/>
+		</>
+	);
+	const drawings: Record<string, React.ReactNode> = {
+		minimal: (
+			<>
+				<rect x={540} y={196} width={120} height={14} rx={7} fill={colors.mark} />
+				{lines(300, 262, 600)}
+			</>
+		),
+		gradient: (
+			<>
+				<defs>
+					<linearGradient id="og-tile-gradient" x1="0" y1="0" x2="1" y2="1">
+						<stop offset="0" stopColor={colors.ground} />
+						<stop offset="1" stopColor={colors.groundEnd} />
+					</linearGradient>
+				</defs>
+				<rect width={1200} height={630} fill="url(#og-tile-gradient)" />
+				{lines(300, 250, 600)}
+			</>
+		),
+		bold: (
+			<>
+				<rect width={48} height={630} fill={colors.mark} />
+				<rect x={130} y={190} width={160} height={24} rx={8} fill={colors.label} />
+				{lines(130, 262, 640, false)}
+			</>
+		),
+		profile: (
+			<>
+				<rect width={1200} height={630} fill={colors.groundEnd} />
+				<rect x={240} y={75} width={720} height={480} rx={40} fill={colors.ground} />
+				<circle cx={600} cy={210} r={80} fill={colors.mark} />
+				{lines(380, 340, 440)}
+			</>
+		),
+		doorway: (
+			<>
+				<path d="M100 630V330a190 190 0 0 1 380 0v300z" fill={colors.mark} />
+				{lines(580, 262, 480, false)}
+			</>
+		),
+	};
+	return (
+		<svg viewBox="0 0 1200 630" className="block h-auto w-full" aria-hidden="true">
+			<rect width={1200} height={630} fill={colors.ground} />
+			{drawings[params.template]}
+		</svg>
+	);
+}
+
+const IMAGE_MODES = [
+	{ value: "template", label: "Template" },
+	{ value: "custom", label: "Upload image" },
+] as const;
+
 interface SeoSectionProps {
+	/** What the live page uses while the title or description is empty. */
+	fallback: { title: string; description: string };
 	seoTitle: string;
 	seoDescription: string;
 	seoOgImage: string;
 	seoOgMode: string;
 	seoOgTemplate: string;
+	/** The page's primary color, which the templates are drawn in. */
+	primaryColor?: string;
+	/** The messages to show now, by field. */
+	errors?: Partial<Record<string, string>>;
+	touch?: (name: string, label: string) => void;
 	onSeoTitleChange: (v: string) => void;
 	onSeoDescriptionChange: (v: string) => void;
 	onSeoOgImageChange: (v: string) => void;
@@ -89,167 +172,128 @@ interface SeoSectionProps {
 	onSeoOgTemplateChange: (v: string) => void;
 }
 
+/** Search result and Share image, the first two cards of Sharing. */
 export function SeoSection({
+	fallback,
 	seoTitle,
 	seoDescription,
 	seoOgImage,
 	seoOgMode,
 	seoOgTemplate,
+	primaryColor = "",
+	errors = {},
+	touch,
 	onSeoTitleChange,
 	onSeoDescriptionChange,
 	onSeoOgImageChange,
 	onSeoOgModeChange,
 	onSeoOgTemplateChange,
 }: SeoSectionProps) {
-	// The social preview card lives on the page (Design → SEO preview column toggle).
-	const errors = seoErrors({ seoTitle, seoDescription });
+	// What a shared link shows until there is a picture. An unknown template draws as the route draws it.
+	const { template } = normalizeOgParams(new URLSearchParams({ template: seoOgTemplate }));
+	const templateName = OG_TEMPLATES.find(({ id }) => id === template)?.name;
 
 	return (
-		<div className="space-y-6">
-			{/* Page Title & Meta Description */}
-			<div className="space-y-4">
-				<SectionLabel>Meta Tags</SectionLabel>
-				<FieldGroup>
-					<div className="space-y-1.5">
-						<Label htmlFor="s-seo-title">Page Title</Label>
-						<Input
-							id="s-seo-title"
-							value={seoTitle}
-							onChange={(e) => onSeoTitleChange(e.target.value)}
-							placeholder="My Links"
-							maxLength={SEO_TITLE_MAX}
-							aria-invalid={!!errors.seoTitle}
-							aria-describedby={errors.seoTitle ? "s-seo-title-error" : "s-seo-title-hint"}
-						/>
-						<div className="flex items-start justify-between gap-2">
-							<p id="s-seo-title-hint" className="text-micro text-muted-foreground">
-								Shown in browser tab and search results; about {SEO_TITLE_RECOMMENDED} characters
-								show in full
-							</p>
-							<LengthHint
+		<>
+			<SectionCard
+				icon={Search}
+				title="Search result"
+				description="What people see before they open your page"
+			>
+				<div className="space-y-4">
+					<FormField
+						id="s-seo-title"
+						label="Title"
+						hint={`Shown in the browser tab and in search results. ${lengthAdvice(seoTitle.length, SEO_TITLE_RECOMMENDED)}`}
+						error={errors.seoTitle}
+						counter={{ value: seoTitle, max: SEO_TITLE_MAX }}
+						onBlur={() => touch?.("seoTitle", "Title")}
+					>
+						{(control) => (
+							<Input
+								{...control}
+								name="seoTitle"
 								value={seoTitle}
-								recommended={SEO_TITLE_RECOMMENDED}
-								max={SEO_TITLE_MAX}
+								onChange={(event) => onSeoTitleChange(event.target.value)}
+								placeholder={fallback.title}
+								autoComplete="off"
+								dir="auto"
 							/>
-						</div>
-						<FieldError id="s-seo-title-error" error={errors.seoTitle} />
-					</div>
-					<div className="space-y-1.5">
-						<Label htmlFor="s-seo-desc">Meta Description</Label>
-						<Textarea
-							id="s-seo-desc"
-							value={seoDescription}
-							onChange={(e) => onSeoDescriptionChange(e.target.value)}
-							rows={2}
-							placeholder="Check out all my links"
-							maxLength={SEO_DESCRIPTION_MAX}
-							aria-invalid={!!errors.seoDescription}
-							aria-describedby={errors.seoDescription ? "s-seo-desc-error" : "s-seo-desc-hint"}
-						/>
-						<div className="flex items-start justify-between gap-2">
-							<p id="s-seo-desc-hint" className="text-micro text-muted-foreground">
-								Appears below the title in search results; about {SEO_DESCRIPTION_RECOMMENDED}{" "}
-								characters show in full
-							</p>
-							<LengthHint
+						)}
+					</FormField>
+					<FormField
+						id="s-seo-desc"
+						label="Description"
+						hint={`Shown under the title in search results. ${lengthAdvice(seoDescription.length, SEO_DESCRIPTION_RECOMMENDED)}`}
+						error={errors.seoDescription}
+						counter={{ value: seoDescription, max: SEO_DESCRIPTION_MAX }}
+						onBlur={() => touch?.("seoDescription", "Description")}
+					>
+						{(control) => (
+							<Textarea
+								{...control}
+								name="seoDescription"
 								value={seoDescription}
-								recommended={SEO_DESCRIPTION_RECOMMENDED}
-								max={SEO_DESCRIPTION_MAX}
+								onChange={(event) => onSeoDescriptionChange(event.target.value)}
+								rows={3}
+								placeholder={fallback.description}
+								dir="auto"
 							/>
-						</div>
-						<FieldError id="s-seo-desc-error" error={errors.seoDescription} />
-					</div>
-				</FieldGroup>
-			</div>
-
-			{/* OG Image section */}
-			<div className="space-y-4">
-				<SectionLabel>Open Graph Image</SectionLabel>
-
-				{/* Mode toggle */}
-				<div className="flex gap-2">
-					<button
-						type="button"
-						aria-pressed={seoOgMode === "template"}
-						onClick={() => onSeoOgModeChange("template")}
-						className={cn(
-							"flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors md:min-h-8",
-							focusRing,
-							seoOgMode === "template"
-								? "border-primary/50 bg-primary/10 text-primary"
-								: "border-border text-muted-foreground hover:text-foreground",
 						)}
-					>
-						<Layout className="h-3 w-3" />
-						Template
-					</button>
-					<button
-						type="button"
-						aria-pressed={seoOgMode === "custom"}
-						onClick={() => onSeoOgModeChange("custom")}
-						className={cn(
-							"flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors md:min-h-8",
-							focusRing,
-							seoOgMode === "custom"
-								? "border-primary/50 bg-primary/10 text-primary"
-								: "border-border text-muted-foreground hover:text-foreground",
-						)}
-					>
-						<Image className="h-3 w-3" />
-						Upload Image
-					</button>
+					</FormField>
 				</div>
+			</SectionCard>
 
-				{/* Template selection */}
-				{seoOgMode === "template" && (
-					<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-						{OG_TEMPLATES.map((t) => {
-							const isSelected = seoOgTemplate === t.id;
-							return (
-								<button
-									key={t.id}
-									type="button"
-									aria-pressed={isSelected}
-									onClick={() => onSeoOgTemplateChange(t.id)}
-									className={cn(
-										"relative rounded-lg border p-3 text-left transition-all",
-										focusRing,
-										isSelected
-											? "border-primary/50 bg-primary/5 ring-1 ring-primary/50"
-											: "border-border/50 hover:border-border hover:bg-muted/30",
-									)}
-								>
-									{isSelected && (
-										<div className="absolute top-2 right-2 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
-											<Check className="h-2.5 w-2.5" />
-										</div>
-									)}
-									<p className="text-xs font-medium">{t.name}</p>
-									<p className="mt-0.5 text-micro text-muted-foreground">{t.description}</p>
-								</button>
-							);
-						})}
-					</div>
-				)}
-
-				{/* Upload image mode */}
-				{seoOgMode === "custom" && (
-					// Names the upload's generic Replace / Re-crop / Remove buttons for screen readers.
-					<fieldset className="min-w-0 space-y-1.5" aria-describedby="s-seo-og-image-hint">
-						<legend className="sr-only">Social preview image</legend>
+			<SectionCard
+				icon={ImageIcon}
+				title="Share image"
+				description="The picture on the card when someone shares your page"
+			>
+				<div className="space-y-4">
+					<FormField id="s-seo-og-mode" label="Share image type" group>
+						{(control) => (
+							<SegmentedControl
+								{...control}
+								value={seoOgMode === "custom" ? "custom" : "template"}
+								onValueChange={onSeoOgModeChange}
+								options={IMAGE_MODES}
+							/>
+						)}
+					</FormField>
+					{seoOgMode === "custom" ? (
 						<ImageUploadField
-							ariaLabel="social preview image"
+							id="s-seo-og-image"
+							label="Share image"
+							hint={`${seoOgImage ? "" : `Until you upload an image, shared links use the ${templateName} template. `}Best at 1200 × 630 pixels`}
 							value={seoOgImage}
 							purpose="og_image"
 							onUploadComplete={onSeoOgImageChange}
 							aspectRatio="banner"
 						/>
-						<p id="s-seo-og-image-hint" className="text-micro text-muted-foreground">
-							Recommended size: 1200 x 630 pixels. Max 5MB.
-						</p>
-					</fieldset>
-				)}
-			</div>
-		</div>
+					) : (
+						<FormField id="s-seo-og-template" label="Template" group>
+							{(control) => (
+								<ChoiceGroup
+									{...control}
+									value={seoOgTemplate}
+									onValueChange={onSeoOgTemplateChange}
+									className="@min-[560px]/choices:grid-cols-3"
+								>
+									{OG_TEMPLATES.map(({ id, name }) => (
+										<ChoiceTile
+											key={id}
+											value={id}
+											title={name}
+											className="gap-2 p-2"
+											media={<TemplateDrawing template={id} primaryColor={primaryColor} />}
+										/>
+									))}
+								</ChoiceGroup>
+							)}
+						</FormField>
+					)}
+				</div>
+			</SectionCard>
+		</>
 	);
 }

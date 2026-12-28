@@ -1,29 +1,68 @@
 "use client";
 
+import { UPLOADED_IMAGE_PATH } from "@linkden/validators/upload-path";
 import { MAX_UPLOAD_BYTES } from "@linkden/validators/uploads";
 import { Crop, Image as ImageIcon, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { unsavedEditSnapshot } from "@/hooks/use-unsaved-changes";
+import { FormField } from "@/components/ui/form-field";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { CROP_PRESETS, type ImagePurpose } from "@/lib/image-crop-presets";
+import { safeImageSrc } from "@/lib/safe-url";
 import { cn } from "@/lib/utils";
 import { ImageCropDialog } from "./image-crop-dialog";
 
+/** Pixel size of an uploaded image; undefined when the browser can't decode it. */
+async function imageSize(file: File) {
+	try {
+		const bitmap = await createImageBitmap(file);
+		const size = { width: bitmap.width, height: bitmap.height };
+		bitmap.close();
+		return size;
+	} catch {
+		return undefined;
+	}
+}
+
+/** What the file picker offers. A dropped picture of another kind is tried too. */
+const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
+const LIMITS = "PNG, JPG, GIF or WebP, up to 5 MB.";
+
+const FAILED = "Couldn't upload the image. Try again.";
+const NOT_AN_IMAGE = "That isn't an image. Choose a PNG, JPG, GIF or WebP file.";
+const TOO_LARGE = "That image is over 5 MB. Choose a smaller one.";
+const NOT_FOUND = "Couldn't open the image to crop it. Upload it again.";
+const MISSING = "This image didn't load. Try again, or choose Replace to use another one.";
+
 interface ImageUploadFieldProps {
+	id?: string;
 	label?: string;
-	/** Accessible name for the field when there is no visible `label`. */
+	/** @deprecated Use `label`. */
 	ariaLabel?: string;
 	value: string;
 	purpose: ImagePurpose;
-	onUploadComplete: (url: string) => void;
+	/** `size` is the uploaded file's pixel size; missing when unknown or on Remove (`url` is ""). */
+	onUploadComplete: (url: string, size?: { width: number; height: number }) => void;
 	aspectRatio?: "square" | "banner" | "logo";
 	/** Preview only; the crop dialog controls the uploaded file itself. */
 	previewFit?: "contain" | "cover";
+	/** Stands before the accepted types and the size limit, which always show. */
 	hint?: string;
+	/** @deprecated The field always lines up with the others. */
+	align?: "center" | "start";
+	/** The form's error, such as a missing image. A failed upload shows its own instead. */
+	error?: string;
+	/** The form's `touch`. Runs when focus leaves the whole field. */
+	onBlur?: () => void;
 }
 
+/**
+ * A picture with its own `FormField`: choose, drop or paste a file, crop it, and
+ * it uploads at once. The value changes when the upload is done; the form saves it.
+ * A failed upload stays in the field and never counts as an error of the form.
+ */
 export function ImageUploadField({
+	id,
 	label,
 	ariaLabel,
 	value,
@@ -32,10 +71,33 @@ export function ImageUploadField({
 	aspectRatio = "square",
 	previewFit = "cover",
 	hint,
+	error,
+	onBlur,
 }: ImageUploadFieldProps) {
 	const [preview, setPreview] = useState<string | null>(null);
 	const [uploading, setUploading] = useState(false);
+	const [uploadError, setUploadError] = useState<string | null>(null);
+	/** Said once by the field's status line. */
+	const [status, setStatusLine] = useState({ text: "", count: 0 });
+	/** The count makes a new element, so the same words twice in a row are read out twice. */
+	const setStatus = useCallback(
+		(text: string) => setStatusLine((last) => ({ text, count: last.count + 1 })),
+		[],
+	);
+	/** The address of a picture that didn't load, so the box shows no broken image. */
+	const [missing, setMissing] = useState<string | null>(null);
+	/** The address that Try again asked for once more, so its result is said. */
+	const retryRef = useRef<string | null>(null);
 	const [dragActive, setDragActive] = useState(false);
+	const mainRef = useRef<HTMLButtonElement>(null);
+	const cropRef = useRef<HTMLButtonElement>(null);
+	const cancelRef = useRef<HTMLButtonElement>(null);
+	/** Where focus goes when the crop dialog closes. */
+	const returnRef = useRef<HTMLButtonElement | null>(null);
+	const requestRef = useRef<AbortController | null>(null);
+	/** The saved picture on its way to the crop dialog. */
+	const readRef = useRef<AbortController | null>(null);
+	const [isReading, setIsReading] = useState(false);
 	const [cropOpen, setCropOpen] = useState(false);
 	const [cropSource, setCropSource] = useState<string | null>(null);
 	const [cropFileName, setCropFileName] = useState<string | undefined>(undefined);
@@ -45,17 +107,15 @@ export function ImageUploadField({
 	const previewUrlRef = useRef<string | null>(null);
 	// Server URL of this field's latest upload — the value the preview stands in for.
 	const lastUploadedRef = useRef<string | null>(null);
-	// This field's uploads → the unsaved-edit epoch each arrived in. Only an
-	// upload from the current, still-unsaved edit may be deleted on replace.
-	// Once any form saves, discards or closes the epoch moves on, and the upload
-	// may now be the saved value the live page serves. Saved objects that a
-	// later save supersedes are reclaimed by the daily orphan sweep instead.
-	const unsavedUploadsRef = useRef(new Map<string, number>());
-	const inputId = useId();
+	const ownId = useId();
 
 	const preset = CROP_PRESETS[purpose];
-	// Names the dropzone, the image and the three actions.
-	const name = label || ariaLabel;
+	// Names the image and every button.
+	const name = label || ariaLabel || "Image";
+
+	// Leaving the page, or signing out, asks first while a picture is on its way.
+	const isBusy = cropOpen || uploading;
+	useUnsavedChanges(isBusy);
 
 	const setLocalPreview = useCallback((url: string | null) => {
 		if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
@@ -65,10 +125,14 @@ export function ImageUploadField({
 
 	useEffect(() => {
 		return () => {
+			requestRef.current?.abort();
 			if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
 			if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
 		};
 	}, []);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new value, or leaving, makes the picture being read an old one
+	useEffect(() => () => readRef.current?.abort(), [value]);
 
 	// The local preview only bridges an upload until its URL arrives as `value`.
 	// If the parent moves `value` elsewhere (Discard, Remove, a reset), show that.
@@ -80,51 +144,71 @@ export function ImageUploadField({
 		async (file: File) => {
 			setLocalPreview(URL.createObjectURL(file));
 			setUploading(true);
-			// The endpoint's own reason (size, type, signature) beats a generic toast.
-			let serverError: string | null = null;
+			setStatus("Uploading…");
+			const request = new AbortController();
+			requestRef.current = request;
+			// The endpoint's own reason (size, type, signature) beats the general one.
+			let failure = FAILED;
+			let result = "";
 			try {
 				const formData = new FormData();
 				formData.append("file", file);
 				formData.append("purpose", purpose);
-				// Delete what this upload replaces only when it's an earlier upload
-				// from this field in the same unsaved edit — never the saved value.
-				const edit = unsavedEditSnapshot();
-				if (value && edit.dirty && unsavedUploadsRef.current.get(value) === edit.epoch) {
-					formData.append("replaces", value);
-				}
+				// No `replaces`: the server would delete the picture still in the form before
+				// Cancel, or a lost answer, can keep it. The daily sweep takes what nothing uses.
 
 				const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || "";
 				const res = await fetch(`${serverUrl}/api/upload`, {
 					method: "POST",
 					body: formData,
 					credentials: "include",
+					signal: request.signal,
 				});
 
 				if (!res.ok) {
 					const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-					if (typeof body?.error === "string") serverError = body.error;
+					if (res.status === 401) {
+						// Imported here, so a form with a picture in it doesn't need the sign-in client.
+						void import("@/hooks/use-admin-session").then((session) => session.reportSignedOut());
+						failure = "Couldn't upload the image. You're signed out.";
+					} else if (typeof body?.error === "string") {
+						failure = `Couldn't upload the image. ${body.error}`;
+					}
 					throw new Error("Upload failed");
 				}
 
 				// Stored as returned: the origin-relative /api/images/… path, so saved
 				// images keep working if the site moves to another origin.
-				const data = (await res.json()) as { publicUrl: string };
-				const fullUrl = data.publicUrl;
-				unsavedUploadsRef.current.delete(value);
-				unsavedUploadsRef.current.set(fullUrl, unsavedEditSnapshot().epoch);
+				const data = (await res.json()) as { publicUrl?: unknown } | null;
+				const fullUrl = data?.publicUrl;
+				if (
+					typeof fullUrl !== "string" ||
+					!UPLOADED_IMAGE_PATH.test(fullUrl) ||
+					!fullUrl.startsWith(`/api/images/${purpose}/`)
+				) {
+					throw new Error("Unexpected answer");
+				}
+				const size = await imageSize(file);
+				// Cancel was pressed while the answer was on its way.
+				if (request.signal.aborted) throw new Error("Canceled");
 				lastUploadedRef.current = fullUrl;
-				onUploadComplete(fullUrl);
-				toast.success("Image uploaded");
+				onUploadComplete(fullUrl, size);
+				result = "Image uploaded";
 			} catch {
-				toast.error(
-					serverError ? `Failed to upload image: ${serverError}` : "Failed to upload image",
-				);
+				if (!request.signal.aborted) {
+					result = failure;
+					setUploadError(failure);
+				}
 				setLocalPreview(null);
 			} finally {
+				requestRef.current = null;
+				// Cancel goes away now; Crop and Remove only change their state.
+				if (cancelRef.current?.contains(document.activeElement)) mainRef.current?.focus();
 				setUploading(false);
+				setStatus(result);
 			}
 		},
-		[purpose, value, onUploadComplete, setLocalPreview],
+		[purpose, onUploadComplete, setLocalPreview, setStatus],
 	);
 
 	const openCropper = useCallback((source: string, name?: string) => {
@@ -135,31 +219,22 @@ export function ImageUploadField({
 		setCropOpen(true);
 	}, []);
 
-	const handleFile = useCallback(
-		(file: File) => {
-			if (!file.type.startsWith("image/")) {
-				toast.error("Please select an image file");
-				return;
-			}
-			if (file.size > MAX_UPLOAD_BYTES) {
-				toast.error(`File must be under ${MAX_UPLOAD_BYTES / (1024 * 1024)}MB`);
-				return;
-			}
-			const url = URL.createObjectURL(file);
-			openCropper(url, file.name);
-		},
-		[openCropper],
-	);
+	const fail = (message: string) => {
+		setUploadError(message);
+		setStatus(message);
+	};
 
-	const handleDrop = useCallback(
-		(e: React.DragEvent) => {
-			e.preventDefault();
-			setDragActive(false);
-			const file = e.dataTransfer.files[0];
-			if (file) handleFile(file);
-		},
-		[handleFile],
-	);
+	/** The one way in for a chosen, dropped or pasted file. */
+	const handleFile = (file: File) => {
+		if (isBusy) return;
+		readRef.current?.abort();
+		setUploadError(null);
+		setStatus("");
+		if (!file.type.startsWith("image/")) return fail(NOT_AN_IMAGE);
+		if (file.size > MAX_UPLOAD_BYTES) return fail(TOO_LARGE);
+		returnRef.current = mainRef.current;
+		openCropper(URL.createObjectURL(file), file.name);
+	};
 
 	const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];
@@ -167,146 +242,225 @@ export function ImageUploadField({
 		if (inputRef.current) inputRef.current.value = "";
 	};
 
-	const handleRecrop = useCallback(async () => {
-		const src = preview || value;
-		if (!src) return;
+	const displayUrl = preview || safeImageSrc(value);
+
+	const handleRecrop = async () => {
+		readRef.current?.abort();
+		const read = new AbortController();
+		readRef.current = read;
+		setIsReading(true);
+		setUploadError(null);
+		setStatus("");
 		try {
-			const res = await fetch(src, { credentials: "include" });
+			if (!displayUrl) throw new Error("No image");
+			const res = await fetch(displayUrl, { credentials: "include", signal: read.signal });
+			if (!res.ok) throw new Error("Image unavailable");
 			const blob = await res.blob();
-			const url = URL.createObjectURL(blob);
-			openCropper(url, "image");
+			if (read.signal.aborted) return;
+			returnRef.current = cropRef.current;
+			openCropper(URL.createObjectURL(blob), "image");
 		} catch {
-			toast.error("Could not load image for re-crop");
+			if (!read.signal.aborted) fail(NOT_FOUND);
+		} finally {
+			if (readRef.current === read) setIsReading(false);
 		}
-	}, [preview, value, openCropper]);
+	};
 
-	const displayUrl = preview || value;
 	const isBanner = aspectRatio === "banner";
-	const isLogo = aspectRatio === "logo";
-
-	const zoneClass = isBanner
-		? "h-28 w-full rounded-lg"
-		: isLogo
-			? "h-28 w-28 rounded-lg"
-			: "h-24 w-24 rounded-full";
-
-	const imgClass = isBanner || isLogo ? "h-full w-full rounded-lg" : "h-full w-full rounded-full";
+	const isSet = Boolean(preview || value);
+	const fieldId = id ?? ownId;
+	/** The saved picture didn't load. A new one on its way takes its place. */
+	const isMissing = !preview && displayUrl !== null && displayUrl === missing;
+	const fieldHint = hint ? `${hint.replace(/\.$/, "")}. ${LIMITS}` : LIMITS;
 
 	return (
 		<>
-			<div className={cn("space-y-1.5", !isBanner && "flex flex-col items-center")}>
-				{label && (
-					<label htmlFor={inputId} className="flex items-center gap-2 text-sm font-medium">
-						{label}
-						{hint && (
-							<span className="font-mono text-micro uppercase tracking-wider text-muted-foreground">
-								{hint}
-							</span>
-						)}
-					</label>
-				)}
-				<button
-					type="button"
-					onDragOver={(e) => {
-						e.preventDefault();
-						setDragActive(true);
-					}}
-					onDragLeave={() => setDragActive(false)}
-					onDrop={handleDrop}
-					className={cn(
-						"relative flex items-center justify-center border-2 border-dashed transition-all cursor-pointer",
-						zoneClass,
-						dragActive
-							? "scale-[1.01] border-solid border-primary bg-primary/5"
-							: "border-muted-foreground/25 hover:border-muted-foreground/50",
-					)}
-					onClick={() => inputRef.current?.click()}
-					aria-label={name ? `Change ${name}` : undefined}
-				>
-					{displayUrl ? (
-						<>
-							<img
-								src={displayUrl}
-								alt={name ?? ""}
-								className={imgClass}
-								style={{ objectFit: previewFit }}
-							/>
-							{uploading && (
-								<div className="absolute inset-0 flex items-center justify-center rounded-inherit bg-black/40">
-									<div className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-								</div>
+			<FormField
+				id={fieldId}
+				label={name}
+				hint={fieldHint}
+				error={uploadError ?? error}
+				onBlur={onBlur}
+			>
+				{({ onBlur: leave, ...control }) => (
+					<div className="@container/upload min-w-0">
+						{/* biome-ignore lint/a11y/noStaticElementInteractions: a drop and paste area; the button inside does the same */}
+						<div
+							data-slot="image-upload"
+							data-dragging={dragActive || undefined}
+							onBlur={leave}
+							onDragOver={(e) => {
+								e.preventDefault();
+								setDragActive(!isBusy);
+							}}
+							onDragLeave={(e) => {
+								if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragActive(false);
+							}}
+							onDrop={(e) => {
+								e.preventDefault();
+								setDragActive(false);
+								const file = e.dataTransfer.files[0];
+								if (file) handleFile(file);
+							}}
+							onPaste={(e) => {
+								const file = e.clipboardData.files[0];
+								if (!file) return;
+								e.preventDefault();
+								handleFile(file);
+							}}
+							className={cn(
+								"flex min-w-0 gap-3 rounded-md border border-input-border p-3 transition-[background-color,border-color] duration-fast",
+								isBanner
+									? "flex-col"
+									: "items-center @max-[15rem]/upload:flex-col @max-[15rem]/upload:items-start",
+								// Large text on a small phone: "Uploading…" needs the room more than the icons do.
+								"@max-[12rem]/upload:p-[8px] @max-[12rem]/upload:[&_button]:px-[8px] @max-[12rem]/upload:[&_button_svg]:hidden",
+								!isSet && !uploading && "border-dashed",
+								dragActive && "border-accent-foreground bg-accent",
 							)}
-						</>
-					) : (
-						<div className="flex flex-col items-center gap-1 text-muted-foreground">
-							{uploading ? (
-								<div className="h-5 w-5 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent" />
+						>
+							{displayUrl && displayUrl !== missing ? (
+								<img
+									src={displayUrl}
+									alt={name}
+									onLoad={() => {
+										if (retryRef.current !== displayUrl) return;
+										retryRef.current = null;
+										setStatus("Image loaded");
+									}}
+									onError={() => {
+										// Crop goes away now.
+										if (cropRef.current?.contains(document.activeElement)) mainRef.current?.focus();
+										setMissing(displayUrl);
+										if (retryRef.current !== displayUrl) return;
+										retryRef.current = null;
+										setStatus(MISSING);
+									}}
+									className={cn(
+										"shrink-0 bg-muted",
+										isBanner ? "h-28 w-full rounded-sm" : "size-20",
+										aspectRatio === "logo" && "rounded-sm",
+										aspectRatio === "square" && "rounded-full",
+									)}
+									style={{ objectFit: previewFit }}
+								/>
 							) : (
-								<>
-									<ImageIcon className="h-5 w-5" />
-									<span className="text-micro">
-										{isBanner ? "Drop banner image" : isLogo ? "Drop logo" : "Upload"}
+								!isBanner && (
+									<span
+										className={cn(
+											"flex size-20 shrink-0 items-center justify-center bg-muted text-muted-foreground",
+											aspectRatio === "square" ? "rounded-full" : "rounded-sm",
+										)}
+									>
+										<ImageIcon className="size-5" aria-hidden="true" />
 									</span>
-								</>
+								)
 							)}
+							<div className="flex min-w-0 flex-wrap items-center gap-2">
+								{isMissing && (
+									<p id={`${fieldId}-missing`} className="w-full text-helper text-muted-foreground">
+										{MISSING}
+									</p>
+								)}
+								<Button
+									{...control}
+									aria-describedby={
+										[control["aria-describedby"], isMissing && `${fieldId}-missing`]
+											.filter(Boolean)
+											.join(" ") || undefined
+									}
+									ref={mainRef}
+									variant="outline"
+									size="sm"
+									loading={uploading}
+									loadingText="Uploading…"
+									aria-label={uploading ? "Uploading…" : `${isSet ? "Replace" : "Upload"} ${name}`}
+									onClick={() => inputRef.current?.click()}
+								>
+									<Upload aria-hidden="true" />
+									{isSet ? "Replace" : "Upload"}
+								</Button>
+								{uploading && (
+									<Button
+										ref={cancelRef}
+										variant="ghost"
+										size="sm"
+										onClick={() => {
+											requestRef.current?.abort();
+											mainRef.current?.focus();
+										}}
+									>
+										Cancel
+									</Button>
+								)}
+								{isSet && (
+									<>
+										{isMissing ? (
+											<Button
+												variant="ghost"
+												size="sm"
+												aria-label={`Try again to load ${name}`}
+												onClick={() => {
+													retryRef.current = displayUrl;
+													setUploadError(null);
+													setStatus("");
+													// This button goes away with the message.
+													mainRef.current?.focus();
+													setMissing(null);
+												}}
+											>
+												Try again
+											</Button>
+										) : (
+											<Button
+												ref={cropRef}
+												variant="ghost"
+												size="sm"
+												disabled={uploading}
+												loading={isReading}
+												loadingText="Opening…"
+												aria-label={isReading ? "Opening…" : `Crop ${name}`}
+												onClick={() => void handleRecrop()}
+											>
+												<Crop aria-hidden="true" />
+												Crop
+											</Button>
+										)}
+										<Button
+											variant="ghost"
+											size="sm"
+											disabled={uploading}
+											aria-label={`Remove ${name}`}
+											onClick={() => {
+												readRef.current?.abort();
+												setUploadError(null);
+												setStatus("");
+												setLocalPreview(null);
+												onUploadComplete("");
+												mainRef.current?.focus();
+											}}
+										>
+											<X aria-hidden="true" />
+											Remove
+										</Button>
+									</>
+								)}
+							</div>
+							<input
+								ref={inputRef}
+								type="file"
+								accept={ACCEPT}
+								aria-label={name}
+								onChange={handleChange}
+								hidden
+							/>
+							<p role="status" className="sr-only">
+								<span key={status.count}>{status.text}</span>
+							</p>
 						</div>
-					)}
-				</button>
-
-				<input
-					id={inputId}
-					ref={inputRef}
-					type="file"
-					accept="image/*"
-					onChange={handleChange}
-					className="hidden"
-				/>
-
-				{displayUrl && !uploading && (
-					<div className="flex flex-wrap items-center justify-center gap-1">
-						<Button
-							type="button"
-							variant="ghost"
-							size="xs"
-							onClick={(e) => {
-								e.stopPropagation();
-								inputRef.current?.click();
-							}}
-							aria-label={name ? `Replace ${name}` : undefined}
-						>
-							<Upload className="mr-1 h-3 w-3" />
-							Replace
-						</Button>
-						<Button
-							type="button"
-							variant="ghost"
-							size="xs"
-							onClick={(e) => {
-								e.stopPropagation();
-								handleRecrop();
-							}}
-							aria-label={name ? `Re-crop ${name}` : undefined}
-						>
-							<Crop className="mr-1 h-3 w-3" />
-							Re-crop
-						</Button>
-						<Button
-							type="button"
-							variant="ghost"
-							size="xs"
-							onClick={(e) => {
-								e.stopPropagation();
-								setLocalPreview(null);
-								onUploadComplete("");
-							}}
-							aria-label={name ? `Remove ${name}` : undefined}
-						>
-							<X className="mr-1 h-3 w-3" />
-							Remove
-						</Button>
 					</div>
 				)}
-			</div>
+			</FormField>
 
 			<ImageCropDialog
 				open={cropOpen}
@@ -321,7 +475,10 @@ export function ImageUploadField({
 					}
 					setCropSource(null);
 				}}
+				finalFocus={() => returnRef.current}
 				onConfirm={(file) => {
+					// Crop is off while the upload runs, so focus can't go back there.
+					returnRef.current = mainRef.current;
 					setCropOpen(false);
 					if (objectUrlRef.current) {
 						URL.revokeObjectURL(objectUrlRef.current);

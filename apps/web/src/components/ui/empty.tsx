@@ -31,7 +31,7 @@ const emptyMediaVariants = cva(
 		variants: {
 			variant: {
 				default: "bg-transparent",
-				icon: "flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground [&_svg:not([class*='size-'])]:size-4",
+				icon: "size-12 rounded-lg bg-accent text-accent-foreground [&_svg:not([class*='size-'])]:size-5",
 			},
 		},
 		defaultVariants: {
@@ -55,9 +55,18 @@ function EmptyMedia({
 	);
 }
 
-function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
+/** `as="h3"` when a heading above the empty state already names the section. */
+function EmptyTitle({
+	as: Heading = "h2",
+	className,
+	...props
+}: React.ComponentProps<"h2"> & { as?: "h2" | "h3" }) {
 	return (
-		<div data-slot="empty-title" className={cn("text-sm font-medium", className)} {...props} />
+		<Heading
+			data-slot="empty-title"
+			className={cn("font-display text-heading", className)}
+			{...props}
+		/>
 	);
 }
 
@@ -66,7 +75,7 @@ function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
 		<div
 			data-slot="empty-description"
 			className={cn(
-				"text-xs/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+				"text-ui text-muted-foreground *:[a]:rounded-sm *:[a]:text-accent-foreground *:[a]:underline *:[a]:underline-offset-4 *:[a]:hover:decoration-2",
 				className,
 			)}
 			{...props}
@@ -79,7 +88,7 @@ function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="empty-content"
 			className={cn(
-				"flex w-full max-w-sm min-w-0 flex-col items-center gap-2.5 text-xs text-balance",
+				"flex w-full max-w-sm min-w-0 flex-col items-center gap-2 text-ui text-balance",
 				className,
 			)}
 			{...props}

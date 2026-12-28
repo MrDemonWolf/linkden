@@ -2,7 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-const DISCARD_PROMPT = "Discard unsaved changes?";
+/** Back and Forward need an answer at once, so they use the browser's own dialog. */
+const LEAVE_PROMPT = "Leave without saving? Your changes on this page will be lost.";
 
 // Module-level dirty counter: every mounted `useUnsavedChanges(true)` adds one,
 // so the shell's StatePill can say "Unsaved" without per-page wiring. The
@@ -13,6 +14,12 @@ let dirtyCount = 0;
 let settleCount = 0;
 const listeners = new Set<() => void>();
 let removeGuards: (() => void) | null = null;
+/** The person chose to leave: the link they pressed may go through, reloads included. */
+let isLeaving = false;
+
+function emit() {
+	for (const l of listeners) l();
+}
 
 function subscribe(listener: () => void) {
 	listeners.add(listener);
@@ -29,12 +36,100 @@ function bump(delta: number) {
 	} else if (dirtyCount === 0 && removeGuards) {
 		removeGuards();
 		removeGuards = null;
+		isLeaving = false;
 	}
-	for (const l of listeners) l();
+	emit();
+}
+
+/**
+ * Asks with the browser's own dialog; true when nothing is dirty or the person
+ * agrees. Only for Back and Forward. Everything else uses `requestDiscard`.
+ */
+export function confirmDiscard() {
+	return dirtyCount === 0 || window.confirm(LEAVE_PROMPT);
+}
+
+/** What is being closed: the page, or the block editor on a page that stays. */
+export type DiscardKind = "page" | "block";
+
+export interface DiscardRequest {
+	kind: DiscardKind;
+	settle: (leave: boolean) => void;
+}
+
+let request: DiscardRequest | null = null;
+let hosts = 0;
+
+/**
+ * Asks before unsaved edits are dropped. True at once when nothing is dirty.
+ * One question at a time: a second call takes over and the first gets false.
+ */
+export function requestDiscard(kind: DiscardKind = "page"): Promise<boolean> {
+	request?.settle(false);
+	if (dirtyCount === 0) return Promise.resolve(true);
+	// No shell around this screen to show the dialog.
+	if (hosts === 0) return Promise.resolve(window.confirm(LEAVE_PROMPT));
+	return new Promise((resolve) => {
+		const next: DiscardRequest = {
+			kind,
+			settle: (leave) => {
+				if (request !== next) return;
+				request = null;
+				resolve(leave);
+				emit();
+			},
+		};
+		request = next;
+		emit();
+	});
+}
+
+/** For `DiscardDialogHost`: the open question, and the mark that something shows it. */
+export function useDiscardRequest(): DiscardRequest | null {
+	useEffect(() => {
+		hosts += 1;
+		return () => {
+			hosts -= 1;
+			if (hosts === 0) request?.settle(false);
+		};
+	}, []);
+	return useSyncExternalStore(
+		subscribe,
+		() => request,
+		() => null,
+	);
+}
+
+let openAddress = (href: string) => window.location.assign(href);
+
+/** For `DiscardDialogHost`: how to open an address without loading the editor again. */
+export function useLeaveNavigation(navigate: (href: string) => void) {
+	useEffect(() => {
+		const before = openAddress;
+		openAddress = navigate;
+		return () => {
+			openAddress = before;
+		};
+	}, [navigate]);
 }
 
 /** The Navigation API's `navigate` event, as far as the guard reads it. */
-type NavigateLikeEvent = Event & { navigationType?: string };
+type NavigateLikeEvent = Event & {
+	navigationType?: string;
+	destination?: { url?: string };
+};
+
+/** Follows the link that was held back, once. */
+function follow(link: HTMLAnchorElement) {
+	isLeaving = true;
+	// If the page is still here later, ask again.
+	setTimeout(() => {
+		isLeaving = false;
+	}, 1000);
+	// A menu that held the link may have closed while the dialog was open.
+	if (link.isConnected) link.click();
+	else openAddress(`${link.pathname}${link.search}${link.hash}`);
+}
 
 /**
  * `beforeunload` covers reloads/closes; a capture-phase click guard covers
@@ -46,37 +141,55 @@ type NavigateLikeEvent = Event & { navigationType?: string };
  */
 function installGuards() {
 	const onBeforeUnload = (e: BeforeUnloadEvent) => {
-		e.preventDefault();
+		if (!isLeaving) e.preventDefault();
+	};
+	// Typed after "Leave page": a new change, which the person has not agreed to lose.
+	const onInput = () => {
+		isLeaving = false;
 	};
 
 	const onClick = (e: MouseEvent) => {
-		// Modifier/middle clicks open a new tab — nothing is lost.
-		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+		// Modifier/middle clicks open a new tab or download — nothing is lost.
+		if (e.defaultPrevented || e.button !== 0) return;
+		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		const a = (e.target as Element | null)?.closest("a[href]");
 		if (!(a instanceof HTMLAnchorElement)) return;
-		const href = a.getAttribute("href") ?? "";
-		if (href.startsWith("#") || a.target === "_blank" || a.origin !== window.location.origin) {
+		const { origin, pathname, search } = window.location;
+		// So does a download, and a new-tab, outside or same-page link.
+		if (
+			a.hasAttribute("download") ||
+			(a.target !== "" && a.target !== "_self") ||
+			a.origin !== origin ||
+			(a.pathname === pathname && a.search === search)
+		) {
 			return;
 		}
-		if (!window.confirm(DISCARD_PROMPT)) {
-			e.preventDefault();
-			e.stopImmediatePropagation();
-		}
+		if (isLeaving) return;
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		// The same page with another query, such as "See drafts": only the block editor closes.
+		void requestDiscard(a.pathname === pathname ? "block" : "page").then((leave) => {
+			if (leave) follow(a);
+		});
 	};
 
 	const onNavigate = (e: Event) => {
-		const { navigationType, cancelable } = e as NavigateLikeEvent;
+		const { navigationType, cancelable, destination } = e as NavigateLikeEvent;
 		if (navigationType !== "traverse" || !cancelable) return;
-		if (!window.confirm(DISCARD_PROMPT)) e.preventDefault();
+		// `useBackToClose` adds an entry with the same address. It asks its own question.
+		if (destination?.url === window.location.href) return;
+		if (!confirmDiscard()) e.preventDefault();
 	};
 	const navigation = (window as Window & { navigation?: EventTarget }).navigation;
 
 	window.addEventListener("beforeunload", onBeforeUnload);
 	document.addEventListener("click", onClick, true);
+	document.addEventListener("input", onInput, true);
 	navigation?.addEventListener("navigate", onNavigate);
 	return () => {
 		window.removeEventListener("beforeunload", onBeforeUnload);
 		document.removeEventListener("click", onClick, true);
+		document.removeEventListener("input", onInput, true);
 		navigation?.removeEventListener("navigate", onNavigate);
 	};
 }

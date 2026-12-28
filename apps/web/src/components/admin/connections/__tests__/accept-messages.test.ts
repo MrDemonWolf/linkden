@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/utils/trpc", () => ({ trpc: {} }));
+
+import { acceptHint } from "../accept-messages";
+
+const DIRECT = { mode: "direct", canPublish: false } as const;
+const STATIC = { mode: "static", canPublish: true } as const;
+const STUCK = { mode: "static", canPublish: false } as const;
+const UNKNOWN = { mode: undefined, canPublish: false };
+const OFF = "Visitors can't write to you. Messages you already have stay here.";
+const WHEN = "Visitors can write to you when a contact form is on your page.";
+
+describe("the line under Accept messages", () => {
+	it.each([
+		[true, "live", DIRECT, "Visitors can write to you. Takes effect right away."],
+		[true, "live", STATIC, `${WHEN} Your page shows the change after you publish.`],
+		[true, "live", STUCK, `${WHEN} Publishing isn't ready. Open the publishing status to see why.`],
+		[true, "live", UNKNOWN, WHEN],
+		[true, undefined, DIRECT, `${WHEN} Takes effect right away.`],
+		[true, "none", DIRECT, "Add a contact form so people can write to you."],
+		[
+			true,
+			"hidden",
+			STATIC,
+			"Your contact form is hidden. Show it on your page so people can write to you.",
+		],
+		[false, "live", DIRECT, `${OFF} Takes effect right away.`],
+		[false, "none", STATIC, `${OFF} Your page shows the change after you publish.`],
+		[false, "hidden", UNKNOWN, OFF],
+	] as const)("on: %s, form: %s, %o", (isOn, form, effect, text) => {
+		expect(acceptHint(isOn, form, effect)).toBe(text);
+	});
+
+	it.each([
+		[
+			true,
+			"live",
+			"Messages are on, but your page reached its daily limit. Takes effect right away.",
+		],
+		[
+			true,
+			undefined,
+			"Messages are on, but your page reached its daily limit. Takes effect right away.",
+		],
+		[
+			true,
+			"hidden",
+			"Your contact form is hidden. Show it on your page so people can write to you.",
+		],
+		[true, "none", "Add a contact form so people can write to you."],
+		[false, "live", `${OFF} Takes effect right away.`],
+	] as const)("at the daily limit, on: %s, form: %s", (isOn, form, text) => {
+		expect(acceptHint(isOn, form, DIRECT, true)).toBe(text);
+	});
+});

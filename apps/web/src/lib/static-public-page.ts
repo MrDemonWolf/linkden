@@ -8,7 +8,7 @@ import {
 } from "@linkden/validators/vcard";
 import type { StaticPagePayload } from "@/components/public/static-page";
 import type { createPublicationArtifacts } from "../../../../scripts/lib/public-artifacts";
-import { withResolvedIcons } from "./block-icons";
+import { preparePageBlocks } from "./page-blocks";
 import { publicContactEndpoint } from "./public-contact";
 
 type Snapshot = ReturnType<typeof createPublicationArtifacts>["snapshot"];
@@ -57,15 +57,16 @@ export async function prepareStaticPublicPage(snapshot: Snapshot, contactAction?
 		blockVcardHrefs,
 		data: {
 			profile: {
-				name: s.profile_name || snapshot.profile.name,
+				// Only spaces is not a name or a bio, as in resolvePublicProfile.
+				name: s.profile_name?.trim() || snapshot.profile.name,
 				image: s.avatar_url || snapshot.profile.image,
-				bio: s.bio || snapshot.profile.bio,
+				bio: s.bio?.trim() || snapshot.profile.bio?.trim() || null,
 				isVerified:
 					s.verified_badge === undefined
 						? snapshot.profile.isVerified
 						: s.verified_badge === "true",
 			},
-			blocks: await withResolvedIcons(snapshot.blocks.map((b) => ({ ...b, socialIcons: null }))),
+			blocks: await preparePageBlocks(snapshot.blocks),
 			socialNetworks: snapshot.socialNetworks.map((network) => {
 				const brand = socialBrandMap.get(network.slug);
 				if (!brand) throw new Error(`Unknown public social network ${network.slug}`);

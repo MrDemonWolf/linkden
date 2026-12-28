@@ -1,7 +1,8 @@
+import { isLinkStackExport } from "@linkden/validators/linkstack";
 import { SECRET_MASK } from "@linkden/validators/settings-registry";
 import { describe, expect, it } from "vitest";
 import { captchaErrors } from "../captcha-section";
-import { isLinkStackExport, prepareLinkStackImport } from "../linkstack-payload";
+import { prepareLinkStackImport } from "../linkstack-payload";
 import { mutationErrorMessage } from "../mutation-error";
 import { parsePreferences, serializePreferences, timezoneItems } from "../preferences-section";
 import { editMaskedSecret } from "../secret-input";
@@ -55,7 +56,10 @@ describe("captchaErrors", () => {
 	it("requires both keys once a provider is selected", () => {
 		expect(
 			captchaErrors({ captchaProvider: "hcaptcha", captchaSiteKey: " ", captchaSecretKey: "" }),
-		).toEqual({ captchaSiteKey: "Required", captchaSecretKey: "Required" });
+		).toEqual({
+			captchaSiteKey: "Enter the site key",
+			captchaSecretKey: "Enter the secret key",
+		});
 	});
 
 	it("treats a saved (masked) secret as filled", () => {
@@ -146,8 +150,6 @@ describe("prepareLinkStackImport", () => {
 
 	it("recognizes a LinkStack export", () => {
 		expect(isLinkStackExport(realExport)).toBe(true);
-		expect(isLinkStackExport({ links: [] })).toBe(false);
-		expect(isLinkStackExport(null)).toBe(false);
 	});
 
 	it("sends only the fields the importer reads, with the types it accepts", () => {

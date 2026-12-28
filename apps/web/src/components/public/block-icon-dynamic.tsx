@@ -1,5 +1,3 @@
-"use client";
-
 import { socialBrandMap } from "@linkden/ui/social-brands";
 import { DynamicIcon, dynamicIconImports, type IconName } from "lucide-react/dynamic";
 import { cn } from "@/lib/utils";

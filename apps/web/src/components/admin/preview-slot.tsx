@@ -22,6 +22,10 @@ export interface PreviewRegistration {
 	panel?: ReactNode;
 	/** SEO: an alternate view (OgPreviewCard) the column header can toggle to. */
 	altView?: { label: string; node: ReactNode };
+	/** Start on `altView` instead of the page. */
+	altDefault?: boolean;
+	/** The block that is open in the editor: the preview scrolls to it and outlines it. */
+	focusBlockId?: string;
 }
 
 // Two contexts so pages only ever touch the setter — consuming the state from

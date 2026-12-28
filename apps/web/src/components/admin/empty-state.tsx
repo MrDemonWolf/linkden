@@ -14,44 +14,55 @@ import {
 	EmptyTitle,
 } from "@/components/ui/empty";
 
-interface EmptyStateProps {
-	icon: LucideIcon;
-	title: string;
-	description: string;
-	/** Pass `href` to render the action as a link, `onClick` for a button. */
-	action?: { label: string; onClick: () => void } | { label: string; href: Route };
-}
+type EmptyStateAction = { label: string; primary?: boolean } & (
+	| { onClick: () => void; href?: undefined }
+	| { href: Route; onClick?: undefined }
+);
 
-/**
- * Admin empty state. The layout, spacing and typography come from the shared
- * `Empty` primitives; the `Card` wrapper is kept so the block sits on the same
- * matte surface as everything else on an admin page (the primitive's own
- * dashed-border treatment would read as a drop target here).
- */
-export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
+type EmptyStateProps = {
+	title: string;
+	description?: string;
+	/** `href` renders a link, `onClick` a button. Filled on a first run, unless `primary` says otherwise. */
+	action?: EmptyStateAction;
+} & (
+	| { kind?: "first-run"; icon: LucideIcon }
+	/** `filtered`: a filter hides everything. `pane`: a detail pane with nothing chosen, one line only. */
+	| { kind: "filtered" | "pane"; icon?: LucideIcon }
+);
+
+/** Nothing to show, and what to do about it. */
+export function EmptyState({
+	kind = "first-run",
+	icon: Icon,
+	title,
+	description,
+	action,
+}: EmptyStateProps) {
+	if (kind === "pane") {
+		return <p className="px-4 py-10 text-center text-ui text-muted-foreground">{title}</p>;
+	}
+	const variant = (action?.primary ?? kind === "first-run") ? "default" : "outline";
 	return (
 		<Card>
 			<CardContent>
 				<Empty className="py-6 sm:py-8">
 					<EmptyHeader className="max-w-md">
-						<EmptyMedia className="relative mb-0 size-14">
-							<div className="absolute inset-0 rounded-full bg-gradient-to-br from-primary/10 to-primary/5" />
-							<Icon className="relative size-7 text-muted-foreground/50" aria-hidden="true" />
-						</EmptyMedia>
-						<EmptyTitle className="font-semibold">{title}</EmptyTitle>
-						<EmptyDescription className="max-w-md">{description}</EmptyDescription>
+						{Icon && (
+							<EmptyMedia variant="icon">
+								<Icon aria-hidden="true" />
+							</EmptyMedia>
+						)}
+						<EmptyTitle>{title}</EmptyTitle>
+						{description && <EmptyDescription>{description}</EmptyDescription>}
 					</EmptyHeader>
 					{action && (
 						<EmptyContent>
-							{"href" in action ? (
-								<Link
-									href={action.href}
-									className={buttonVariants({ variant: "outline", size: "sm" })}
-								>
+							{action.href !== undefined ? (
+								<Link href={action.href} className={buttonVariants({ variant })}>
 									{action.label}
 								</Link>
 							) : (
-								<Button variant="outline" size="sm" onClick={action.onClick}>
+								<Button variant={variant} onClick={action.onClick}>
 									{action.label}
 								</Button>
 							)}

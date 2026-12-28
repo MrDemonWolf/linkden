@@ -1,16 +1,13 @@
 "use client";
 
 import {
-	type Announcements,
 	closestCenter,
 	DndContext,
 	type DragEndEvent,
 	DragOverlay,
-	type DragStartEvent,
-	type DropAnimation,
-	defaultDropAnimationSideEffects,
 	KeyboardSensor,
 	MeasuringStrategy,
+	type Modifier,
 	MouseSensor,
 	PointerSensor,
 	TouchSensor,
@@ -18,150 +15,427 @@ import {
 	useSensor,
 	useSensors,
 } from "@dnd-kit/core";
-import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import {
 	arrayMove,
 	SortableContext,
 	sortableKeyboardCoordinates,
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import type { EmbedType } from "@linkden/validators/blocks";
+import { type CreateBlockInput, MAX_BLOCKS } from "@linkden/validators/blocks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Blocks, Check, Loader2, Plus } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
-import { BlockEditPanel } from "@/components/admin/builder/block-edit-panel";
-import { hasBlockEditChanges } from "@/components/admin/builder/block-edit-state";
-import { BlockRow } from "@/components/admin/builder/block-row";
 import {
-	BLOCK_TYPES,
+	memo,
+	type ReactNode,
+	type RefObject,
+	Suspense,
+	useCallback,
+	useDeferredValue,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { flushSync } from "react-dom";
+import { BlockEditPanel } from "@/components/admin/builder/block-edit-panel";
+import { BlockEditSheet } from "@/components/admin/builder/block-edit-sheet";
+import {
+	type BlockSaveRequest,
+	type BlockSaveResult,
+	hasBlockEditChanges,
+} from "@/components/admin/builder/block-edit-state";
+import {
+	addDraftsError,
+	addDraftsLabel,
+	addedText,
+	addResultText,
+	alreadyDeletedText,
+	deleteBody,
+	deletedText,
+	deleteTitle,
+	draftsText,
+	dragAnnouncements,
+	FULL_PAGE,
+	goneText,
+	isFullPageError,
+	movedText,
+	notRestoredText,
+	restoredText,
+	restoreError,
+	SLOW,
+	visibilityText,
+} from "@/components/admin/builder/block-messages";
+import {
+	type AddSource,
+	BlockPicker,
+	type NewBlock,
+} from "@/components/admin/builder/block-picker";
+import {
+	type BlockMove,
+	BlockRow,
+	type BlockRowAction,
+	BlockRowCopy,
+} from "@/components/admin/builder/block-row";
+import { nextScheduleChange } from "@/components/admin/builder/block-schedule";
+import {
+	BLOCK_FILTERS,
+	type BlockFilter,
+	blockFacts,
+	blockName,
+	matchesFilter,
+	matchesText,
+	needsText,
+	type Settings,
+} from "@/components/admin/builder/block-status";
+import {
 	type Block,
-	type BlockType,
 	DEFAULT_BLOCK_CONFIG,
 	generateId,
-	TYPE_CHIP,
 } from "@/components/admin/builder/builder-constants";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { EmptyState } from "@/components/admin/empty-state";
+import { LoadError } from "@/components/admin/load-error";
 import type { PreviewBlock } from "@/components/admin/page-preview";
 import { usePreviewSlot } from "@/components/admin/preview-slot";
-import { SkeletonRows } from "@/components/admin/skeleton-rows";
+import { mutationErrorMessage, saveFailure } from "@/components/admin/settings/mutation-error";
+import { LoadingRegion, SkeletonRows } from "@/components/admin/skeleton-rows";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { useBusyLock } from "@/components/ui/dialog";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useBackToClose } from "@/hooks/use-back-to-close";
+import { LG_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { prefersReducedMotion } from "@/hooks/use-reduced-motion";
-import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import { cn } from "@/lib/utils";
+import { useSaveEffect } from "@/hooks/use-save-effect";
+import { requestDiscard } from "@/hooks/use-unsaved-changes";
+import { notify, SAVED_TOAST_ID } from "@/lib/notify";
+import { saveResultText } from "@/lib/save-result";
 import { trpc } from "@/utils/trpc";
 
-const FILTERS = [
-	{ id: "all", label: "All" },
-	{ id: "drafts", label: "Drafts" },
-	{ id: "hidden", label: "Hidden" },
-] as const;
-type Filter = (typeof FILTERS)[number]["id"];
+/** The find field shows from the next block on. */
+const LONG_LIST = 20;
 
-const dropAnimation: DropAnimation = {
-	duration: 220,
-	easing: "cubic-bezier(0.18, 0.67, 0.6, 1.22)",
-	sideEffects: defaultDropAnimationSideEffects({
-		styles: { active: { opacity: "0.4" } },
-	}),
+/** What a new block is called at first. The others show their type until they get a title. */
+const FIRST_TITLE: Partial<Record<string, string>> = {
+	connect: "Contact me",
+	vcard: "Save contact",
 };
-
-const BLOCK_DEFAULT_TITLE: Record<string, string> = {
-	link: "New Link",
-	header: "Section Header",
-	embed: "Embed",
-	connect: "Connect With Me",
-	vcard: "Download Contact",
-	location: "Location",
-	image: "Image",
-	text: "Text",
-	divider: "Divider",
-};
-
-/**
- * Follows `?filter=drafts` from the publishing control. A same-route
- * link only changes the search params — the page doesn't remount — so this
- * watches them instead of reading the URL once on mount. Isolated behind its
- * own Suspense boundary so only this null-rendering child bails out of
- * prerendering.
- */
-function DraftsFilterSync({ onDrafts }: { onDrafts: () => void }) {
-	const wantsDrafts = useSearchParams().get("filter") === "drafts";
-	useEffect(() => {
-		if (wantsDrafts) onDrafts();
-	}, [wantsDrafts, onDrafts]);
-	return null;
-}
 
 const SCREEN_READER_INSTRUCTIONS = {
 	draggable:
-		"To reorder a block, press Space or Enter to pick it up. Use the up and down arrow keys to move it, then press Space or Enter to drop it, or Escape to cancel.",
+		"To reorder a block, press Space or Enter to pick it up. Use the up and down arrow keys to move it, then press Space or Enter to drop it, or Escape to cancel. The More actions menu can move it too.",
 };
 
-/** Links → Blocks: the list, inline editor and block-draft action. */
+/** The longest wait `setTimeout` takes. */
+const MAX_TIMER = 2 ** 31 - 1;
+
+const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
+const errorCode = (error: unknown) =>
+	(error as { data?: { code?: string } | null } | null)?.data?.code;
+
+/** Every stored field, for Duplicate and Undo. */
+const storedFields = (block: Block) =>
+	({
+		type: block.type as CreateBlockInput["type"],
+		title: block.title ?? undefined,
+		url: block.url ?? undefined,
+		icon: block.icon ?? undefined,
+		embedType: (block.embedType as CreateBlockInput["embedType"]) ?? undefined,
+		embedUrl: block.embedUrl ?? undefined,
+		isEnabled: block.isEnabled,
+		scheduledStart: block.scheduledStart ?? undefined,
+		scheduledEnd: block.scheduledEnd ?? undefined,
+		config: block.config ?? undefined,
+	}) satisfies Partial<CreateBlockInput>;
+
+/** A press on "Move", or a drop. */
+interface Move {
+	block: Block;
+	isSpoken: boolean;
+}
+/** The order the person made, and the moves that made it since the last stored one. */
+interface PendingOrder {
+	ids: readonly string[];
+	moves: readonly Move[];
+}
+
+/**
+ * The rows with the moves that wait laid over them, numbered from 0. Only the moved rows change
+ * place. All others stay in the order they came in, so a change from another tab is kept. A moved
+ * row stands behind the one before it in `ids`, or stays last. A row whose place is right already
+ * is the same object.
+ */
+function withOrder(rows: Block[], { ids, moves }: PendingOrder): Block[] {
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	const isMoved = new Set(moves.map((move) => move.block.id));
+	const next = rows.filter((row) => !isMoved.has(row.id));
+	const lastStill = ids.findLastIndex((id) => byId.has(id) && !isMoved.has(id));
+	let before: Block | undefined;
+	ids.forEach((id, index) => {
+		const row = byId.get(id);
+		if (!row) return;
+		if (isMoved.has(id)) {
+			const place = before ? next.indexOf(before) + 1 : 0;
+			next.splice(index > lastStill ? next.length : place, 0, row);
+		}
+		before = row;
+	});
+	return next.map((row, position) => (row.position === position ? row : { ...row, position }));
+}
+
+/** What was pressed and has no answer yet. */
+interface Pressed {
+	order: PendingOrder | null;
+	/** By block id. Each press is an object of its own, so an answer knows if a later one came. */
+	shown: ReadonlyMap<string, { isEnabled: boolean }>;
+}
+const NOTHING_PRESSED: Pressed = { order: null, shown: new Map() };
+
+const NOTHING_UNDERWAY: ReadonlySet<string> = new Set();
+
+/** The list on screen: what the server gave, with the presses laid over it. */
+function withPressed(rows: Block[], { order, shown }: Pressed): Block[] {
+	const ordered = order ? withOrder(rows, order) : rows;
+	if (shown.size === 0) return ordered;
+	return ordered.map((row) => {
+		const isEnabled = shown.get(row.id)?.isEnabled ?? row.isEnabled;
+		return isEnabled === row.isEnabled ? row : { ...row, isEnabled };
+	});
+}
+
+/** The list with one block put in at its position, as the server does it. */
+function withBlock(rows: Block[], block: Block): Block[] {
+	// A read was faster than the answer: it has the block, maybe newer, and the others made room.
+	if (rows.some((row) => row.id === block.id)) return rows;
+	return [
+		...rows.map((row) =>
+			row.position >= block.position ? { ...row, position: row.position + 1 } : row,
+		),
+		block,
+	].sort((a, b) => a.position - b.position);
+}
+
+/**
+ * Whether the person still waits for an answer: the focus is where the press left it, or nowhere.
+ * Any other place means they went on, and then an answer moves nothing. `main` is nowhere too:
+ * a pressed button gets no focus in Safari, and the page around it does.
+ */
+function isWaiting(isOurs: (active: Element) => boolean): boolean {
+	const active = document.activeElement;
+	return !active || active.matches("body, main") || isOurs(active);
+}
+
+/** The columns that only a write to the list changes. */
+const listFields = ({ isEnabled, position, status }: Block) => ({ isEnabled, position, status });
+/** The block with the switch, the place and the draft state that it has in the list. */
+const asListed = (block: Block, rows: Block[]): Block => ({
+	...block,
+	...listFields(rows.find((row) => row.id === block.id) ?? block),
+});
+
+/** After a cache change: long enough for the list to be drawn again. */
+const nextDraw = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+type FindTarget = () => HTMLElement | null | undefined;
+
+const isInWindow = (element: Element) => {
+	const { top, bottom } = element.getBoundingClientRect();
+	return bottom >= 0 && top <= window.innerHeight;
+};
+
+/**
+ * Moves focus after the thing that held it has gone. It waits for a dialog, sheet,
+ * menu or toast to close, because closing gives focus back too. Without `force`
+ * it leaves focus alone when the person has moved on. `landed` is where it put the
+ * focus last. Without `scroll` the window stays where it is.
+ */
+function usePlaceFocus() {
+	const frame = useRef(0);
+	const isGone = useRef(false);
+	const landed = useRef<HTMLElement | null>(null);
+	useLayoutEffect(() => {
+		isGone.current = false;
+		return () => {
+			isGone.current = true;
+			cancelAnimationFrame(frame.current);
+		};
+	}, []);
+	const placeFocus = useCallback((find: FindTarget, { force = false, scroll = true } = {}) => {
+		if (isGone.current) return;
+		cancelAnimationFrame(frame.current);
+		let left = 60;
+		const step = () => {
+			const active = document.activeElement;
+			const isLost = !active || active === document.body;
+			const isInLayer = active?.closest(
+				"[role=dialog], [role=alertdialog], [role=menu], [data-sonner-toaster]",
+			);
+			if (!isLost && !isInLayer && !force) return;
+			if (!isInLayer) {
+				const target = find();
+				target?.focus({ preventScroll: true });
+				if (target && document.activeElement === target) {
+					landed.current = target;
+					if (scroll) target.scrollIntoView?.({ block: "nearest" });
+					return;
+				}
+			}
+			left -= 1;
+			if (left > 0) frame.current = requestAnimationFrame(step);
+		};
+		frame.current = requestAnimationFrame(step);
+	}, []);
+	return { placeFocus, landed };
+}
+
+/** Calls back when `element` leaves the page with focus inside. */
+function useFocusedLeave(element: RefObject<HTMLElement | null>, onLeave: () => void) {
+	const latest = useRef(onLeave);
+	useEffect(() => {
+		latest.current = onLeave;
+	});
+	useLayoutEffect(() => {
+		const node = element.current;
+		// Runs while the element is still in the page.
+		return () => {
+			if (node?.contains(document.activeElement)) latest.current();
+		};
+	}, [element]);
+}
+
+/**
+ * Follows `?filter=drafts` from the publishing control and `?add=connect` from the
+ * Inbox. A link to the same page only changes the address, so this watches it. In
+ * its own Suspense boundary, so only this part opts out of prerendering.
+ */
+function AddressSync({ onDrafts, onAdd }: { onDrafts: () => void; onAdd: () => void }) {
+	const params = useSearchParams();
+	const wantsDrafts = params.get("filter") === "drafts";
+	const wantsForm = params.get("add") === "connect";
+	useEffect(() => {
+		if (wantsDrafts) onDrafts();
+	}, [wantsDrafts, onDrafts]);
+	useEffect(() => {
+		if (wantsForm) onAdd();
+	}, [wantsForm, onAdd]);
+	return null;
+}
+
+/** Takes the request out of the address, so the next press of the same link is a change again. */
+function clearAddress() {
+	if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+}
+
+/** Page → Blocks: the list, the picker and the editor of one block. */
 export default function LinksBlocksPage() {
 	const qc = useQueryClient();
-
-	const [editingBlock, setEditingBlock] = useState<Block | null>(null);
-	const [editingOverrides, setEditingOverrides] = useState<Partial<Block> | null>(null);
-	const [activeId, setActiveId] = useState<string | null>(null);
-	const [newlyAddedId, setNewlyAddedId] = useState<string | null>(null);
-	const [showPicker, setShowPicker] = useState(false);
-	const [filter, setFilter] = useState<Filter>("all");
-	// Mounts the edit panel in exactly one place: the shell's preview column at
-	// lg+, the bottom sheet below — never both (duplicate input IDs).
-	const isLg = useMediaQuery("(min-width: 1024px)", true);
-
-	const showDrafts = useCallback(() => setFilter("drafts"), []);
-	// Picking a filter by hand drops a stale `?filter=` from the URL (Next syncs
-	// history.replaceState with useSearchParams), so the next pill click is a
-	// real search-param change that DraftsFilterSync can see.
-	const chooseFilter = (next: Filter) => {
-		setFilter(next);
-		if (new URLSearchParams(window.location.search).has("filter")) {
-			window.history.replaceState(null, "", window.location.pathname);
-		}
-	};
-
+	const listKey = trpc.blocks.list.queryKey();
 	const blocksQuery = useQuery(trpc.blocks.list.queryOptions());
-	const blocks: Block[] = (blocksQuery.data as Block[] | undefined) ?? [];
-	const hasDraftQuery = useQuery(trpc.blocks.hasDraft.queryOptions());
-	const hasDrafts = hasDraftQuery.data?.hasDraft ?? false;
-	const settingsQuery = useQuery(trpc.settings.getAll.queryOptions());
-
-	useEffect(() => {
-		if (newlyAddedId && blocks.some((b) => b.id === newlyAddedId)) {
-			const el = document.querySelector(`[data-block-id="${newlyAddedId}"]`);
-			if (el instanceof HTMLElement) {
-				el.scrollIntoView({
-					behavior: prefersReducedMotion() ? "auto" : "smooth",
-					block: "center",
-				});
-				el.querySelector<HTMLElement>("button")?.focus();
-			}
-			setNewlyAddedId(null);
-		}
-	}, [newlyAddedId, blocks]);
-
-	// Feature toggles gate public rendering server-side: connect blocks only
-	// render when messages are accepted (Inbox), vcard blocks when vCard is on
-	// (Design → Branding). Only warn once settings have actually loaded.
-	const isFeatureHidden = useCallback(
-		(type: string) => {
-			const settings = settingsQuery.data;
-			if (!settings) return false;
-			return (
-				(type === "connect" && settings.contact_form_enabled !== "true") ||
-				(type === "vcard" && settings.vcard_enabled !== "true")
-			);
-		},
-		[settingsQuery.data],
+	// The cache holds only what the server answered, so every read may replace it. What was
+	// pressed since lies beside it, and is dropped when its answer is in the cache.
+	const [pressed, setPressed] = useState(NOTHING_PRESSED);
+	const blocks = useMemo(
+		() => withPressed((blocksQuery.data as Block[] | undefined) ?? [], pressed),
+		[blocksQuery.data, pressed],
 	);
+	const isLoaded = blocksQuery.data !== undefined;
+	const settings = useQuery(trpc.settings.getAll.queryOptions()).data;
+	const effect = useSaveEffect();
+	// The block editor and the picker stand in the page from 1024px and in a sheet below.
+	const isLg = useMediaQuery(LG_QUERY, true);
+
+	/** The count makes a new element, so the same words twice in a row are read out twice. */
+	const [status, setStatusLine] = useState({ text: "", count: 0 });
+	const setStatus = (text: string) => setStatusLine((last) => ({ text, count: last.count + 1 }));
+	const [filter, setFilter] = useState<BlockFilter>("all");
+	const [findText, setFindText] = useState("");
+	/** What the list goes by. It may follow a little later, so typing never waits for the rows. */
+	const listText = useDeferredValue(findText).trim();
+	const [picker, setPicker] = useState<"paste" | "connect" | null>(null);
+	const [address, setAddress] = useState("");
+	const [adding, setAdding] = useState<AddSource | null>(null);
+	/** The stored block the open editor stands on, and the edits made to it. */
+	const [editing, setEditing] = useState<Block | null>(null);
+	const [edits, setEdits] = useState<Partial<Block> | null>(null);
+	const [asked, setAsked] = useState<Block | null>(null);
+	const [isAsking, setIsAsking] = useState(false);
+	const [isAddingDrafts, setIsAddingDrafts] = useState(false);
+
+	const isFinding = listText !== "";
+	const isFiltered = filter !== "all" || isFinding;
+	const isEmpty = isLoaded && blocks.length === 0;
+	const isFull = blocks.length >= MAX_BLOCKS;
+	const visible = useMemo(
+		() => blocks.filter((block) => matchesFilter(block, filter) && matchesText(block, listText)),
+		[blocks, filter, listText],
+	);
+	const hasPageEditor = editing !== null && isLg;
+	// Once there, the find field stays: it must not go while someone types in it.
+	const [hasFind, setHasFind] = useState(false);
+	if (blocks.length > LONG_LIST && !hasFind) setHasFind(true);
+
+	/** The time the rows read their schedules at. It moves on when a block starts or ends. */
+	const [now, setNow] = useState(() => new Date());
+	useEffect(() => {
+		const next = nextScheduleChange(blocks, now);
+		if (next === null) return;
+		const wait = Math.min(Math.max(0, next - Date.now()), MAX_TIMER);
+		const timer = setTimeout(() => setNow(new Date()), wait);
+		return () => clearTimeout(timer);
+	}, [blocks, now]);
+
+	// Requests and toasts answer long after the render that started them.
+	const latest = useRef({ effect, settings, visible, editing });
+	useLayoutEffect(() => {
+		latest.current = { effect, settings, visible, editing };
+	});
+
+	// ── The list ────────────────────────────────────────────────────────────
+	/** The same presses as in the state, from the moment of the press. */
+	const pressedNow = useRef(pressed);
+	const press = (change: Partial<Pressed>) => {
+		pressedNow.current = { ...pressedNow.current, ...change };
+		setPressed(pressedNow.current);
+	};
+	/** What the server has, as far as this tab knows. */
+	const storedRows = () => qc.getQueryData<Block[]>(listKey) ?? [];
+	/** What the person sees. */
+	const shownRows = () => withPressed(storedRows(), pressedNow.current);
+	/** Puts an answer into the cache. Stops a read on its way, which would put the old list back. */
+	const changeRows = async (change: (rows: Block[]) => Block[]) => {
+		await qc.cancelQueries({ queryKey: listKey });
+		qc.setQueryData<Block[]>(listKey, (rows) => rows && change(rows));
+	};
+	const patchRow = (id: string, patch: Partial<Block>) =>
+		changeRows((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+	/** The list from the server, from a read that starts now. */
+	const readRows = async () => {
+		await qc.cancelQueries({ queryKey: listKey });
+		const rows = await qc.fetchQuery({ ...trpc.blocks.list.queryOptions(), staleTime: 0 });
+		return rows as unknown as Block[];
+	};
+	const refresh = ({ hasRows = false } = {}) => {
+		// Just read: a second read would only be one more that can fail.
+		if (!hasRows) void qc.invalidateQueries({ queryKey: listKey });
+		void qc.invalidateQueries({ queryKey: trpc.blocks.hasDraft.queryKey() });
+	};
+	/**
+	 * One write to the list after the other, each with its answer in the cache before the next
+	 * one starts. So places and orders are always worked out from what the server has.
+	 */
+	const queue = useRef<Promise<unknown>>(Promise.resolve());
+	const write = <T,>(run: () => Promise<T>): Promise<T> => {
+		const answer = queue.current.then(run);
+		queue.current = answer.catch(() => {});
+		return answer;
+	};
 
 	const createBlock = useMutation(trpc.blocks.create.mutationOptions());
 	const updateBlock = useMutation(trpc.blocks.update.mutationOptions());
@@ -170,485 +444,1300 @@ export default function LinksBlocksPage() {
 	const reorderBlocks = useMutation(trpc.blocks.reorder.mutationOptions());
 	const publishAll = useMutation(trpc.blocks.publishAll.mutationOptions());
 
-	const invalidate = useCallback(() => {
-		qc.invalidateQueries({ queryKey: trpc.blocks.list.queryOptions().queryKey });
-		qc.invalidateQueries({ queryKey: trpc.blocks.hasDraft.queryOptions().queryKey });
-	}, [qc]);
+	/** In static mode the first change since the last publish says what is left to do. */
+	const noteUnpublished = (block: Block) => {
+		if (!latest.current.effect.canPublish || block.status === "draft") return;
+		const statusKey = trpc.publication.status.queryKey();
+		if (qc.getQueryData(statusKey)?.hasUnpublishedChanges === true) return;
+		// The answer of the server follows. The next change may come before it.
+		qc.setQueryData(statusKey, (now) => now && { ...now, hasUnpublishedChanges: true });
+		notify.saved("Changes saved", { canPublish: true });
+	};
 
-	const handleAddBlock = async (type: BlockType) => {
-		const id = generateId();
+	// ── Focus ───────────────────────────────────────────────────────────────
+	const { placeFocus, landed } = usePlaceFocus();
+	const root = useRef<HTMLDivElement>(null);
+	const list = useRef<HTMLUListElement>(null);
+	const addButton = useRef<HTMLButtonElement>(null);
+	const emptyHeading = useRef<HTMLHeadingElement>(null);
+	// Not a selector: an imported block's id can hold any character.
+	const rowOf = (id: string) =>
+		Array.from(list.current?.children ?? []).find(
+			(row) => row.getAttribute("data-block-id") === id,
+		);
+	const editButtonOf = (id: string) =>
+		rowOf(id)?.querySelector<HTMLElement>("[data-edit-block]") ?? null;
+	const menuButtonOf = (id: string) =>
+		rowOf(id)?.querySelector<HTMLElement>("[data-block-menu]") ?? null;
+	const switchOf = (id: string) => rowOf(id)?.querySelector<HTMLElement>("[role=switch]") ?? null;
+	const handleOf = (id: string) =>
+		rowOf(id)?.querySelector<HTMLElement>("[data-block-handle]") ?? null;
+	const inPage = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
+	/** The empty page has no Add block. */
+	const addOrHeading = () => addButton.current ?? emptyHeading.current;
+	const allChipOrAdd = () => inPage('[data-filter="all"]') ?? addOrHeading();
+	/**
+	 * Takes a press back after it failed. Focus that is still on the pressed control, or where
+	 * the press sent it, goes to that control, so it can be tried again. The window follows
+	 * only when the focus was in view. A person who went on is left alone.
+	 */
+	const takeBack = (undo: () => void, pressedControl: FindTarget) => {
+		const active = document.activeElement;
+		const isOurs = active !== null && (active === pressedControl() || active === landed.current);
+		const scroll = isOurs && isInWindow(active);
+		// Drawn now: the control must be in its old place before the focus and the window follow.
+		flushSync(undo);
+		if (isOurs) placeFocus(pressedControl, { force: true, scroll });
+	};
+	/** For a row that left the list: the one in its place, else the last, else what stands there instead. */
+	const landing = (id: string, index: number) => {
+		const rows = Array.from(list.current?.children ?? []).filter(
+			(row) => row.getAttribute("data-block-id") !== id,
+		);
+		const row = rows[Math.min(Math.max(index, 0), rows.length - 1)];
+		return (
+			row?.querySelector<HTMLElement>("[data-edit-block]") ??
+			inPage("[data-show-all] button") ??
+			emptyHeading.current ??
+			addButton.current
+		);
+	};
+
+	// ── Filters ─────────────────────────────────────────────────────────────
+	const counts = Object.fromEntries(
+		BLOCK_FILTERS.map(({ id }) => [id, blocks.filter((block) => matchesFilter(block, id)).length]),
+	) as Record<BlockFilter, number>;
+	const chooseFilter = (next: BlockFilter) => {
+		visit.current += 1;
+		setFilter(next);
+		clearAddress();
+	};
+	const showAll = () => {
+		chooseFilter("all");
+		setFindText("");
+	};
+
+	// ── The editor ──────────────────────────────────────────────────────────
+	/** Where the list was when the editor opened. */
+	const opened = useRef({ scrollY: 0, index: 0 });
+	/** A pasted link's title is a guess: selected, so typing replaces it. */
+	const selectsTitle = useRef(false);
+	/** What the unfinished save of each block is writing. The list still has the old values. */
+	const saves = useRef(
+		new Map<string, { data: Partial<Block>; wasReopened: boolean; wasSwitched: boolean }>(),
+	);
+	/** The open block, from the moment of the press. A late callback asks it if it is still meant. */
+	const openId = useRef<string | null>(null);
+	/** Goes up whenever the person opens, leaves or changes something, so a slow add knows it is late. */
+	const visit = useRef(0);
+	useEffect(
+		() => () => {
+			visit.current += 1;
+		},
+		[],
+	);
+
+	/** Only with no block open, or after `requestDiscard("block")` said yes. */
+	const showEditor = (block: Block) => {
+		visit.current += 1;
+		openId.current = block.id;
+		opened.current = {
+			scrollY: window.scrollY,
+			index: visible.findIndex((row) => row.id === block.id),
+		};
+		const sent = saves.current.get(block.id);
+		if (sent) sent.wasReopened = true;
+		setEdits(null);
+		setEditing(sent ? { ...block, ...sent.data } : block);
+	};
+	const openEditor = async (block: Block) => {
+		if (openId.current === block.id) return;
+		if (openId.current !== null && !(await requestDiscard("block"))) return;
+		selectsTitle.current = false;
+		showEditor(block);
+	};
+	const closeEditor = () => {
+		// A sheet calls this after it has slid away. Another block may be open by then.
+		if (!editing || openId.current !== editing.id) return;
+		openId.current = null;
+		const { id } = editing;
+		// A sheet has given focus to its opener, which may be another control or gone.
+		const isOurs =
+			!isLg || isWaiting((active) => !!active.closest("[data-block-editor], [role=alertdialog]"));
+		setEditing(null);
+		setEdits(null);
+		placeFocus(() => editButtonOf(id) ?? landing(id, opened.current.index), { force: isOurs });
+	};
+	// The page is as tall as what it shows: the editor starts at the top, and the list
+	// comes back where it was.
+	const hadPageEditor = useRef(false);
+	useLayoutEffect(() => {
+		if (hasPageEditor === hadPageEditor.current) return;
+		hadPageEditor.current = hasPageEditor;
+		// The editor adds a history entry after this (`useBackToClose`). Stepping back over it
+		// makes the browser restore the scroll position of now, on top of ours.
+		window.history.scrollRestoration = "manual";
+		window.scrollTo({ top: hasPageEditor ? 0 : opened.current.scrollY, behavior: "instant" });
+		const reset = () => {
+			window.history.scrollRestoration = "auto";
+		};
+		const timer = hasPageEditor ? undefined : setTimeout(reset, 500);
+		return () => {
+			clearTimeout(timer);
+			reset();
+		};
+	}, [hasPageEditor]);
+
+	const announceSave = (block: Block) => {
+		const now = latest.current;
+		const facts = blockFacts(block, now.settings);
+		const text = saveResultText({ ...now.effect, audience: "visitors", block: facts });
+		notify.success(text, {
+			id: SAVED_TOAST_ID,
+			action:
+				facts.isDraft && !facts.missing
+					? { label: "Add to page", onClick: () => void addOneToPage(block.id) }
+					: undefined,
+		});
+	};
+
+	const saveBlock = async (
+		data: Partial<Block>,
+		{ changes, base }: BlockSaveRequest,
+	): Promise<BlockSaveResult> => {
+		const from = latest.current.editing;
+		if (!from) return { status: "deleted" };
+		if (Object.keys(changes).length === 0) {
+			const block = asListed(from, shownRows());
+			// A pasted link that needs no edit still gets its next step.
+			if (block.status === "draft") announceSave(block);
+			return { status: "saved", block };
+		}
+		const attempt = { data, wasReopened: false, wasSwitched: false };
+		const atSend = storedRows().find((row) => row.id === from.id);
+		saves.current.set(from.id, attempt);
+		mark([`save:${from.id}`], true);
+		/** Closed and opened again meanwhile: that editor stands on what was sent, not on this. */
+		const standOn = (block: Block) => {
+			if (attempt.wasReopened && openId.current === from.id) setEditing(block);
+		};
+		const stored = async (row: Partial<Block>) => {
+			// Saving doesn't wait for the list's writes. What the list learned since the save was
+			// sent stays. For the rest this answer is the newest: another tab may have changed it.
+			const { isEnabled, status } = { ...from, ...row };
+			await changeRows((rows) =>
+				rows.map((old) => {
+					if (old.id !== from.id) return old;
+					const isSwitchNewer = attempt.wasSwitched || old.isEnabled !== atSend?.isEnabled;
+					return {
+						...old,
+						...row,
+						isEnabled: isSwitchNewer ? old.isEnabled : isEnabled,
+						status: old.status !== atSend?.status ? old.status : status,
+						position: old.position,
+					};
+				}),
+			);
+			// From the list as it is now, with a press on the switch that still waits.
+			const block = asListed({ ...from, ...row }, shownRows());
+			announceSave(block);
+			refresh();
+			standOn(block);
+			return { status: "saved", block } as const;
+		};
 		try {
-			await createBlock.mutateAsync({
-				id,
-				type,
-				title: BLOCK_DEFAULT_TITLE[type] ?? "New Block",
-				position: blocks.length,
-				isEnabled: true,
-				config: JSON.stringify(DEFAULT_BLOCK_CONFIG[type]),
+			const row = await updateBlock.mutateAsync({ id: from.id, ...changes, base } as Parameters<
+				typeof updateBlock.mutateAsync
+			>[0]);
+			return await stored({ ...data, ...(row as unknown as Block) });
+		} catch (error) {
+			if (errorCode(error) === "NOT_FOUND") {
+				refresh();
+				return { status: "deleted" };
+			}
+			if (errorCode(error) !== "CONFLICT") {
+				standOn(from);
+				return { status: "failed", failure: saveFailure(error) };
+			}
+			try {
+				// In the queue: the answer to another write would stop this read.
+				const rows = await write(readRows);
+				const newest = rows.find((row) => row.id === from.id);
+				if (!newest) return { status: "deleted" };
+				// An earlier try did arrive, or both places saved the same.
+				if (!hasBlockEditChanges(newest, { ...newest, ...changes })) return await stored(newest);
+				standOn(newest);
+				return { status: "conflict", newest };
+			} catch (loadError) {
+				standOn(from);
+				return { status: "failed", failure: saveFailure(loadError) };
+			}
+		} finally {
+			saves.current.delete(from.id);
+			mark([`save:${from.id}`], false);
+		}
+	};
+
+	// ── Adding ──────────────────────────────────────────────────────────────
+	/** The picker makes way for the editor, so focus does not go back to "Add block". */
+	const leavesPicker = useRef(false);
+	const openPicker = (first: "paste" | "connect") => {
+		visit.current += 1;
+		leavesPicker.current = false;
+		setPicker(first);
+	};
+	const closePicker = () => {
+		visit.current += 1;
+		setPicker(null);
+	};
+	const closePagePicker = () => {
+		closePicker();
+		addButton.current?.focus();
+	};
+	useBackToClose(picker !== null && !isLg && isLoaded && !isEmpty, closePicker);
+
+	/** Two presses can come before the first one is drawn. */
+	const isAdding = useRef(false);
+	const addBlock = async (source: AddSource, { type, title, url }: NewBlock) => {
+		if (isAdding.current) return;
+		isAdding.current = true;
+		setAdding(source);
+		const from = visit.current;
+		const typed = address;
+		try {
+			const block = await write(async () => {
+				const created = await createBlock.mutateAsync({
+					id: generateId(),
+					type,
+					title: title ?? FIRST_TITLE[type] ?? "",
+					url,
+					position: storedRows().length,
+					isEnabled: true,
+					config: JSON.stringify(DEFAULT_BLOCK_CONFIG[type]),
+				});
+				const row = created as unknown as Block;
+				await changeRows((rows) => withBlock(rows, row));
+				// A move made meanwhile doesn't know the block. It belongs at the end, not behind
+				// the row that was last before the move.
+				const { order } = pressedNow.current;
+				if (order && !order.ids.includes(row.id)) {
+					press({ order: { ...order, ids: [...order.ids, row.id] } });
+				}
+				return row;
 			});
-			invalidate();
-			setNewlyAddedId(id);
-			chooseFilter("all");
-			toast.success("Block added");
-		} catch {
-			toast.error("Failed to add block");
+			refresh();
+			setAddress((text) => (text === typed ? "" : text));
+			notify.success(addedText(type));
+			// The answer opens its block only for a person who waited for it.
+			if (
+				from === visit.current &&
+				openId.current === null &&
+				isWaiting((active) => !!pickerFrame()?.contains(active))
+			) {
+				showAll();
+				leavesPicker.current = true;
+				closePicker();
+				selectsTitle.current = url !== undefined;
+				showEditor(block);
+				opened.current.index = shownRows().length - 1;
+			}
+		} catch (error) {
+			notify.error(
+				isFullPageError(error)
+					? FULL_PAGE
+					: mutationErrorMessage(error, "Couldn't add the block. Try again."),
+			);
+			if (isFullPageError(error)) refresh();
 		}
+		isAdding.current = false;
+		setAdding(null);
 	};
 
-	const handleToggle = async (id: string, isEnabled: boolean) => {
-		try {
-			await toggleEnabled.mutateAsync({ id, isEnabled: !isEnabled });
-			invalidate();
-		} catch {
-			toast.error("Failed to toggle block");
-		}
+	/** `add:{id}`, `copy:{id}` and `save:{id}` of the requests on their way, from the moment of the press. */
+	const [underway, setUnderway] = useState<ReadonlySet<string>>(NOTHING_UNDERWAY);
+	const underwayNow = useRef(underway);
+	const mark = (keys: string[], isOn: boolean) => {
+		const next = new Set(underwayNow.current);
+		for (const key of keys) isOn ? next.add(key) : next.delete(key);
+		underwayNow.current = next;
+		setUnderway(next);
 	};
 
-	// Deleting a block is a hard delete that also cascades its click history
-	// away, so it goes through ConfirmDialog like Inbox does. The Undo toast is
-	// the second net, not the only one.
-	const [pendingDelete, setPendingDelete] = useState<Block | null>(null);
-
-	const performDelete = async (block: Block) => {
-		setPendingDelete(null);
+	const duplicate = async (block: Block) => {
+		const key = `copy:${block.id}`;
+		if (underwayNow.current.has(key)) return;
+		mark([key], true);
+		// The copy may not match the filter. Now, not at the answer: by then it may be another one.
+		showAll();
 		try {
-			await deleteBlock.mutateAsync({ id: block.id });
-			// The row's trash button can delete the block that is open in the
-			// editor; leaving it open would make every Save hit NOT_FOUND. Only
-			// after success, so a failed delete keeps the admin's edits.
-			if (editingBlock?.id === block.id) clearEdit();
-			invalidate();
-			// Undo re-creates the row, so it must carry the status back or a live
-			// block would silently return as unpublished. Clicks are gone either
-			// way — the copy says so rather than claiming a full restore.
-			toast.success("Block deleted", {
-				description: "Click history for this block was deleted with it.",
-				duration: 12_000,
-				action: {
-					label: "Undo",
-					onClick: async () => {
-						try {
-							await createBlock.mutateAsync({
-								id: block.id,
-								type: block.type as BlockType,
-								title: block.title ?? undefined,
-								url: block.url ?? undefined,
-								icon: block.icon ?? undefined,
-								embedType: (block.embedType as EmbedType | null) ?? undefined,
-								embedUrl: block.embedUrl ?? undefined,
-								isEnabled: block.isEnabled,
-								position: block.position,
-								status: block.status,
-								scheduledStart: block.scheduledStart ?? undefined,
-								scheduledEnd: block.scheduledEnd ?? undefined,
-								config: block.config ?? undefined,
-							});
-							invalidate();
-							toast.success("Block restored", {
-								description: "Its click history was not — that data is gone.",
-							});
-						} catch {
-							toast.error("Failed to restore block");
-						}
+			const copy = await write(async () => {
+				// A move before this one may have changed its place.
+				const original = storedRows().find((row) => row.id === block.id) ?? block;
+				const created = await createBlock.mutateAsync({
+					...storedFields(block),
+					id: generateId(),
+					title: block.title ? `${block.title} copy`.slice(0, 200) : undefined,
+					status: "draft",
+					position: original.position + 1,
+				});
+				const row = created as unknown as Block;
+				await changeRows((rows) => withBlock(rows, row));
+				return row;
+			});
+			refresh();
+			const isOurs = (active: Element) =>
+				active === menuButtonOf(block.id) || active.closest("[role=menu]") !== null;
+			if (isWaiting(isOurs) && openId.current === null) {
+				placeFocus(() => editButtonOf(copy.id), { force: true });
+			}
+			notify.success("Copy added as a draft");
+		} catch (error) {
+			notify.error(
+				isFullPageError(error)
+					? FULL_PAGE
+					: mutationErrorMessage(error, "Couldn't duplicate the block. Try again."),
+			);
+		}
+		mark([key], false);
+	};
+
+	const addToPage = async (all: string[]) => {
+		const ids = all.filter((id) => !underwayNow.current.has(`add:${id}`));
+		if (ids.length === 0) return;
+		const keys = ids.map((id) => `add:${id}`);
+		mark(keys, true);
+		const isSent = (row: Block) => ids.includes(row.id);
+		const candidates = storedRows().filter(isSent);
+		try {
+			const { published, skipped, rows } = await write(async () => {
+				const answer = await publishAll.mutateAsync({ ids });
+				// The words and the strip go by the list after it. Null when that can't be read.
+				return { ...answer, rows: await readRows().catch(() => null) };
+			});
+			refresh({ hasRows: rows !== null });
+			const added = rows?.filter((row) => isSent(row) && row.status === "published") ?? [];
+			const { effect: mode, settings: values } = latest.current;
+			const facts = (row: Block) => blockFacts(row, values);
+			const { kind, text } = addResultText({
+				...mode,
+				published,
+				skipped,
+				sent: ids.length,
+				added: added.length > 0 ? added.map(facts) : null,
+				candidates: candidates.map(facts),
+			});
+			notify[kind](text);
+		} catch (error) {
+			notify.error(mutationErrorMessage(error, addDraftsError(ids.length)));
+		}
+		mark(keys, false);
+	};
+	const addOneToPage = async (id: string) => {
+		const index = latest.current.visible.findIndex((row) => row.id === id);
+		await addToPage([id]);
+		// Pressed in a toast: the row that would get focus back may have left the list.
+		placeFocus(() => editButtonOf(id) ?? landing(id, index));
+	};
+
+	// ── Hiding and moving ───────────────────────────────────────────────────
+	const setVisibility = (block: Block, isEnabled: boolean) => {
+		const mine = { isEnabled };
+		const isNewest = () => pressedNow.current.shown.get(block.id) === mine;
+		const drop = () => {
+			const shown = new Map(pressedNow.current.shown);
+			shown.delete(block.id);
+			press({ shown });
+		};
+		press({ shown: new Map(pressedNow.current.shown).set(block.id, mine) });
+		void write(async () => {
+			// Pressed again before this one could go out.
+			if (!isNewest()) return;
+			try {
+				await toggleEnabled.mutateAsync({ id: block.id, isEnabled });
+				await patchRow(block.id, { isEnabled });
+				// Also when a second press put it back to where it was at the save.
+				const saving = saves.current.get(block.id);
+				if (saving) saving.wasSwitched = true;
+				// It may have gone to the page, or got another title, since the press.
+				const now = storedRows().find((row) => row.id === block.id) ?? { ...block, isEnabled };
+				// A later press has its own answer. Until then nothing contradicts the switch.
+				if (isNewest()) {
+					drop();
+					const { effect: mode, settings: values } = latest.current;
+					setStatus(visibilityText(now, isEnabled, mode.mode, blockFacts(now, values)));
+				}
+				noteUnpublished(now);
+			} catch (error) {
+				if (isNewest()) {
+					takeBack(drop, () => switchOf(block.id));
+					const verb = isEnabled ? "show" : "hide";
+					notify.error(mutationErrorMessage(error, `Couldn't ${verb} the block. Try again.`));
+				}
+			}
+			refresh();
+		});
+	};
+
+	const isOrderQueued = useRef(false);
+	const saveOrder = async () => {
+		isOrderQueued.current = false;
+		const { order } = pressedNow.current;
+		if (!order) return;
+		let hasRows = false;
+		const isNewest = () => pressedNow.current.order === order;
+		const places = new Map(storedRows().map((row) => [row.id, row.position]));
+		const kept = order.moves.filter((move) => places.has(move.block.id));
+		// Nothing to send when every moved block was deleted meanwhile.
+		const moved =
+			kept.length > 0
+				? withOrder(storedRows(), order).filter((row) => places.get(row.id) !== row.position)
+				: [];
+		try {
+			if (moved.length > 0) {
+				await reorderBlocks.mutateAsync(moved.map(({ id, position }) => ({ id, position })));
+				// Exactly what the server wrote, also when a read came in between.
+				const sent = new Map(moved.map((row) => [row.id, row.position]));
+				await changeRows((rows) =>
+					rows
+						.map((row) => ({ row, place: sent.get(row.id) ?? row.position }))
+						.sort((a, b) => a.place - b.place)
+						.map(({ row, place }) => (row.position === place ? row : { ...row, position: place })),
+				);
+				const live = kept.find((move) => move.block.status !== "draft");
+				if (live) noteUnpublished(live.block);
+			}
+			// The moves that came later stand behind these, and are all that is left to store.
+			const next = pressedNow.current.order;
+			const left = next?.moves.slice(order.moves.length) ?? [];
+			press({ order: next && left.length > 0 ? { ...next, moves: left } : null });
+			const spoken = order.moves.findLast((move) => move.isSpoken)?.block;
+			// A later one from the menu says where things are when it is stored.
+			if (spoken && !left.some((move) => move.isSpoken)) {
+				const rows = shownRows();
+				const index = rows.findIndex((row) => row.id === spoken.id);
+				const now = rows[index];
+				setStatus(now ? movedText(now, index + 1, rows.length) : goneText(spoken));
+			}
+		} catch (error) {
+			if (isNewest()) {
+				const last = order.moves.at(-1);
+				takeBack(
+					() => press({ order: null }),
+					() => last && (last.isSpoken ? menuButtonOf : handleOf)(last.block.id),
+				);
+				setStatus("");
+				notify.error(mutationErrorMessage(error, "Couldn't save the new order. Try again."));
+			} else {
+				// The next order holds these moves too. It starts from what the server has now.
+				hasRows = (await readRows().catch(() => null)) !== null;
+			}
+		}
+		refresh({ hasRows });
+	};
+	/** Dragging has its own words, from dnd-kit. */
+	const moveTo = (block: Block, to: number, isSpoken = false) => {
+		const shown = shownRows();
+		const from = shown.findIndex((row) => row.id === block.id);
+		if (from === -1 || to < 0 || to >= shown.length || from === to) return;
+		press({
+			order: {
+				ids: arrayMove(shown, from, to).map((row) => row.id),
+				moves: [...(pressedNow.current.order?.moves ?? []), { block, isSpoken }],
+			},
+		});
+		if (isOrderQueued.current) return;
+		isOrderQueued.current = true;
+		void write(saveOrder);
+	};
+	const moveFromMenu = (block: Block, move: BlockMove) => {
+		const shown = shownRows();
+		const from = shown.findIndex((row) => row.id === block.id);
+		const to = { up: from - 1, down: from + 1, top: 0, bottom: shown.length - 1 }[move];
+		moveTo(block, to, true);
+		// Moving the row in the page can drop its focus.
+		placeFocus(() => menuButtonOf(block.id), { force: true });
+	};
+
+	// ── Deleting ────────────────────────────────────────────────────────────
+	const askToDelete = (block: Block) => {
+		setAsked(block);
+		setIsAsking(true);
+	};
+	/** Where the rows that were deleted stood, by id. */
+	const deletedAt = useRef(new Map<string, number>());
+	/** Ends each Undo and Try again that is still on screen. Null when the page has gone. */
+	const offers = useRef<Set<() => void> | null>(null);
+	useEffect(() => {
+		const open = new Set<() => void>();
+		offers.current = open;
+		return () => {
+			offers.current = null;
+			for (const end of open) end();
+		};
+	}, []);
+
+	const restore = async (block: Block) => {
+		try {
+			await write(async () => {
+				const created = await createBlock.mutateAsync({
+					...storedFields(block),
+					id: block.id,
+					status: block.status,
+					position: block.position,
+				});
+				await changeRows((rows) => withBlock(rows, created as unknown as Block));
+			});
+			deletedAt.current.delete(block.id);
+			refresh();
+			setStatus(restoredText(block));
+			noteUnpublished(block);
+		} catch (error) {
+			if (!offers.current) {
+				notify.error(notRestoredText(block));
+				return;
+			}
+			// A new id each time: Sonner is still taking the pressed toast away.
+			const id = generateId();
+			const end = () => notify.dismiss(id);
+			offers.current.add(end);
+			notify.error(
+				isFullPageError(error)
+					? restoreError(block, true)
+					: mutationErrorMessage(error, restoreError(block, false)),
+				{
+					id,
+					retry: () => {
+						// Pressed once, and only while the page is there.
+						if (offers.current?.delete(end)) void restore(block);
 					},
 				},
-			});
-		} catch {
-			toast.error("Failed to delete block");
+			);
 		}
 	};
+	const performDelete = async (block: Block) => {
+		let index = -1;
+		const removed = await write(async () => {
+			const answer = await deleteBlock.mutateAsync({ id: block.id });
+			index = latest.current.visible.findIndex((row) => row.id === block.id);
+			deletedAt.current.set(block.id, index);
+			await changeRows((rows) => rows.filter((row) => row.id !== block.id));
+			return answer.block as unknown as Block | null;
+		});
+		if (openId.current === block.id) {
+			// Its dialog can stand inside the editor's sheet, and goes with it.
+			setIsAsking(false);
+			dropEditor();
+			placeFocus(() => landing(block.id, index), { force: true });
+		}
+		// Undo brings back what the server took out, not what this tab last saw.
+		if (removed) {
+			const text = deletedText(removed, latest.current.effect.canPublish);
+			// The question said "until you leave this page". Whoever has left gets the words only.
+			if (offers.current) offers.current.add(notify.undo(text, () => void restore(removed)));
+			else notify.success(text);
+		} else notify.info(alreadyDeletedText);
+		refresh();
+		// The dialog closes after this, and gives focus to a row that is there.
+		await nextDraw();
+	};
 
-	const hasUnsavedEdit = useMemo(
-		() => hasBlockEditChanges(editingBlock, editingOverrides),
-		[editingBlock, editingOverrides],
-	);
-	useUnsavedChanges(hasUnsavedEdit);
-
-	const clearEdit = useCallback(() => {
-		setEditingBlock(null);
-		setEditingOverrides(null);
+	// ── The address ─────────────────────────────────────────────────────────
+	// The link has asked about unsaved edits already (`useUnsavedChanges`).
+	const dropEditor = useCallback(() => {
+		visit.current += 1;
+		openId.current = null;
+		setEditing(null);
+		setEdits(null);
 	}, []);
-	const closeEdit = useCallback(() => {
-		if (hasUnsavedEdit && !window.confirm("Discard unsaved changes?")) return;
-		clearEdit();
-	}, [clearEdit, hasUnsavedEdit]);
-	const editBlock = useCallback(
-		(block: Block) => {
-			if (block.id === editingBlock?.id) return;
-			if (hasUnsavedEdit && !window.confirm("Discard unsaved changes?")) return;
-			setEditingOverrides(null);
-			setEditingBlock(block);
-		},
-		[editingBlock?.id, hasUnsavedEdit],
-	);
+	const showDrafts = useCallback(() => {
+		dropEditor();
+		setFindText("");
+		setFilter("drafts");
+	}, [dropEditor]);
+	const addContactForm = useCallback(() => {
+		dropEditor();
+		leavesPicker.current = false;
+		setPicker("connect");
+		clearAddress();
+	}, [dropEditor]);
 
-	const handleSaveEdit = async (data: Partial<Block>) => {
-		try {
-			// "" means "cleared" to updateBlockSchema (it becomes null in the row);
-			// only a missing key is "not provided", so null maps to "" here too.
-			await updateBlock.mutateAsync({
-				id: data.id!,
-				title: data.title ?? "",
-				url: data.url ?? "",
-				icon: data.icon ?? "",
-				embedType: (data.embedType as EmbedType | null) ?? "",
-				embedUrl: data.embedUrl ?? "",
-				config: data.config ?? "{}",
-				scheduledStart: data.scheduledStart,
-				scheduledEnd: data.scheduledEnd,
-			});
-			invalidate();
-			clearEdit();
-			toast.success("Block updated");
-		} catch {
-			toast.error("Failed to update block");
-		}
+	// ── Drawing ─────────────────────────────────────────────────────────────
+	const drafts = blocks.filter((block) => block.status === "draft");
+	const ready = drafts.filter((block) => needsText(block) === null);
+	const seeDrafts = () => {
+		const first = drafts.find((block) => needsText(block) !== null) ?? drafts[0];
+		setFilter("drafts");
+		if (first) placeFocus(() => editButtonOf(first.id), { force: true });
+	};
+	/** The ones a press adds: not those on their way already. */
+	const toAdd = ready.filter((block) => !underway.has(`add:${block.id}`));
+	const addReadyDrafts = async () => {
+		setIsAddingDrafts(true);
+		await addToPage(toAdd.map((block) => block.id));
+		setIsAddingDrafts(false);
+		// The button goes when nothing is left for it. The focus stays in the strip while there is one.
+		placeFocus(() => {
+			const unfinished = shownRows().find(
+				(row) => row.status === "draft" && needsText(row) !== null,
+			);
+			return (
+				inPage("[data-see-drafts]") ??
+				(unfinished ? editButtonOf(unfinished.id) : null) ??
+				addOrHeading()
+			);
+		});
 	};
 
-	const handlePublishAll = useCallback(async () => {
-		try {
-			await publishAll.mutateAsync();
-			invalidate();
-			toast.success("New blocks applied");
-		} catch {
-			toast.error("Failed to apply block drafts");
+	// The rows get one function that never changes, so typing elsewhere doesn't draw them again.
+	const actOnRow = (id: string, action: ListAction) => {
+		if (action.kind === "left") {
+			placeFocus(() => landing(id, action.index));
+			return;
 		}
-	}, [publishAll, invalidate]);
+		const block = shownRows().find((row) => row.id === id);
+		if (!block) return;
+		visit.current += 1;
+		landed.current = null;
+		if (action.kind === "edit") void openEditor(block);
+		else if (action.kind === "toggle") setVisibility(block, action.isEnabled);
+		else if (action.kind === "add") void addOneToPage(id);
+		else if (action.kind === "duplicate") void duplicate(block);
+		else if (action.kind === "move") moveFromMenu(block, action.to);
+		else if (action.kind === "drop") moveTo(block, action.to);
+		else askToDelete(block);
+	};
+	const latestAct = useRef(actOnRow);
+	useLayoutEffect(() => {
+		latestAct.current = actOnRow;
+	});
+	const onAction = useCallback(
+		(id: string, action: ListAction) => latestAct.current(id, action),
+		[],
+	);
 
+	const previewBlocks = useMemo<PreviewBlock[] | undefined>(
+		() =>
+			editing && edits
+				? blocks.map((block) =>
+						block.id === editing.id
+							? { ...block, ...edits, id: block.id, position: block.position, type: block.type }
+							: block,
+					)
+				: undefined,
+		[blocks, editing, edits],
+	);
+	const overrides = useMemo(() => ({ blocks: previewBlocks }), [previewBlocks]);
+	usePreviewSlot({ overrides, focusBlockId: editing?.id });
+
+	const editor = editing && (
+		<BlockEditPanel
+			key={editing.id}
+			block={{ ...asListed(editing, blocks), ...edits }}
+			savedBlock={editing}
+			onRebase={(saved) => {
+				// The answer can come after this editor closed or another one opened.
+				if (openId.current === saved.id) setEditing(saved);
+			}}
+			onClose={closeEditor}
+			onChange={setEdits}
+			onSave={saveBlock}
+			onDelete={() => askToDelete(editing)}
+			isSaving={underway.has(`save:${editing.id}`)}
+		/>
+	);
+	const deleteDialog = (
+		<ConfirmDialog
+			open={isAsking}
+			onOpenChange={setIsAsking}
+			subject={asked?.id}
+			title={asked ? deleteTitle(asked) : ""}
+			description={
+				asked ? deleteBody(blockFacts(asListed(asked, blocks), settings), effect.mode) : ""
+			}
+			confirmLabel="Delete block"
+			pendingLabel="Deleting…"
+			variant="destructive"
+			onConfirm={() => (asked ? performDelete(asked) : undefined)}
+			errorMessage={(error) => mutationErrorMessage(error, "Couldn't delete the block. Try again.")}
+			finalFocus={() => {
+				if (!asked) return null;
+				const index = deletedAt.current.get(asked.id);
+				if (index !== undefined) return landing(asked.id, index);
+				// Asked in the editor: back to its own button.
+				return editing ? null : menuButtonOf(asked.id);
+			}}
+		/>
+	);
+	const blockPicker = (
+		<BlockPicker
+			address={address}
+			onAddressChange={setAddress}
+			onAdd={(source, block) => void addBlock(source, block)}
+			adding={adding}
+			isFull={isFull}
+		/>
+	);
+
+	return (
+		<div ref={root}>
+			<Suspense fallback={null}>
+				<AddressSync onDrafts={showDrafts} onAdd={addContactForm} />
+			</Suspense>
+			<p role="status" className="sr-only">
+				<span key={status.count}>{status.text}</span>
+			</p>
+
+			{!isLoaded && <NoList query={blocksQuery} />}
+
+			{isEmpty && !hasPageEditor && (
+				<PagePicker
+					heading="Add your first link"
+					headingRef={emptyHeading}
+					description="Paste an address, or choose another kind of block."
+					focusOn={picker === "connect" ? "connect" : null}
+				>
+					{blockPicker}
+				</PagePicker>
+			)}
+
+			{isLoaded && !isEmpty && (
+				// Kept while the editor is open, so the list comes back as it was.
+				<div hidden={hasPageEditor} className="space-y-4">
+					<div className="space-y-2">
+						<div className="@container/toolbar">
+							<div className="flex flex-col gap-3 @min-[40rem]/toolbar:flex-row @min-[40rem]/toolbar:flex-wrap @min-[40rem]/toolbar:items-center">
+								<Button
+									ref={addButton}
+									variant={picker ? "outline" : "default"}
+									disabled={isFull}
+									focusableWhenDisabled
+									aria-describedby={isFull ? "page-is-full" : undefined}
+									aria-expanded={picker !== null}
+									onClick={() => (picker ? closePicker() : openPicker("paste"))}
+									// Enter held elsewhere repeats here once focus arrives.
+									onKeyDown={(event) => {
+										if (event.repeat && event.key === "Enter") event.preventDefault();
+									}}
+								>
+									<Plus aria-hidden="true" />
+									Add block
+								</Button>
+								{hasFind && <FindField value={findText} onChange={setFindText} />}
+								{(filter !== "all" || counts.drafts + counts.hidden + counts.scheduled > 0) && (
+									<FilterChips
+										filter={filter}
+										counts={counts}
+										onChange={chooseFilter}
+										onFocusedLeave={() => placeFocus(allChipOrAdd)}
+									/>
+								)}
+							</div>
+						</div>
+						{isFull && (
+							<p id="page-is-full" className="text-helper text-muted-foreground">
+								{FULL_PAGE}
+							</p>
+						)}
+						<p
+							role="status"
+							// With no match the list says it.
+							className={
+								isFinding && visible.length > 0 ? "text-helper text-muted-foreground" : "sr-only"
+							}
+						>
+							{isFinding && foundText(visible.length, listText)}
+						</p>
+						{isFiltered && visible.length > 0 && (
+							// Where the handles were. The menu of a row says the same.
+							<p className="text-helper text-muted-foreground">
+								Show all blocks to change the order.
+							</p>
+						)}
+					</div>
+
+					{picker && isLg && (
+						<PagePicker heading="Add a block" focusOn={picker} onClose={closePagePicker}>
+							{blockPicker}
+						</PagePicker>
+					)}
+
+					{drafts.length > 0 && !isFinding && (
+						<DraftsStrip
+							text={draftsText(drafts.length, ready.length, effect.mode)}
+							// Only while the list shows every draft that a press would add.
+							ready={filter === "all" || filter === "drafts" ? toAdd.length : 0}
+							isAdding={isAddingDrafts}
+							onSee={filter === "drafts" ? undefined : seeDrafts}
+							onAdd={() => void addReadyDrafts()}
+							onFocusedLeave={() => placeFocus(addOrHeading)}
+						/>
+					)}
+
+					{visible.length === 0 ? (
+						<div data-show-all="">
+							<EmptyState
+								kind="filtered"
+								title={
+									isFinding
+										? `No blocks match "${listText}".`
+										: (BLOCK_FILTERS.find(({ id }) => id === filter)?.empty ?? "")
+								}
+								action={{
+									label: isFinding ? "Show all blocks" : "Show all",
+									onClick: () => {
+										showAll();
+										placeFocus(allChipOrAdd, { force: true });
+									},
+								}}
+							/>
+						</div>
+					) : (
+						<BlockRows
+							blocks={visible}
+							settings={settings}
+							now={now}
+							isFiltered={isFiltered}
+							isFull={isFull}
+							underway={underway}
+							listRef={list}
+							onAction={onAction}
+						/>
+					)}
+				</div>
+			)}
+
+			{isLoaded && !isEmpty && (
+				<BottomSheet
+					open={picker !== null && !isLg}
+					onOpenChange={(open) => {
+						if (!open) closePicker();
+					}}
+					title="Add a block"
+					// On touch the title: a text field would open the keyboard.
+					initialFocus={() =>
+						picker === "connect" ? contactFormTile() : isTouch() ? sheetTitle() : pasteField()
+					}
+					finalFocus={() => (leavesPicker.current ? false : addButton.current)}
+				>
+					<div className="px-4 pt-4 pb-6">{blockPicker}</div>
+				</BottomSheet>
+			)}
+
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: it only selects the text of the title field, which has the focus */}
+			<div
+				onFocus={({ target }) => {
+					if (!selectsTitle.current || !(target instanceof HTMLInputElement)) return;
+					if (target.id === "edit-title") target.select();
+					selectsTitle.current = false;
+				}}
+			>
+				{editing && !isLg ? (
+					<BlockEditSheet
+						key={editing.id}
+						type={editing.type}
+						overrides={overrides}
+						focusBlockId={editing.id}
+					>
+						{editor}
+						{deleteDialog}
+					</BlockEditSheet>
+				) : (
+					<>
+						{editor}
+						{deleteDialog}
+					</>
+				)}
+			</div>
+		</div>
+	);
+}
+
+const pasteField = () => document.getElementById("paste-link");
+/** The picker with its title and Close: the card in the page, or the sheet. */
+const pickerFrame = () =>
+	document.querySelector("[data-block-picker]")?.closest("[role=group], [role=dialog]");
+function sheetTitle() {
+	const title = document.querySelector<HTMLElement>('[data-slot="bottom-sheet"] h2');
+	title?.setAttribute("tabindex", "-1");
+	return title;
+}
+const contactFormTile = () => document.querySelector<HTMLElement>('[data-block-type="connect"]');
+
+const foundText = (count: number, text: string) => {
+	if (count === 0) return `No blocks match "${text}".`;
+	return count === 1 ? "1 block found" : `${count} blocks found`;
+};
+
+/** Before the first list: the wait, or why it did not come. */
+function NoList({
+	query,
+}: {
+	query: { isError: boolean; isFetching: boolean; refetch: () => unknown };
+}) {
+	// The query forgets its error while it tries again. The message and its button stay.
+	const [hasFailed, setHasFailed] = useState(query.isError);
+	if (query.isError && !hasFailed) setHasFailed(true);
+	if (hasFailed) {
+		return (
+			<LoadError
+				size="page"
+				title="Couldn't load your blocks. Check your connection and try again."
+				onRetry={() => void query.refetch()}
+				isRetrying={query.isFetching}
+			/>
+		);
+	}
+	return (
+		<LoadingRegion label="Loading blocks…">
+			<div className="space-y-4">
+				<Skeleton className="h-(--control-height) w-32" />
+				<SkeletonRows rows={5} variant="panel" />
+			</div>
+		</LoadingRegion>
+	);
+}
+
+/** The picker as a part of the page: under "Add block", or alone on an empty page. */
+function PagePicker({
+	heading,
+	headingRef,
+	description,
+	focusOn,
+	onClose,
+	children,
+}: {
+	heading: string;
+	headingRef?: RefObject<HTMLHeadingElement | null>;
+	description?: string;
+	/** What gets the focus now. Null leaves it alone. */
+	focusOn: "paste" | "connect" | null;
+	/** Without it there is no Close, and Escape does nothing. */
+	onClose?: () => void;
+	children: ReactNode;
+}) {
+	const id = useId();
+	const ownRef = useRef<HTMLHeadingElement>(null);
+	const title = headingRef ?? ownRef;
+	useEffect(() => {
+		if (focusOn === "connect") contactFormTile()?.focus();
+		// On touch a text field would open the keyboard.
+		if (focusOn === "paste") (isTouch() ? title.current : pasteField())?.focus();
+	}, [focusOn, title]);
+	return (
+		<Card
+			role="group"
+			aria-labelledby={id}
+			onKeyDown={(event) => {
+				if (event.key !== "Escape" || event.defaultPrevented || !onClose) return;
+				event.preventDefault();
+				onClose();
+			}}
+		>
+			<CardContent className="space-y-4">
+				<div className="flex items-start justify-between gap-2">
+					<div className="min-w-0 space-y-1">
+						<h2
+							ref={title}
+							id={id}
+							tabIndex={-1}
+							className="w-fit rounded-sm font-display text-heading focus-ring"
+						>
+							{heading}
+						</h2>
+						{description && <p className="text-ui text-muted-foreground">{description}</p>}
+					</div>
+					{onClose && (
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label="Close"
+							onClick={onClose}
+							className="-my-1.5 -me-2"
+						>
+							<X aria-hidden="true" />
+						</Button>
+					)}
+				</div>
+				{children}
+			</CardContent>
+		</Card>
+	);
+}
+
+function FindField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+	return (
+		<InputGroup className="@min-[40rem]/toolbar:w-56">
+			<InputGroupAddon>
+				<Search aria-hidden="true" />
+			</InputGroupAddon>
+			<InputGroupInput
+				type="search"
+				aria-label="Find a block"
+				placeholder="Find a block"
+				autoComplete="off"
+				dir="auto"
+				value={value}
+				onChange={(event) => onChange(event.target.value)}
+				onKeyDown={(event) => {
+					if (event.key !== "Escape" || !value) return;
+					event.preventDefault();
+					onChange("");
+				}}
+			/>
+		</InputGroup>
+	);
+}
+
+function FilterChips({
+	filter,
+	counts,
+	onChange,
+	onFocusedLeave,
+}: {
+	filter: BlockFilter;
+	counts: Record<BlockFilter, number>;
+	onChange: (filter: BlockFilter) => void;
+	/** The chip with the focus went away, alone or with all of them. */
+	onFocusedLeave: () => void;
+}) {
+	return (
+		<ToggleGroup
+			aria-label="Filter blocks"
+			required
+			value={[filter]}
+			onValueChange={([next]) => next && onChange(next as BlockFilter)}
+			className="w-full flex-wrap @min-[40rem]/toolbar:ms-auto @min-[40rem]/toolbar:w-auto"
+		>
+			{BLOCK_FILTERS.filter(({ id }) => id === "all" || id === filter || counts[id] > 0).map(
+				({ id, label }) => (
+					<FilterChip
+						key={id}
+						id={id}
+						label={label}
+						count={counts[id]}
+						onFocusedLeave={onFocusedLeave}
+					/>
+				),
+			)}
+		</ToggleGroup>
+	);
+}
+
+function FilterChip({
+	id,
+	label,
+	count,
+	onFocusedLeave,
+}: {
+	id: BlockFilter;
+	label: string;
+	count: number;
+	onFocusedLeave: () => void;
+}) {
+	const chip = useRef<HTMLButtonElement>(null);
+	useFocusedLeave(chip, onFocusedLeave);
+	return (
+		<ToggleGroupItem ref={chip} value={id} data-filter={id}>
+			<span>
+				{label}
+				<span className="sr-only">, </span>
+			</span>
+			<span className="text-caption tabular-nums">{count}</span>
+		</ToggleGroupItem>
+	);
+}
+
+/** Drafts are easy to forget: how many there are, and one step to add the finished ones. */
+function DraftsStrip({
+	text,
+	ready,
+	isAdding,
+	onSee,
+	onAdd,
+	onFocusedLeave,
+}: {
+	text: string;
+	ready: number;
+	isAdding: boolean;
+	onSee?: () => void;
+	onAdd: () => void;
+	onFocusedLeave: () => void;
+}) {
+	const box = useRef<HTMLDivElement>(null);
+	useFocusedLeave(box, onFocusedLeave);
+	const isSlow = !useBusyLock(isAdding) && isAdding;
+	// With large text on a phone a button is as wide as the strip, and its words wrap.
+	const wraps =
+		"@max-[18rem]/strip:h-auto @max-[18rem]/strip:min-h-(--control-height) @max-[18rem]/strip:shrink @max-[18rem]/strip:py-2 @max-[18rem]/strip:whitespace-normal";
+	return (
+		<div
+			ref={box}
+			className="@container/strip rounded-lg border border-border bg-surface-2 px-4 py-2"
+		>
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+				<div className="min-w-0 flex-auto text-ui">
+					<p>{text}</p>
+					<p role="status" className={isSlow ? "text-helper text-muted-foreground" : "sr-only"}>
+						{isSlow && SLOW}
+					</p>
+				</div>
+				<div className="ms-auto flex flex-wrap justify-end gap-2 @max-[18rem]/strip:ms-0 @max-[18rem]/strip:w-full @max-[18rem]/strip:flex-col @max-[18rem]/strip:items-stretch">
+					{onSee && (
+						<Button variant="ghost" onClick={onSee} data-see-drafts="" className={wraps}>
+							See drafts
+						</Button>
+					)}
+					{(ready > 0 || isAdding) && (
+						<Button
+							variant="outline"
+							loading={isAdding}
+							loadingText="Adding…"
+							onClick={onAdd}
+							className={wraps}
+						>
+							{addDraftsLabel(ready)}
+						</Button>
+					)}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+/** What a row, or the list around it, tells the page. */
+type ListAction =
+	| BlockRowAction
+	| { kind: "drop"; to: number }
+	/** The row left the list with the focus in it. */
+	| { kind: "left"; index: number };
+
+function RowSlot({
+	id,
+	onFocusedLeave,
+	children,
+}: {
+	id: string;
+	onFocusedLeave: () => void;
+	children: ReactNode;
+}) {
+	const slot = useRef<HTMLLIElement>(null);
+	useFocusedLeave(slot, onFocusedLeave);
+	return (
+		<li ref={slot} data-block-id={id}>
+			{children}
+		</li>
+	);
+}
+
+/**
+ * The list in its frame, with dragging by mouse, touch and keyboard. Drawn again only when
+ * something in it changes: with hundreds of rows a key typed elsewhere would wait for it.
+ */
+const BlockRows = memo(function BlockRows({
+	blocks,
+	settings,
+	now,
+	isFiltered,
+	isFull,
+	underway,
+	listRef,
+	onAction,
+}: {
+	blocks: Block[];
+	settings: Settings | undefined;
+	now: Date;
+	isFiltered: boolean;
+	isFull: boolean;
+	underway: ReadonlySet<string>;
+	listRef: RefObject<HTMLUListElement | null>;
+	onAction: (id: string, action: ListAction) => void;
+}) {
+	const [dragged, setDragged] = useState<string | null>(null);
 	const sensors = useSensors(
 		useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
 		useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
 		useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
 		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
 	);
-
-	const handleDragStart = (event: DragStartEvent) => setActiveId(event.active.id as string);
-
-	// Optimistic: the cache takes the new order before the request goes out,
-	// so the row doesn't snap back on drop and a quick second drag starts from
-	// the order the admin sees (not a stale one it would silently undo).
-	const handleDragEnd = async (event: DragEndEvent) => {
-		const { active, over } = event;
-		setActiveId(null);
-		if (!over || active.id === over.id) return;
-		const listKey = trpc.blocks.list.queryKey();
-		await qc.cancelQueries({ queryKey: listKey });
-		const prev = qc.getQueryData(listKey);
-		if (!prev) return;
-		const oldIndex = prev.findIndex((b) => b.id === active.id);
-		const newIndex = prev.findIndex((b) => b.id === over.id);
-		if (oldIndex === -1 || newIndex === -1) return;
-		const next = arrayMove(prev, oldIndex, newIndex).map((b, i) => ({ ...b, position: i }));
-		qc.setQueryData(listKey, next);
-		// Only the rows between the two indexes change position — at most
-		// |old - new| + 1 of them. That holds only while the stored positions
-		// are 0..n-1; after a delete leaves a gap, send every row once so the
-		// positions are renumbered (a page holds at most MAX_BLOCKS).
-		const contiguous = prev.every((b, i) => b.position === i);
-		const changed = contiguous
-			? next.slice(Math.min(oldIndex, newIndex), Math.max(oldIndex, newIndex) + 1)
-			: next;
-		try {
-			await reorderBlocks.mutateAsync(changed.map((b) => ({ id: b.id, position: b.position })));
-		} catch {
-			qc.setQueryData(listKey, prev);
-			toast.error("Failed to reorder");
-		} finally {
-			// Refetch once the last in-flight reorder settles; an earlier one
-			// landing first would briefly show its intermediate order.
-			if (qc.isMutating({ mutationKey: trpc.blocks.reorder.mutationKey() }) === 0) invalidate();
-		}
-	};
-
-	// Keyboard/screen-reader reordering speaks block titles and positions, not
-	// the UUIDs dnd-kit announces by default.
-	const blockLabel = (id: UniqueIdentifier) => {
-		const block = blocks.find((b) => b.id === id);
-		if (!block) return "Block";
-		return block.title || BLOCK_TYPES.find((t) => t.type === block.type)?.label || "Untitled block";
-	};
-	// Positions are counted in the list the admin sees (a filter shows a subset).
-	const visibleBlocks =
-		filter === "drafts"
-			? blocks.filter((b) => b.status === "draft")
-			: filter === "hidden"
-				? blocks.filter((b) => !b.isEnabled)
-				: blocks;
-	const positionOf = (id: UniqueIdentifier) => visibleBlocks.findIndex((b) => b.id === id) + 1;
-	const ofTotal = visibleBlocks.length;
-	const announcements: Announcements = {
-		onDragStart: ({ active }) =>
-			`Picked up ${blockLabel(active.id)}, position ${positionOf(active.id)} of ${ofTotal}.`,
-		onDragOver: ({ active, over }) =>
-			over
-				? `${blockLabel(active.id)} moved to position ${positionOf(over.id)} of ${ofTotal}.`
-				: `${blockLabel(active.id)} is no longer over the list.`,
-		onDragEnd: ({ active, over }) =>
-			over
-				? `${blockLabel(active.id)} dropped at position ${positionOf(over.id)} of ${ofTotal}.`
-				: `${blockLabel(active.id)} dropped. The order is unchanged.`,
-		onDragCancel: ({ active }) =>
-			`Reordering cancelled. ${blockLabel(active.id)} stays at position ${positionOf(active.id)}.`,
-	};
-
-	// While a block is being edited, the preview shows the enabled blocks with
-	// the in-progress edits applied; otherwise PagePreview reads blocks itself.
-	const previewBlocks = useMemo<PreviewBlock[] | undefined>(() => {
-		if (!editingOverrides) return undefined;
-		return blocks
-			.filter((b) => b.isEnabled)
-			.map((b) =>
-				b.id === editingOverrides.id
-					? { ...b, ...editingOverrides, position: b.position, type: b.type }
-					: b,
-			);
-	}, [blocks, editingOverrides]);
-
-	const editPanel = editingBlock ? (
-		<BlockEditPanel
-			key={editingBlock.id}
-			block={editingBlock}
-			onClose={closeEdit}
-			onChange={setEditingOverrides}
-			onSave={handleSaveEdit}
-			onDelete={() => {
-				const b = editingBlock;
-				clearEdit();
-				setPendingDelete(b);
-			}}
-			isSaving={updateBlock.isPending}
-		/>
-	) : null;
-
-	// Shell-owned preview column (≥lg) + FAB/sheet (<lg). The panel is only
-	// handed over at lg+; below that the page-owned Sheet renders it.
-	usePreviewSlot({
-		overrides: { blocks: previewBlocks },
-		panel: isLg && editPanel ? editPanel : undefined,
-	});
-
-	const activeBlock = activeId ? blocks.find((b) => b.id === activeId) : null;
-	const draftCount = blocks.filter((b) => b.status === "draft").length;
-	const hiddenCount = blocks.filter((b) => !b.isEnabled).length;
-	const countFor = (f: Filter) =>
-		f === "drafts" ? draftCount : f === "hidden" ? hiddenCount : blocks.length;
-
-	return (
-		<div className="space-y-4">
-			<Suspense fallback={null}>
-				<DraftsFilterSync onDrafts={showDrafts} />
-			</Suspense>
-			{/* Applying drafts changes their content status only; static publication
-			    remains a separate action in the shell header. */}
-			<div className="flex flex-wrap items-center gap-2">
-				<ToggleGroup
-					aria-label="Filter blocks"
-					value={[filter]}
-					// Base UI reports the whole pressed set; single-select still lets
-					// you un-press the active chip, which would clear the view — so an
-					// empty selection keeps the current filter.
-					onValueChange={(next) => {
-						const picked = next[0] as Filter | undefined;
-						if (picked) chooseFilter(picked);
-					}}
-					className="min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
-				>
-					{FILTERS.map((f) => (
-						<ToggleGroupItem
-							key={f.id}
-							value={f.id}
-							className="h-11 gap-1.5 rounded-full border border-transparent px-3 text-xs font-medium text-muted-foreground hover:bg-transparent aria-pressed:border-border aria-pressed:bg-surface-2 aria-pressed:text-foreground md:h-8"
-						>
-							{f.label}
-							<span className="font-mono text-micro tabular-nums text-muted-foreground">
-								{countFor(f.id)}
-							</span>
-						</ToggleGroupItem>
-					))}
-				</ToggleGroup>
-				<Button
-					size="sm"
-					disabled={!hasDrafts || publishAll.isPending}
-					onClick={handlePublishAll}
-					className="ml-auto shrink-0 gap-2"
-				>
-					{publishAll.isPending ? (
-						<>
-							<Loader2 className="h-3.5 w-3.5 animate-spin" />
-							Applying…
-						</>
-					) : (
-						<>
-							<Check className="h-3.5 w-3.5" />
-							{draftCount > 0 ? `Apply ${draftCount} new` : "No block drafts"}
-						</>
-					)}
-				</Button>
-			</div>
-
-			<DndContext
-				sensors={sensors}
-				collisionDetection={closestCenter}
-				modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-				measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-				accessibility={{ announcements, screenReaderInstructions: SCREEN_READER_INSTRUCTIONS }}
-				onDragStart={handleDragStart}
-				onDragEnd={handleDragEnd}
-			>
-				{blocksQuery.isLoading ? (
-					<div className="flex flex-col gap-2">
-						<SkeletonRows count={4} />
-					</div>
-				) : blocksQuery.isError ? (
-					<div className="rounded-lg border border-border py-8 text-center">
-						<p className="text-sm text-destructive">
-							Failed to load blocks — your page may be out of date
-						</p>
-						<Button
-							variant="outline"
-							size="sm"
-							className="mt-2"
-							onClick={() => blocksQuery.refetch()}
-						>
-							Retry
-						</Button>
-					</div>
-				) : blocks.length === 0 ? (
-					<EmptyState
-						icon={Blocks}
-						title="No blocks yet"
-						description="Add your first block below to start building your page"
-					/>
-				) : visibleBlocks.length === 0 ? (
-					<p className="py-8 text-center text-xs text-muted-foreground">
-						{filter === "drafts" ? "No block drafts" : "No hidden blocks"}
-					</p>
-				) : (
-					<SortableContext
-						items={visibleBlocks.map((b) => b.id)}
-						strategy={verticalListSortingStrategy}
-					>
-						{/* One bordered panel; the rows are flat and divided, never individually rounded. */}
-						<div className="overflow-hidden rounded-lg border border-border bg-card shadow-surface">
-							<ul className="divide-y divide-border" aria-label="Page blocks">
-								{visibleBlocks.map((block) => (
-									<li key={block.id} data-block-id={block.id}>
-										<BlockRow
-											block={block}
-											onToggle={() => handleToggle(block.id, block.isEnabled)}
-											onEdit={() => editBlock(block)}
-											onDelete={() => setPendingDelete(block)}
-											accent={editingBlock?.id === block.id}
-											featureHidden={isFeatureHidden(block.type)}
-										/>
-									</li>
-								))}
-							</ul>
-						</div>
-					</SortableContext>
-				)}
-
-				<DragOverlay dropAnimation={dropAnimation}>
-					{activeBlock && (
-						<div className="pointer-events-none overflow-hidden rotate-[0.5deg] rounded-lg border border-border bg-card shadow-card ring-2 ring-primary/30">
-							<BlockRow
-								block={activeBlock}
-								onToggle={() => {}}
-								onEdit={() => {}}
-								onDelete={() => {}}
-								featureHidden={isFeatureHidden(activeBlock.type)}
-							/>
-						</div>
-					)}
-				</DragOverlay>
-			</DndContext>
-
-			{/* Single + Add block CTA with the flat type picker under it */}
-			<div className="space-y-2">
-				<Button
-					variant="outline"
-					type="button"
-					onClick={() => setShowPicker(!showPicker)}
-					aria-expanded={showPicker}
-					className={cn(
-						"min-h-12 w-full gap-2 border-dashed text-sm",
-						showPicker
-							? "border-primary/40 bg-primary/5 text-primary"
-							: "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground",
-					)}
-				>
-					<Plus className={cn("h-4 w-4", showPicker && "rotate-45")} />
-					{showPicker ? "Cancel" : "Add block"}
-				</Button>
-
-				{showPicker && (
-					<div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-						{BLOCK_TYPES.map((item) => (
-							<button
-								key={item.type}
-								type="button"
-								onClick={() => {
-									handleAddBlock(item.type);
-									setShowPicker(false);
-								}}
-								className="group/picker flex flex-col items-start gap-2 rounded-lg border border-border bg-card p-3 text-left transition-colors hover:border-primary/30 hover:bg-primary/5"
-							>
-								<div
-									className={cn(
-										"flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
-										TYPE_CHIP,
-									)}
-								>
-									<item.icon className="h-4 w-4" />
-								</div>
-								<div>
-									<div className="text-sm font-medium transition-colors group-hover/picker:text-foreground">
-										{item.label}
-									</div>
-									<div className="mt-0.5 text-micro leading-tight text-muted-foreground">
-										{item.description}
-									</div>
-								</div>
-							</button>
-						))}
-					</div>
-				)}
-			</div>
-
-			{/* Below lg the edit panel is a full-screen bottom sheet (hidden at ≥lg
-			    by `breakpoint`, which is the correct usage of that prop). */}
-			{editPanel && (
-				<BottomSheet
-					open={!isLg}
-					onOpenChange={(open) => {
-						if (!open) closeEdit();
-					}}
-					ariaLabel="Edit block"
-					breakpoint="lg"
-					className="h-[90vh] max-h-none bg-card"
-					scrollBody={false}
-				>
-					{editPanel}
-				</BottomSheet>
-			)}
-
-			<ConfirmDialog
-				open={pendingDelete !== null}
-				onOpenChange={(open) => {
-					if (!open) setPendingDelete(null);
-				}}
-				title="Delete block"
-				description={
-					pendingDelete
-						? `"${pendingDelete.title || BLOCK_TYPES.find((t) => t.type === pendingDelete.type)?.label || "This block"}" and its click history will be deleted. Undo restores the block, but not the history.`
-						: ""
-				}
-				confirmLabel="Delete"
-				isPending={deleteBlock.isPending}
-				onConfirm={() => {
-					if (pendingDelete) void performDelete(pendingDelete);
-				}}
-			/>
-		</div>
+	// Keeps a dragged row inside the list. dnd-kit's restrictToParentElement would
+	// measure the row's own <li>, which pins the row to its slot.
+	const restrictToList = useCallback<Modifier>(
+		({ transform, draggingNodeRect }) => {
+			const box = listRef.current?.getBoundingClientRect();
+			if (!box || !draggingNodeRect) return transform;
+			const min = box.top - draggingNodeRect.top;
+			const max = box.bottom - draggingNodeRect.bottom;
+			return { ...transform, y: Math.min(Math.max(transform.y, min), max) };
+		},
+		[listRef],
 	);
-}
+	const announcements = useMemo(() => {
+		const indexOf = (id: UniqueIdentifier) => blocks.findIndex((block) => block.id === id);
+		return dragAnnouncements(
+			(id) => {
+				const block = blocks[indexOf(id)];
+				return block ? blockName(block) : "Block";
+			},
+			(id) => `position ${indexOf(id) + 1} of ${blocks.length}`,
+		);
+	}, [blocks]);
+	const draggedBlock = blocks.find((block) => block.id === dragged);
+	return (
+		<DndContext
+			sensors={sensors}
+			collisionDetection={closestCenter}
+			modifiers={[restrictToVerticalAxis, restrictToList]}
+			measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+			accessibility={{ announcements, screenReaderInstructions: SCREEN_READER_INSTRUCTIONS }}
+			onDragStart={({ active }) => setDragged(String(active.id))}
+			onDragCancel={() => setDragged(null)}
+			onDragEnd={({ active, over }: DragEndEvent) => {
+				setDragged(null);
+				if (!over || over.id === active.id) return;
+				const to = blocks.findIndex((block) => block.id === over.id);
+				onAction(String(active.id), { kind: "drop", to });
+			}}
+		>
+			<SortableContext
+				items={blocks.map((block) => block.id)}
+				strategy={verticalListSortingStrategy}
+			>
+				<div className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
+					<ul ref={listRef} aria-label="Page blocks">
+						{blocks.map((block, index) => (
+							<RowSlot
+								key={block.id}
+								id={block.id}
+								onFocusedLeave={() => onAction(block.id, { kind: "left", index })}
+							>
+								<BlockRow
+									block={block}
+									settings={settings}
+									now={now}
+									isFirst={index === 0}
+									isLast={index === blocks.length - 1}
+									isFiltered={isFiltered}
+									isFull={isFull}
+									isAdding={underway.has(`add:${block.id}`)}
+									isCopying={underway.has(`copy:${block.id}`)}
+									onAction={onAction}
+								/>
+							</RowSlot>
+						))}
+					</ul>
+				</div>
+			</SortableContext>
+			<DragOverlay
+				dropAnimation={
+					prefersReducedMotion() ? null : { duration: 180, easing: "cubic-bezier(0, 0, 0.2, 1)" }
+				}
+			>
+				{draggedBlock && (
+					<div className="overflow-hidden rounded-lg border border-border bg-card shadow-overlay dark:border-input-border">
+						<BlockRowCopy block={draggedBlock} settings={settings} now={now} />
+					</div>
+				)}
+			</DragOverlay>
+		</DndContext>
+	);
+});

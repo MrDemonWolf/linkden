@@ -1,8 +1,6 @@
-"use client";
-
 import { safeHttpUrl, safeImageSrc } from "@/lib/safe-url";
-import { usePreview } from "./preview-context";
-import type { ThemeColors } from "./public-page";
+import { palette } from "./page-colors";
+import { ownerWords } from "./page-direction";
 
 interface ImageBlockProps {
 	block: {
@@ -11,8 +9,8 @@ interface ImageBlockProps {
 		url: string | null;
 	};
 	config: Record<string, unknown>;
-	colorMode: "light" | "dark";
-	themeColors: ThemeColors;
+	/** The page's first block: its picture loads at once. */
+	eager?: boolean;
 }
 
 const aspectRatios: Record<string, string> = {
@@ -21,37 +19,51 @@ const aspectRatios: Record<string, string> = {
 	"4:5": "4 / 5",
 };
 
-export function ImageBlock({ block, config, themeColors }: ImageBlockProps) {
-	const { isPreview } = usePreview();
+const pixelSize = (value: unknown): number | undefined =>
+	typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined;
+
+const words = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+export function ImageBlock({ block, config, eager }: ImageBlockProps) {
 	const src = safeImageSrc(config.src);
 	if (!src) return null;
 	const href = safeHttpUrl(block.url);
-	const alt = (config.alt as string) || block.title || "";
-	const caption = config.caption as string | undefined;
+	const caption = words(config.caption);
+	const described = words(config.alt) || words(block.title);
+	const alt = described || (href ? "" : "Picture with no description");
 	const aspectRatio =
 		typeof config.aspect === "string" && Object.hasOwn(aspectRatios, config.aspect)
 			? aspectRatios[config.aspect]
 			: undefined;
+	// Reserve the image's box before it loads, so the blocks below don't jump:
+	// its own size when the upload recorded one, else a common ratio that the
+	// loaded image's real ratio replaces. A failed image keeps no empty box:
+	// the inline page script marks it, and `aspect-auto!` beats both.
+	const width = pixelSize(config.width);
+	const height = pixelSize(config.height);
+	const reservedRatio = aspectRatio || (width && height) ? undefined : "auto 4 / 3";
 	const fit = config.fit === "cover" ? "cover" : "contain";
 	// A link whose only content is an image is named by its alt text; without
 	// one, name it from the caption or the destination host (WCAG 2.4.4).
-	const linkLabel = href && !alt ? caption || `Open ${new URL(href).hostname}` : undefined;
+	const linkName = href && !alt && ownerWords(caption, `Open ${new URL(href).hostname}`);
 
 	const picture = (
 		<span
 			className="relative block min-w-0 w-full overflow-hidden rounded-xl border shadow-card"
-			style={{
-				borderColor: themeColors.border,
-				backgroundColor: themeColors.card,
-				aspectRatio,
-			}}
+			style={{ borderColor: palette.border, backgroundColor: palette.card, aspectRatio }}
 		>
 			<img
+				key={src}
 				src={src}
 				alt={alt}
-				loading="lazy"
-				className={aspectRatio ? "absolute inset-0 block h-full w-full" : "block h-auto w-full"}
-				style={{ objectFit: fit }}
+				lang={alt && !described ? "en" : undefined}
+				width={height && width}
+				height={width && height}
+				loading={eager ? undefined : "lazy"}
+				data-ld-img=""
+				suppressHydrationWarning
+				className={`data-ld-failed:aspect-auto! ${aspectRatio ? "absolute inset-0 block h-full w-full" : "block h-auto w-full"}`}
+				style={{ objectFit: fit, aspectRatio: reservedRatio }}
 			/>
 		</span>
 	);
@@ -63,20 +75,24 @@ export function ImageBlock({ block, config, themeColors }: ImageBlockProps) {
 					href={href}
 					target="_blank"
 					rel="noopener noreferrer"
-					aria-label={linkLabel}
-					onClick={(e) => {
-						if (isPreview) e.preventDefault();
-					}}
 					className="block rounded-xl transition-transform duration-[220ms] ease-out hover:-translate-y-px active:scale-[.985] focus-visible:outline-2 focus-visible:outline-offset-2"
-					style={{ outlineColor: themeColors.primary }}
+					style={{ outlineColor: palette.ring }}
 				>
 					{picture}
+					{linkName && <span className="sr-only" {...linkName} />}
+					<span className="sr-only" lang="en">
+						{" (opens in new tab)"}
+					</span>
 				</a>
 			) : (
 				picture
 			)}
 			{caption && (
-				<figcaption className="mt-2 text-center text-small" style={{ color: themeColors.mutedFg }}>
+				<figcaption
+					className="mt-2 text-center text-small"
+					style={{ color: palette.mutedFg }}
+					dir="auto"
+				>
 					{caption}
 				</figcaption>
 			)}

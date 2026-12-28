@@ -4,18 +4,18 @@ import { emailErrors } from "@/components/admin/settings/email-section";
 
 export type DeliveryMode = (typeof CONTACT_DELIVERY_MODES)[number];
 
-const DELIVERY_LABELS: Record<DeliveryMode, string> = {
-	database: "Inbox only",
-	email: "Email only",
-	both: "Inbox and email",
+const DELIVERY: Record<DeliveryMode, { label: string; description: string }> = {
+	database: { label: "Inbox only", description: "No email is sent" },
+	both: { label: "Inbox and email", description: "An email for each message, and a copy here" },
+	email: { label: "Email only", description: "Not kept in your Inbox once the email is sent" },
 };
 
-// Safe default first; the Record keeps every registry mode ranked and labelled.
+// Safe default first; the Record keeps every registry mode ranked and worded.
 const DELIVERY_RANK: Record<DeliveryMode, number> = { database: 0, both: 1, email: 2 };
 
 export const DELIVERY_ITEMS = [...CONTACT_DELIVERY_MODES]
 	.sort((a, b) => DELIVERY_RANK[a] - DELIVERY_RANK[b])
-	.map((value) => ({ value, label: DELIVERY_LABELS[value] }));
+	.map((value) => ({ value, ...DELIVERY[value] }));
 
 export function isDeliveryMode(v: string | undefined): v is DeliveryMode {
 	return (CONTACT_DELIVERY_MODES as readonly string[]).includes(v ?? "");
@@ -45,11 +45,10 @@ export const serialize = (s: EmailState): Array<{ key: SettingKey; value: string
 
 export const validate = (s: EmailState): Record<string, string> => {
 	const errors = emailErrors(s);
-	// Without a key + sender no email can go out (submitContact then keeps the
+	// Without a key and a from address no email can go out (submitContact then keeps the
 	// message in the Inbox), so an email mode would save and silently do nothing.
 	if (s.contactDelivery !== "database" && (!s.emailApiKey || !s.emailFrom.trim())) {
-		errors.contactDelivery =
-			"Email delivery needs an API key and a sender address — or keep messages in the Inbox";
+		errors.contactDelivery = "Add an API key and from address above, or choose Inbox only.";
 	}
 	return errors;
 };

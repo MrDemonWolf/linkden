@@ -1,107 +1,71 @@
-"use client";
-
-import { getPresetById } from "@linkden/ui/banner-presets";
-import type { PageLayout } from "@linkden/validators/settings-registry";
+import type { ReactNode } from "react";
 import { liveCustomCss, previewCustomCss } from "@/lib/custom-css";
+import { safeImageSrc } from "@/lib/safe-url";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./avatar";
-import type { ResolvedBlockIcon } from "./block-icon";
 import { ConnectBlock } from "./connect-block";
-import { openConsentPreferences } from "./consent-banner";
+import { ConsentLoader } from "./consent-loader";
+import { consentOffered } from "./consent-store";
 import { DividerBlock } from "./divider-block";
-import { EmbedBlock } from "./embed-block";
+import { EmbedBlock, showsEmbedTitle } from "./embed-block";
 import { FooterActions } from "./footer-actions";
 import { HeaderBlock } from "./header-block";
 import { ImageBlock } from "./image-block";
 import { LinkBlock } from "./link-block";
 import { LocationBlock } from "./location-block";
-import { usePreview } from "./preview-context";
-import { type PrivacyNotice, PrivacyNoticeLink, resolvePrivacyNotice } from "./privacy-notice";
+import { palette } from "./page-colors";
+import type { PageData, RenderIcon } from "./page-data";
+import { english, ownWords, pageLanguage } from "./page-direction";
+import type { InkFor, PageCover } from "./page-palette";
+import type { PageRuntime } from "./page-runtime";
+import { PrivacyNoticeLink, resolvePrivacyNotice } from "./privacy-notice";
 import { ProfileSocialIcons } from "./profile-social-icons";
-import type { ThemeColors } from "./public-page";
 import { ShaderBanner } from "./shader-banner";
 import { TextBlock } from "./text-block";
 import { VCardBlock } from "./vcard-block";
 import { WhitelabelFooter } from "./whitelabel-footer";
 
-interface SocialNetwork {
-	slug: string;
-	name: string;
-	url: string;
-	hex: string;
-	svgPath: string;
+interface PageContentProps
+	extends Pick<PageData, "profile" | "blocks" | "socialNetworks" | "settings"> {
+	/** Finished `fill` for each social network's slug (page-palette.ts). */
+	iconFills: Record<string, string>;
+	/** The chosen banner; null for none, a picture or an unknown id. */
+	cover: PageCover | null;
+	/** Checks a block's own text color against what it stands on (page-palette.ts). */
+	inkFor?: InkFor;
+	/** Live page controls (Admin, Share, color mode); absent in the admin preview. */
+	toolbar?: ReactNode;
+	isPreview?: boolean;
+	/** Not needed in the preview: it sends and downloads nothing. */
+	runtime?: PageRuntime;
+	/** Editor preview only: draws an icon that has no resolved glyph. */
+	renderIcon?: RenderIcon;
+	/** Editor preview only: origins the custom CSS may load assets from. */
+	assetOrigins?: Set<string>;
 }
 
-interface PageContentProps {
-	profile: {
-		name: string;
-		image: string | null;
-		bio: string | null;
-		isVerified: boolean;
-	};
-	blocks: Array<{
-		id: string;
-		type: string;
-		title: string | null;
-		url: string | null;
-		icon: string | null;
-		embedType: string | null;
-		embedUrl: string | null;
-		socialIcons: string | null;
-		config: string | null;
-		position: number;
-		/** Server-resolved block icon (app/page.tsx); absent in the admin preview. */
-		iconSvg?: ResolvedBlockIcon | null;
-	}>;
-	socialNetworks?: SocialNetwork[];
-	settings: {
-		pageLayout?: PageLayout;
-		brandingEnabled: boolean;
-		brandingText: string;
-		vcardEnabled?: boolean;
-		/** See PublicPage's PageData: the footer vCard download has data to serve. */
-		vcardDownloadAvailable?: boolean;
-		contactFormEnabled?: boolean;
-		captchaProvider?: string;
-		captchaSiteKey?: string | null;
-		bannerPreset: string | null;
-		bannerEnabled: boolean;
-		bannerMode?: "preset" | "custom";
-		bannerCustomUrl?: string | null;
-		customCss?: string | null;
-		/** Privacy policy link (url mode only) … */
-		brandingPpUrl?: string | null;
-		/** … or its text (text mode only), shown in a dialog. */
-		brandingPpText?: string | null;
-		/** Footer branding link (http/https only). */
-		brandingLink?: string | null;
-		socialIconShape?: "circle" | "rounded-square" | null;
-		/** Consent banner on: embeds wait for consent and the footer offers "Cookie settings". */
-		consentBannerEnabled?: boolean;
-	};
-	themeColors: ThemeColors;
-	colorMode: "light" | "dark";
-}
-
-/** Origins the preview's custom CSS may load assets from (this app + the API). */
-function previewAssetOrigins(): Set<string> {
-	const origins = new Set<string>();
-	if (typeof window !== "undefined") origins.add(window.location.origin);
-	try {
-		if (process.env.NEXT_PUBLIC_SERVER_URL)
-			origins.add(new URL(process.env.NEXT_PUBLIC_SERVER_URL).origin);
-	} catch {
-		// Malformed env — same-origin only.
+/**
+ * Whether a stored setting has a type its block can draw. Older rows may hold
+ * anything: an object would stop the whole page, and a color that is not
+ * #RRGGBB could add styles of its own. Older words and numbers stay.
+ */
+function usable(key: string, value: unknown): boolean {
+	if (key === "customBgColor" || key === "customTextColor")
+		return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+	if (key === "coordinates") {
+		const { lat, lng } = (value ?? {}) as { lat?: unknown; lng?: unknown };
+		return Number.isFinite(lat) && Number.isFinite(lng);
 	}
-	return origins;
+	return typeof value !== "object";
 }
 
-/** A block's config object; {} for anything that isn't a plain JSON object. */
+/** A block's usable settings; {} for anything that isn't a plain JSON object. */
 function parseConfig(config: string | null): Record<string, unknown> {
 	if (!config) return {};
 	try {
 		const v: unknown = JSON.parse(config);
-		return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+		if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+		return Object.fromEntries(Object.entries(v).filter(([key, value]) => usable(key, value)));
 	} catch {
 		return {};
 	}
@@ -139,61 +103,72 @@ function groupSections(blocks: Block[]): Section[] {
 	return sections;
 }
 
-function renderBlock(
-	blockData: Block,
-	{
-		colorMode,
-		themeColors,
-		settings,
-	}: {
-		colorMode: "light" | "dark";
-		themeColors: ThemeColors;
-		settings: PageContentProps["settings"];
-	},
-) {
-	const config = parseConfig(blockData.config);
+/**
+ * The heading level of every block that draws a heading, under the owner's name
+ * (h1): a header keeps the level the owner chose unless that would skip one,
+ * and a titled embed or a form goes one below its section.
+ */
+export function headingLevels(blocks: Block[]): Map<string, number> {
+	const levels = new Map<string, number>();
+	let section = 1;
+	let last = 1;
+	for (const block of blocks) {
+		const config = parseConfig(block.config);
+		if (block.type === "header" && ownWords(block.title)) {
+			const chosen = Number(/^h([1-6])$/.exec(String(config.headingLevel))?.[1] ?? 2);
+			section = last = Math.min(Math.max(chosen, 2), last + 1);
+		} else if (
+			(block.type === "embed" && showsEmbedTitle(block, config)) ||
+			(block.type === "connect" && config.displayMode === "inline")
+		) {
+			last = Math.min(section + 1, 6);
+		} else continue;
+		levels.set(block.id, last);
+	}
+	return levels;
+}
 
-	switch (blockData.type) {
+function renderBlock(
+	block: Block,
+	{ settings, blocks, isPreview, runtime, renderIcon, inkFor }: PageContentProps,
+	{ level, eager }: { level?: number; eager: boolean },
+) {
+	const config = parseConfig(block.config);
+	const props = { block, config };
+
+	switch (block.type) {
 		case "link":
 			return (
 				<LinkBlock
-					key={blockData.id}
-					block={blockData}
-					config={config}
-					colorMode={colorMode}
-					themeColors={themeColors}
+					{...props}
+					key={block.id}
+					renderIcon={renderIcon}
+					inkFor={inkFor}
+					eager={eager}
 				/>
 			);
 		case "header":
-			return (
-				<HeaderBlock
-					key={blockData.id}
-					block={blockData}
-					config={config}
-					colorMode={colorMode}
-					themeColors={themeColors}
-				/>
-			);
+			return <HeaderBlock {...props} key={block.id} level={level} />;
 		case "embed":
 			return (
 				<EmbedBlock
-					key={blockData.id}
-					block={blockData}
-					config={config}
-					colorMode={colorMode}
-					themeColors={themeColors}
-					consentRequired={settings.consentBannerEnabled !== false}
+					{...props}
+					key={block.id}
+					level={level}
+					isPreview={isPreview}
+					gated={settings.consentBannerEnabled !== false}
+					consentStored={consentOffered(settings, blocks)}
 				/>
 			);
-
 		case "connect":
 			return (
 				<ConnectBlock
-					key={blockData.id}
-					block={blockData}
-					config={config}
-					colorMode={colorMode}
-					themeColors={themeColors}
+					{...props}
+					key={block.id}
+					level={level}
+					inkFor={inkFor}
+					isPreview={isPreview}
+					action={runtime?.contact ?? null}
 					privacyNotice={resolvePrivacyNotice(settings.brandingPpUrl, settings.brandingPpText)}
 					captchaProvider={settings.captchaProvider}
 					captchaSiteKey={settings.captchaSiteKey}
@@ -202,141 +177,126 @@ function renderBlock(
 		case "vcard":
 			return (
 				<VCardBlock
-					key={blockData.id}
-					block={blockData}
-					config={config}
-					colorMode={colorMode}
-					themeColors={themeColors}
+					{...props}
+					key={block.id}
+					href={isPreview ? undefined : runtime?.vcardHref(block.id)}
+					inkFor={inkFor}
 				/>
 			);
 		case "location":
-			return (
-				<LocationBlock
-					key={blockData.id}
-					block={blockData}
-					config={config}
-					colorMode={colorMode}
-					themeColors={themeColors}
-				/>
-			);
+			return <LocationBlock {...props} key={block.id} />;
 		case "image":
-			return (
-				<ImageBlock
-					key={blockData.id}
-					block={blockData}
-					config={config}
-					colorMode={colorMode}
-					themeColors={themeColors}
-				/>
-			);
+			return <ImageBlock {...props} key={block.id} eager={eager} />;
 		case "text":
-			return (
-				<TextBlock
-					key={blockData.id}
-					block={blockData}
-					config={config}
-					colorMode={colorMode}
-					themeColors={themeColors}
-				/>
-			);
+			return <TextBlock key={block.id} config={config} />;
 		case "divider":
-			return (
-				<DividerBlock
-					key={blockData.id}
-					block={blockData}
-					config={config}
-					colorMode={colorMode}
-					themeColors={themeColors}
-				/>
-			);
+			return <DividerBlock key={block.id} config={config} />;
 		default:
 			return null;
 	}
 }
 
-export function PageContent({
-	profile,
-	blocks,
-	socialNetworks,
-	settings,
-	themeColors,
-	colorMode,
-}: PageContentProps) {
-	const { isPreview } = usePreview();
+// Point the page's own names at the palette, so shared @linkden/ui components
+// and the owner's custom CSS (which read var(--ld-*)) follow the theme and the
+// mode. `.ld-page` paints `--ld-background` + the ambient glow itself (index.css).
+const pageStyle = {
+	"--ld-primary": palette.primary,
+	"--ld-secondary": palette.secondary,
+	"--ld-accent": palette.accent,
+	"--ld-background": palette.bg,
+	"--ld-foreground": palette.fg,
+	"--ld-card": palette.card,
+	"--ld-card-foreground": palette.cardFg,
+	"--ld-border": palette.border,
+	"--ld-muted": palette.muted,
+	"--ld-muted-foreground": palette.mutedFg,
+	// Signal line in the page's own palette (the admin token uses brand colors).
+	"--signal": "linear-gradient(90deg, var(--ld-primary), var(--ld-secondary))",
+	color: palette.fg,
+	transition: "background-color 0.5s ease, color 0.5s ease",
+} as React.CSSProperties;
 
-	const showCover = !!(
-		settings.bannerEnabled &&
-		(settings.bannerPreset || (settings.bannerMode === "custom" && settings.bannerCustomUrl))
-	);
+// The hero is a solid, tappable panel over a flat background (no blur backdrop
+// to rely on).
+const heroCardStyle: React.CSSProperties = {
+	backgroundColor: palette.card,
+	// The name/bio sit on the card, so they take the card's foreground (fg
+	// is only guaranteed against the page background).
+	color: palette.cardFg,
+	borderColor: palette.border,
+	boxShadow: `0 12px 32px -16px ${palette.heroShadow}`,
+	transition: "background-color 0.5s ease, border-color 0.5s ease",
+};
+
+export function PageContent(props: PageContentProps) {
+	const { profile, socialNetworks, settings, toolbar, isPreview, runtime, cover } = props;
+
+	const bannerImage =
+		settings.bannerMode === "custom" ? safeImageSrc(settings.bannerCustomUrl) : null;
+	const showCover = !!(settings.bannerEnabled && (settings.bannerPreset || bannerImage));
 
 	const Wrapper = isPreview ? "div" : "main";
 	const ProfileWrapper = isPreview ? "div" : "header";
 
-	// Filter out social_icons blocks — social icons now render in the hero card
-	const contentBlocks = blocks.filter((b) => b.type !== "social_icons");
+	const contentBlocks = props.blocks.filter(
+		(b) =>
+			// Social icons render in the hero card, not as blocks.
+			b.type !== "social_icons" &&
+			// A link without a usable address leads nowhere, and an empty contact card
+			// downloads nothing. The owner still sees them.
+			(isPreview || !(b.missing === "address" || b.missing === "contact")),
+	);
 	const hasVcardBlock = contentBlocks.some((b) => b.type === "vcard");
 	// The footer pill only when /api/vcard has something to serve: the page's
 	// own vCard block renders its button instead, and with no block the API
 	// falls back to the global vCard — when getPage says there is one.
 	const showFooterVcard =
 		!hasVcardBlock && (settings.vcardDownloadAvailable ?? !!settings.vcardEnabled);
-	const showConsentLink = !isPreview && settings.consentBannerEnabled === true;
+	const showConsentLink = !isPreview && consentOffered(settings, contentBlocks);
 	// Always reachable from the footer, whichever mode the policy is published in.
-	const privacyNotice: PrivacyNotice | null = resolvePrivacyNotice(
-		settings.brandingPpUrl,
-		settings.brandingPpText,
-	);
+	const privacyNotice = resolvePrivacyNotice(settings.brandingPpUrl, settings.brandingPpText);
+	// The banner's own link wins over the text there (SPEC 5.13).
+	const bannerNotice = resolvePrivacyNotice(settings.consentPrivacyUrl, settings.brandingPpText);
 	const showLegalRow = showConsentLink || !!privacyNotice;
 	const sections = groupSections(contentBlocks);
 	const splitLayout = settings.pageLayout !== "stacked";
-
-	// Project resolved theme into CSS variables so shared @linkden/ui components
-	// (which read var(--ld-*)) inherit the live theme without prop threading.
-	// `.ld-page` paints `--ld-background` + the ambient glow itself (index.css).
-	const cssVarStyle = {
-		"--ld-primary": themeColors.primary,
-		"--ld-secondary": themeColors.secondary,
-		"--ld-accent": themeColors.accent,
-		"--ld-background": themeColors.bg,
-		"--ld-foreground": themeColors.fg,
-		"--ld-card": themeColors.card,
-		"--ld-card-foreground": themeColors.cardFg,
-		"--ld-border": themeColors.border,
-		"--ld-muted": themeColors.muted,
-		"--ld-muted-foreground": themeColors.mutedFg,
-		// Signal line in the page's own palette (the admin token uses brand colors).
-		"--signal": "linear-gradient(90deg, var(--ld-primary), var(--ld-secondary))",
-		color: themeColors.fg,
-		transition: "background-color 0.5s ease, color 0.5s ease",
-	} as React.CSSProperties;
-
-	// Derive the hero surface from resolved theme values so the card reads as a
-	// solid, tappable panel over a flat background (no blur backdrop to rely on).
-	const heroCardStyle: React.CSSProperties = {
-		backgroundColor: themeColors.card,
-		// The name/bio sit on the card, so they take the card's foreground (fg
-		// is only guaranteed against the page background).
-		color: themeColors.cardFg,
-		borderColor: themeColors.border,
-		boxShadow: `0 12px 32px -16px ${themeColors.primary}33`,
-		transition: "background-color 0.5s ease, border-color 0.5s ease",
-	};
-
-	const coverPreset =
-		showCover && settings.bannerMode !== "custom"
-			? getPresetById(settings.bannerPreset || "", themeColors)
-			: null;
+	// The toolbar and the content share these, so their edges line up.
+	const columnWidth = splitLayout ? "max-w-lg @4xl:max-w-6xl" : "max-w-2xl";
+	const levels = headingLevels(contentBlocks);
+	const firstBlock = contentBlocks.find((b) => b.type !== "header");
+	const drawBlock = (block: Block) =>
+		renderBlock(
+			block,
+			{ ...props, blocks: contentBlocks },
+			{ level: levels.get(block.id), eager: block === firstBlock },
+		);
+	// Lets the editor's preview find a block's place.
+	const mark = (block: Block) => (isPreview ? { "data-ld-block": block.id } : undefined);
 
 	return (
 		<div
 			className={isPreview ? "ld-page flex min-h-full flex-col" : "ld-page flex min-h-dvh flex-col"}
-			style={cssVarStyle}
+			style={pageStyle}
 		>
+			{/* Inside .ld-page so the page background, owner custom CSS included,
+			    runs behind it and it counts toward the full-height column. */}
+			{toolbar && (
+				<header
+					lang="en"
+					data-ld-toolbar=""
+					className={cn(
+						"mx-auto flex w-full items-center gap-2 px-[min(1rem,5vw)] pt-4",
+						columnWidth,
+					)}
+				>
+					{toolbar}
+				</header>
+			)}
 			{settings.customCss && (
 				// The preview runs inside the admin document: scoped + no external fetches.
 				<style>
 					{isPreview
-						? previewCustomCss(settings.customCss, previewAssetOrigins())
+						? previewCustomCss(settings.customCss, props.assetOrigins ?? new Set())
 						: liveCustomCss(settings.customCss)}
 				</style>
 			)}
@@ -344,12 +304,14 @@ export function PageContent({
 			{/* The preview responds to its own width; split pages gain a sticky
 			    profile column from 896px without splitting the block list. */}
 			<Wrapper
-				{...(!isPreview ? { id: "main-content", role: "main" } : {})}
+				{...(!isPreview ? { id: "main-content", role: "main", tabIndex: -1 } : {})}
 				className={cn(
-					"mx-auto w-full px-4 py-8",
-					splitLayout
-						? "max-w-lg @4xl:grid @4xl:max-w-6xl @4xl:grid-cols-[320px_minmax(0,1fr)] @4xl:items-start @4xl:gap-10"
-						: "max-w-2xl",
+					// Focus target for the skip link and a dismissed consent banner, not a control.
+					// At 320px 5vw is 1rem: with large text the sides stay as they are and the words get the room.
+					"mx-auto w-full px-[min(1rem,5vw)] py-8 outline-none",
+					columnWidth,
+					splitLayout &&
+						"@4xl:grid @4xl:grid-cols-[320px_minmax(0,1fr)] @4xl:items-start @4xl:gap-10",
 				)}
 			>
 				{/* Hero card: cover + avatar + name + bio + socials */}
@@ -357,63 +319,56 @@ export function PageContent({
 					className={cn(
 						"ld-hero ld-profile relative mb-6 overflow-hidden rounded-3xl border shadow-lg shadow-black/5 backdrop-blur-2xl",
 						splitLayout &&
-							"@4xl:sticky @4xl:top-8 @4xl:mb-0 @4xl:max-h-[calc(100dvh-4rem)] @4xl:overflow-y-auto",
+							// Scrolling the page can't move a stuck card out from under the consent banner, so it ends above it.
+							"@4xl:sticky @4xl:top-8 @4xl:mb-0 @4xl:max-h-[calc(100dvh-4rem-var(--ld-consent-h,0px))] @4xl:overflow-y-auto",
 					)}
 					style={heroCardStyle}
 				>
 					{showCover && (
 						<div className="ld-hero-cover relative h-28 w-full overflow-hidden @min-[640px]:h-36">
-							{settings.bannerMode === "custom" && settings.bannerCustomUrl ? (
-								<img src={settings.bannerCustomUrl} alt="" className="h-full w-full object-cover" />
-							) : coverPreset ? (
-								<div
-									className={`absolute inset-0 ${coverPreset.type === "css" ? (coverPreset.className ?? "") : ""}`}
-									style={coverPreset.type === "css" ? coverPreset.style : undefined}
-								>
-									{coverPreset.type === "shader" && (
-										<ShaderBanner preset={coverPreset} showPauseControl={!isPreview} />
-									)}
+							{bannerImage ? (
+								<img
+									src={bannerImage}
+									alt=""
+									fetchPriority="high"
+									className="h-full w-full object-cover"
+								/>
+							) : cover?.type === "css" ? (
+								<div className={`absolute inset-0 ${cover.className ?? ""}`} style={cover.style} />
+							) : cover ? (
+								<div className="absolute inset-0">
+									<ShaderBanner
+										preset={cover.light}
+										// The preview shows one mode, whatever the editor's own is.
+										darkPreset={isPreview ? undefined : cover.dark}
+										showPauseControl={!isPreview}
+									/>
 								</div>
 							) : null}
 						</div>
 					)}
 
-					<div className={`ld-hero-body px-6 pb-7 text-center ${showCover ? "-mt-12" : "pt-8"}`}>
-						<Avatar
-							src={profile.image}
-							name={profile.name}
-							size="lg"
-							hasBanner={showCover}
-							colorMode={colorMode}
-							ringColor={
-								showCover
-									? colorMode === "dark"
-										? "rgba(20,20,22,1)"
-										: "rgba(255,255,255,1)"
-									: undefined
-							}
-							themeColors={{
-								primary: themeColors.primary,
-								accent: themeColors.accent,
-								bg: themeColors.bg,
-							}}
-						/>
+					<div
+						className={`ld-hero-body px-[min(1.5rem,7.5vw)] pb-7 text-center ${showCover ? "-mt-12" : "pt-8"}`}
+					>
+						<Avatar src={safeImageSrc(profile.image)} name={profile.name} hasBanner={showCover} />
 
-						<h1 className="mt-4 inline-flex items-center justify-center gap-1.5 text-h1 font-bold">
+						<h1
+							dir="auto"
+							className="mt-4 inline-flex items-center justify-center gap-1.5 text-h1 font-bold @max-[18rem]:flex-wrap"
+						>
 							{profile.name}
 							{profile.isVerified && (
 								<svg
 									className="h-6 w-6 shrink-0"
 									style={{
-										color: themeColors.primary,
+										color: palette.markInk,
 										filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.15))",
 									}}
 									viewBox="0 0 24 24"
 									fill="currentColor"
-									role="img"
-									aria-label="Verified account"
+									aria-hidden="true"
 								>
-									<title>Verified</title>
 									<path
 										fillRule="evenodd"
 										d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z"
@@ -430,8 +385,9 @@ export function PageContent({
 
 						{profile.bio && (
 							<p
+								dir="auto"
 								className="ld-bio mx-auto mt-3 max-w-sm text-body"
-								style={{ color: themeColors.mutedFg, transition: "color 0.5s ease" }}
+								style={{ color: palette.mutedFg, transition: "color 0.5s ease" }}
 							>
 								{profile.bio}
 							</p>
@@ -440,8 +396,7 @@ export function PageContent({
 						{socialNetworks && socialNetworks.length > 0 && (
 							<ProfileSocialIcons
 								networks={socialNetworks}
-								colorMode={colorMode}
-								themeColors={themeColors}
+								fills={props.iconFills}
 								shape={settings.socialIconShape ?? "circle"}
 							/>
 						)}
@@ -452,10 +407,9 @@ export function PageContent({
 					{sections.length === 0 && (
 						<div
 							className="rounded-2xl px-6 py-10 text-center text-small"
-							style={{ backgroundColor: themeColors.muted, color: themeColors.mutedFg }}
+							style={{ backgroundColor: palette.muted, color: palette.mutedFg }}
 						>
-							<p>Nothing here yet.</p>
-							{isPreview && <p className="mt-1">Add blocks in the builder.</p>}
+							<p {...english}>Nothing here yet.</p>
 						</div>
 					)}
 
@@ -464,28 +418,30 @@ export function PageContent({
 					    caps at 12 so a long page doesn't keep the fold waiting. */}
 					<div className="space-y-6 pb-8">
 						{sections.map((section) => {
-							const firstBlock = section.start + (section.header ? 1 : 0);
+							const start = section.start + (section.header ? 1 : 0);
 							return (
 								<section key={section.header?.id ?? "lead"} className="space-y-3">
 									{section.header && (
 										<div
+											{...mark(section.header)}
 											className="ld-blocks"
 											style={{ "--ld-i": Math.min(section.start, 12) } as React.CSSProperties}
 										>
-											{renderBlock(section.header, { colorMode, themeColors, settings })}
+											{drawBlock(section.header)}
 										</div>
 									)}
 									{section.blocks.length > 0 && (
 										<ul
 											className="ld-blocks space-y-3"
-											aria-label={section.header?.title || "Links and content"}
+											aria-label={ownWords(section.header?.title) || undefined}
 										>
-											{section.blocks.map((blockData, i) => (
+											{section.blocks.map((block, i) => (
 												<li
-													key={blockData.id}
-													style={{ "--ld-i": Math.min(firstBlock + i, 12) } as React.CSSProperties}
+													key={block.id}
+													{...mark(block)}
+													style={{ "--ld-i": Math.min(start + i, 12) } as React.CSSProperties}
 												>
-													{renderBlock(blockData, { colorMode, themeColors, settings })}
+													{drawBlock(block)}
 												</li>
 											))}
 										</ul>
@@ -495,7 +451,7 @@ export function PageContent({
 						})}
 					</div>
 
-					{!isPreview && <FooterActions vcardEnabled={showFooterVcard} themeColors={themeColors} />}
+					{!isPreview && showFooterVcard && <FooterActions vcardHref={runtime?.vcardHref()} />}
 				</div>
 			</Wrapper>
 
@@ -508,32 +464,54 @@ export function PageContent({
 							{privacyNotice && (
 								<PrivacyNoticeLink
 									notice={privacyNotice}
-									themeColors={themeColors}
-									className="ld-privacy-link inline-flex min-h-11 items-center px-3 text-xs underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2"
-									style={{ color: themeColors.mutedFg, outlineColor: themeColors.primary }}
+									isPreview={isPreview}
+									className="ld-privacy-link inline-flex min-h-11 items-center px-3 text-xs underline underline-offset-2 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+									style={{ color: palette.mutedFg, outlineColor: palette.ring }}
 								>
 									Privacy
 								</PrivacyNoticeLink>
 							)}
 							{showConsentLink && (
-								// Withdrawing or changing consent must be as easy as giving it.
-								<button
-									type="button"
-									onClick={openConsentPreferences}
-									className="ld-consent-settings min-h-11 px-3 text-xs underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2"
-									style={{ color: themeColors.mutedFg, outlineColor: themeColors.primary }}
-								>
-									Cookie settings
-								</button>
+								<ConsentLoader
+									text={settings.consentBannerText ?? null}
+									privacy={bannerNotice}
+									lang={pageLanguage(settings.siteLanguage)}
+								/>
 							)}
 						</div>
 					)}
+					{/* The one copy of a written policy: the dialog reads it from here, and
+					    without JavaScript this shows instead (public-page.tsx). Not `hidden`:
+					    Tailwind's reset makes that impossible to show again. */}
+					{!isPreview &&
+						(privacyNotice?.kind === "text" ||
+							(showConsentLink && bannerNotice?.kind === "text")) && (
+							<details
+								className="ld-privacy-noscript mx-auto w-full max-w-2xl px-[min(1rem,5vw)] pb-6 text-sm"
+								style={{ display: "none", color: palette.mutedFg }}
+							>
+								<summary
+									lang="en"
+									className="min-h-11 cursor-pointer py-3 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+									style={{ outlineColor: palette.fg }}
+								>
+									Privacy Policy
+								</summary>
+								<div
+									id="ld-privacy-text"
+									dir="auto"
+									className="whitespace-pre-wrap [overflow-wrap:anywhere] [unicode-bidi:plaintext]"
+								>
+									{settings.brandingPpText}
+								</div>
+							</details>
+						)}
 					{settings.brandingEnabled && (
 						<WhitelabelFooter
 							text={settings.brandingText}
 							link={settings.brandingLink}
-							mutedFg={themeColors.mutedFg}
 							profileName={profile.name}
+							compact={showLegalRow}
 						/>
 					)}
 				</div>

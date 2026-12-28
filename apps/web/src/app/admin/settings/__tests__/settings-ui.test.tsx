@@ -1,29 +1,51 @@
+import "@testing-library/jest-dom/vitest";
+import { SECRET_MASK } from "@linkden/validators/settings-registry";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ getAll: vi.fn(), updateBulk: vi.fn() }));
 vi.mock("@/utils/trpc", () => ({
 	trpc: {
+		publication: {
+			status: {
+				queryOptions: () => ({
+					queryKey: ["publication"],
+					queryFn: async () => ({ mode: "direct" }),
+				}),
+			},
+		},
 		settings: {
 			getAll: { queryOptions: () => ({ queryKey: ["settings"], queryFn: api.getAll }) },
 			updateBulk: { mutationOptions: () => ({ mutationFn: api.updateBulk }) },
 		},
 	},
 }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({
+	toast: { success: vi.fn(), info: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
+}));
 
+import { toast } from "sonner";
 import EmailSettingsPage from "../email/page";
-import IntegrationsSettingsPage from "../integrations/page";
+import SpamProtectionPage from "../integrations/page";
+
+/** The service and the site key as the page sends them: together, each with the value it read. */
+const pair = (provider: string, siteKey: string, was = [provider, siteKey]) => [
+	{ key: "captcha_provider", value: provider, was: was[0] },
+	{ key: "captcha_site_key", value: siteKey, was: was[1] },
+];
 
 function renderPage(page: React.ReactNode) {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
-	return render(<QueryClientProvider client={client}>{page}</QueryClientProvider>);
+	render(<QueryClientProvider client={client}>{page}</QueryClientProvider>);
+	return client;
 }
 
 beforeEach(() => {
+	vi.mocked(toast.info).mockClear();
+	vi.mocked(toast.success).mockClear();
 	api.getAll.mockReset();
 	api.updateBulk.mockReset().mockResolvedValue({ success: true });
 });
@@ -35,10 +57,10 @@ describe("supported Settings controls", () => {
 		async (emailProvider) => {
 			api.getAll.mockResolvedValue({ email_provider: emailProvider });
 			renderPage(<EmailSettingsPage />);
-			expect(await screen.findByText("Resend")).toBeTruthy();
-			expect(screen.getByLabelText("API Key")).toBeTruthy();
-			expect(screen.getByLabelText("API Key").getAttribute("placeholder")).toBe("re_...");
-			expect(screen.getByLabelText("From Address")).toBeTruthy();
+			expect(await screen.findByLabelText("Resend API key")).toHaveAccessibleDescription(
+				"Starts with re_",
+			);
+			expect(screen.getByLabelText("From address")).toBeTruthy();
 			expect(screen.queryByText(/Cloudflare Email Workers|coming soon/i)).toBeNull();
 			expect(screen.queryByRole("button", { name: "Use Resend" })).toBeNull();
 			expect(api.updateBulk).not.toHaveBeenCalled();
@@ -48,7 +70,7 @@ describe("supported Settings controls", () => {
 	it("keeps a legacy provider on an unrelated email save until the admin explicitly switches", async () => {
 		api.getAll.mockResolvedValue({ email_provider: "cloudflare", email_from: "old@example.com" });
 		renderPage(<EmailSettingsPage />);
-		fireEvent.change(await screen.findByLabelText("From Address"), {
+		fireEvent.change(await screen.findByLabelText("From address"), {
 			target: { value: "new@example.com" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -63,6 +85,36 @@ describe("supported Settings controls", () => {
 		expect(api.updateBulk.mock.calls[1]?.[0]).toEqual([{ key: "email_provider", value: "resend" }]);
 	});
 
+	it("keeps the warning about the saved service until the change is saved", async () => {
+		const saved = { email_api_key: SECRET_MASK, email_from: "me@example.com" };
+		api.getAll.mockResolvedValue({ ...saved, email_provider: "cloudflare" });
+		renderPage(<EmailSettingsPage />);
+		const words = "LinkDen can't send with the email service saved here.";
+		const use = await screen.findByRole("button", { name: "Use Resend" });
+		expect(use).toHaveAccessibleDescription(`${words} Switch to Resend.`);
+		const pressUse = () => {
+			use.focus();
+			fireEvent.click(use);
+			expect(use).toHaveFocus();
+			expect(use).toHaveAttribute("aria-disabled", "true");
+			expect(use).toHaveAccessibleDescription(`${words} Save your changes to switch to Resend.`);
+			expect(screen.queryByText(/^Email isn't set up|^Your key and from/)).toBeNull();
+		};
+		pressUse();
+		fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+		expect(use).toHaveAccessibleDescription(`${words} Switch to Resend.`);
+		expect(use).not.toHaveAttribute("aria-disabled", "true");
+
+		pressUse();
+		api.updateBulk.mockImplementation(async () => {
+			api.getAll.mockResolvedValue({ ...saved, email_provider: "resend" });
+			return { success: true };
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await screen.findByText("Your key and from address are saved. LinkDen hasn't tested them.");
+		expect(screen.queryByRole("button", { name: "Use Resend" })).toBeNull();
+	});
+
 	it("saves only CAPTCHA changes while retaining hidden legacy MapKit configuration", async () => {
 		api.getAll.mockResolvedValue({
 			captcha_provider: "turnstile",
@@ -71,15 +123,645 @@ describe("supported Settings controls", () => {
 			mapkit_enabled: "true",
 			mapkit_token: "retained-token".repeat(100),
 		});
-		renderPage(<IntegrationsSettingsPage />);
-		fireEvent.change(await screen.findByLabelText("Site Key"), {
+		renderPage(<SpamProtectionPage />);
+		fireEvent.change(await screen.findByLabelText("Site key"), {
 			target: { value: "new-site-key" },
 		});
 		expect(screen.queryByText(/MapKit|Apple Maps/)).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
 		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
-			{ key: "captcha_site_key", value: "new-site-key" },
+			...pair("turnstile", "new-site-key", ["turnstile", "old-site-key"]),
 		]);
+	});
+
+	it("never puts a saved key in the page, and doesn't send its mask", async () => {
+		api.getAll.mockResolvedValue({ email_api_key: SECRET_MASK, email_from: "me@example.com" });
+		renderPage(<EmailSettingsPage />);
+		const key = await screen.findByLabelText("Resend API key");
+		expect(key).toHaveValue(SECRET_MASK);
+		expect(key).toHaveAccessibleDescription("Saved. Paste a new key to replace it.");
+		fireEvent.change(screen.getByLabelText("From address"), {
+			target: { value: "new@example.com" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+		expect(JSON.stringify(api.updateBulk.mock.calls[0]?.[0])).not.toContain("email_api_key");
+	});
+
+	it.each(["the same masked answer", "a failed refresh"])(
+		"takes a replaced key out of the page after the save, with %s",
+		async (kind) => {
+			api.getAll.mockImplementation(async () => ({
+				email_api_key: SECRET_MASK,
+				email_from: "me@example.com",
+			}));
+			api.updateBulk.mockImplementation(async () => {
+				if (kind === "a failed refresh") api.getAll.mockRejectedValue(new Error("network"));
+				return { success: true };
+			});
+			renderPage(<EmailSettingsPage />);
+			const key = await screen.findByLabelText("Resend API key");
+			fireEvent.change(key, { target: { value: "re_new_key" } });
+			fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+			await waitFor(() =>
+				expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull(),
+			);
+			expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
+				{ key: "email_api_key", value: "re_new_key" },
+			]);
+			expect(key).toHaveValue(SECRET_MASK);
+			expect(key).toHaveAccessibleDescription("Saved. Paste a new key to replace it.");
+		},
+	);
+
+	const NOT_SET_UP =
+		"Email isn't set up. LinkDen can't send password resets, sign-in links or message alerts.";
+	const KEYS_SAVED = "Your key and from address are saved. LinkDen hasn't tested them.";
+	it.each([
+		[{}, NOT_SET_UP],
+		[{ email_from: "me@example.com" }, NOT_SET_UP],
+		[{ email_api_key: SECRET_MASK }, NOT_SET_UP],
+		[{ email_api_key: SECRET_MASK, email_from: "me@example.com" }, KEYS_SAVED],
+	])("says whether email is set up, from what is saved (%j)", async (saved, words) => {
+		api.getAll.mockResolvedValue(saved);
+		renderPage(<EmailSettingsPage />);
+		expect(await screen.findByText(words)).toBeTruthy();
+		fireEvent.change(screen.getByLabelText("Resend API key"), { target: { value: "re_typed" } });
+		expect(screen.getByText(words)).toBeTruthy();
+	});
+
+	it("says what removing the key does, and never saves a space as a key", async () => {
+		api.getAll.mockResolvedValue({ email_api_key: SECRET_MASK, email_from: "me@example.com" });
+		renderPage(<EmailSettingsPage />);
+		const key = await screen.findByLabelText("Resend API key");
+		fireEvent.change(key, { target: { value: " " } });
+		expect(key).toHaveValue("");
+		expect(key).toHaveAccessibleDescription(
+			"Saving now removes the key. Password resets, sign-in links and message alerts then stop.",
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await waitFor(() =>
+			expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([{ key: "email_api_key", value: "" }]),
+		);
+	});
+
+	it("offers where messages go as one named group, and says why a choice can't work", async () => {
+		api.getAll.mockResolvedValue({});
+		renderPage(<EmailSettingsPage />);
+		const group = await screen.findByRole("radiogroup", { name: "Send new messages to" });
+		expect(group).toHaveAccessibleDescription(
+			"Emails go to the address you sign in with. If one can't be sent, the message is kept in your Inbox.",
+		);
+		fireEvent.click(screen.getByRole("radio", { name: /Inbox and email/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await waitFor(() =>
+			expect(group).toHaveAccessibleDescription(
+				/Add an API key and from address above, or choose Inbox only\.$/,
+			),
+		);
+		expect(api.updateBulk).not.toHaveBeenCalled();
+	});
+
+	it("says when a field edited here also changed on the server", async () => {
+		api.getAll.mockResolvedValue({ email_from: "me@example.com" });
+		const client = new QueryClient({
+			defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+		});
+		render(
+			<QueryClientProvider client={client}>
+				<EmailSettingsPage />
+			</QueryClientProvider>,
+		);
+		fireEvent.change(await screen.findByLabelText("From address"), {
+			target: { value: "here@example.com" },
+		});
+		api.getAll.mockResolvedValue({ email_from: "there@example.com" });
+		await act(() => client.invalidateQueries({ queryKey: ["settings"] }));
+		expect(
+			(
+				await screen.findAllByText(
+					"Also changed in another tab or on another device. Saving keeps what you see here.",
+				)
+			).length,
+		).toBeGreaterThan(0);
+		expect(screen.getByLabelText("From address")).toHaveValue("here@example.com");
+	});
+
+	describe("the two keys of a spam protection service", () => {
+		const service = () => screen.getByLabelText("Service");
+		// By label, and without the check for hidden parents: those are slow on a busy machine.
+		const pick = async (name: string) => {
+			fireEvent.click(service());
+			const option = await screen.findByRole("option", { name, hidden: true });
+			await act(async () => {
+				fireEvent.pointerDown(option, { pointerType: "mouse" });
+				fireEvent.mouseMove(option);
+				fireEvent.click(option);
+			});
+		};
+		const isInvalid = (label: string) =>
+			screen.getByLabelText(label).getAttribute("aria-invalid") === "true";
+
+		it("start without an error, even after a failed Save", async () => {
+			api.getAll.mockResolvedValue({});
+			renderPage(<SpamProtectionPage />);
+			await screen.findByLabelText("Service");
+			await pick("hCaptcha");
+			expect(isInvalid("Site key")).toBe(false);
+			expect(isInvalid("Secret key")).toBe(false);
+
+			fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+			await waitFor(() => expect(isInvalid("Site key")).toBe(true));
+			expect(screen.getByLabelText("Site key")).toHaveAccessibleDescription("Enter the site key");
+			expect(screen.getByLabelText("Secret key")).toHaveAccessibleDescription(
+				"Enter the secret key",
+			);
+			expect(screen.getByRole("button", { name: "2 fields need fixing" })).toBeTruthy();
+
+			await pick("None");
+			expect(screen.queryByLabelText("Site key")).toBeNull();
+			await pick("Cloudflare Turnstile");
+			expect(isInvalid("Site key")).toBe(false);
+			expect(isInvalid("Secret key")).toBe(false);
+			expect(screen.queryByRole("button", { name: /need fixing/ })).toBeNull();
+			expect(api.updateBulk).not.toHaveBeenCalled();
+		});
+
+		const SAVED = {
+			captcha_provider: "turnstile",
+			captcha_site_key: "0x4SITE",
+			captcha_secret_key: SECRET_MASK,
+		};
+		const site = () => screen.getByLabelText("Site key");
+		const secret = () => screen.getByLabelText("Secret key");
+		const save = () => fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+		it("belong to one service: another one needs its own pair", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			renderPage(<SpamProtectionPage />);
+			await screen.findByLabelText("Site key");
+			await pick("hCaptcha");
+			expect(site()).toHaveValue("");
+			expect(secret()).toHaveValue("");
+			expect(isInvalid("Site key")).toBe(false);
+			expect(service()).toHaveAccessibleDescription(
+				/The saved keys are for Cloudflare Turnstile\. Enter both keys from hCaptcha\.$/,
+			);
+			save();
+			await screen.findByRole("button", { name: "2 fields need fixing" });
+			expect(api.updateBulk).not.toHaveBeenCalled();
+
+			// Back to the saved service: its pair is there again and nothing is unsaved.
+			await pick("Cloudflare Turnstile");
+			expect(site()).toHaveValue("0x4SITE");
+			expect(secret()).toHaveValue(SECRET_MASK);
+			await waitFor(() =>
+				expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull(),
+			);
+		});
+
+		it("come back as the saved pair, whatever was typed for the other service", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			renderPage(<SpamProtectionPage />);
+			await screen.findByLabelText("Site key");
+			await pick("hCaptcha");
+			fireEvent.change(site(), { target: { value: "H-SITE" } });
+			// Between two services that aren't the saved one, a typed key stays.
+			await pick("Google reCAPTCHA v2 (checkbox)");
+			expect(site()).toHaveValue("H-SITE");
+			expect(secret()).toHaveValue("");
+
+			await pick("Cloudflare Turnstile");
+			expect(site()).toHaveValue("0x4SITE");
+			expect(secret()).toHaveValue(SECRET_MASK);
+			await waitFor(() =>
+				expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull(),
+			);
+		});
+
+		it("stay when they were typed for the wrong service", async () => {
+			api.getAll.mockResolvedValue({});
+			renderPage(<SpamProtectionPage />);
+			await screen.findByLabelText("Service");
+			await pick("hCaptcha");
+			fireEvent.change(site(), { target: { value: "0x4NEW" } });
+			await pick("Cloudflare Turnstile");
+			expect(site()).toHaveValue("0x4NEW");
+		});
+
+		it("are not sent out of sight with None, and the saved ones stay", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			renderPage(<SpamProtectionPage />);
+			fireEvent.change(await screen.findByLabelText("Site key"), { target: { value: "half" } });
+			await pick("None");
+			expect(service()).toHaveAccessibleDescription(
+				/Saving turns spam protection off\. The Cloudflare Turnstile keys stay saved\.$/,
+			);
+			save();
+			await waitFor(() => expect(api.updateBulk).toHaveBeenCalled());
+			expect(api.updateBulk.mock.calls[0]?.[0]).toEqual(
+				pair("none", "0x4SITE", ["turnstile", "0x4SITE"]),
+			);
+		});
+
+		it("don't move on when they were typed for the saved service", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			renderPage(<SpamProtectionPage />);
+			fireEvent.change(await screen.findByLabelText("Site key"), { target: { value: "0x4NEW" } });
+			await pick("hCaptcha");
+			expect(site()).toHaveValue("");
+			expect(secret()).toHaveValue("");
+			save();
+			await screen.findByRole("button", { name: "2 fields need fixing" });
+			expect(api.updateBulk).not.toHaveBeenCalled();
+		});
+
+		/** hCaptcha and its two keys are on their way, over a saved Turnstile. The server keeps what it gets. */
+		const sendHcaptcha = async () => {
+			let stored: Record<string, string> = SAVED;
+			let arrive = () => {};
+			let fail = () => {};
+			api.getAll.mockImplementation(async () => ({ ...stored }));
+			api.updateBulk.mockImplementationOnce(
+				(entries: { key: string; value: string }[]) =>
+					new Promise((resolve, reject) => {
+						arrive = () => {
+							stored = Object.fromEntries(entries.map(({ key, value }) => [key, value]));
+							stored.captcha_secret_key = SECRET_MASK;
+							resolve({ success: true });
+						};
+						fail = () => reject(new Error("network"));
+					}),
+			);
+			renderPage(<SpamProtectionPage />);
+			await screen.findByLabelText("Site key");
+			await pick("hCaptcha");
+			fireEvent.change(site(), { target: { value: "H-SITE" } });
+			fireEvent.change(secret(), { target: { value: "H-SECRET" } });
+			save();
+			await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+			return { arrive: () => act(async () => arrive()), fail: () => act(async () => fail()) };
+		};
+
+		it.each(["Cloudflare Turnstile", "Google reCAPTCHA v2 (checkbox)"])(
+			"are needed again for %s, picked while hCaptcha is being saved",
+			async (other) => {
+				const { arrive } = await sendHcaptcha();
+				await pick(other);
+				await arrive();
+				await waitFor(() =>
+					expect(service()).toHaveAccessibleDescription(
+						/The saved keys are for hCaptcha\. Enter both keys from/,
+					),
+				);
+				expect(site()).toHaveValue("");
+				expect(secret()).toHaveValue("");
+				expect(isInvalid("Site key")).toBe(false);
+				save();
+				await screen.findByRole("button", { name: "2 fields need fixing" });
+				expect(api.updateBulk).toHaveBeenCalledTimes(1);
+			},
+		);
+
+		it("are not sent with None, picked while hCaptcha is being saved", async () => {
+			const { arrive } = await sendHcaptcha();
+			await pick("None");
+			await arrive();
+			await waitFor(() =>
+				expect(service()).toHaveAccessibleDescription(/The hCaptcha keys stay saved\.$/),
+			);
+			save();
+			await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(2));
+			expect(api.updateBulk.mock.calls[1]?.[0]).toEqual(
+				pair("none", "H-SITE", ["hcaptcha", "H-SITE"]),
+			);
+		});
+
+		it("stay when they were typed for the service picked while hCaptcha is being saved", async () => {
+			const { arrive } = await sendHcaptcha();
+			await pick("Google reCAPTCHA v2 (checkbox)");
+			fireEvent.change(site(), { target: { value: "G-SITE" } });
+			fireEvent.change(secret(), { target: { value: "G-SECRET" } });
+			await arrive();
+			await waitFor(() => expect(service()).toHaveAccessibleDescription(/are for hCaptcha\./));
+			expect(site()).toHaveValue("G-SITE");
+			expect(secret()).toHaveValue("G-SECRET");
+		});
+
+		it("are the saved pair again when the save fails after the way back", async () => {
+			const { fail } = await sendHcaptcha();
+			await pick("Cloudflare Turnstile");
+			await fail();
+			expect(site()).toHaveValue("0x4SITE");
+			expect(secret()).toHaveValue(SECRET_MASK);
+		});
+
+		it("don't move on to a service picked while the save runs", async () => {
+			const { arrive } = await sendHcaptcha();
+			await pick("Google reCAPTCHA v2 (checkbox)");
+			// Before the save ends: with only one key replaced, the other would stay and be sent.
+			expect(site()).toHaveValue("");
+			expect(secret()).toHaveValue("");
+			await arrive();
+		});
+
+		it("stay when a newer one is typed while they are being saved", async () => {
+			const { arrive } = await sendHcaptcha();
+			fireEvent.change(secret(), { target: { value: "H-SECRET-2" } });
+			await arrive();
+			await screen.findByText(/^hCaptcha is on\./);
+			expect(secret()).toHaveValue("H-SECRET-2");
+			save();
+			await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(2));
+			expect(api.updateBulk.mock.calls[1]?.[0]).toEqual([
+				...pair("hcaptcha", "H-SITE"),
+				{ key: "captcha_secret_key", value: "H-SECRET-2" },
+			]);
+			expect(toast.info).not.toHaveBeenCalled();
+		});
+
+		const ELSEWHERE = {
+			captcha_provider: "hcaptcha",
+			captcha_site_key: "THEIR-SITE",
+			captcha_secret_key: SECRET_MASK,
+		};
+		/** The form follows the service saved in another tab, and says what happened to the typed key. */
+		const expectTheirPair = async () => {
+			await waitFor(() =>
+				expect(toast.info).toHaveBeenCalledWith(
+					"The service was changed in another tab or on another device. What you typed was for Cloudflare Turnstile, so it wasn't saved.",
+					expect.anything(),
+				),
+			);
+			expect(toast.info).toHaveBeenCalledTimes(1);
+			await waitFor(() =>
+				expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull(),
+			);
+			expect(service()).toHaveTextContent("hCaptcha");
+			expect(site()).toHaveValue("THEIR-SITE");
+			expect(secret()).toHaveValue(SECRET_MASK);
+			expect(api.updateBulk).not.toHaveBeenCalled();
+			expect(toast.success).not.toHaveBeenCalled();
+		};
+
+		it.each(["Site key", "Secret key"])(
+			"are not sent to a service saved in another tab (%s)",
+			async (label) => {
+				api.getAll.mockResolvedValue(SAVED);
+				renderPage(<SpamProtectionPage />);
+				fireEvent.change(await screen.findByLabelText(label), { target: { value: "T-NEW" } });
+				api.getAll.mockResolvedValue(ELSEWHERE);
+				save();
+				await expectTheirPair();
+			},
+		);
+
+		it("make room for the pair of another tab as soon as it loads", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			const client = renderPage(<SpamProtectionPage />);
+			fireEvent.change(await screen.findByLabelText("Secret key"), { target: { value: "T-NEW" } });
+			api.getAll.mockResolvedValue(ELSEWHERE);
+			await act(() => client.invalidateQueries({ queryKey: ["settings"] }));
+			await expectTheirPair();
+		});
+
+		it("are never sent after a read that shows the service of another tab", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			renderPage(<SpamProtectionPage />);
+			fireEvent.change(await screen.findByLabelText("Secret key"), { target: { value: "T-NEW" } });
+			// The other tab saves while the reads of this save are on their way.
+			const reads = [SAVED, ELSEWHERE];
+			let lastRead = "";
+			api.getAll.mockImplementation(async () => {
+				const answer = reads.shift() ?? ELSEWHERE;
+				lastRead = answer.captcha_provider;
+				return { ...answer };
+			});
+			const lastReadAtSend = vi.fn();
+			api.updateBulk.mockImplementation(async () => lastReadAtSend(lastRead));
+			save();
+			await waitFor(() => expect(lastReadAtSend).toHaveBeenCalledTimes(1));
+			expect(lastReadAtSend).toHaveBeenCalledWith("turnstile");
+		});
+
+		it("stop the first Save when another tab replaced the site key under a typed secret", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			renderPage(<SpamProtectionPage />);
+			fireEvent.change(await screen.findByLabelText("Secret key"), { target: { value: "T-NEW" } });
+			let answer = (_: Record<string, string>) => {};
+			api.getAll.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						answer = resolve;
+					}),
+			);
+			const theirs = { ...SAVED, captcha_site_key: "0x4THEIRS" };
+			api.getAll.mockResolvedValue(theirs);
+			save();
+			await waitFor(() => expect(api.getAll).toHaveBeenCalledTimes(2));
+			await act(async () => answer(theirs));
+			await screen.findAllByText(
+				"Also changed in another tab or on another device. Saving keeps what you see here.",
+			);
+			expect(site()).toHaveValue("0x4THEIRS");
+			expect(secret()).toHaveValue("T-NEW");
+			const words =
+				"The site key was changed in another tab or on another device. Check that your secret key goes with the site key shown here, then save.";
+			expect(secret()).toHaveAccessibleDescription(words);
+			await waitFor(() =>
+				expect(screen.getAllByRole("status").map((line) => line.textContent)).toContain(words),
+			);
+			expect(api.updateBulk).not.toHaveBeenCalled();
+
+			save();
+			await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+			expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
+				...pair("turnstile", "0x4THEIRS"),
+				{ key: "captcha_secret_key", value: "T-NEW" },
+			]);
+			await waitFor(() =>
+				expect(secret()).toHaveAccessibleDescription("Saved. Paste a new key to replace it."),
+			);
+		});
+
+		it("ask for the secret again when the site key was changed here and in another tab", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			renderPage(<SpamProtectionPage />);
+			fireEvent.change(await screen.findByLabelText("Site key"), { target: { value: "0x4MINE" } });
+			api.getAll.mockResolvedValue({ ...SAVED, captcha_site_key: "0x4THEIRS" });
+			save();
+			await waitFor(() => expect(secret()).toHaveValue(""));
+			expect(site()).toHaveValue("0x4MINE");
+			expect(isInvalid("Secret key")).toBe(false);
+			expect(secret()).toHaveAccessibleDescription(
+				"The site key was changed in another tab or on another device. Paste the secret key that goes with the site key shown here, then save.",
+			);
+			save();
+			await waitFor(() => expect(isInvalid("Secret key")).toBe(true));
+			expect(api.updateBulk).not.toHaveBeenCalled();
+			fireEvent.change(secret(), { target: { value: "MY-SECRET" } });
+			save();
+			await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+			expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
+				...pair("turnstile", "0x4MINE", ["turnstile", "0x4THEIRS"]),
+				{ key: "captcha_secret_key", value: "MY-SECRET" },
+			]);
+		});
+
+		it("say what they were read beside, so the server can refuse a save another tab overtook", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			renderPage(<SpamProtectionPage />);
+			fireEvent.change(await screen.findByLabelText("Secret key"), { target: { value: "T-NEW" } });
+			// The other tab lands after the read of this save and before its write.
+			api.updateBulk.mockImplementationOnce(async () => {
+				api.getAll.mockResolvedValue(ELSEWHERE);
+				throw Object.assign(
+					new Error("Your spam protection settings changed in another tab or on another device."),
+					{ data: { httpStatus: 409 } },
+				);
+			});
+			save();
+			await screen.findAllByText(
+				/Couldn't save\. Your spam protection settings changed in another tab or on another device\./,
+			);
+			expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
+				...pair("turnstile", "0x4SITE"),
+				{ key: "captcha_secret_key", value: "T-NEW" },
+			]);
+			fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+			await waitFor(() => expect(service()).toHaveTextContent("hCaptcha"));
+			expect(site()).toHaveValue("THEIR-SITE");
+			expect(secret()).toHaveValue(SECRET_MASK);
+			expect(api.updateBulk).toHaveBeenCalledTimes(1);
+			expect(toast.info).toHaveBeenCalledTimes(1);
+		});
+
+		it("ask for the secret key when another tab replaced the site key under a typed one", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			const client = renderPage(<SpamProtectionPage />);
+			fireEvent.change(await screen.findByLabelText("Site key"), { target: { value: "0x4MINE" } });
+			expect(secret()).toHaveAccessibleDescription("Saved. Paste a new key to replace it.");
+			api.getAll.mockResolvedValue({ ...SAVED, captcha_site_key: "0x4THEIRS" });
+			await act(() => client.invalidateQueries({ queryKey: ["settings"] }));
+			const changed = "The site key was changed in another tab or on another device.";
+			await waitFor(() =>
+				expect(secret()).toHaveAccessibleDescription(
+					`${changed} Paste the secret key that goes with the site key shown here, then save.`,
+				),
+			);
+			expect(site()).toHaveValue("0x4MINE");
+			fireEvent.change(secret(), { target: { value: "T-NEW" } });
+			expect(secret()).toHaveAccessibleDescription(
+				`${changed} Check that your secret key goes with the site key shown here, then save.`,
+			);
+			fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+			await waitFor(() =>
+				expect(secret()).toHaveAccessibleDescription("Saved. Paste a new key to replace it."),
+			);
+		});
+
+		it("don't stop the first Save of None when another tab replaced the site key", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			renderPage(<SpamProtectionPage />);
+			await screen.findByLabelText("Site key");
+			await pick("None");
+			api.getAll.mockResolvedValue({ ...SAVED, captcha_site_key: "0x4THEIRS" });
+			save();
+			await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+			expect(api.updateBulk.mock.calls[0]?.[0]).toEqual(
+				pair("none", "0x4THEIRS", ["turnstile", "0x4THEIRS"]),
+			);
+		});
+
+		it("are not sent out of sight when another tab turned the service off", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			renderPage(<SpamProtectionPage />);
+			fireEvent.change(await screen.findByLabelText("Secret key"), { target: { value: "T-NEW" } });
+			api.getAll.mockResolvedValue({ ...SAVED, captcha_provider: "none" });
+			save();
+			await screen.findByText("Spam protection is off.");
+			await waitFor(() =>
+				expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull(),
+			);
+			expect(api.updateBulk).not.toHaveBeenCalled();
+		});
+
+		it("don't come back with Undo beside a service saved since", async () => {
+			api.getAll.mockResolvedValue(SAVED);
+			const client = renderPage(<SpamProtectionPage />);
+			fireEvent.change(await screen.findByLabelText("Secret key"), { target: { value: "T-NEW" } });
+			fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+			api.getAll.mockResolvedValue(ELSEWHERE);
+			await act(() => client.invalidateQueries({ queryKey: ["settings"] }));
+			await waitFor(() => expect(site()).toHaveValue("THEIR-SITE"));
+			const undo = vi.mocked(toast.success).mock.lastCall?.[1]?.action as unknown as {
+				onClick: () => void;
+			};
+			vi.mocked(toast.success).mockClear();
+			await act(async () => undo.onClick());
+			await expectTheirPair();
+		});
+
+		it("are sent with their service again when a failed save has arrived after all", async () => {
+			const { arrive, fail } = await sendHcaptcha();
+			await fail();
+			await arrive();
+			await pick("Cloudflare Turnstile");
+			fireEvent.change(secret(), { target: { value: "T-NEW" } });
+			await act(async () =>
+				fireEvent.click(screen.getByRole("button", { name: /Try again|Save changes/ })),
+			);
+			await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(2));
+			expect(api.updateBulk.mock.calls[1]?.[0]).toEqual([
+				...pair("turnstile", "0x4SITE", ["hcaptcha", "H-SITE"]),
+				{ key: "captcha_secret_key", value: "T-NEW" },
+			]);
+		});
+
+		it("say so when they were saved before the service was turned off", async () => {
+			api.getAll.mockResolvedValue({ ...SAVED, captcha_provider: "none" });
+			renderPage(<SpamProtectionPage />);
+			await screen.findByLabelText("Service");
+			await pick("hCaptcha");
+			expect(site()).toHaveAccessibleDescription(
+				"This key and the secret key were saved earlier. Check that both are from hCaptcha.",
+			);
+			expect(secret()).toHaveAccessibleDescription("Saved. Paste a new key to replace it.");
+		});
+
+		const ONE_OLD =
+			"This key was saved earlier. Check that it is from hCaptcha, or paste a new one.";
+		it("keep saying so while one of the two is still the old one", async () => {
+			api.getAll.mockResolvedValue({ ...SAVED, captcha_provider: "none" });
+			renderPage(<SpamProtectionPage />);
+			await screen.findByLabelText("Service");
+			await pick("hCaptcha");
+			fireEvent.change(site(), { target: { value: "H-SITE" } });
+			expect(site()).not.toHaveAccessibleDescription();
+			expect(secret()).toHaveAccessibleDescription(ONE_OLD);
+
+			fireEvent.change(secret(), { target: { value: "H-SECRET" } });
+			expect(secret()).not.toHaveAccessibleDescription();
+
+			fireEvent.change(site(), { target: { value: "0x4SITE" } });
+			expect(site()).toHaveAccessibleDescription(ONE_OLD);
+		});
+
+		it.each([
+			[{}, "Spam protection is off."],
+			[
+				SAVED,
+				"Cloudflare Turnstile is on. LinkDen hasn't tested the keys. To check them, send a message from your page.",
+			],
+			[
+				{ ...SAVED, captcha_secret_key: "" },
+				"Cloudflare Turnstile is on, but a key is missing. Your contact form can't take messages until you add it.",
+			],
+		])("are behind the line that says how things are now (%j)", async (saved, words) => {
+			api.getAll.mockResolvedValue(saved);
+			renderPage(<SpamProtectionPage />);
+			expect(await screen.findByText(words)).toBeTruthy();
+		});
 	});
 });

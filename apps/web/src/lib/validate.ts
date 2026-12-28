@@ -1,31 +1,39 @@
 import { type BlockType, blockConfigSchemaFor } from "@linkden/validators/blocks";
 import type { z } from "zod";
 
+/** A fallback. A field with a label passes its own words, such as "Enter a title". */
+const EMPTY = "Fill this in";
+const CHECK = "Check this value";
+
 /**
  * Rewrite zod's default issue text into something a non-developer can act on.
  * Custom messages set on a schema pass through untouched.
  */
 export function friendlyMessage(message: string): string {
-	if (message === "Invalid URL") return "Enter a full URL starting with https://";
-	if (message === "Invalid email address") return "Enter a valid email address";
+	if (message === "Invalid URL") return "Enter a web address, like https://example.com";
+	if (message === "Invalid email address") {
+		return "Enter an email address, like name@example.com";
+	}
 	const tooLong = message.match(/^Too big: expected string to have <=(\d+) characters/);
-	if (tooLong) return `Too long (max ${tooLong[1]} characters)`;
+	if (tooLong) return `Shorten this to ${tooLong[1]} characters or fewer.`;
 	const tooShort = message.match(/^Too small: expected string to have >=(\d+) characters/);
-	if (tooShort) return tooShort[1] === "1" ? "Required" : `At least ${tooShort[1]} characters`;
-	if (/received undefined$/.test(message)) return "Required";
+	if (tooShort) return tooShort[1] === "1" ? EMPTY : `Use at least ${tooShort[1]} characters`;
+	if (/received undefined$/.test(message)) return EMPTY;
+	// Zod's own words for everything else.
+	if (/^(?:Invalid|Too big|Too small|Unrecognized)\b/.test(message)) return CHECK;
 	return message;
 }
 
 /**
  * Run a zod schema against one field's value and return the first issue
  * message, or null when valid. Thin enough that no form library is needed —
- * callers wire it straight into `aria-invalid` + an inline `<p role="alert">`.
+ * callers pass it to `FormField` as `error`.
  */
 export function fieldError(schema: z.ZodType, value: unknown): string | null {
 	const result = schema.safeParse(value);
 	if (result.success) return null;
 	const first = result.error.issues[0];
-	return first ? friendlyMessage(first.message) : "Invalid value";
+	return first ? friendlyMessage(first.message) : CHECK;
 }
 
 /** First friendly error for each full dotted field path, including nested rows. */
@@ -43,4 +51,26 @@ export function schemaErrors(schema: z.ZodType, value: unknown): Record<string, 
 /** Validate a parsed block config with the same schema its router uses. */
 export function configErrors(type: BlockType, config: object): Record<string, string> {
 	return schemaErrors(blockConfigSchemaFor(type), config);
+}
+
+/** Dotted host with a real ending, then an optional port, path, query or hash. Nothing else. */
+const BARE_HOST =
+	/^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:xn--[a-z\d-]+|\p{L}{2,})(?::\d{1,5})?(?:[/?#]\S*)?$/iu;
+
+/**
+ * Trims, and adds `https://` to a bare host such as `example.com/me`. Anything
+ * with a scheme, a space or another shape stays as typed, so validation still
+ * refuses it.
+ */
+export function normalizeUrl(value: string): string {
+	const url = value.trim();
+	return BARE_HOST.test(url) ? `https://${url}` : url;
+}
+
+/** `#AABBCC` from `#abc`, `abc`, `#aabbcc` or `aabbcc`; null for blank or anything else. */
+export function normalizeHex(value: string): string | null {
+	const digits = /^#?([\da-f]{3}|[\da-f]{6})$/i.exec(value.trim())?.[1];
+	if (!digits) return null;
+	const full = digits.length === 3 ? digits.replace(/./g, "$&$&") : digits;
+	return `#${full.toUpperCase()}`;
 }

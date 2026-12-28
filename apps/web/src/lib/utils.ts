@@ -4,7 +4,8 @@
 export { cn } from "@linkden/ui/utils";
 
 export function getAdminThemeColors(resolvedTheme: string | undefined) {
-	const bg = resolvedTheme === "dark" ? "#09090b" : "#ffffff";
-	const fg = resolvedTheme === "dark" ? "#fafafa" : "#09090b";
+	// Matches the admin --card and --foreground tokens in index.css.
+	const bg = resolvedTheme === "dark" ? "#112446" : "#ffffff";
+	const fg = resolvedTheme === "dark" ? "#EFF7FF" : "#0A1633";
 	return { bg, fg };
 }

@@ -1,0 +1,161 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ColorField } from "./color-field";
+
+afterEach(cleanup);
+
+const ERROR = "Enter a hex color with 3 or 6 digits, like #0FACED";
+const LIGHT = { hex: "#FFFFFF", label: "your light background" };
+const DARK = { hex: "#000000", label: "your dark background" };
+
+type Props = Partial<Parameters<typeof ColorField>[0]>;
+function Field({ value: initial = "", ...props }: Props) {
+	const [value, setValue] = useState(initial);
+	return <ColorField id="primary" label="Primary" {...props} value={value} onChange={setValue} />;
+}
+const hex = () => screen.getByRole("textbox", { name: "Primary" }) as HTMLInputElement;
+const swatch = () => screen.getByLabelText("Primary color picker") as HTMLInputElement;
+const description = () =>
+	(hex().getAttribute("aria-describedby") ?? "")
+		.split(" ")
+		.map((id) => document.getElementById(id)?.textContent);
+
+it("drops its error when the value is replaced from outside", async () => {
+	const props = { id: "primary", label: "Primary", onChange: () => {} };
+	const { rerender } = render(<ColorField {...props} value="blue" />);
+	const input = screen.getByRole("textbox", { name: "Primary" });
+	expect(input.getAttribute("aria-invalid")).toBeNull();
+	fireEvent.blur(input);
+	expect(input.getAttribute("aria-invalid")).toBe("true");
+	expect(await screen.findByText(ERROR)).toBeTruthy();
+
+	rerender(<ColorField {...props} value="#0FACED" />);
+	expect(input.getAttribute("aria-invalid")).toBeNull();
+	expect(screen.queryByText(ERROR)).toBeNull();
+});
+
+describe("the value", () => {
+	it.each([
+		["abc", "#AABBCC"],
+		["#abc", "#AABBCC"],
+		["aabbcc", "#AABBCC"],
+		["blue", "blue"],
+		["", ""],
+	])("turns %j into %j when the field is left", (typed, expected) => {
+		const onBlur = vi.fn();
+		render(<Field onBlur={onBlur} />);
+		fireEvent.change(hex(), { target: { value: typed } });
+		expect(hex().value).toBe(typed);
+		fireEvent.blur(hex());
+		expect(hex().value).toBe(expected);
+		expect(onBlur).toHaveBeenCalledOnce();
+	});
+
+	it("shows the theme's color while empty, and Reset goes back to it", () => {
+		render(<Field value="#112233" presetValue="#0FACED" />);
+		expect(swatch().value).toBe("#112233");
+		fireEvent.click(screen.getByRole("button", { name: "Reset Primary to the theme color" }));
+		expect(hex().value).toBe("");
+		expect(document.activeElement).toBe(hex());
+		expect(swatch().value).toBe("#0faced");
+		expect(screen.queryByRole("button")).toBeNull();
+	});
+
+	it("names the pass default where that is what an empty field stands for", () => {
+		const { unmount } = render(<Field />);
+		expect(hex().placeholder).toBe("Theme color");
+		unmount();
+		render(<Field value="#112233" presetName="pass default" />);
+		fireEvent.click(screen.getByRole("button", { name: "Reset Primary to the pass default" }));
+		expect(hex().placeholder).toBe("Pass default");
+	});
+
+	it("takes a color from the picker", () => {
+		render(<Field />);
+		fireEvent.change(swatch(), { target: { value: "#a1b2c3" } });
+		expect(hex().value).toBe("#A1B2C3");
+	});
+});
+
+describe("the field", () => {
+	it("ties hint, error and contrast lines to the hex input, and leaves the error to the form", () => {
+		const { rerender } = render(<Field value="blue" hint="Used for links" onBlur={vi.fn()} />);
+		fireEvent.blur(hex());
+		expect(hex().getAttribute("aria-invalid")).toBeNull();
+		rerender(<Field value="blue" hint="Used for links" error={ERROR} onBlur={vi.fn()} />);
+		expect(hex().getAttribute("aria-invalid")).toBe("true");
+		expect(description()).toEqual(["Used for links", ERROR]);
+		fireEvent.change(hex(), { target: { value: "#777777" } });
+		rerender(<Field hint="Used for links" onBlur={vi.fn()} contrastChecks={[LIGHT]} />);
+		expect(description()).toEqual([
+			"Used for links",
+			"Hard to read on your light background (4.4:1, needs 4.5:1).",
+		]);
+	});
+});
+
+describe("contrast help", () => {
+	it("says nothing about an empty field or a value that is not a color", () => {
+		render(<Field contrastChecks={[LIGHT, DARK]} />);
+		expect(screen.queryByText(/to read on/)).toBeNull();
+		fireEvent.change(hex(), { target: { value: "blue" } });
+		expect(screen.queryByText(/to read on/)).toBeNull();
+	});
+
+	it("has one line for each check, and one for both when both pass", () => {
+		const { unmount } = render(<Field value="#000000" contrastChecks={[LIGHT, DARK]} />);
+		expect(description()).toEqual([
+			"Easy to read on your light background.",
+			"Hard to read on your dark background (1.0:1, needs 4.5:1).",
+		]);
+		unmount();
+		render(<Field value="#757575" contrastChecks={[LIGHT, DARK]} />);
+		expect(description()).toEqual(["Easy to read on your light and dark backgrounds."]);
+	});
+
+	it.each([
+		["black", "#FFFFFF", "#000000"],
+		["white", "#112233", "#FFFFFF"],
+	])("offers %s when it passes, sets it and focuses the field", (name, background, expected) => {
+		render(
+			<Field
+				value={background}
+				contrastChecks={[{ hex: background, label: "the pass background" }]}
+			/>,
+		);
+		const fix = screen.getByRole("button", { name: `Use ${name} for Primary` });
+		expect(fix.textContent).toBe(`Use ${name}`);
+		fireEvent.click(fix);
+		expect(hex().value).toBe(expected);
+		expect(document.activeElement).toBe(hex());
+		expect(screen.getByText("Easy to read on the pass background.")).toBeTruthy();
+	});
+
+	it("has a sentence and no button when neither black nor white works on both", () => {
+		render(<Field value="#111111" contrastChecks={[LIGHT, DARK]} />);
+		expect(
+			screen.getByText(
+				"Neither black nor white is easy to read on both backgrounds. Try another color, or choose Reset to use the theme's light and dark colors.",
+			),
+		).toBeTruthy();
+		expect(screen.queryByRole("button", { name: /^Use/ })).toBeNull();
+		// Help only: the field itself is not wrong.
+		expect(hex().getAttribute("aria-invalid")).toBeNull();
+	});
+});
+
+it("still takes contrastAgainst, placeholder and invalid", () => {
+	const { rerender } = render(
+		<Field
+			value="#FFFFFF"
+			placeholder="#0FACED"
+			contrastAgainst={{ hex: "#FFFFFF", label: "background" }}
+		/>,
+	);
+	expect(screen.getByText("Hard to read on background (1.0:1, needs 4.5:1).")).toBeTruthy();
+	fireEvent.change(hex(), { target: { value: "" } });
+	expect(swatch().value).toBe("#0faced");
+	rerender(<Field invalid />);
+	expect(screen.getByText(ERROR)).toBeTruthy();
+});

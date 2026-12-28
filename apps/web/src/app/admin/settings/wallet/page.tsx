@@ -1,228 +1,534 @@
 "use client";
 
 import { env } from "@linkden/env/web";
+import { PASS_FIELD_LIMITS, withProfileFallback } from "@linkden/validators/wallet";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, KeyRound, Settings2 } from "lucide-react";
-import { useRef, useState } from "react";
-import { toast } from "sonner";
-import { QueryError } from "@/components/admin/dashboard/query-error";
+import {
+	CircleAlert,
+	CircleCheck,
+	CircleDashed,
+	Download,
+	KeyRound,
+	PenLine,
+	WalletCards,
+} from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DesignForm, DesignLoading } from "@/components/admin/appearance/design-form";
+import { LoadError } from "@/components/admin/load-error";
 import { usePreviewSlot } from "@/components/admin/preview-slot";
 import { SectionCard } from "@/components/admin/section-header";
-import { StickySaveBar } from "@/components/admin/sticky-save-bar";
-import { SigningKeysSection } from "@/components/admin/wallet/signing-keys-section";
-import {
-	WalletBuilderSection,
-	type WalletLiveState,
-} from "@/components/admin/wallet/wallet-builder-section";
+import { mutationErrorMessage } from "@/components/admin/settings/mutation-error";
+import { GUIDE_LINK, WALLET_GUIDE } from "@/components/admin/wallet/guide";
+import { SigningKeysSection, useSigningKeys } from "@/components/admin/wallet/signing-keys-section";
+import { WalletBuilderSection } from "@/components/admin/wallet/wallet-builder-section";
+import { readConfigNow, useWalletDesign } from "@/components/admin/wallet/wallet-design";
+import { readRows, type WalletForm } from "@/components/admin/wallet/wallet-form";
 import { type PassZone, WalletPassPreview } from "@/components/admin/wallet-pass-preview";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/ui/form-field";
 import { Switch } from "@/components/ui/switch";
-import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
+import { notify, SAVED_TOAST_ID } from "@/lib/notify";
+import { saveResultText } from "@/lib/save-result";
+import { cn } from "@/lib/utils";
+import { normalizeHex } from "@/lib/validate";
 import { trpc } from "@/utils/trpc";
 
-// Server-side .pkpass signing/issuance is live: GET /api/admin/wallet-pass signs and
-// serves the pass from the saved design + certs (503 if certs are missing), so
-// the cert-upload flow is always shown and there is no "coming soon" state.
+/** `problem`: something is there, but it can't be used. */
+type SetupState = "checking" | "ready" | "missing" | "problem" | "unavailable";
 
+const SETUP = {
+	checking: { text: "Checking setup", tone: "neutral", icon: CircleDashed },
+	ready: { text: "Ready", tone: "success", icon: CircleCheck },
+	missing: { text: "Not set up", tone: "warning", icon: CircleAlert },
+	problem: { text: "Needs attention", tone: "warning", icon: CircleAlert },
+	unavailable: { text: "Unavailable", tone: "neutral", icon: CircleAlert },
+} as const;
+
+/** Why downloads can't be turned on yet. */
+const BLOCKED: Record<Exclude<SetupState, "ready">, string> = {
+	checking: "Checking your signing keys…",
+	missing: "To turn this on, first add the signing keys below.",
+	problem: "To turn this on, first fix the signing keys below.",
+	unavailable: "This can't be turned on until your signing keys have been checked.",
+};
+
+const CANT_SIGN =
+	"Downloads are on, but the pass can't be signed yet. Finish the signing keys below, or turn this off.";
+/** Why there is no download while downloads are on. */
+const NO_DOWNLOAD: typeof BLOCKED = {
+	checking: BLOCKED.checking,
+	missing: CANT_SIGN,
+	problem: CANT_SIGN,
+	unavailable:
+		"Your signing keys couldn't be checked, so there is no download right now. Try again under Signing keys.",
+};
+
+/** What `generatePreview` knows that the form doesn't. */
+interface PassProfile {
+	profile?: { name?: string | null; email?: string | null } | null;
+	showName?: boolean;
+	showEmail?: boolean;
+}
+
+/** The signed pass fills an empty main field and second row from the profile. */
+const passFields = (form: WalletForm, { profile, showName, showEmail }: PassProfile) => {
+	// Stored fields can repeat a key, and the row's id never does.
+	const fields = (zone: PassZone) =>
+		readRows(form, zone)
+			.slice(0, PASS_FIELD_LIMITS[zone])
+			.map(({ id, label, value }) => ({ key: id, label, value }));
+	return {
+		headerFields: fields("header"),
+		auxiliaryFields: fields("auxiliary"),
+		backFields: fields("back"),
+		...withProfileFallback(
+			{ primaryFields: fields("primary"), secondaryFields: fields("secondary") },
+			profile,
+			{ showName: showName ?? true, showEmail: showEmail ?? true },
+		),
+	};
+};
+
+/**
+ * The text that came last. An older error of one part then doesn't hide a newer one of
+ * another. Set during the render, so it is in the same one as the error count.
+ */
+function useNewest(blurErrors: (string | null)[], refusal: string | null, refusals: number) {
+	const texts = [...blurErrors, refusal];
+	const [seen, setSeen] = useState({ texts, refusals });
+	const [newest, setNewest] = useState<string | null>(null);
+	// A refusal with the same words as the last one is new too.
+	const isRefused = refusals !== seen.refusals;
+	if (isRefused || texts.some((text, index) => text !== seen.texts[index])) {
+		const added = isRefused
+			? refusal
+			: texts.find((text, index) => text !== null && text !== seen.texts[index]);
+		setSeen({ texts, refusals });
+		if (added) setNewest(added);
+		else if (!texts.includes(newest)) setNewest(null);
+	}
+	return newest;
+}
+
+/** Settings → Wallet pass: downloads, the pass design and the keys that sign it. */
 export default function WalletSettingsPage() {
-	const qc = useQueryClient();
-	const configQuery = useQuery(trpc.wallet.getConfig.queryOptions());
-	const previewQuery = useQuery(trpc.wallet.generatePreview.queryOptions());
-	const signingQuery = useQuery(trpc.wallet.getSigningStatus.queryOptions());
-	const updateConfig = useMutation(trpc.wallet.updateConfig.mutationOptions());
-
-	const [live, setLive] = useState<WalletLiveState | null>(null);
+	const root = useRef<HTMLFormElement>(null);
 	const [highlightedZone, setHighlightedZone] = useState<PassZone | null>(null);
-	const [isDirty, setIsDirty] = useState(false);
-	const [isSaving, setIsSaving] = useState(false);
-	const saveRef = useRef<(() => Promise<void>) | null>(null);
-	const resetRef = useRef<(() => void) | null>(null);
 
-	useUnsavedChanges(isDirty);
+	/** Undo for a Discard, of both halves at once. It ends at the next edit or save. */
+	const removeUndo = useRef<(() => void) | null>(null);
+	const endUndo = useCallback(() => {
+		removeUndo.current?.();
+		removeUndo.current = null;
+	}, []);
+	useEffect(() => endUndo, [endUndo]);
 
-	// Header switch: instant save (same pattern as the magic-link toggle on Account).
-	const configAvailable = !!configQuery.data && !configQuery.isError;
-	const enabled = configQuery.data?.wallet_pass_enabled === "true";
-	const handleToggle = async (next: boolean) => {
-		if (!configAvailable || updateConfig.isPending) return;
-		try {
-			await updateConfig.mutateAsync({ enabled: next });
-			qc.invalidateQueries({ queryKey: trpc.wallet.getConfig.queryOptions().queryKey });
-			toast.success(`Wallet pass downloads ${next ? "enabled" : "disabled"}`);
-		} catch {
-			toast.error("Failed to update setting");
-		}
-	};
+	const isRunning = useRef(false);
+	const [isSending, setIsSending] = useState(false);
+	/** A save got the keys through, and the design is still waiting. */
+	const areKeysSaved = useRef(false);
+	// Each half focuses its own first error, and the last hook wins: the design's. That is right
+	// while the design comes first on the page. `topError` is for the other order.
+	const keys = useSigningKeys({ root, onEdit: endUndo });
+	const design = useWalletDesign({
+		root,
+		onEdit: endUndo,
+		isBarTaken: isSending || keys.errorCount > 0 || keys.saveError !== null,
+	});
+	const { form } = design;
+	const isPending =
+		isSending || keys.isDirty || design.isDirty || !!keys.saveError || !!design.saveError;
+	useEffect(() => {
+		if (!isPending) areKeysSaved.current = false;
+	}, [isPending]);
+	const [topError, setTopError] = useState<object | null>(null);
+	useEffect(() => {
+		if (!topError) return;
+		const frame = requestAnimationFrame(() => {
+			if (root.current) focusFirstInvalid(root.current);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [topError]);
 
-	const handleSave = async () => {
-		if (!saveRef.current || isSaving) return;
-		setIsSaving(true);
-		try {
-			await saveRef.current();
-		} finally {
-			setIsSaving(false);
-		}
-	};
+	/**
+	 * Setup first while it is incomplete. Decided once, from the first answer of the signing
+	 * check, so a save never moves a card under the pointer.
+	 */
+	const [keysFirst, setKeysFirst] = useState<boolean | null>(null);
+	if (keysFirst === null && (keys.status.data || keys.status.isError)) {
+		setKeysFirst(!keys.isReady);
+	}
 
-	// A real revert: the builder puts its own state back to the last saved row.
-	// Invalidating alone left the editor showing the discarded edits, because
-	// the section only seeds from the query on first load.
-	const handleDiscard = () => {
-		resetRef.current?.();
-		qc.invalidateQueries({ queryKey: trpc.wallet.getConfig.queryOptions().queryKey });
-	};
+	const announce = useNewest([design.blurError, keys.blurError], keys.fileError, keys.refusalCount);
 
-	const isConfigured =
-		!signingQuery.isError &&
-		!!(
-			signingQuery.data?.signerCert &&
-			signingQuery.data?.signerKey &&
-			signingQuery.data?.wwdrCert &&
-			signingQuery.data?.teamId &&
-			signingQuery.data?.passTypeId
-		);
-	const signingStatus = signingQuery.isError
-		? "Unavailable"
-		: !signingQuery.data
-			? "Checking setup"
-			: isConfigured
-				? "Ready"
-				: "Setup required";
-
-	const publicProfileUrl = env.NEXT_PUBLIC_SITE_URL;
-
-	const view = live ?? {
-		templatePreset: previewQuery.data?.templatePreset ?? "contact-card",
-		organizationName: previewQuery.data?.organizationName ?? "",
-		passDescription: previewQuery.data?.passDescription ?? "",
-		backgroundColor: previewQuery.data?.backgroundColor ?? "",
-		foregroundColor: previewQuery.data?.foregroundColor ?? "",
-		labelColor: previewQuery.data?.labelColor ?? "",
-		logoUrl: previewQuery.data?.logoUrl ?? "",
-		iconUrl: previewQuery.data?.iconUrl ?? "",
-		thumbnailUrl: previewQuery.data?.thumbnailUrl ?? "",
-		stripUrl: previewQuery.data?.stripUrl ?? "",
-		headerFields: previewQuery.data?.headerFields ?? [],
-		primaryFields: previewQuery.data?.primaryFields ?? [],
-		secondaryFields: previewQuery.data?.secondaryFields ?? [],
-		auxiliaryFields: previewQuery.data?.auxiliaryFields ?? [],
-		backFields: previewQuery.data?.backFields ?? [],
-		showQrCode: previewQuery.data?.showQrCode ?? true,
-	};
-	const walletPreview = (
-		<div className="mx-auto w-full max-w-[349px] self-start">
-			<WalletPassPreview
-				backgroundColor={view.backgroundColor || undefined}
-				foregroundColor={view.foregroundColor || undefined}
-				labelColor={view.labelColor || undefined}
-				logoUrl={view.logoUrl || undefined}
-				iconUrl={view.iconUrl || undefined}
-				thumbnailUrl={view.thumbnailUrl || undefined}
-				stripUrl={view.stripUrl || undefined}
-				organizationName={view.organizationName}
-				profileImage={previewQuery.data?.profile?.image ?? undefined}
-				headerFields={view.headerFields}
-				primaryFields={view.primaryFields}
-				secondaryFields={view.secondaryFields}
-				auxiliaryFields={view.auxiliaryFields}
-				backFields={view.backFields}
-				qrUrl={publicProfileUrl}
-				showQrCode={view.showQrCode}
-				highlightedZone={highlightedZone}
-			/>
-		</div>
-	);
+	const previewQuery = useQuery(trpc.wallet.generatePreview.queryOptions());
+	const preview = previewQuery.data;
+	const hasFailed = (!preview && previewQuery.isError) || (!form && design.query.isError);
 	usePreviewSlot({
-		preview: previewQuery.isError ? (
-			<QueryError
-				message="Couldn't load your Wallet preview"
-				onRetry={() => previewQuery.refetch()}
+		size: "wide",
+		preview: hasFailed ? (
+			<LoadError
+				title="Couldn't load your Wallet preview"
+				onRetry={() =>
+					void Promise.all([!preview && previewQuery.refetch(), !form && design.query.refetch()])
+				}
+				isRetrying={previewQuery.isFetching || design.query.isFetching}
 			/>
-		) : !previewQuery.data && !live ? (
-			<p role="status" className="py-6 text-center text-sm text-muted-foreground">
-				Loading Wallet preview…
+		) : !form || !preview ? (
+			<p role="status" className="py-6 text-center text-helper text-muted-foreground">
+				Loading your Wallet preview…
 			</p>
 		) : (
-			walletPreview
+			// Bottom padding: the preview column scrolls, so it would clip the card's shadow.
+			<div className="mx-auto w-full max-w-[349px] self-start max-sm:pt-4 lg:pb-12">
+				<WalletPassPreview
+					backgroundColor={normalizeHex(form.backgroundColor) ?? undefined}
+					foregroundColor={normalizeHex(form.foregroundColor) ?? undefined}
+					labelColor={normalizeHex(form.labelColor) ?? undefined}
+					logoUrl={form.logoUrl || undefined}
+					thumbnailUrl={form.thumbnailUrl || undefined}
+					stripUrl={form.stripUrl || undefined}
+					organizationName={form.organizationName}
+					qrUrl={env.NEXT_PUBLIC_SITE_URL}
+					showQrCode={form.showQrCode}
+					highlightedZone={highlightedZone}
+					{...passFields(form, preview)}
+				/>
+			</div>
 		),
-		size: "wide",
 	});
+
+	if (!form || !keys.form || keysFirst === null) {
+		return (
+			<DesignLoading
+				name="Wallet pass"
+				cards={3}
+				isError={(!form && design.query.isError) || (!keys.form && keys.query.isError)}
+				refetch={() =>
+					Promise.all([!form && design.query.refetch(), !keys.form && keys.query.refetch()])
+				}
+			/>
+		);
+	}
+
+	/** The keys first, then the design. */
+	const handleSave = async () => {
+		if (isRunning.current) return;
+		// Before `validate`, which tidies: a space typed after a value still gets its "Changes saved".
+		const hasKeys = keys.hasUnsent();
+		const hasDesign = design.hasUnsent();
+		// A load may have shown meanwhile that the failed save did arrive. That is said too.
+		const hasFailed = !!keys.saveError || !!design.saveError;
+		// Both show what is wrong before anything is sent.
+		const isKeysValid = keys.validate();
+		const isDesignValid = design.validate();
+		if (!isKeysValid && !isDesignValid && keysFirst) setTopError({});
+		if (!isKeysValid || !isDesignValid) return;
+		endUndo();
+		design.endTemplateUndo();
+
+		isRunning.current = true;
+		setIsSending(true);
+		// Both parts as they are now: the design is sent only once the keys have saved.
+		design.hold();
+		try {
+			if (hasKeys) {
+				if ((await keys.save()) !== "saved") return;
+				areKeysSaved.current = true;
+			}
+			// Also on each further try that fails, until the design is saved or discarded.
+			const lead = areKeysSaved.current
+				? "Signing keys saved. Couldn't save the pass design."
+				: undefined;
+			const result = hasDesign ? await design.save(lead) : "saved";
+			// The bar says why it stopped, but not that the keys are stored.
+			if (result === "stopped" && hasKeys) {
+				notify.success("Signing keys saved", { id: SAVED_TOAST_ID });
+			}
+			if (result !== "saved") return;
+			areKeysSaved.current = false;
+			if (hasKeys || hasDesign || hasFailed) {
+				const text = saveResultText({ mode: undefined, canPublish: false, audience: "owner" });
+				notify.success(text, { id: SAVED_TOAST_ID });
+			}
+		} finally {
+			design.release();
+			isRunning.current = false;
+			setIsSending(false);
+		}
+	};
+
+	const handleDiscard = () => {
+		endUndo();
+		design.endTemplateUndo();
+		areKeysSaved.current = false;
+		const hasEdits = keys.isEdited || design.isEdited;
+		const restoreKeys = keys.reset();
+		const restoreDesign = design.reset();
+		// With only a failed save left there is nothing to bring back.
+		if (!hasEdits) return;
+		removeUndo.current = notify.undo("Changes discarded", () => {
+			removeUndo.current = null;
+			restoreKeys();
+			restoreDesign();
+		});
+	};
+
+	let setup: SetupState = "missing";
+	if (keys.isChecking) setup = "checking";
+	else if (keys.status.isError) setup = "unavailable";
+	else if (!keys.status.data) setup = "checking";
+	else if (keys.isReady) setup = "ready";
+	else if (keys.hasProblem) setup = "problem";
+
+	const errorCount = design.errorCount + keys.errorCount;
+	/**
+	 * Whether the pass takes the account's name or email comes from the saved settings, never from
+	 * the preview's request: a person must know it also when that is slow or fails. The preview
+	 * only adds the address.
+	 */
+	const config = design.query.data;
+	const showsName = config?.wallet_show_name !== "false" && preview?.profile?.name !== "";
+	const showsEmail = config?.wallet_show_email !== "false";
+	const email = preview?.profile?.email;
+	const atEmail = email ? `, ${email}` : "";
+	const isRowEmpty = (of: WalletForm | null) => !!of && readRows(of, "secondary").length === 0;
+
+	const bar = {
+		isDirty: design.isDirty || keys.isDirty,
+		isSaving: isSending,
+		errorCount,
+		// Fields to fix are newer than a failure of the other half.
+		saveError: errorCount > 0 ? null : (keys.saveError ?? design.saveError),
+		changedElsewhere: design.changedElsewhere,
+		announce,
+		announceCount: keys.refusalCount,
+		onSave: handleSave,
+		onDiscard: handleDiscard,
+	};
+
+	const designCard = (
+		<SectionCard key="design" icon={PenLine} title="Pass design">
+			<WalletBuilderSection
+				design={{ ...design, form }}
+				onZoneFocus={setHighlightedZone}
+				emptyNotes={{
+					primary: showsName ? "Until then the pass shows the name on your account." : undefined,
+					secondary: showsEmail
+						? `Until then the pass shows the email you sign in with${atEmail}. To keep it off, add a field here.`
+						: undefined,
+				}}
+			/>
+		</SectionCard>
+	);
+	const keysCard = (
+		<SectionCard
+			key="keys"
+			icon={KeyRound}
+			title="Signing keys"
+			description="Certificates from your Apple Developer account. Apple requires them to sign the pass."
+		>
+			<SigningKeysSection keys={keys} />
+		</SectionCard>
+	);
 
 	return (
 		<div className="space-y-6">
-			{/* Sub-header: status, admin download, and availability switch. */}
-			<div className="flex flex-wrap items-center justify-between gap-3">
-				<div className="flex items-center gap-2">
-					<h2 className="text-base font-semibold">Apple Wallet pass</h2>
-					<Badge
-						variant="outline"
-						className={
-							!signingQuery.data || signingQuery.isError
-								? "gap-1 text-muted-foreground"
-								: isConfigured
-									? "gap-1 border-success/30 text-success"
-									: "gap-1 border-warning/30 text-warning"
-						}
-					>
-						<Settings2 className="h-3 w-3" />
-						{signingStatus}
-					</Badge>
-				</div>
-				<div className="flex items-center gap-3">
-					{configAvailable && enabled && isConfigured && (
-						<a href="/api/admin/wallet-pass" download className={buttonVariants({ size: "sm" })}>
-							<Download className="h-4 w-4" aria-hidden="true" />
+			<DownloadsCard
+				isOn={design.query.data?.wallet_pass_enabled === "true"}
+				setup={setup}
+				isSettingUp={keysFirst}
+				readyCount={keys.status.isError ? null : keys.readyCount}
+				hasUnsaved={design.isDirty || keys.isDirty}
+				emailNote={
+					showsEmail && isRowEmpty(design.saved)
+						? `This pass has the email you sign in with${atEmail}. To keep it off, add a field to the second row.`
+						: null
+				}
+			/>
+			<DesignForm root={root} bar={bar}>
+				{/* In the page itself, not with CSS, so that Tab and screen readers have the same order. */}
+				{keysFirst ? [keysCard, designCard] : [designCard, keysCard]}
+			</DesignForm>
+		</div>
+	);
+}
+
+/** Outside the form: its switch takes effect right away and never counts as an unsaved change. */
+function DownloadsCard({
+	isOn,
+	setup,
+	isSettingUp,
+	readyCount,
+	hasUnsaved,
+	emailNote,
+}: {
+	isOn: boolean;
+	setup: SetupState;
+	/** Signing was not ready when the page opened. Stays for the visit, so nothing moves. */
+	isSettingUp: boolean;
+	/** How many of the five signing items are ready; null while that is not known. */
+	readyCount: number | null;
+	hasUnsaved: boolean;
+	/** Says that the saved pass has the sign-in email, while it has. */
+	emailNote: string | null;
+}) {
+	const qc = useQueryClient();
+	const save = useMutation(trpc.wallet.updateConfig.mutationOptions());
+	/** What the person just chose, until the server has answered. */
+	const [chosen, setChosen] = useState<boolean | null>(null);
+	const isShownOn = chosen ?? isOn;
+	/** The newest choice while a request runs. A second press waits for its turn, so the last one wins. */
+	const wanted = useRef<boolean | null>(null);
+
+	const change = async (enabled: boolean) => {
+		setChosen(enabled);
+		const isRunning = wanted.current !== null;
+		wanted.current = enabled;
+		if (isRunning) return;
+		const { queryKey } = trpc.wallet.getConfig.queryOptions();
+		/** What the server has now; null when that can't be read. */
+		const readStored = () =>
+			readConfigNow(qc)
+				.then((stored) => stored.wallet_pass_enabled === "true")
+				.catch(() => null);
+		/** The choice that was sent last. */
+		let sent = enabled;
+		try {
+			do {
+				sent = wanted.current ?? sent;
+				try {
+					await save.mutateAsync({ enabled: sent });
+					const stored = String(sent);
+					// Not an answer of the server: after a failed design save, only that shows whether it arrived.
+					const updatedAt = qc.getQueryState(queryKey)?.dataUpdatedAt;
+					qc.setQueryData(queryKey, (old) => old && { ...old, wallet_pass_enabled: stored }, {
+						updatedAt,
+					});
+				} catch (error) {
+					// A newer choice is sent whatever became of this one: it may have arrived, with only
+					// its answer lost. With no newer one, a read tells.
+					if (wanted.current === sent && (await readStored()) !== sent && wanted.current === sent) {
+						throw error;
+					}
+				}
+			} while (wanted.current !== sent);
+			notify.saved(`Downloads are ${sent ? "on" : "off"}`, { canPublish: false });
+		} catch (error) {
+			const fallback = `Couldn't turn downloads ${sent ? "on" : "off"}. Try again.`;
+			notify.error(mutationErrorMessage(error, fallback));
+		} finally {
+			void qc.invalidateQueries({ queryKey });
+			wanted.current = null;
+			setChosen(null);
+		}
+	};
+
+	const { text, tone, icon } = SETUP[setup];
+	let progress = `${readyCount} of 5 signing items are ready.`;
+	if (readyCount === 5) {
+		progress = `All 5 signing items are ready. ${
+			isOn ? "You can download your pass." : "Turn on Allow downloads to get your pass."
+		}`;
+	}
+	return (
+		<SectionCard
+			icon={WalletCards}
+			title="Apple Wallet pass"
+			action={
+				<Badge tone={tone} icon={icon}>
+					{text}
+				</Badge>
+			}
+		>
+			<div className="space-y-4">
+				<p className="text-helper text-muted-foreground">
+					A card for Apple Wallet with your contact details and a QR code to your page. Only you can
+					download it, here. Keep it on your phone, or send it to people yourself. To let visitors
+					save your details from your page, set up a{" "}
+					<Link href="/admin/design/branding" className={GUIDE_LINK}>
+						contact card
+					</Link>
+					.
+				</p>
+				{isSettingUp && (
+					<div className="space-y-2 text-helper text-muted-foreground">
+						<h3 className="text-ui font-medium text-foreground">Set it up once</h3>
+						<p>
+							You need a paid Apple Developer Program membership and a Mac. The first five steps of
+							the guide get you the signing files. You do them once, and again when the certificate
+							expires.
+						</p>
+						<p>Start with step 1, a pass type ID. Step 5 brings you back to Signing keys below.</p>
+						<p>
+							<a
+								href={`${WALLET_GUIDE}#setup-guide`}
+								target="_blank"
+								rel="noopener"
+								className={GUIDE_LINK}
+							>
+								Open the setup guide
+								<span className="sr-only"> (opens in a new tab)</span>
+							</a>
+						</p>
+						{readyCount !== null && <p>{progress}</p>}
+					</div>
+				)}
+				<FormField
+					id="wallet-downloads"
+					label="Allow downloads"
+					layout="switch"
+					hint={
+						<>
+							Lets you download the signed pass here. Visitors can't. Takes effect right away.
+							{setup !== "ready" && (
+								<span className="mt-1 block">{(isShownOn ? NO_DOWNLOAD : BLOCKED)[setup]}</span>
+							)}
+						</>
+					}
+				>
+					{(control) => (
+						<Switch
+							{...control}
+							checked={isShownOn}
+							onCheckedChange={(next) => void change(next)}
+							disabled={!isShownOn && setup !== "ready"}
+						/>
+					)}
+				</FormField>
+				{isOn && setup === "ready" && (
+					<div className="space-y-1.5 text-helper text-muted-foreground">
+						<a
+							href="/api/admin/wallet-pass"
+							download
+							// `cn` drops the base's transparent border, which would hide the outline.
+							className={cn(buttonVariants({ variant: "outline" }))}
+							aria-describedby={
+								[hasUnsaved && "wallet-download-note", emailNote && "wallet-download-email"]
+									.filter(Boolean)
+									.join(" ") || undefined
+							}
+						>
+							<Download aria-hidden="true" />
 							Download pass
 						</a>
-					)}
-					<Label htmlFor="wallet-enabled" className="text-xs text-muted-foreground">
-						Downloads enabled
-					</Label>
-					<Switch
-						id="wallet-enabled"
-						checked={enabled}
-						onCheckedChange={handleToggle}
-						disabled={!configAvailable || updateConfig.isPending}
-						aria-label="Enable authenticated Wallet pass downloads"
-					/>
-				</div>
+						{hasUnsaved && (
+							<p id="wallet-download-note">
+								You have unsaved changes. The file has your last saved design, not what the preview
+								shows.
+							</p>
+						)}
+						{emailNote && (
+							<p id="wallet-download-email" className="wrap-anywhere">
+								{emailNote}
+							</p>
+						)}
+					</div>
+				)}
 			</div>
-			{(configQuery.isError || signingQuery.isError) && (
-				<QueryError
-					message="Couldn't check Wallet download availability"
-					onRetry={() => Promise.all([configQuery.refetch(), signingQuery.refetch()])}
-				/>
-			)}
-
-			<section aria-label="Pass editor" className="rounded-2xl border border-border bg-card p-4">
-				<WalletBuilderSection
-					onPreviewChange={setLive}
-					onZoneFocus={setHighlightedZone}
-					onDirtyChange={setIsDirty}
-					saveRef={saveRef}
-					resetRef={resetRef}
-				/>
-				<p className="mt-4 text-center text-micro text-muted-foreground">
-					QR code links to your public profile page
-				</p>
-			</section>
-
-			<SectionCard
-				icon={KeyRound}
-				title="Signing keys"
-				description="Apple Developer certs required to issue real .pkpass files"
-			>
-				<SigningKeysSection />
-			</SectionCard>
-
-			<StickySaveBar
-				isDirty={isDirty}
-				isSaving={isSaving}
-				onSave={handleSave}
-				onDiscard={handleDiscard}
-			/>
-		</div>
+		</SectionCard>
 	);
 }

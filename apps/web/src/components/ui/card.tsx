@@ -12,10 +12,9 @@ function Card({
 			data-slot="card"
 			data-size={size}
 			className={cn(
-				// Matte admin surface on the card plane: hairline edge + `--shadow-surface`
-				// (a whisper in light, none in dark — no backdrop blur on this plane).
-				// `--shadow-card` is reserved for the phone frame.
-				"bg-card text-card-foreground border border-border shadow-surface gap-5 overflow-hidden rounded-lg py-5 text-sm/relaxed has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:gap-3 data-[size=sm]:py-4 data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-lg *:[img:last-child]:rounded-lg group/card flex flex-col",
+				// Matte surface with a hairline edge. Stronger shadows are for floating
+				// surfaces only. 16px padding on phones, 20px from `sm`.
+				"group/card flex flex-col gap-4 overflow-hidden rounded-xl border border-border bg-card py-4 text-ui text-card-foreground shadow-surface sm:gap-5 sm:py-5 has-[>img:first-child]:pt-0 data-[size=sm]:gap-3 data-[size=sm]:py-4",
 				className,
 			)}
 			{...props}
@@ -44,7 +43,7 @@ function CardTitle({
 	return (
 		<Heading
 			data-slot="card-title"
-			className={cn("block text-base font-semibold", className)}
+			className={cn("block font-display text-heading", className)}
 			{...props}
 		/>
 	);

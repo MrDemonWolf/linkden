@@ -1,11 +1,20 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
-import { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useErrorTitle } from "@/components/page-load-error";
 import { Button } from "@/components/ui/button";
 
-// Admin error boundary — keeps admin chrome visible (the parent admin layout)
-// while showing the error and a reset path. Required to be a client component.
+/** Long enough to see that the button did something when the retry fails at once. */
+const MIN_PENDING_MS = 400;
+/** A failed retry brings this page back at once. Gone for longer than this, it worked or the reader left. */
+const FORGET_RETRY_MS = 1_000;
+
+/** A retry that fails mounts a new boundary, so the attempt is remembered outside it. */
+let lastRetry = { path: "", at: 0 };
+let forgetRetry: ReturnType<typeof setTimeout> | undefined;
+
+/** An editor page that threw. The frame around it stays. */
 export default function AdminError({
 	error,
 	reset,
@@ -13,38 +22,73 @@ export default function AdminError({
 	error: Error & { digest?: string };
 	reset: () => void;
 }) {
+	const router = useRouter();
+	const pathname = usePathname();
+	const [transitioning, startTransition] = useTransition();
+	const [attemptedAt, setAttemptedAt] = useState(() =>
+		lastRetry.path === pathname ? lastRetry.at : 0,
+	);
+	const [holding, setHolding] = useState(() => Date.now() - attemptedAt < MIN_PENDING_MS);
+	const retryButton = useRef<HTMLButtonElement>(null);
+	const pending = transitioning || holding;
+
+	useErrorTitle("This page didn't load · LinkDen");
+
 	useEffect(() => {
-		// eslint-disable-next-line no-console
+		// In production the details are in the server's log, under the reference below.
 		console.error("[admin error boundary]", error);
 	}, [error]);
 
+	// The boundary of a failed retry mounts as this one leaves, and stops the clock.
+	useEffect(() => {
+		clearTimeout(forgetRetry);
+		if (lastRetry.path !== pathname) lastRetry = { path: "", at: 0 };
+		return () => {
+			forgetRetry = setTimeout(() => {
+				lastRetry = { path: "", at: 0 };
+			}, FORGET_RETRY_MS);
+		};
+	}, [pathname]);
+
+	useEffect(() => {
+		if (!attemptedAt) return;
+		// The new boundary replaced the button that was pressed, so give focus back.
+		if (document.activeElement === document.body) retryButton.current?.focus();
+		const timer = setTimeout(
+			() => setHolding(false),
+			Math.max(0, attemptedAt + MIN_PENDING_MS - Date.now()),
+		);
+		return () => clearTimeout(timer);
+	}, [attemptedAt]);
+
+	const retry = () => {
+		if (pending) return;
+		lastRetry = { path: pathname, at: Date.now() };
+		setAttemptedAt(lastRetry.at);
+		setHolding(true);
+		startTransition(() => {
+			// A server-component error only clears once the server is asked again.
+			router.refresh();
+			reset();
+		});
+	};
+
 	return (
-		<div className="flex min-h-[60vh] items-center justify-center p-8">
-			<div className="mx-auto max-w-lg rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
-				<div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-					<AlertTriangle className="h-6 w-6" />
-				</div>
-				<h2 className="text-xl font-semibold tracking-tight text-foreground">Admin error</h2>
-				<p className="mt-2 text-sm text-muted-foreground">
-					Something broke while rendering this admin page. Try again, or reload if it persists.
+		<div className="flex max-w-[60ch] flex-col items-start gap-4">
+			<div role="alert">
+				<h1 className="font-display text-title-sm md:text-title">This page didn't load</h1>
+				<p className="mt-1 text-helper text-pretty text-muted-foreground sm:text-ui">
+					Try again. If it keeps failing, go to another part of the editor.
 				</p>
-				{error.digest ? (
-					<p className="mt-3 font-mono text-micro text-muted-foreground">ref: {error.digest}</p>
-				) : null}
-				<div className="mt-6 flex items-center justify-center gap-3">
-					<Button onClick={reset} size="lg" className="px-5 text-sm">
-						Try again
-					</Button>
-					<Button
-						variant="outline"
-						onClick={() => window.location.reload()}
-						size="lg"
-						className="px-5 text-sm"
-					>
-						Reload page
-					</Button>
-				</div>
 			</div>
+			<Button ref={retryButton} onClick={retry} loading={pending} loadingText="Trying again…">
+				Try again
+			</Button>
+			{error.digest && (
+				<p className="text-helper text-muted-foreground">
+					Error reference: <span className="font-mono select-all">{error.digest}</span>
+				</p>
+			)}
 		</div>
 	);
 }

@@ -1,15 +1,28 @@
 // @vitest-environment node
+
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { getContrastRatio } from "@linkden/ui/color-contrast";
+import { themePresets } from "@linkden/ui/themes";
+import { OG_TEMPLATE_IDS } from "@linkden/validators/settings-registry";
+import { NextRequest } from "next/server";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canonicalOgSearch, normalizeOgParams, ogContentFromPage } from "../og-params";
-import { OG_IMAGE_SIZE, renderOgTemplate } from "../og-template";
+import {
+	loadOgFonts,
+	OG_FONT_FILES,
+	OG_IMAGE_SIZE,
+	ogPalette,
+	renderOgTemplate,
+} from "../og-template";
 
 const api = vi.hoisted(() => ({
 	page: vi.fn(),
 	session: vi.fn(),
 	limit: vi.fn(),
+	asset: vi.fn(),
 	rendered: [] as { element: ReactElement; options: unknown }[],
 }));
 vi.mock("next/og", () => ({
@@ -22,7 +35,7 @@ vi.mock("next/og", () => ({
 }));
 vi.mock("@opennextjs/cloudflare", () => ({
 	getCloudflareContext: () => ({
-		env: { RL_OG: { limit: api.limit } },
+		env: { RL_OG: { limit: api.limit }, ASSETS: { fetch: api.asset } },
 		ctx: {
 			waitUntil: (promise: Promise<unknown>) => {
 				void promise;
@@ -32,6 +45,8 @@ vi.mock("@opennextjs/cloudflare", () => ({
 }));
 vi.mock("@/lib/public-page", () => ({ getPublicPage: api.page }));
 vi.mock("@/lib/server-api", () => ({ apiFetch: api.session }));
+const readFont = async (file: string) =>
+	new Uint8Array(await readFile(path.join(process.cwd(), "apps/web/public/og-fonts", file))).buffer;
 const { GET } = await import("../../app/og/route");
 
 const origin = "https://profile.example.test";
@@ -53,12 +68,176 @@ beforeEach(() => {
 	api.page.mockReset().mockResolvedValue(page);
 	api.limit.mockReset().mockResolvedValue({ success: true });
 	api.session.mockReset().mockResolvedValue(new Response(JSON.stringify({ session: null })));
+	api.asset
+		.mockReset()
+		.mockImplementation(
+			async (url: string) =>
+				new Response(await readFont(new URL(url).pathname.replace("/og-fonts/", ""))),
+		);
 	vi.stubGlobal("caches", undefined);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
+});
+
+describe("share image fonts", () => {
+	// First in the file: the route keeps loaded fonts for the life of its module.
+	it("falls back to the bundled face, uncached, when the font assets cannot be read", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		api.asset.mockImplementation(async () => new Response("Not found", { status: 404 }));
+		const response = await GET(request());
+		expect(response.status).toBe(200);
+		expect(api.rendered[0]!.options).toEqual(OG_IMAGE_SIZE);
+		expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+		log.mockRestore();
+	});
+
+	/** The route with nothing cached yet: it keeps loaded fonts for the life of its module. */
+	const freshRoute = async () => {
+		vi.resetModules();
+		return import("../../app/og/route");
+	};
+
+	it("reads from disk in development, not the ASSETS binding or the request's origin", async () => {
+		vi.stubEnv("NODE_ENV", "development");
+		const expected = await loadOgFonts(readFont);
+		// `next dev` runs in apps/web.
+		const cwd = vi.spyOn(process, "cwd").mockReturnValue(path.join(process.cwd(), "apps/web"));
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		// The origin here is https, as behind a tunnel, where the dev server answers only http.
+		const fetched = vi.fn();
+		vi.stubGlobal("fetch", fetched);
+		try {
+			const route = await freshRoute();
+			const response = await route.GET(request());
+			const { fonts } = api.rendered[0]!.options as { fonts: unknown };
+			expect(fonts).toEqual(expected);
+			expect(fetched).not.toHaveBeenCalled();
+			expect(api.asset).not.toHaveBeenCalled();
+			expect(log).not.toHaveBeenCalled();
+			expect(response.headers.get("Cache-Control")).toContain("public");
+		} finally {
+			cwd.mockRestore();
+			log.mockRestore();
+		}
+	});
+
+	it("reads only through the ASSETS binding in production, never from its own origin", async () => {
+		vi.stubEnv("NODE_ENV", "production");
+		const fetched = vi.fn();
+		vi.stubGlobal("fetch", fetched);
+		const route = await freshRoute();
+		await route.GET(request());
+		expect(api.asset).toHaveBeenCalledTimes(OG_FONT_FILES.length);
+		// A missing file is not looked for anywhere else.
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		api.asset.mockImplementation(async () => new Response("Not found", { status: 404 }));
+		const broken = await freshRoute();
+		const response = await broken.GET(request());
+		expect(api.rendered[1]!.options).toEqual(OG_IMAGE_SIZE);
+		expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+		expect(fetched).not.toHaveBeenCalled();
+		log.mockRestore();
+	});
+
+	it("gives the live card every shared font file, read once from the static assets", async () => {
+		await GET(request());
+		const { fonts } = api.rendered[0]!.options as { fonts: unknown };
+		expect(fonts).toEqual(await loadOgFonts(readFont));
+		expect(api.asset).toHaveBeenCalledTimes(OG_FONT_FILES.length);
+		await GET(request("bold"));
+		expect(api.asset).toHaveBeenCalledTimes(OG_FONT_FILES.length);
+	});
+
+	it("ships real static TrueType files", async () => {
+		for (const { file } of OG_FONT_FILES)
+			expect(Buffer.from(await readFont(file)).readUInt32BE(0)).toBe(0x00010000);
+	});
+
+	it("has a bold and a regular face in the family that fills missing letters", () => {
+		const fallback = OG_FONT_FILES.filter(({ name }) => name === "Geist");
+		expect(fallback.map(({ weight }) => weight)).toEqual([400, 700]);
+	});
+});
+
+describe("share image colours", () => {
+	const themes = [
+		...themePresets.map((preset) => preset.cssVars.light["--ld-primary"]),
+		...["#fde047", "#ffffff", "#000000", "#808080", "#0d4d8c", "#00ff00"],
+	];
+	it.each(OG_TEMPLATE_IDS)("keeps %s text at 4.5:1 and marks at 3:1", (template) => {
+		expect(themePresets).toHaveLength(11);
+		for (const theme of themes) {
+			const colors = ogPalette(template, theme);
+			// Profile writes on its white card; its tinted page carries no text.
+			const grounds = template === "gradient" ? [colors.ground, colors.groundEnd] : [colors.ground];
+			for (const ground of grounds) {
+				for (const text of [colors.ink, colors.soft, colors.label])
+					expect(getContrastRatio(text, ground), `${theme} ${text}`).toBeGreaterThanOrEqual(4.5);
+				expect(getContrastRatio(colors.mark, ground), theme).toBeGreaterThanOrEqual(3);
+			}
+		}
+	});
+
+	it("draws Bold's label in a readable tint of the default theme", () => {
+		const { label, ground } = ogPalette("bold", "#091533");
+		expect(getContrastRatio("#091533", ground)).toBeLessThan(1.2);
+		expect(getContrastRatio(label, ground)).toBeGreaterThanOrEqual(4.5);
+	});
+});
+
+describe("share image text sizes", () => {
+	const markup = (template: string, name: string, bio: string) =>
+		renderToStaticMarkup(
+			renderOgTemplate(
+				normalizeOgParams(new URLSearchParams({ template, name, bio, theme: "#123456" })),
+				"",
+			),
+		);
+	it.each(OG_TEMPLATE_IDS)("steps %s down for long text inside a bounded box", (template) => {
+		const sizes = (html: string) =>
+			[...html.matchAll(/max-width:(\d+)px[^"]*?font-size:(\d+)px/g)].map((m) => Number(m[2]));
+		const short = sizes(markup(template, "Wolf", ""));
+		const long = sizes(markup(template, "n".repeat(50), "b".repeat(300)));
+		expect(short).toHaveLength(1);
+		expect(long).toHaveLength(2);
+		expect(long[0]).toBeLessThan(short[0]!);
+		expect(long[1]).toBeLessThanOrEqual(24);
+	});
+
+	it("keeps Profile's large photo until the bio needs more lines than it has room for", () => {
+		const bio =
+			"Product designer and illustrator. I make calm interfaces, field guides and the occasional zine. ".repeat(
+				3,
+			);
+		const large = (name: string, length: number, change = (text: string) => text) =>
+			markup("profile", name, change(bio.slice(0, length))).includes("width:136px");
+		expect(large("Rowan Ellis", 95)).toBe(true);
+		expect(large("Alexandra Montgomery-Wolfe", 95)).toBe(true);
+		expect(large("Rowan Ellis", 200)).toBe(false);
+		// Capitals are wider, and a name that may take three lines leaves less room.
+		expect(large("Rowan Ellis", 125)).toBe(true);
+		expect(large("Rowan Ellis", 125, (text) => text.toUpperCase())).toBe(false);
+		expect(large("W".repeat(32), 125)).toBe(false);
+	});
+});
+
+it.each(["profile", "doorway"] as const)(
+	"share cards use the same initials as the page (%s)",
+	(template) => {
+		const { params } = ogContentFromPage(
+			{ ...page, profile: { ...page.profile, name: "Ada King Lovelace" } },
+			template,
+			origin,
+			new Set([origin]),
+		);
+		expect(renderToStaticMarkup(renderOgTemplate(params, ""))).toContain(">AL</div>");
+	},
+);
 
 describe("shared OG templates and live route preservation", () => {
-	it.each(["minimal", "gradient", "bold", "profile"])(
+	it.each(OG_TEMPLATE_IDS)(
 		"uses the exact shared %s presentation for anonymous stored content",
 		async (template) => {
 			const response = await GET(request(template));
@@ -69,8 +248,9 @@ describe("shared OG templates and live route preservation", () => {
 			expect(markup).toBe(renderToStaticMarkup(renderOgTemplate(expected.params, "")));
 			expect(markup).toContain("Stored &lt;b&gt;Wolf&lt;/b&gt;");
 			expect(markup).not.toContain("Query Name");
+			expect(markup).not.toMatch(/linkden/i);
 			expect(markup).not.toContain("<b>Wolf</b>");
-			expect(api.rendered[0]!.options).toEqual(OG_IMAGE_SIZE);
+			expect(api.rendered[0]!.options).toMatchObject(OG_IMAGE_SIZE);
 			expect(response.headers.get("Cache-Control")).toContain("s-maxage=604800");
 		},
 	);

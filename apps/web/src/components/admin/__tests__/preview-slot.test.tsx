@@ -1,6 +1,6 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type PreviewRegistration,
 	PreviewSlotSetter,
@@ -30,6 +30,22 @@ function Shell({ children }: { children: React.ReactNode }) {
 		</PreviewSlotSetter>
 	);
 }
+
+const loaded = vi.hoisted(() => ({ preview: false }));
+vi.mock("../page-preview", () => {
+	loaded.preview = true;
+	return { PagePreview: () => null };
+});
+
+it("does not load the page preview by itself", () => {
+	render(
+		<Shell>
+			<Page label="x" />
+		</Shell>,
+	);
+	expect(loaded.preview).toBe(false);
+	cleanup();
+});
 
 describe("preview slot", () => {
 	it("registers on mount, follows re-renders, and clears on unmount", () => {

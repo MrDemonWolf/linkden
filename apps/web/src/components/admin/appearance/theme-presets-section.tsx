@@ -1,118 +1,109 @@
 "use client";
 
 import { themePresets } from "@linkden/ui/themes";
-import { Check, Palette } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { Palette } from "lucide-react";
+import { useRef } from "react";
+import { flushSync } from "react-dom";
+import { SectionCard } from "@/components/admin/section-header";
+import { Button } from "@/components/ui/button";
+import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
 
+type Vars = (typeof themePresets)[number]["cssVars"]["light"];
+
+/** Half of a tile: a card with an accent bar and a filled button, in the theme's own colours. */
+function Half({ vars }: { vars: Vars }) {
+	return (
+		<span className="flex min-w-0 flex-1 p-2">
+			<span
+				className="flex min-w-0 flex-1 flex-col justify-between rounded-sm border p-1.5"
+				style={{ backgroundColor: vars["--ld-card"], borderColor: vars["--ld-border"] }}
+			>
+				<span className="h-2 w-1/2 rounded-full" style={{ backgroundColor: vars["--ld-accent"] }} />
+				<span className="h-5 w-full rounded-sm" style={{ backgroundColor: vars["--ld-primary"] }} />
+			</span>
+		</span>
+	);
+}
+
+/**
+ * Picking a theme clears the custom colours. While `onUndo` is set, a line after
+ * the tiles says so and puts them back. It has no timer, and sticks above the save
+ * bar so it can be seen from every tile.
+ */
 export function ThemePresetsSection({
 	selectedTheme,
 	onThemeSelect,
+	onUndo,
 }: {
 	selectedTheme: string;
 	onThemeSelect: (name: string) => void;
+	/** Puts back the theme and the colours that the pick cleared. */
+	onUndo?: () => void;
 }) {
+	const group = useRef<HTMLDivElement>(null);
+	const label = themePresets.find((theme) => theme.name === selectedTheme)?.label ?? "the theme";
+	const undo = () => {
+		if (!onUndo) return;
+		// The button goes away with the line, so the restored tile has to be there first.
+		flushSync(onUndo);
+		group.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
+	};
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle className="flex items-center gap-1.5">
-					<Palette className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-					Theme Presets
-				</CardTitle>
-			</CardHeader>
-			<CardContent>
-				<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+		// `overflow-clip`: with `hidden`, the card itself would hold the sticky line.
+		<SectionCard
+			icon={Palette}
+			title="Themes"
+			description="The look of your page. Each picture shows light and dark."
+			className="overflow-clip"
+		>
+			{/* While the line sticks, a tile that takes focus scrolls clear of it. */}
+			<div ref={group} className={onUndo && "[--toast-room:7rem]"}>
+				<ChoiceGroup
+					id="theme"
+					aria-label="Theme"
+					value={selectedTheme}
+					onValueChange={onThemeSelect}
+					columns={3}
+				>
 					{themePresets.map((theme) => {
-						const isSelected = selectedTheme === theme.name;
-						const light = theme.cssVars.light;
-						const dark = theme.cssVars.dark;
+						const { light, dark } = theme.cssVars;
 						return (
-							<button
+							<ChoiceTile
 								key={theme.name}
-								type="button"
-								aria-pressed={isSelected}
-								aria-label={theme.label}
-								onClick={() => onThemeSelect(theme.name)}
-								className={cn(
-									"group relative flex flex-col overflow-hidden rounded-xl border-2 transition-all duration-200",
-									"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-									isSelected
-										? "border-primary ring-2 ring-primary/20 shadow-lg shadow-primary/10"
-										: "border-border/50 hover:border-muted-foreground/40 hover:shadow-md",
-								)}
-							>
-								{/* Theme preview mini-card */}
-								<div
-									className="relative h-20 w-full overflow-hidden"
-									style={{
-										background: `linear-gradient(135deg, ${light["--ld-background"]} 50%, ${dark["--ld-background"]} 50%)`,
-									}}
-								>
-									{/* Light side elements */}
-									<div className="absolute left-2 top-2 flex flex-col gap-1">
-										<div
-											className="h-1.5 w-8 rounded-full"
-											style={{ backgroundColor: light["--ld-primary"] }}
-										/>
-										<div
-											className="h-1.5 w-5 rounded-full opacity-60"
-											style={{ backgroundColor: light["--ld-accent"] }}
-										/>
-									</div>
-									{/* Light card preview */}
-									<div
-										className="absolute left-2 top-8 h-5 w-[42%] rounded-sm border"
+								value={theme.name}
+								title={theme.label}
+								media={
+									<span
+										className="flex h-20"
 										style={{
-											backgroundColor: light["--ld-card"],
-											borderColor: light["--ld-border"],
+											background: `linear-gradient(90deg, ${light["--ld-background"]} 50%, ${dark["--ld-background"]} 50%)`,
 										}}
 									>
-										<div
-											className="mx-1 mt-1 h-1 w-6 rounded-full"
-											style={{ backgroundColor: light["--ld-primary"] }}
-										/>
-									</div>
-									{/* Dark side elements */}
-									<div className="absolute right-2 top-2 flex flex-col items-end gap-1">
-										<div
-											className="h-1.5 w-8 rounded-full"
-											style={{ backgroundColor: dark["--ld-primary"] }}
-										/>
-										<div
-											className="h-1.5 w-5 rounded-full opacity-60"
-											style={{ backgroundColor: dark["--ld-accent"] }}
-										/>
-									</div>
-									{/* Dark card preview */}
-									<div
-										className="absolute right-2 top-8 h-5 w-[42%] rounded-sm border"
-										style={{
-											backgroundColor: dark["--ld-card"],
-											borderColor: dark["--ld-border"],
-										}}
-									>
-										<div
-											className="mx-1 mt-1 h-1 w-6 rounded-full float-right"
-											style={{ backgroundColor: dark["--ld-primary"] }}
-										/>
-									</div>
-									{/* Selected indicator */}
-									{isSelected && (
-										<div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[1px]">
-											<div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary shadow-lg">
-												<Check className="h-3.5 w-3.5 text-primary-foreground" />
-											</div>
-										</div>
-									)}
-								</div>
-								<div className="flex min-h-14 w-full flex-1 items-center justify-center bg-card px-2 py-2">
-									<span className="text-center text-sm leading-5 font-medium">{theme.label}</span>
-								</div>
-							</button>
+										<Half vars={light} />
+										<Half vars={dark} />
+									</span>
+								}
+							/>
 						);
 					})}
-				</div>
-			</CardContent>
-		</Card>
+				</ChoiceGroup>
+			</div>
+			{/* Just above the save bar, which is the last sticky thing on the page. */}
+			<div
+				className={
+					onUndo &&
+					"sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom)+16px+var(--save-bar-height,0px))] z-1 mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-input-border bg-card px-3 py-2 md:bottom-[calc(1.5rem+var(--save-bar-height,0px))] short:static [[data-keyboard]_&]:static"
+				}
+			>
+				<p role="status" className="min-w-0 text-helper text-muted-foreground">
+					{onUndo && `Custom colors cleared so you can see ${label} as designed.`}
+				</p>
+				{onUndo && (
+					<Button variant="outline" size="sm" onClick={undo}>
+						Undo
+					</Button>
+				)}
+			</div>
+		</SectionCard>
 	);
 }

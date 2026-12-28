@@ -1,21 +1,29 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-	locationErrors,
+	normalizeWallet,
+	parseStoredFields,
+	parseWallet,
+	readRows,
+	templateFields,
+	type WalletForm,
+	walletChanges,
+	writeRows,
+	writeTemplate,
+} from "../wallet-form";
+import {
 	PASS_FIELD_LABEL_MAX,
 	PASS_FIELD_VALUE_MAX,
-	parseStoredFields,
-	type WalletFieldsState,
-	walletFieldsError,
+	placeErrors,
+	tabOf,
+	walletErrors,
 } from "../wallet-validation";
 
-const empty: WalletFieldsState = {
-	headerFields: [],
-	primaryFields: [],
-	secondaryFields: [],
-	auxiliaryFields: [],
-	backFields: [],
-	locations: [],
-};
+const field = (key: string, label = key, value = "") => ({ key, label, value });
+const formWith = (config: Record<string, string>): WalletForm => parseWallet(config);
+const places = (latitude: string, longitude: string) => ({
+	...formWith({}),
+	places: [{ latitude, longitude, relevantText: "" }],
+});
 
 describe("parseStoredFields", () => {
 	it("returns [] for stored JSON that isn't an array (corrupt backup)", () => {
@@ -38,57 +46,138 @@ describe("parseStoredFields", () => {
 	});
 });
 
-describe("walletFieldsError", () => {
-	it("is null for a valid config", () => {
-		expect(
-			walletFieldsError({
-				...empty,
-				backFields: [{ key: "about", label: "About", value: "x".repeat(PASS_FIELD_VALUE_MAX) }],
-				locations: [{ latitude: 37.7, longitude: -122.4, relevantText: "" }],
+describe("walletErrors", () => {
+	it("is empty for a valid design", () => {
+		const form = {
+			...formWith({
+				wallet_back_fields: JSON.stringify([field("a", "A", "x".repeat(PASS_FIELD_VALUE_MAX))]),
+				wallet_background_color: "#abc",
 			}),
-		).toBeNull();
+			places: [{ latitude: "37.7", longitude: "-122.4", relevantText: "" }],
+		};
+		expect(walletErrors(form)).toEqual({});
 	});
 
-	it("names the zone and row of an over-long value or label", () => {
-		expect(
-			walletFieldsError({
-				...empty,
-				backFields: [
-					{ key: "a", label: "A", value: "ok" },
-					{ key: "b", label: "B", value: "x".repeat(PASS_FIELD_VALUE_MAX + 1) },
-				],
-			}),
-		).toBe(`Back of pass field 2: value is longer than ${PASS_FIELD_VALUE_MAX} characters`);
-		expect(
-			walletFieldsError({
-				...empty,
-				headerFields: [{ key: "a", label: "L".repeat(PASS_FIELD_LABEL_MAX + 1), value: "" }],
-			}),
-		).toBe(`Header field 1: label is longer than ${PASS_FIELD_LABEL_MAX} characters`);
+	it("names the field of an over-long label or text", () => {
+		const base = formWith({ wallet_back_fields: JSON.stringify([field("a"), field("b")]) });
+		const [first, second] = readRows(base, "back");
+		if (!first || !second) throw new Error("two rows expected");
+		const form = {
+			...base,
+			...writeRows(base, "back", [
+				{ ...first, label: "L".repeat(PASS_FIELD_LABEL_MAX + 1) },
+				{ ...second, value: "x".repeat(PASS_FIELD_VALUE_MAX + 1) },
+			]),
+		} as WalletForm;
+		expect(Object.keys(walletErrors(form))).toEqual(["row.back.label.0:a", "row.back.value.0:b"]);
 	});
 
-	it("names an out-of-range or blank location", () => {
-		expect(
-			walletFieldsError({
-				...empty,
-				locations: [{ latitude: 10, longitude: 200, relevantText: "" }],
-			}),
-		).toBe("Location 1: enter a longitude from -180 to 180");
-		expect(
-			walletFieldsError({
-				...empty,
-				locations: [{ latitude: Number.NaN, longitude: 0, relevantText: "" }],
-			}),
-		).toBe("Location 1: enter a latitude from -90 to 90");
+	it("reports a wrong color and a group with too many fields", () => {
+		const base = formWith({});
+		const rows = ["a", "b"].map((key) => ({ ...field(key), id: `0:${key}` }));
+		const form = {
+			...base,
+			...writeRows(base, "primary", rows),
+			labelColor: "teal",
+		} as WalletForm;
+		expect(walletErrors(form)).toEqual({
+			"order.primary": "Only 1 field fits here. Delete 1.",
+			labelColor: "Enter a hex color with 3 or 6 digits, like #0FACED",
+		});
 	});
-});
 
-describe("locationErrors", () => {
+	it("names a blank coordinate, and gives the range for a wrong one", () => {
+		expect(walletErrors(places("10", "200"))).toEqual({
+			"places.0.longitude": "Enter a longitude from -180 to 180",
+		});
+		expect(walletErrors(places(" ", ""))).toEqual({
+			"places.0.latitude": "Enter a latitude",
+			"places.0.longitude": "Enter a longitude",
+		});
+	});
+
+	describe("the date", () => {
+		afterEach(() => vi.unstubAllEnvs());
+		it("must exist where the person is: clocks that go forward skip an hour", () => {
+			vi.stubEnv("TZ", "America/Los_Angeles");
+			const errorsOf = (relevantDate: string) => walletErrors({ ...formWith({}), relevantDate });
+			expect(errorsOf("2027-03-14T02:30")).toEqual({
+				relevantDate: "The clocks skip this time that day. Choose another time.",
+			});
+			for (const date of ["nonsense", "0202-03-14T03:30", "12027-03-14T03:30"]) {
+				expect(errorsOf(date)).toEqual({ relevantDate: "Enter a year with four digits." });
+			}
+			expect(errorsOf("2027-03-14T03:30")).toEqual({});
+			expect(errorsOf("")).toEqual({});
+			expect(tabOf("relevantDate")).toBe("when");
+		});
+	});
+
+	it("shows the first template tile for a stored one it doesn't know", () => {
+		expect(formWith({ wallet_template_preset: "gone" }).templatePreset).toBe("contact-card");
+	});
+
 	it("flags each bad coordinate separately", () => {
-		expect(locationErrors({ latitude: 91, longitude: -181, relevantText: "" })).toEqual({
+		expect(placeErrors({ latitude: "91", longitude: "-181", relevantText: "" })).toEqual({
 			latitude: "Enter a latitude from -90 to 90",
 			longitude: "Enter a longitude from -180 to 180",
 		});
-		expect(locationErrors({ latitude: 0, longitude: 0, relevantText: "" })).toEqual({});
+		expect(placeErrors({ latitude: "0", longitude: "0", relevantText: "" })).toEqual({});
+	});
+
+	it("knows the tab of every field", () => {
+		const tabs = Object.fromEntries(
+			["organizationName", "row.back.label.0:iconUrl", "logoUrl", "places.0.latitude"].map(
+				(name) => [name, tabOf(name)],
+			),
+		);
+		expect(tabs).toMatchObject({
+			organizationName: "details",
+			logoUrl: "images",
+			"places.0.latitude": "when",
+		});
+		expect(tabOf("labelColor")).toBe("colors");
+		expect(tabOf("backgroundColor")).toBe("background");
+	});
+});
+
+describe("the request", () => {
+	const saved = formWith({
+		wallet_organization_name: "Studio",
+		wallet_back_fields: JSON.stringify([field("a", "A", "1"), field("a", "A", "2")]),
+	});
+
+	it("is nothing when nothing changed, and keeps fields that repeat a key", () => {
+		expect(walletChanges(saved, saved)).toBeNull();
+		expect(readRows(saved, "back").map((row) => row.id)).toEqual(["0:a", "1:a"]);
+	});
+
+	it("sends only what changed, with short colors and spaces tidied", () => {
+		const form = normalizeWallet({ ...saved, labelColor: " abc " });
+		expect(walletChanges(form, saved)).toEqual({ labelColor: "#AABBCC" });
+	});
+
+	it("empties an organization or description that is only spaces", () => {
+		const form = normalizeWallet({ ...saved, organizationName: "  ", passDescription: "  " });
+		expect(form).toMatchObject({ organizationName: "", passDescription: "" });
+	});
+
+	it("replaces only the fields when a template is chosen", () => {
+		const form = {
+			...saved,
+			...writeTemplate(saved, templateFields("access-pass")),
+		} as WalletForm;
+		const changes = walletChanges(form, saved);
+		expect(Object.keys(changes ?? {}).sort()).toEqual([
+			"auxiliaryFields",
+			"backFields",
+			"headerFields",
+			"primaryFields",
+			"secondaryFields",
+			"templatePreset",
+		]);
+		expect(changes?.backFields).toEqual([
+			{ key: "rules", label: "Rules", value: "Pass must be presented on entry." },
+		]);
 	});
 });

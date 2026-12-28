@@ -19,127 +19,194 @@ import {
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { PASS_FIELD_LIMITS, type PassField } from "@linkden/validators/wallet";
-import { GripVertical, Plus, Trash2 } from "lucide-react";
-import { useId, useMemo } from "react";
+import { PASS_FIELD_LIMITS } from "@linkden/validators/wallet";
+import {
+	ArrowDown,
+	ArrowDownToLine,
+	ArrowUp,
+	ArrowUpToLine,
+	CircleAlert,
+	Ellipsis,
+	GripVertical,
+	Plus,
+	Trash2,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { PassZone } from "@/components/admin/wallet-pass-preview";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { newRow, orderName, type PassRow, rowName, ZONE_NAMES } from "./wallet-form";
 import { PASS_FIELD_LABEL_MAX, PASS_FIELD_VALUE_MAX } from "./wallet-validation";
-
-const ZONE_LABELS: Record<PassZone, { name: string; key: keyof typeof PASS_FIELD_LIMITS }> = {
-	header: { name: "Header", key: "header" },
-	primary: { name: "Primary", key: "primary" },
-	secondary: { name: "Secondary", key: "secondary" },
-	auxiliary: { name: "Auxiliary", key: "auxiliary" },
-	back: { name: "Back of pass", key: "back" },
-};
 
 const SCREEN_READER_INSTRUCTIONS = {
 	draggable:
-		"To reorder a field, press Space or Enter to pick it up. Use the up and down arrow keys to move it, then press Space or Enter to drop it, or Escape to cancel.",
+		"To reorder a field, press Space or Enter to pick it up. Use the up and down arrow keys to move it, then press Space or Enter to drop it, or Escape to cancel. The More actions menu can move it too.",
 };
 
 interface FieldEditorProps {
 	zone: PassZone;
-	fields: PassField[];
-	onChange: (fields: PassField[]) => void;
+	rows: PassRow[];
+	onChange: (rows: PassRow[]) => void;
+	/** The messages to show now, by form field. */
+	errors?: Partial<Record<string, string>>;
+	touch?: (name: string, label: string) => void;
 	onZoneFocus?: (zone: PassZone | null) => void;
+	/** What the pass shows while the group is empty. */
+	emptyNote?: string;
 }
 
-export function PassFieldEditor({ zone, fields, onChange, onZoneFocus }: FieldEditorProps) {
-	const meta = ZONE_LABELS[zone];
-	const max = PASS_FIELD_LIMITS[meta.key];
-	const atMax = fields.length >= max;
+/** One group of pass fields. A field can be dragged, or moved from its menu, inside its group. */
+export function PassFieldEditor({
+	zone,
+	rows,
+	onChange,
+	errors = {},
+	touch,
+	onZoneFocus,
+	emptyNote,
+}: FieldEditorProps) {
+	const group = useRef<HTMLFieldSetElement>(null);
+	const addButton = useRef<HTMLButtonElement>(null);
+	const id = useId();
+	/** The count makes the same words a new element, so they are read out again. */
+	const [status, setStatus] = useState({ text: "", count: 0 });
+	const say = (text: string) => setStatus(({ count }) => ({ text, count: count + 1 }));
+	const name = ZONE_NAMES[zone];
+	const total = rows.length;
+	const max = PASS_FIELD_LIMITS[zone];
+	const isFull = total >= max;
+	const groupError = errors[orderName(zone)];
+
+	/** Where focus goes once the changed rows are on screen. */
+	const nextFocus = useRef<{ id: string; part: "menu" | "label" } | "add" | null>(null);
+	const frame = useRef(0);
+	useEffect(() => () => cancelAnimationFrame(frame.current), []);
+	useEffect(() => {
+		const target = nextFocus.current;
+		if (!target) return;
+		nextFocus.current = null;
+		// A frame later, so that a closing menu has let go of focus.
+		cancelAnimationFrame(frame.current);
+		frame.current = requestAnimationFrame(() => {
+			if (target === "add") return addButton.current?.focus();
+			const row = [...(group.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].find(
+				(element) => element.dataset.row === target.id,
+			);
+			row?.querySelector<HTMLElement>(`[data-part="${target.part}"]`)?.focus();
+		});
+	});
 
 	const sensors = useSensors(
 		useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
 		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
 	);
 
-	const ids = useMemo(() => fields.map((f, i) => `${zone}-${i}-${f.key}`), [fields, zone]);
-
-	// Speak field labels and 1-based positions, not the synthetic sortable ids.
-	const positionOf = (id: UniqueIdentifier) => ids.indexOf(String(id)) + 1;
-	const fieldLabel = (id: UniqueIdentifier) => {
-		const field = fields[ids.indexOf(String(id))];
-		return field?.label.trim() || `${meta.name} field ${positionOf(id)}`;
-	};
-	const total = fields.length;
+	const indexOf = (row: UniqueIdentifier) => rows.findIndex((other) => other.id === row);
+	const nameAt = (index: number) => rows[index]?.label.trim() || `${name} field ${index + 1}`;
+	const nameOf = (row: UniqueIdentifier) => nameAt(indexOf(row));
+	const placeOf = (row: UniqueIdentifier) => `position ${indexOf(row) + 1} of ${total}`;
 	const announcements: Announcements = {
-		onDragStart: ({ active }) =>
-			`Picked up ${fieldLabel(active.id)}, position ${positionOf(active.id)} of ${total}.`,
+		onDragStart: ({ active }) => `Picked up ${nameOf(active.id)}, ${placeOf(active.id)}.`,
 		onDragOver: ({ active, over }) =>
 			over
-				? `${fieldLabel(active.id)} moved to position ${positionOf(over.id)} of ${total}.`
-				: `${fieldLabel(active.id)} is no longer over the list.`,
+				? `${nameOf(active.id)} moved to ${placeOf(over.id)}.`
+				: `${nameOf(active.id)} is no longer over the list.`,
 		onDragEnd: ({ active, over }) =>
 			over
-				? `${fieldLabel(active.id)} dropped at position ${positionOf(over.id)} of ${total}.`
-				: `${fieldLabel(active.id)} dropped. The order is unchanged.`,
+				? `${nameOf(active.id)} dropped at ${placeOf(over.id)}.`
+				: `${nameOf(active.id)} dropped. The order is unchanged.`,
 		onDragCancel: ({ active }) =>
-			`Reordering cancelled. ${fieldLabel(active.id)} stays at position ${positionOf(active.id)}.`,
+			`Reordering canceled. ${nameOf(active.id)} stays at ${placeOf(active.id)}.`,
 	};
 
-	const handleDragEnd = (e: DragEndEvent) => {
-		if (!e.over || e.active.id === e.over.id) return;
-		const oldIdx = ids.indexOf(String(e.active.id));
-		const newIdx = ids.indexOf(String(e.over.id));
-		if (oldIdx < 0 || newIdx < 0) return;
-		onChange(arrayMove(fields, oldIdx, newIdx));
+	const handleDragEnd = ({ active, over }: DragEndEvent) => {
+		if (!over || active.id === over.id) return;
+		const from = indexOf(active.id);
+		const to = indexOf(over.id);
+		if (from >= 0 && to >= 0) onChange(arrayMove(rows, from, to));
 	};
 
-	const updateField = (idx: number, patch: Partial<PassField>) => {
-		const next = fields.map((f, i) => (i === idx ? { ...f, ...patch } : f));
-		onChange(next);
+	const move = (from: number, to: number) => {
+		say(`${nameAt(from)} moved to position ${to + 1} of ${total}.`);
+		onChange(arrayMove(rows, from, to));
 	};
 
-	const addField = () => {
-		if (atMax) return;
-		const next = [
-			...fields,
-			{ key: `field${fields.length + 1}_${Date.now()}`, label: "Label", value: "" },
-		];
-		onChange(next);
+	const remove = (index: number) => {
+		const neighbor = rows[index + 1] ?? rows[index - 1];
+		nextFocus.current = neighbor ? { id: neighbor.id, part: "menu" } : "add";
+		say(`${nameAt(index)} deleted.`);
+		onChange(rows.filter((_, i) => i !== index));
 	};
 
-	const removeField = (idx: number) => {
-		onChange(fields.filter((_, i) => i !== idx));
+	const add = () => {
+		const row = newRow(total);
+		nextFocus.current = { id: row.id, part: "label" };
+		onChange([...rows, row]);
 	};
 
 	return (
 		<fieldset
-			aria-label={`${meta.name} fields`}
-			className="@container/wallet-fields rounded-lg border border-border/60 bg-card/40"
+			ref={group}
+			data-field={orderName(zone)}
+			aria-label={`${name} fields`}
+			aria-describedby={groupError ? `${id}-error` : undefined}
+			className="@container/wallet-fields min-w-0"
 			onFocus={() => onZoneFocus?.(zone)}
-			onBlur={(e) => {
-				if (!e.currentTarget.contains(e.relatedTarget as Node)) onZoneFocus?.(null);
+			onBlur={(event) => {
+				if (!event.currentTarget.contains(event.relatedTarget)) onZoneFocus?.(null);
 			}}
 		>
-			<div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
-				<div className="flex items-center gap-2">
-					<h3 className="text-sm font-semibold text-foreground/80">{meta.name}</h3>
-					<span className="font-mono text-micro text-muted-foreground tabular-nums">
-						{fields.length}/{max}
+			<div className="flex items-center justify-between gap-4 @max-[15rem]/wallet-fields:flex-wrap @max-[15rem]/wallet-fields:gap-y-1">
+				<h4 className="text-ui font-medium @max-[15rem]/wallet-fields:basis-full">
+					{name}{" "}
+					<span
+						id={`${id}-count`}
+						className="ms-1 text-caption font-normal text-muted-foreground tabular-nums"
+					>
+						{total} of {max}
+						{isFull && ", full"}
 					</span>
-				</div>
+				</h4>
 				<Button
-					type="button"
-					variant="ghost"
-					size="xs"
-					disabled={atMax}
-					onClick={addField}
-					className="px-2"
+					ref={addButton}
+					variant="outline"
+					size="sm"
+					disabled={isFull}
+					focusableWhenDisabled
+					aria-label={`Add ${name} field`}
+					aria-describedby={isFull ? `${id}-count` : undefined}
+					onClick={add}
 				>
-					<Plus className="mr-1 h-3 w-3" />
+					<Plus aria-hidden="true" />
 					Add
 				</Button>
 			</div>
+			{groupError && (
+				<p
+					id={`${id}-error`}
+					data-slot="field-error"
+					className="mt-1.5 flex gap-1.5 text-helper text-destructive"
+				>
+					<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+					{groupError}
+				</p>
+			)}
+			<p role="status" className="sr-only">
+				<span key={status.count}>{status.text}</span>
+			</p>
 
-			{fields.length === 0 ? (
-				<p className="px-3 py-3 text-micro italic text-muted-foreground">
-					No fields yet. Click <span className="font-semibold">Add</span> to insert one.
+			{total === 0 ? (
+				<p className="mt-1.5 text-helper text-muted-foreground">
+					No fields yet. Use Add to make one.{emptyNote && ` ${emptyNote}`}
 				</p>
 			) : (
 				<DndContext
@@ -148,17 +215,23 @@ export function PassFieldEditor({ zone, fields, onChange, onZoneFocus }: FieldEd
 					onDragEnd={handleDragEnd}
 					accessibility={{ announcements, screenReaderInstructions: SCREEN_READER_INSTRUCTIONS }}
 				>
-					<SortableContext items={ids} strategy={verticalListSortingStrategy}>
-						<ul className="divide-y divide-border/40">
-							{fields.map((field, idx) => (
-								<SortableFieldRow
-									key={ids[idx]}
-									id={ids[idx]}
+					<SortableContext items={rows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
+						<ul className="divide-y divide-border">
+							{rows.map((row, index) => (
+								<FieldRow
+									key={row.id}
 									zone={zone}
-									idx={idx}
-									field={field}
-									onUpdate={(patch) => updateField(idx, patch)}
-									onRemove={() => removeField(idx)}
+									row={row}
+									name={nameAt(index)}
+									index={index}
+									total={total}
+									errors={errors}
+									touch={touch}
+									onUpdate={(patch) =>
+										onChange(rows.map((other) => (other === row ? { ...row, ...patch } : other)))
+									}
+									onMove={(to) => move(index, to)}
+									onRemove={() => remove(index)}
 								/>
 							))}
 						</ul>
@@ -169,91 +242,138 @@ export function PassFieldEditor({ zone, fields, onChange, onZoneFocus }: FieldEd
 	);
 }
 
-function SortableFieldRow({
-	id,
+function FieldRow({
 	zone,
-	idx,
-	field,
+	row,
+	name,
+	index,
+	total,
+	errors,
+	touch,
 	onUpdate,
+	onMove,
 	onRemove,
 }: {
-	id: string;
 	zone: PassZone;
-	idx: number;
-	field: PassField;
-	onUpdate: (patch: Partial<PassField>) => void;
+	row: PassRow;
+	/** The label, or the group and number while there is none. */
+	name: string;
+	index: number;
+	total: number;
+	errors: Partial<Record<string, string>>;
+	touch?: (name: string, label: string) => void;
+	onUpdate: (patch: Partial<PassRow>) => void;
+	onMove: (to: number) => void;
 	onRemove: () => void;
 }) {
-	const labelId = useId();
-	const valueId = useId();
+	const id = useId();
 	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-		id,
+		id: row.id,
 	});
-
-	const style: React.CSSProperties = {
-		transform: CSS.Transform.toString(transform),
-		transition,
-	};
-
-	// The counter only appears once a value is getting long (back-of-pass text).
-	const showValueCount = field.value.length >= PASS_FIELD_VALUE_MAX * 0.75;
+	const labelName = rowName(zone, row.id, "label");
+	const valueName = rowName(zone, row.id, "value");
+	const last = total - 1;
+	const moves = [
+		{ text: "Move up", icon: ArrowUp, to: index - 1, isOff: index === 0 },
+		{ text: "Move down", icon: ArrowDown, to: index + 1, isOff: index === last },
+		{ text: "Move to top", icon: ArrowUpToLine, to: 0, isOff: index === 0 },
+		{ text: "Move to bottom", icon: ArrowDownToLine, to: last, isOff: index === last },
+	];
 
 	return (
 		<li
 			ref={setNodeRef}
-			style={style}
-			className={cn(
-				"group flex items-start gap-2 px-2 py-2 transition-colors",
-				isDragging && "bg-primary/5 ring-1 ring-primary/30",
-			)}
+			data-row={row.id}
+			style={{ transform: CSS.Translate.toString(transform), transition }}
+			className={cn("relative py-4 last:pb-0", isDragging && "z-10 rounded-md bg-accent")}
 		>
-			<button
-				type="button"
-				className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing md:mt-0.5 md:size-8"
-				aria-label={`Drag ${zone} field ${idx + 1} to reorder`}
-				{...attributes}
-				{...listeners}
+			{/* biome-ignore lint/a11y/useSemanticElements: the group's fieldset is around all rows; this only names one */}
+			<div
+				role="group"
+				aria-label={name}
+				className="flex items-start gap-2 @max-[15rem]/wallet-fields:flex-wrap"
 			>
-				<GripVertical className="h-3.5 w-3.5" />
-			</button>
+				{/* Both buttons stand beside the fields, below the 20px label and its 6px gap. Under 15rem,
+				    such as with text at 200% on a phone, they stand above them, and the fields get the row. */}
+				<button
+					type="button"
+					className="mt-6.5 -ms-2 @max-[15rem]/wallet-fields:mt-0 flex size-(--control-height) shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground state-layer focus-ring active:cursor-grabbing"
+					{...attributes}
+					{...listeners}
+					aria-label={`Reorder ${name}`}
+				>
+					<GripVertical className="size-4" aria-hidden="true" />
+				</button>
 
-			<div className="grid min-w-0 flex-1 gap-2 @min-[440px]/wallet-fields:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-				<Input
-					id={labelId}
-					placeholder="Label"
-					value={field.label}
-					maxLength={PASS_FIELD_LABEL_MAX}
-					onChange={(e) => onUpdate({ label: e.target.value })}
-					aria-label={`${zone} field ${idx + 1} label`}
-				/>
-				<Input
-					id={valueId}
-					placeholder="Value"
-					value={field.value}
-					maxLength={PASS_FIELD_VALUE_MAX}
-					onChange={(e) => onUpdate({ value: e.target.value })}
-					aria-label={`${zone} field ${idx + 1} value`}
-				/>
-				<p className="col-span-full -mt-0.5 flex justify-between gap-2 text-xs text-muted-foreground">
-					<span>Field {idx + 1}</span>
-					{showValueCount && (
-						<span className="tabular-nums">
-							{field.value.length}/{PASS_FIELD_VALUE_MAX}
-						</span>
-					)}
-				</p>
+				<div className="grid min-w-0 flex-1 gap-3 @max-[15rem]/wallet-fields:order-last @max-[15rem]/wallet-fields:basis-full @min-[27.5rem]/wallet-fields:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+					<FormField
+						id={`${id}-label`}
+						label="Label"
+						error={errors[labelName]}
+						counter={{ value: row.label, max: PASS_FIELD_LABEL_MAX }}
+						onBlur={() => touch?.(labelName, `${name}, Label`)}
+					>
+						{(control) => (
+							<Input
+								{...control}
+								data-field={labelName}
+								data-part="label"
+								dir="auto"
+								autoComplete="off"
+								value={row.label}
+								onChange={(event) => onUpdate({ label: event.target.value })}
+							/>
+						)}
+					</FormField>
+					<FormField
+						id={`${id}-text`}
+						label="Text"
+						error={errors[valueName]}
+						counter={{ value: row.value, max: PASS_FIELD_VALUE_MAX }}
+						onBlur={() => touch?.(valueName, `${name}, Text`)}
+					>
+						{(control) => (
+							<Input
+								{...control}
+								data-field={valueName}
+								dir="auto"
+								autoComplete="off"
+								value={row.value}
+								onChange={(event) => onUpdate({ value: event.target.value })}
+							/>
+						)}
+					</FormField>
+				</div>
+
+				<DropdownMenu>
+					<DropdownMenuTrigger
+						render={
+							<Button
+								variant="ghost"
+								size="icon"
+								data-part="menu"
+								className="mt-6.5 -me-2 @max-[15rem]/wallet-fields:ms-auto @max-[15rem]/wallet-fields:mt-0"
+								aria-label={`More actions for ${name}`}
+							/>
+						}
+					>
+						<Ellipsis aria-hidden="true" />
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end" className="w-48">
+						{moves.map(({ text, icon: Icon, to, isOff }) => (
+							<DropdownMenuItem key={text} disabled={isOff} onClick={() => onMove(to)}>
+								<Icon aria-hidden="true" />
+								{text}
+							</DropdownMenuItem>
+						))}
+						<DropdownMenuSeparator />
+						<DropdownMenuItem variant="destructive" onClick={onRemove}>
+							<Trash2 aria-hidden="true" />
+							Delete
+						</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
 			</div>
-
-			<Button
-				variant="ghost"
-				size="icon-sm"
-				type="button"
-				onClick={onRemove}
-				className="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-				aria-label={`Delete ${zone} field ${idx + 1}`}
-			>
-				<Trash2 className="h-3 w-3" />
-			</Button>
 		</li>
 	);
 }

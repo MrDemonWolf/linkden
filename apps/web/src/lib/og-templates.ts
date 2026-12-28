@@ -8,21 +8,26 @@ export const OG_TEMPLATES: OgTemplate[] = [
 	{
 		id: "minimal",
 		name: "Minimal",
-		description: "Clean white background with centered text",
+		description: "Clean light background with centered text",
 	},
 	{
 		id: "gradient",
 		name: "Gradient",
-		description: "Gradient background using your primary color",
+		description: "Gradient in your primary color",
 	},
 	{
 		id: "bold",
 		name: "Bold",
-		description: "Dark background with colorful accent block",
+		description: "Dark background with a bar in your primary color",
 	},
 	{
 		id: "profile",
 		name: "Profile",
-		description: "Card-style layout with avatar placeholder",
+		description: "White card with your photo or initials",
+	},
+	{
+		id: "doorway",
+		name: "Doorway",
+		description: "Your photo or initials in an arch, on your primary color",
 	},
 ];

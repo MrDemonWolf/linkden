@@ -1,26 +1,60 @@
 "use client";
 
-import { AlertCircle, RotateCw } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
-/** Shown when the API is unreachable while server-rendering the public page. */
+/**
+ * Names the browser tab. An error page cannot export metadata, and Next can add
+ * the failed page's title after the error has rendered, so the title is held.
+ */
+export function useErrorTitle(title: string) {
+	useEffect(() => {
+		let previous = document.title;
+		const hold = () => {
+			if (document.title === title) return;
+			previous = document.title;
+			document.title = title;
+		};
+		hold();
+		const observer = new MutationObserver(hold);
+		observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+		return () => {
+			observer.disconnect();
+			document.title = previous;
+		};
+	}, [title]);
+}
+
+/**
+ * Shown when the API is unreachable while server-rendering the public page. It
+ * stands in for the owner's page, so it carries no LinkDen name, mark or scene.
+ */
 export function PageLoadError() {
+	const [reloading, setReloading] = useState(false);
+
+	useErrorTitle("This page didn't load");
+
 	return (
-		<main className="flex min-h-dvh items-center justify-center px-6">
-			<div
-				role="alert"
-				className="w-full max-w-sm rounded-2xl bg-card p-8 text-center shadow-lg ring-1 ring-border"
-			>
-				<div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-destructive/10 text-destructive ring-1 ring-destructive/20">
-					<AlertCircle className="h-5 w-5" aria-hidden="true" />
+		<main className="flex min-h-dvh items-center justify-center bg-background px-[min(1.5rem,6vw)] py-10 text-foreground">
+			<div className="w-full max-w-sm rounded-2xl border border-border bg-card p-[min(2rem,8vw)] text-center">
+				<div role="alert">
+					<h1 className="text-xl font-semibold text-balance">This page didn't load</h1>
+					<p className="mt-2 text-base text-pretty text-muted-foreground">
+						The site isn't responding right now. Try again in a minute.
+					</p>
 				</div>
-				<h1 className="text-base font-semibold text-foreground">Couldn&apos;t load this page</h1>
-				<p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-					Something went wrong while loading. Check your connection and try again.
-				</p>
-				<Button onClick={() => window.location.reload()} className="mt-5 gap-1.5">
-					<RotateCw className="h-4 w-4" aria-hidden="true" />
-					Retry
+				<Button
+					size="lg"
+					// With enlarged text the label wraps instead of running out of the card.
+					className="mt-6 h-auto min-h-11 max-w-full shrink py-2 whitespace-normal md:text-sm"
+					loading={reloading}
+					loadingText="Trying again…"
+					onClick={() => {
+						setReloading(true);
+						window.location.reload();
+					}}
+				>
+					Try again
 				</Button>
 			</div>
 		</main>

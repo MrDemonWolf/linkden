@@ -43,6 +43,17 @@ describe("proxy (edge gate for /admin/*)", () => {
 		expect(res.headers.get("location")).toBe(`${ORIGIN}/admin/login?from=%2Fadmin%2Flinks`);
 	});
 
+	it.each([
+		["/admin/inbox?message=abc-1", "/admin/inbox?message=abc-1"],
+		["/admin/inbox?message=abc-1&x=1", "/admin/inbox?message=abc-1"],
+		["/admin/inbox?message=%2F%2Fevil.example", "/admin/inbox"],
+		["/admin/links?message=abc-1", "/admin/links"],
+	])("puts only an inbox message in ?from=: %s", (path, from) => {
+		const location = new URL(run(path).headers.get("location") ?? "");
+		expect(location.pathname).toBe("/admin/login");
+		expect(location.searchParams.get("from")).toBe(from);
+	});
+
 	it.each(["__Secure-better-auth.session_token=abc", "better-auth.session_token=abc"])(
 		"lets a request carrying %s through",
 		(cookie) => {
@@ -58,7 +69,7 @@ describe("proxy (edge gate for /admin/*)", () => {
 		expect(res.headers.get("location")).toBe(`${ORIGIN}/admin/design/seo`);
 	});
 
-	it.each(["/admin/login", "/admin/manifest.webmanifest", "/admin/reset-password"])(
+	it.each(["/admin/login", "/admin/manifest.webmanifest", "/admin/reset-password", "/admin/setup"])(
 		"lets the public page %s through without a cookie",
 		(path) => {
 			expect(passedThrough(run(path))).toBe(true);

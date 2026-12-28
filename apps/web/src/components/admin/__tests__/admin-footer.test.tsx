@@ -2,8 +2,6 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminFooter } from "../admin-footer";
 
-vi.mock("@/components/ui/theme-toggle", () => ({ ThemeToggle: () => <div>Theme controls</div> }));
-
 beforeEach(() => vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "0.5.0"));
 afterEach(() => {
 	cleanup();
@@ -17,14 +15,14 @@ describe("admin footer", () => {
 		expect(link.getAttribute("target")).toBe("_blank");
 		expect(link.getAttribute("rel")).toBe("noopener noreferrer");
 		expect(screen.getByRole("contentinfo")).not.toBeNull();
-		expect(screen.getByTitle("Version 0.5.0")).not.toBeNull();
+		expect(screen.getByText("Version 0.5.0")).not.toBeNull();
 	});
 
-	it("respects disabled admin branding while keeping version and theme controls", () => {
+	it("shows the version alone when branding is off, and no theme switch", () => {
 		render(<AdminFooter brandingEnabled={false} />);
 		expect(screen.queryByRole("link")).toBeNull();
-		expect(screen.getByTitle("Version 0.5.0")).not.toBeNull();
-		expect(screen.getByText("Theme controls")).not.toBeNull();
+		expect(screen.getByText("Version 0.5.0")).not.toBeNull();
+		expect(screen.queryByRole("radiogroup")).toBeNull();
 	});
 
 	it("labels development builds without putting that label on production", () => {

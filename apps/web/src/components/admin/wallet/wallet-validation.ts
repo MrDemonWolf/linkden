@@ -1,77 +1,128 @@
 import {
-	type PassField,
-	type PassLocation,
-	parsePassFieldsJson,
+	PASS_FIELD_LIMITS,
 	passFieldSchema,
 	passLocationSchema,
+	walletConfigSchema,
 } from "@linkden/validators/wallet";
+import { isoToLocal, localToIso } from "@/lib/format";
+import { fieldError, normalizeHex } from "@/lib/validate";
+import {
+	orderName,
+	PLACE_ID,
+	type Place,
+	readRows,
+	rowName,
+	type WalletForm,
+	ZONES,
+} from "./wallet-form";
 
-// Client-side mirror of what wallet.updateConfig accepts, built from the same
-// shared schemas: one bad row makes the server reject the whole save, so the
-// builder names the row instead of showing a generic failure.
+// The same rules as wallet.updateConfig, from the shared schemas: one bad row makes
+// the server refuse the whole save, so every message names its field here instead.
 
 export const PASS_FIELD_LABEL_MAX = passFieldSchema.shape.label.maxLength ?? 40;
 export const PASS_FIELD_VALUE_MAX = passFieldSchema.shape.value.maxLength ?? 200;
+export const ORGANIZATION_MAX = 100;
+export const DESCRIPTION_MAX = 200;
+export const PLACE_TEXT_MAX = 100;
 
-const ZONES = [
-	["headerFields", "Header"],
-	["primaryFields", "Primary"],
-	["secondaryFields", "Secondary"],
-	["auxiliaryFields", "Auxiliary"],
-	["backFields", "Back of pass"],
-] as const;
+const NOT_A_COLOR = "Enter a hex color with 3 or 6 digits, like #0FACED";
+const COLORS = ["foregroundColor", "labelColor", "backgroundColor"] as const;
 
-type ZoneKey = (typeof ZONES)[number][0];
-export type WalletFieldsState = Record<ZoneKey, PassField[]> & { locations: PassLocation[] };
+/** Blank is not zero: an empty pair would put the pass in the sea off Africa. */
+const coordinate = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 
-/**
- * Stored pass fields, shape-checked by the shared lenient parser (a corrupt or
- * hand-edited backup must not crash the editor). A blank key, which no input
- * can fix and the server rejects, gets a placeholder.
- */
-export function parseStoredFields(raw: string | undefined, max: number, zone: string): PassField[] {
-	return parsePassFieldsJson(raw, max).map((f, i) =>
-		f.key ? f : { ...f, key: `${zone}${i + 1}` },
+const PLACE_FIELDS = ["latitude", "longitude", "relevantText"] as const;
+export type PlaceField = (typeof PLACE_FIELDS)[number];
+/** By the place, not its position: a place that moves up doesn't get the errors of a removed one. */
+export const placeName = (place: Place, index: number, field: PlaceField) =>
+	`places.${place[PLACE_ID] ?? index}.${field}`;
+
+export const blankPlaceNames = ({ places }: Pick<WalletForm, "places">): string[] =>
+	places.flatMap((place, index) =>
+		PLACE_FIELDS.filter((field) => place[field].trim() === "").map((field) =>
+			placeName(place, index, field),
+		),
 	);
+
+/** Field → message for one place; `{}` when the server would accept it. */
+export function placeErrors(place: Place): Partial<Record<PlaceField, string>> {
+	const result = passLocationSchema.safeParse({
+		latitude: coordinate(place.latitude),
+		longitude: coordinate(place.longitude),
+		relevantText: place.relevantText,
+	});
+	if (result.success) return {};
+	const wrong = new Set(result.error.issues.map((issue) => issue.path[0]));
+	const isBlank = (field: PlaceField) => place[field].trim() === "";
+	return {
+		...(wrong.has("latitude") && {
+			latitude: isBlank("latitude") ? "Enter a latitude" : "Enter a latitude from -90 to 90",
+		}),
+		...(wrong.has("longitude") && {
+			longitude: isBlank("longitude") ? "Enter a longitude" : "Enter a longitude from -180 to 180",
+		}),
+		...(wrong.has("relevantText") && {
+			relevantText: `Shorten this to ${PLACE_TEXT_MAX} characters or fewer.`,
+		}),
+	};
 }
 
-/** Field → message for one location row; `{}` when the server would accept it. */
-export function locationErrors(
-	loc: PassLocation,
-): Partial<Record<"latitude" | "longitude" | "relevantText", string>> {
-	const result = passLocationSchema.safeParse(loc);
-	if (result.success) return {};
-	const errors: Partial<Record<"latitude" | "longitude" | "relevantText", string>> = {};
-	for (const issue of result.error.issues) {
-		const key = issue.path[0];
-		if (key === "latitude") errors.latitude ??= "Enter a latitude from -90 to 90";
-		else if (key === "longitude") errors.longitude ??= "Enter a longitude from -180 to 180";
-		else if (key === "relevantText") errors.relevantText ??= "Too long (max 100 characters)";
+/** Every field the server would refuse, in page order, with its message. */
+export function walletErrors(form: WalletForm): Record<string, string> {
+	const errors: Record<string, string> = {};
+	const add = (name: string, message: string | null | undefined) => {
+		if (message) errors[name] = message;
+	};
+	const { shape } = walletConfigSchema;
+	add("organizationName", fieldError(shape.organizationName, form.organizationName));
+	add("passDescription", fieldError(shape.passDescription, form.passDescription));
+
+	for (const zone of ZONES) {
+		const rows = readRows(form, zone);
+		const limit = PASS_FIELD_LIMITS[zone];
+		// Only when a field was added here and another one elsewhere.
+		if (rows.length > limit) {
+			const extra = rows.length - limit;
+			add(
+				orderName(zone),
+				`Only ${limit} ${limit === 1 ? "field fits" : "fields fit"} here. Delete ${extra}.`,
+			);
+		}
+		for (const { id, label, value } of rows) {
+			add(rowName(zone, id, "label"), fieldError(passFieldSchema.shape.label, label));
+			add(rowName(zone, id, "value"), fieldError(passFieldSchema.shape.value, value));
+		}
+	}
+
+	form.places.forEach((place, index) => {
+		const wrong = placeErrors(place);
+		for (const field of PLACE_FIELDS) add(placeName(place, index, field), wrong[field]);
+	});
+	// A time the clocks skip, or a half-typed year, would be saved as another one, or as none.
+	const date = form.relevantDate;
+	if (date !== "" && isoToLocal(localToIso(date)) !== date.slice(0, 16)) {
+		const year = new Date(date).getFullYear();
+		add(
+			"relevantDate",
+			// The block editor's two sentences.
+			year >= 1000 && year <= 9999
+				? "The clocks skip this time that day. Choose another time."
+				: "Enter a year with four digits.",
+		);
+	}
+	for (const color of COLORS) {
+		if (form[color].trim() && !normalizeHex(form[color])) errors[color] = NOT_A_COLOR;
 	}
 	return errors;
 }
 
-/** The first row the server would reject, as a message naming it; null when all valid. */
-export function walletFieldsError(state: WalletFieldsState): string | null {
-	for (const [key, name] of ZONES) {
-		const fields = state[key];
-		for (let i = 0; i < fields.length; i++) {
-			const result = passFieldSchema.safeParse(fields[i]);
-			if (result.success) continue;
-			const path = result.error.issues[0]?.path[0];
-			const problem =
-				path === "label"
-					? `label is longer than ${PASS_FIELD_LABEL_MAX} characters`
-					: path === "value"
-						? `value is longer than ${PASS_FIELD_VALUE_MAX} characters`
-						: "is invalid";
-			return `${name} field ${i + 1}: ${problem}`;
-		}
-	}
-	for (let i = 0; i < state.locations.length; i++) {
-		const errors = locationErrors(state.locations[i] as PassLocation);
-		const first = errors.latitude ?? errors.longitude ?? errors.relevantText;
-		if (first) return `Location ${i + 1}: ${first.charAt(0).toLowerCase()}${first.slice(1)}`;
-	}
-	return null;
+export type WalletTab = "details" | "images" | "when" | "colors" | "background";
+
+/** The tab that holds a field. */
+export function tabOf(name: string): WalletTab {
+	if (name === "backgroundColor" || name === "stripUrl") return "background";
+	if (name === "foregroundColor" || name === "labelColor") return "colors";
+	if (name === "relevantDate" || name.startsWith("places.")) return "when";
+	if (name.endsWith("Url")) return "images";
+	return "details";
 }

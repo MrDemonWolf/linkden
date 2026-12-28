@@ -1,8 +1,10 @@
 import "@linkden/env/web";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { CAPTCHA_ANY_PROVIDER, CAPTCHA_SOURCES } from "@linkden/validators/captcha-origins";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
+import { localHttpOrigin } from "./src/lib/local-development";
 
 // Single source of truth for the app version: root version.json
 const { version } = JSON.parse(
@@ -15,35 +17,44 @@ const { version } = JSON.parse(
 // Same-origin is what keeps auth working: the Better Auth cookie is SameSite=Lax
 // (packages/auth/src/index.ts) and src/proxy.ts reads it from the web domain's
 // own jar, so splitting web and API across hostnames breaks both.
-const devApiOrigin =
-	process.env.NODE_ENV === "development" ? process.env.DEV_API_ORIGIN : undefined;
+// Sign-in cookies travel through it, so only a local origin is accepted.
+const devApiValue = process.env.NODE_ENV === "development" ? process.env.DEV_API_ORIGIN : undefined;
+const devApiOrigin = localHttpOrigin(devApiValue)?.origin;
+if (devApiValue && !devApiOrigin)
+	throw new Error("DEV_API_ORIGIN must be a local http:// origin, such as http://127.0.0.1:3000");
 const servingMode = process.env.LINKDEN_SERVING_MODE || "legacy";
 if (!["legacy", "split"].includes(servingMode)) throw new Error("Invalid LINKDEN_SERVING_MODE");
 
 // The contact form's CAPTCHA widget (components/public/captcha-widget.tsx) loads
 // the configured provider's script; only that provider's script is ever
-// injected. Frames are already covered by `frame-src *`.
-const CAPTCHA_SCRIPT_SRC = [
-	"https://challenges.cloudflare.com", // Turnstile
-	"https://www.google.com/recaptcha/", // reCAPTCHA loader
-	"https://www.gstatic.com/recaptcha/", // reCAPTCHA runtime
-	"https://js.hcaptcha.com", // hCaptcha loader
-	"https://*.hcaptcha.com", // hCaptcha runtime
-];
-const CAPTCHA_STYLE_SRC = ["https://hcaptcha.com", "https://*.hcaptcha.com"];
-
+// injected. Frames are already covered by `frame-src https:`.
 function contentSecurityPolicy(production: boolean): string {
+	const api = process.env.NEXT_PUBLIC_SERVER_URL ?? "";
+	const connect = [
+		"'self'",
+		// Re-cropping an image that was just picked reads its blob: preview.
+		"blob:",
+		...(URL.canParse(api) ? [new URL(api).origin] : []),
+		...Object.values(CAPTCHA_SOURCES).flatMap((provider) => provider.connect),
+		...(production ? [] : ["http://localhost:*"]),
+	];
 	return `${[
 		"default-src 'self'",
-		`script-src 'self' 'unsafe-inline'${production ? "" : " 'unsafe-eval'"} ${CAPTCHA_SCRIPT_SRC.join(" ")}`,
-		`style-src 'self' 'unsafe-inline' ${CAPTCHA_STYLE_SRC.join(" ")}`,
+		// 'unsafe-inline': Next writes inline scripts, and a nonce would make every page dynamic.
+		`script-src 'self' 'unsafe-inline'${production ? "" : " 'unsafe-eval'"} ${CAPTCHA_ANY_PROVIDER.script.join(" ")}`,
+		// Nothing here writes onclick= attributes, so inserted markup cannot run code through them.
+		"script-src-attr 'none'",
+		`style-src 'self' 'unsafe-inline' ${CAPTCHA_ANY_PROVIDER.style.join(" ")}`,
 		"img-src 'self' data: blob: https:",
-		// frame-src * is intentional: link-in-bio blocks may embed YouTube, Spotify, etc.
-		"frame-src *",
-		`connect-src 'self' https:${production ? "" : " http://localhost:*"}`,
+		// Any https: frame is intentional: link-in-bio blocks may embed YouTube, Spotify, etc.
+		"frame-src https:",
+		`connect-src ${connect.join(" ")}`,
+		"worker-src 'self'",
 		"font-src 'self' data:",
 		"object-src 'none'",
 		"base-uri 'self'",
+		"form-action 'self'",
+		"frame-ancestors 'none'",
 	].join("; ")};`;
 }
 
@@ -54,6 +65,7 @@ const nextConfig: NextConfig = {
 	},
 	typedRoutes: true,
 	reactCompiler: true,
+	poweredByHeader: false,
 	transpilePackages: ["@linkden/ui"],
 	turbopack: {
 		// Pin workspace root to the monorepo containing this app's bun.lock,
@@ -98,6 +110,10 @@ const nextConfig: NextConfig = {
 				headers: [
 					{ key: "X-Content-Type-Options", value: "nosniff" },
 					{ key: "X-Frame-Options", value: "DENY" },
+					// This host only: the owner may run other things on subdomains. Browsers
+					// ignore it over plain HTTP, so local previews are safe.
+					{ key: "Strict-Transport-Security", value: "max-age=31536000" },
+					{ key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 					{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
 					{
 						key: "Permissions-Policy",
@@ -108,6 +124,12 @@ const nextConfig: NextConfig = {
 						value: contentSecurityPolicy(process.env.NODE_ENV === "production"),
 					},
 				],
+			},
+			{
+				// Keep the editor out of search results. In split mode this whole host is the
+				// editor. robots.txt must keep allowing it, or crawlers never see this header.
+				source: servingMode === "split" ? "/(.*)" : "/admin/:path*",
+				headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
 			},
 			{
 				// Ask Chromium for the OS light/dark preference so a `system`

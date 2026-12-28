@@ -2,8 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { reportSignedOut } from "@/hooks/use-admin-session";
+import { unsavedEditSnapshot, useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { ImageUploadField } from "./image-upload-field";
+
+vi.mock("@/hooks/use-admin-session", () => ({ reportSignedOut: vi.fn() }));
 
 // The cropper needs a real canvas; stand in a dialog that confirms straight away.
 vi.mock("./image-crop-dialog", () => ({
@@ -40,17 +43,6 @@ function Harness() {
 	);
 }
 
-/** A second form on the same page (Design → Branding has two) that stays dirty. */
-function OtherForm() {
-	const [dirty, setDirty] = useState(false);
-	useUnsavedChanges(dirty);
-	return (
-		<button type="button" onClick={() => setDirty(true)}>
-			edit other form
-		</button>
-	);
-}
-
 async function uploadOnce() {
 	const input = screen.getByLabelText(/avatar/i, { selector: "input" });
 	fireEvent.change(input, {
@@ -62,6 +54,39 @@ async function uploadOnce() {
 	await waitFor(() => expect(screen.getByRole("img").getAttribute("src")).toMatch(/^blob:/));
 	return sent[count - 1];
 }
+
+it("names every action after its own field and always shows the limits", () => {
+	const props = { purpose: "favicon" as const, aspectRatio: "logo" as const, id: "icon" };
+	const { rerender } = render(
+		<ImageUploadField ariaLabel="Favicon" value="" onUploadComplete={vi.fn()} {...props} />,
+	);
+	const main = screen.getByRole("button", { name: "Upload Favicon" });
+	expect(main.id).toBe("icon");
+	expect(main.getAttribute("aria-describedby")).toBe("icon-hint");
+	expect(screen.getByText("PNG, JPG, GIF or WebP, up to 5 MB.")).toBeTruthy();
+	expect(screen.getAllByRole("button")).toHaveLength(1);
+
+	rerender(
+		<ImageUploadField
+			label="Favicon"
+			hint="256 × 256"
+			value={SAVED}
+			error="Add an image"
+			onUploadComplete={vi.fn()}
+			{...props}
+		/>,
+	);
+	expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+		"Replace Favicon",
+		"Crop Favicon",
+		"Remove Favicon",
+	]);
+	expect(screen.getByText("256 × 256. PNG, JPG, GIF or WebP, up to 5 MB.")).toBeTruthy();
+	const invalid = screen.getByRole("button", { name: "Replace Favicon" });
+	expect(invalid.getAttribute("aria-invalid")).toBe("true");
+	expect(invalid.getAttribute("aria-describedby")).toBe("icon-hint icon-error");
+	cleanup();
+});
 
 describe("ImageUploadField", () => {
 	beforeEach(() => {
@@ -82,6 +107,124 @@ describe("ImageUploadField", () => {
 	afterEach(() => {
 		cleanup();
 		vi.unstubAllGlobals();
+		// The field says everything itself.
+		expect(toast.error).not.toHaveBeenCalled();
+		expect(toast.success).not.toHaveBeenCalled();
+	});
+
+	const field = () =>
+		document.querySelector<HTMLElement>("[data-slot=image-upload]") as HTMLElement;
+	const status = () => screen.getByRole("status").textContent;
+	const png = (name = "me.png") => new File(["x"], name, { type: "image/png" });
+
+	it("takes a chosen, a dropped and a pasted file the same way", async () => {
+		render(<Harness />);
+		const ways = [
+			() => fireEvent.drop(field(), { dataTransfer: { files: [png()] } }),
+			() => fireEvent.paste(field(), { clipboardData: { files: [png()] } }),
+			() =>
+				fireEvent.change(document.querySelector("input[type=file]") as HTMLElement, {
+					target: { files: [png()] },
+				}),
+		];
+		for (const [index, way] of ways.entries()) {
+			way();
+			fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
+			await waitFor(() => expect(status()).toBe("Image uploaded"));
+			expect(sent).toHaveLength(index + 1);
+		}
+	});
+
+	it("shows a dragged file is welcome, and stops when it leaves", () => {
+		render(<Harness />);
+		fireEvent.dragOver(field());
+		expect(field().dataset.dragging).toBe("true");
+		fireEvent.dragLeave(field());
+		expect(field().dataset.dragging).toBeUndefined();
+	});
+
+	it("keeps the reason a file was refused in the field until the next try", async () => {
+		render(<Harness />);
+		fireEvent.drop(field(), {
+			dataTransfer: { files: [new File(["x"], "a.txt", { type: "text/plain" })] },
+		});
+		const wrong = "That isn't an image. Choose a PNG, JPG, GIF or WebP file.";
+		expect(status()).toBe(wrong);
+		const main = screen.getByRole("button", { name: "Replace Avatar" });
+		const errorId = main.getAttribute("aria-describedby")?.split(" ")[1] ?? "";
+		expect(document.getElementById(errorId)?.textContent).toBe(wrong);
+
+		const big = png();
+		Object.defineProperty(big, "size", { value: 6 * 1024 * 1024 });
+		fireEvent.drop(field(), { dataTransfer: { files: [big] } });
+		expect(document.getElementById(errorId)?.textContent).toBe(
+			"That image is over 5 MB. Choose a smaller one.",
+		);
+
+		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
+		expect(document.getElementById(errorId)).toBeNull();
+		await screen.findByRole("button", { name: "confirm crop" });
+	});
+
+	it("says it is uploading, protects it, and Cancel keeps the earlier image", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(
+				(_url: string, init: RequestInit) =>
+					new Promise((_resolve, reject) => {
+						init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+					}),
+			),
+		);
+		const onUploadComplete = vi.fn();
+		render(
+			<ImageUploadField
+				label="Avatar"
+				value={SAVED}
+				purpose="avatar"
+				onUploadComplete={onUploadComplete}
+			/>,
+		);
+		expect(unsavedEditSnapshot().dirty).toBe(false);
+		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
+		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
+
+		const main = await screen.findByRole("button", { name: "Uploading…" });
+		expect(status()).toBe("Uploading…");
+		expect(main.getAttribute("aria-busy")).toBe("true");
+		expect(unsavedEditSnapshot().dirty).toBe(true);
+		for (const name of ["Crop Avatar", "Remove Avatar"]) {
+			expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
+		}
+
+		screen.getByRole("button", { name: "Cancel" }).focus();
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace Avatar" }));
+		expect(screen.getByRole("img").getAttribute("src")).toBe(SAVED);
+		expect(onUploadComplete).not.toHaveBeenCalled();
+		expect(status()).toBe("");
+		expect(unsavedEditSnapshot().dirty).toBe(false);
+	});
+
+	it("moves focus to the main button after Remove", () => {
+		render(<Harness />);
+		const remove = screen.getByRole("button", { name: "Remove Avatar" });
+		remove.focus();
+		fireEvent.click(remove);
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Upload Avatar" }));
+	});
+
+	it("says when the session has ended", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 })),
+		);
+		render(<Harness />);
+		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
+		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
+		await waitFor(() => expect(status()).toBe("Couldn't upload the image. You're signed out."));
+		await waitFor(() => expect(reportSignedOut).toHaveBeenCalled());
 	});
 
 	it("shows the selected image fit without changing other upload previews", () => {
@@ -99,34 +242,178 @@ describe("ImageUploadField", () => {
 		expect(getComputedStyle(screen.getByRole("img")).objectFit).toBe("cover");
 	});
 
-	it("deletes only this session's unsaved uploads, never the saved image", async () => {
+	it("keeps the earlier upload when Cancel comes after the server stored the new one", async () => {
+		// The server's own rule: it deletes what `replaces` names before it answers.
+		const stored = new Set<string>();
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (_url: string, init: RequestInit) => {
+				const body = init.body as FormData;
+				sent.push(body);
+				const publicUrl = `/api/images/avatar/up-${sent.length}.webp`;
+				stored.add(publicUrl);
+				stored.delete(String(body.get("replaces")));
+				return new Response(JSON.stringify({ publicUrl }));
+			}),
+		);
+		let decoded: (size: unknown) => void = () => {};
 		render(<Harness />);
+		await uploadOnce();
+		await waitFor(() => expect(status()).toBe("Image uploaded"));
 
-		// Replacing the saved image must not delete it: a Discard would point at nothing.
-		expect((await uploadOnce()).get("replaces")).toBeNull();
-		// A second upload before saving cleans up the first (never saved) one.
-		expect((await uploadOnce()).get("replaces")).toBe("/api/images/avatar/up-1.webp");
+		const decode = vi.fn(
+			() =>
+				new Promise((resolve) => {
+					decoded = resolve;
+				}),
+		);
+		vi.stubGlobal("createImageBitmap", decode);
+		await uploadOnce();
+		await waitFor(() => expect(decode).toHaveBeenCalled());
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		await act(async () => decoded({ width: 1, height: 1, close: () => {} }));
+		await waitFor(() => expect(status()).toBe(""));
 
-		// Once saved, that object is live — the next replace leaves it to the sweep.
-		act(() => fireEvent.click(screen.getByRole("button", { name: "save" })));
-		expect((await uploadOnce()).get("replaces")).toBeNull();
+		expect(screen.getByRole("img").getAttribute("src")).toBe("/api/images/avatar/up-1.webp");
+		expect([...stored]).toContain("/api/images/avatar/up-1.webp");
+		expect(sent.map((body) => body.get("replaces"))).toEqual([null, null]);
 	});
 
-	it("never deletes a saved upload while another form on the page is still dirty", async () => {
-		render(
-			<>
-				<Harness />
-				<OtherForm />
-			</>,
+	it.each([
+		undefined,
+		7,
+		"https://x.example/a.png",
+		"/api/images/avatar/",
+		"/api/images/avatar/a.svg",
+		"/api/images/logo/a.png",
+	])("keeps the earlier image when the answer has no usable address (%s)", async (publicUrl) => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(JSON.stringify({ publicUrl }))),
 		);
-		act(() => fireEvent.click(screen.getByRole("button", { name: "edit other form" })));
+		render(<Harness />);
+		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
+		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
+		await waitFor(() => expect(status()).toBe("Couldn't upload the image. Try again."));
+		expect(screen.getByRole("img").getAttribute("src")).toBe(SAVED);
+	});
 
-		expect((await uploadOnce()).get("replaces")).toBeNull();
-		act(() => fireEvent.click(screen.getByRole("button", { name: "save" })));
-		// up-1 is saved (live) now, even though the page still has unsaved changes.
-		expect((await uploadOnce()).get("replaces")).toBeNull();
-		// up-2 is this edit's unsaved upload: replacing it again cleans it up.
-		expect((await uploadOnce()).get("replaces")).toBe("/api/images/avatar/up-2.webp");
+	it("says it again when the same wrong file is dropped twice", async () => {
+		render(<Harness />);
+		const wrong = () =>
+			fireEvent.drop(field(), {
+				dataTransfer: { files: [new File(["x"], "a.txt", { type: "text/plain" })] },
+			});
+		wrong();
+		const added: string[] = [];
+		const watch = new MutationObserver((list) => {
+			for (const { addedNodes } of list)
+				for (const node of addedNodes) added.push(node.textContent ?? "");
+		});
+		watch.observe(screen.getByRole("status"), {
+			childList: true,
+			subtree: true,
+			characterData: true,
+		});
+		wrong();
+		await waitFor(() =>
+			expect(added).toEqual(["That isn't an image. Choose a PNG, JPG, GIF or WebP file."]),
+		);
+		watch.disconnect();
+	});
+
+	it("says when the saved picture didn't load, and tries the same address again", () => {
+		const text = "This image didn't load. Try again, or choose Replace to use another one.";
+		render(<Harness />);
+		fireEvent.error(screen.getByRole("img"));
+		const main = screen.getByRole("button", { name: "Replace Avatar" });
+		expect(main.getAttribute("aria-describedby")?.split(" ")).toContain(screen.getByText(text).id);
+		expect(main.getAttribute("aria-invalid")).toBeNull();
+		expect(status()).toBe("");
+		expect(screen.queryByRole("button", { name: "Crop Avatar" })).toBeNull();
+		expect(screen.getByRole("button", { name: "Remove Avatar" })).toBeTruthy();
+
+		const tryAgain = () => {
+			const button = screen.getByRole("button", { name: "Try again to load Avatar" });
+			button.focus();
+			fireEvent.click(button);
+			expect(screen.getByRole("img").getAttribute("src")).toBe(SAVED);
+			expect(screen.queryByText(text)).toBeNull();
+			expect(document.activeElement).toBe(main);
+		};
+		tryAgain();
+		fireEvent.error(screen.getByRole("img"));
+		// In the field, and in the status line because the person asked.
+		expect(screen.getAllByText(text)).toHaveLength(2);
+		expect(status()).toBe(text);
+
+		tryAgain();
+		fireEvent.load(screen.getByRole("img"));
+		expect(screen.queryByText(text)).toBeNull();
+		expect(screen.getByRole("button", { name: "Crop Avatar" })).toBeTruthy();
+		expect(status()).toBe("Image loaded");
+	});
+
+	it("stacks the picture above the buttons in a narrow field", () => {
+		render(
+			<ImageUploadField
+				label="Logo"
+				purpose="logo"
+				aspectRatio="logo"
+				value=""
+				onUploadComplete={vi.fn()}
+			/>,
+		);
+		expect(field().parentElement?.classList).toContain("@container/upload");
+		expect(field().classList).toContain("@max-[15rem]/upload:flex-col");
+		expect(field().classList).toContain("@max-[12rem]/upload:[&_button_svg]:hidden");
+	});
+
+	it("drops a picture that arrives after Remove, a new file or leaving", async () => {
+		let answer: (response: Response) => void = () => {};
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(
+				() =>
+					new Promise<Response>((resolve) => {
+						answer = resolve;
+					}),
+			),
+		);
+		const arrive = () =>
+			act(async () => {
+				answer(new Response("picture"));
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			});
+		const crop = () => fireEvent.click(screen.getByRole("button", { name: "Crop Avatar" }));
+
+		const { unmount } = render(<Harness />);
+		crop();
+		expect(screen.getByRole("button", { name: "Opening…" }).getAttribute("aria-busy")).toBe("true");
+		const remove = screen.getByRole<HTMLButtonElement>("button", { name: "Remove Avatar" });
+		expect(remove.disabled).toBe(false);
+		fireEvent.click(remove);
+		expect(screen.queryByRole("button", { name: "Opening…" })).toBeNull();
+		await arrive();
+		expect(screen.queryByRole("button", { name: "confirm crop" })).toBeNull();
+		unmount();
+
+		// The new file's own dialog opens; the old picture doesn't take its place.
+		const second = render(<Harness />);
+		crop();
+		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
+		await screen.findByRole("button", { name: "confirm crop" });
+		const made = vi.mocked(URL.createObjectURL).mock.calls.length;
+		await arrive();
+		expect(URL.createObjectURL).toHaveBeenCalledTimes(made);
+		expect(screen.queryByRole("button", { name: "Opening…" })).toBeNull();
+		second.unmount();
+
+		const third = render(<Harness />);
+		crop();
+		third.unmount();
+		await arrive();
+		expect(URL.createObjectURL).toHaveBeenCalledTimes(made);
 	});
 
 	it("drops the local preview when the parent discards the upload", async () => {
@@ -155,10 +442,21 @@ describe("ImageUploadField", () => {
 		});
 		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
 		await waitFor(() =>
-			expect(toast.error).toHaveBeenCalledWith(
-				"Failed to upload image: File content does not match its type.",
-			),
+			expect(status()).toBe("Couldn't upload the image. File content does not match its type."),
 		);
 		expect(screen.getByRole("img").getAttribute("src")).toBe(SAVED);
+	});
+
+	it("doesn't open the cropper on an image the server no longer has", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response("Not found", { status: 404 })),
+		);
+		render(<Harness />);
+		fireEvent.click(screen.getByRole("button", { name: "Crop Avatar" }));
+		await waitFor(() =>
+			expect(status()).toBe("Couldn't open the image to crop it. Upload it again."),
+		);
+		expect(screen.queryByRole("button", { name: "confirm crop" })).toBeNull();
 	});
 });

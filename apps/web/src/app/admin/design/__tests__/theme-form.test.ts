@@ -1,5 +1,14 @@
+import { resolvePublicPageSettings } from "@linkden/validators/public-settings";
 import { describe, expect, it } from "vitest";
-import { clearCustomColors, parse, serialize } from "../theme-form";
+import {
+	clearCustomColors,
+	hasCustomColors,
+	normalize,
+	parse,
+	serialize,
+	themeColors,
+	validate,
+} from "../theme-form";
 
 const CUSTOM_KEYS = ["custom_primary", "custom_secondary", "custom_accent", "custom_background"];
 
@@ -12,6 +21,18 @@ describe("Design → Theme form", () => {
 		expect(parse({}).pageLayout).toBe("split");
 		expect(parse({ page_layout: "carousel" }).pageLayout).toBe("split");
 		expect(serialize(parse({}))).toContainEqual({ key: "page_layout", value: "split" });
+	});
+
+	it("shows the color mode visitors get when none was ever saved", () => {
+		expect(parse({}).colorMode).toBe(resolvePublicPageSettings({}, false).defaultColorMode);
+		expect(parse({ default_color_mode: "light" }).colorMode).toBe("light");
+	});
+
+	it("shows the default for a stored value that is no choice", () => {
+		expect(parse({ default_color_mode: "sepia", social_icon_shape: "star" })).toMatchObject({
+			colorMode: "system",
+			socialIconShape: "circle",
+		});
 	});
 
 	it("round-trips the stacked page layout without changing saved colors or custom CSS", () => {
@@ -53,5 +74,36 @@ describe("Design → Theme form", () => {
 		expect(customValues(serialize(next))).toEqual(["", "", "", ""]);
 		expect(next.verifiedBadge).toBe(true);
 		expect(next.pageLayout).toBe("stacked");
+
+		// What Undo needs to put back.
+		expect([hasCustomColors(form), hasCustomColors(next)]).toEqual([true, false]);
+		expect({ ...next, ...themeColors(form) }).toEqual(form);
+	});
+
+	it("writes short and bare hex in full, and leaves other text for the error", () => {
+		const form = parse({
+			custom_primary: "#abc",
+			custom_secondary: "aabbcc",
+			custom_accent: "teal",
+			custom_background: "  ",
+		});
+		expect(themeColors(normalize(form))).toEqual({
+			theme: "default",
+			primaryColor: "#AABBCC",
+			secondaryColor: "#AABBCC",
+			accentColor: "teal",
+			bgColor: "",
+		});
+	});
+
+	it("names every value it can't save, in page order", () => {
+		const form = parse({
+			custom_css: "x".repeat(20_001),
+			custom_background: "#12",
+			custom_primary: "red",
+			custom_accent: "#abc",
+		});
+		expect(Object.keys(validate(form))).toEqual(["primaryColor", "bgColor", "customCss"]);
+		expect(validate(parse({}))).toEqual({});
 	});
 });

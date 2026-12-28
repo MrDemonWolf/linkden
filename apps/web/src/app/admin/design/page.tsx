@@ -1,32 +1,36 @@
 "use client";
 
 import { themePresets } from "@linkden/ui/themes";
-import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
-import { LayoutTemplate } from "lucide-react";
-import { useEffect, useState } from "react";
-import { z } from "zod";
+import { useRef, useState } from "react";
 import { VerifiedBadgeSection } from "@/components/admin/appearance/branding-section";
 import { ColorsSection, type PresetColors } from "@/components/admin/appearance/colors-section";
 import { CustomCssSection } from "@/components/admin/appearance/custom-css-section";
+import { DesignForm, DesignLoading } from "@/components/admin/appearance/design-form";
+import { PageLayoutSection } from "@/components/admin/appearance/page-layout-section";
 import { SocialIconShapeSection } from "@/components/admin/appearance/social-icon-shape-section";
 import { ThemePresetsSection } from "@/components/admin/appearance/theme-presets-section";
-import { QueryError } from "@/components/admin/dashboard/query-error";
-import { FieldError } from "@/components/admin/field-feedback";
 import { usePreviewSlot } from "@/components/admin/preview-slot";
-import { StickySaveBar } from "@/components/admin/sticky-save-bar";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { usePreviewDark } from "@/hooks/use-preview-dark";
 import { useSettingsForm } from "@/hooks/use-settings-form";
-import { fieldError } from "@/lib/validate";
-import { clearCustomColors, parse, serialize, type ThemeForm } from "./theme-form";
+import { normalizeHex } from "@/lib/validate";
+import {
+	COLOR_FIELDS,
+	clearCustomColors,
+	hasCustomColors,
+	normalize,
+	parse,
+	serialize,
+	type ThemeColors,
+	type ThemeForm,
+	themeColors,
+	validate,
+} from "./theme-form";
 
-// The public page only injects the first 20k chars of custom CSS.
-const customCssSchema = z.string().max(SETTING_REGISTRY.custom_css?.maxLength ?? 20_000);
-
-/** The preset's own palette for a mode: what an empty custom-colour field inherits. */
-function presetColorsFor(theme: string, mode: "light" | "dark"): PresetColors | undefined {
+/** The preset's own palette for a mode: what an empty custom-colour field inherits, and its text. */
+function presetColorsFor(
+	theme: string,
+	mode: "light" | "dark",
+): (PresetColors & { text: string }) | undefined {
 	const vars = themePresets.find((t) => t.name === theme)?.cssVars[mode];
 	if (!vars) return undefined;
 	return {
@@ -34,36 +38,39 @@ function presetColorsFor(theme: string, mode: "light" | "dark"): PresetColors | 
 		secondary: vars["--ld-secondary"] ?? "",
 		accent: vars["--ld-accent"] ?? "",
 		background: vars["--ld-background"] ?? "",
+		text: vars["--ld-foreground"] ?? "",
 	};
 }
 
-function validate(f: ThemeForm): Record<string, string> {
-	const css = fieldError(customCssSchema, f.customCss);
-	return css ? { customCss: css } : {};
-}
+/** A color for the preview: half-typed text shows the theme's own instead. */
+const previewColor = (value: string) => normalizeHex(value) ?? "";
 
-/** Design → Theme: presets, colours, default colour mode, icon shape, verified badge, custom CSS. */
+/** Design → Theme: presets, page layout, colours, icon shape, check mark, custom CSS. */
 export default function DesignThemePage() {
+	const root = useRef<HTMLFormElement>(null);
+	/** Undefined until something other than its own text decides. */
+	const [isCssOpen, setIsCssOpen] = useState<boolean>();
 	const form = useSettingsForm<ThemeForm>({
 		parse,
 		serialize,
 		validate,
-		successMessage: "Theme saved",
-		errorMessage: "Failed to save theme",
+		normalize,
+		root,
+		reveal: (name) => {
+			if (name === "customCss") setIsCssOpen(true);
+		},
 	});
-	const { state: f, setState } = form;
-	const set = <K extends keyof ThemeForm>(key: K, value: ThemeForm[K]) =>
+	const { state: f, setState, touch, visibleErrors: errors } = form;
+	/** The theme and colours before the first pick that cleared a colour. */
+	const [cleared, setCleared] = useState<ThemeColors | null>(null);
+
+	const set = <K extends keyof ThemeForm>(key: K, value: ThemeForm[K]) => {
+		if ((COLOR_FIELDS as readonly string[]).includes(key)) setCleared(null);
 		setState((prev) => (prev ? { ...prev, [key]: value } : prev));
+	};
 
 	// Preview follows the default colour mode until the admin flips it manually.
-	const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
-	const [previewDark, setPreviewDark] = useState(false);
-	const colorMode = f?.colorMode;
-	useEffect(() => {
-		if (colorMode === "dark") setPreviewDark(true);
-		else if (colorMode === "light") setPreviewDark(false);
-		else if (colorMode === "system") setPreviewDark(systemDark);
-	}, [colorMode, systemDark]);
+	const [previewDark, setPreviewDark] = usePreviewDark(f?.colorMode);
 
 	// Unsaved edits in `public.getPage` shape — PublicPage resolves the theme
 	// from these exactly as the live page does.
@@ -74,10 +81,10 @@ export default function DesignThemePage() {
 					settings: {
 						pageLayout: f.pageLayout,
 						themePreset: f.theme,
-						customPrimary: f.primaryColor,
-						customSecondary: f.secondaryColor,
-						customAccent: f.accentColor,
-						customBackground: f.bgColor,
+						customPrimary: previewColor(f.primaryColor),
+						customSecondary: previewColor(f.secondaryColor),
+						customAccent: previewColor(f.accentColor),
+						customBackground: previewColor(f.bgColor),
 						customCss: f.customCss,
 						socialIconShape: f.socialIconShape,
 					},
@@ -87,55 +94,53 @@ export default function DesignThemePage() {
 		onModeChange: (m) => setPreviewDark(m === "dark"),
 	});
 
-	// Only a load with nothing to show: a failed background refetch keeps the form.
-	if (form.isError) {
-		return <QueryError message="Couldn't load settings" onRetry={() => form.refetch()} />;
-	}
 	if (!f) {
 		return (
-			<div className="space-y-5" aria-busy="true" role="status" aria-label="Loading theme">
-				<Skeleton className="h-64" />
-				<Skeleton className="h-48" />
-				<Skeleton className="h-32" />
-			</div>
+			<DesignLoading name="theme" cards={3} isError={form.isError} refetch={() => form.refetch()} />
 		);
 	}
 
 	// Picking a preset adopts its full light + dark palette, so any custom
 	// overrides are cleared rather than replaced with the preset's light values.
 	const handleThemeSelect = (name: string) => {
+		if (hasCustomColors(f)) setCleared((earlier) => earlier ?? themeColors(f));
 		setState((prev) => (prev ? clearCustomColors(prev, name) : prev));
 	};
+	const undoThemeSelect = () => {
+		setState((prev) => (prev ? { ...prev, ...cleared } : prev));
+		setCleared(null);
+	};
+
+	const light = presetColorsFor(f.theme, "light");
+	const dark = presetColorsFor(f.theme, "dark");
 
 	return (
-		<div className="space-y-5">
-			<ThemePresetsSection selectedTheme={f.theme} onThemeSelect={handleThemeSelect} />
+		<DesignForm
+			root={root}
+			bar={{
+				isDirty: form.isDirty,
+				isSaving: form.isSaving,
+				errorCount: form.errorCount,
+				saveError: form.saveError,
+				changedElsewhere: form.changedElsewhere,
+				announce: form.blurError,
+				onSave: () => {
+					setCleared(null);
+					return form.save();
+				},
+				onDiscard: () => {
+					setCleared(null);
+					form.discard();
+				},
+			}}
+		>
+			<ThemePresetsSection
+				selectedTheme={f.theme}
+				onThemeSelect={handleThemeSelect}
+				onUndo={cleared ? undoThemeSelect : undefined}
+			/>
 
-			<Card>
-				<CardHeader>
-					<CardTitle className="flex items-center gap-1.5">
-						<LayoutTemplate className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-						Page layout
-					</CardTitle>
-				</CardHeader>
-				<CardContent className="space-y-3">
-					<Select
-						aria-label="Page layout"
-						value={f.pageLayout}
-						onValueChange={(value) => {
-							if (value === "split" || value === "stacked") set("pageLayout", value);
-						}}
-						items={[
-							{ value: "split", label: "Side by side" },
-							{ value: "stacked", label: "Stacked" },
-						]}
-					/>
-					<p className="text-micro text-muted-foreground">
-						On desktop, Side by side keeps your profile sticky on the left with full-width blocks on
-						the right. Stacked places your profile above the blocks. Mobile always uses one column.
-					</p>
-				</CardContent>
-			</Card>
+			<PageLayoutSection value={f.pageLayout} onChange={(value) => set("pageLayout", value)} />
 
 			<ColorsSection
 				colorMode={f.colorMode}
@@ -143,7 +148,13 @@ export default function DesignThemePage() {
 				secondaryColor={f.secondaryColor}
 				accentColor={f.accentColor}
 				bgColor={f.bgColor}
-				presetColors={presetColorsFor(f.theme, previewDark ? "dark" : "light")}
+				presetColors={previewDark ? dark : light}
+				presetBackgrounds={
+					light && dark ? { light: light.background, dark: dark.background } : undefined
+				}
+				presetText={light && dark ? { light: light.text, dark: dark.text } : undefined}
+				errors={errors}
+				touch={touch}
 				onColorModeChange={(v) => set("colorMode", v)}
 				onPrimaryChange={(v) => set("primaryColor", v)}
 				onSecondaryChange={(v) => set("secondaryColor", v)}
@@ -161,20 +172,14 @@ export default function DesignThemePage() {
 				onVerifiedBadgeChange={(v) => set("verifiedBadge", v)}
 			/>
 
-			{/* The error belongs to the CSS card above it, so it rides in the same
-			    stack instead of floating a full section gap away. */}
-			<div className="space-y-2">
-				<CustomCssSection customCss={f.customCss} onCustomCssChange={(v) => set("customCss", v)} />
-				<FieldError id="custom-css-error" error={form.errors.customCss ?? null} />
-			</div>
-
-			<StickySaveBar
-				isDirty={form.isDirty}
-				isSaving={form.isSaving}
-				hasErrors={form.hasErrors}
-				onSave={form.save}
-				onDiscard={form.reset}
+			<CustomCssSection
+				customCss={f.customCss}
+				onCustomCssChange={(v) => set("customCss", v)}
+				onBlur={() => touch("customCss", "Custom CSS")}
+				error={errors.customCss}
+				open={isCssOpen}
+				onOpenChange={setIsCssOpen}
 			/>
-		</div>
+		</DesignForm>
 	);
 }

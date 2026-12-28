@@ -1,37 +1,43 @@
 "use client";
 
-import { ArrowRightLeft } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { requestDiscard } from "@/hooks/use-unsaved-changes";
+import { useWaitReason, WRAPS } from "./data-section";
 import { LinkStackImportWizard } from "./linkstack-import-wizard";
 
-interface MigrationSectionProps {
-	onImportComplete: () => void;
-}
-
-export function MigrationSection({ onImportComplete }: MigrationSectionProps) {
-	const [wizardOpen, setWizardOpen] = useState(false);
+/** Opens the LinkStack import. `onImportComplete` runs once its answer is in. */
+export function MigrationSection({ onImportComplete }: { onImportComplete: () => void }) {
+	const [isOpen, setIsOpen] = useState(false);
+	const waitReason = useWaitReason("import");
+	const reasonId = useId();
 
 	return (
 		<div className="space-y-4">
-			<div className="rounded-lg border border-border/50 p-4 space-y-3">
-				<div className="flex items-center gap-2">
-					<ArrowRightLeft className="h-4 w-4 text-muted-foreground" />
-					<h3 className="text-sm font-medium">Import from LinkStack</h3>
-				</div>
-				<p className="text-xs text-muted-foreground">
-					Migrate your links, profile, and theme from a LinkStack export file. Links are added
-					alongside your existing blocks; importing the profile or theme replaces your current name,
-					bio, or theme.
+			<p className="text-helper text-muted-foreground">
+				Bring over your links, name, bio and theme. Links are added to your page. Your name, bio and
+				theme are replaced only if you choose that.
+			</p>
+			<Button
+				variant="outline"
+				className={WRAPS}
+				disabled={waitReason !== null}
+				focusableWhenDisabled={waitReason !== null}
+				aria-describedby={waitReason ? reasonId : undefined}
+				onClick={async () => {
+					if (await requestDiscard()) setIsOpen(true);
+				}}
+			>
+				Choose a LinkStack file…
+			</Button>
+			{waitReason && (
+				<p id={reasonId} className="text-helper">
+					{waitReason}
 				</p>
-				<Button variant="outline" size="sm" onClick={() => setWizardOpen(true)}>
-					Start Migration
-				</Button>
-			</div>
-
+			)}
 			<LinkStackImportWizard
-				open={wizardOpen}
-				onOpenChange={setWizardOpen}
+				open={isOpen}
+				onOpenChange={setIsOpen}
 				onImportComplete={onImportComplete}
 			/>
 		</div>

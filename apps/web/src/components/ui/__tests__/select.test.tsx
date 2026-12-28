@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Select } from "../select";
 
@@ -52,5 +52,138 @@ describe("Select field feedback", () => {
 		const option = await screen.findByRole("option", { name: "Inbox and email" });
 		fireEvent.keyDown(option, { key: "Enter" });
 		expect(onValueChange).toHaveBeenCalledWith("both");
+	});
+
+	it("does not count opening the list as leaving the field", async () => {
+		const onBlur = vi.fn();
+		render(
+			<Select
+				value="a"
+				onValueChange={vi.fn()}
+				items={[{ value: "a", label: "Option A" }]}
+				aria-label="Choice"
+				onBlur={onBlur}
+			/>,
+		);
+		const field = screen.getByRole("combobox", { name: "Choice" });
+		field.focus();
+		fireEvent.keyDown(field, { key: "ArrowDown" });
+		await screen.findByRole("option", { name: "Option A" });
+		fireEvent.blur(field);
+		expect(onBlur).not.toHaveBeenCalled();
+	});
+
+	it("reports leaving a closed field", () => {
+		const onBlur = vi.fn();
+		render(
+			<Select value="a" onValueChange={vi.fn()} items={[]} aria-label="Choice" onBlur={onBlur} />,
+		);
+		fireEvent.blur(screen.getByRole("combobox", { name: "Choice" }));
+		expect(onBlur).toHaveBeenCalledTimes(1);
+	});
+
+	it("gives a value more lines when the text is larger than normal, and one line otherwise", () => {
+		render(
+			<Select
+				value=""
+				onValueChange={vi.fn()}
+				items={[{ value: "", label: "Not set (UTC)" }]}
+				aria-label="Time zone"
+			/>,
+		);
+		const field = screen.getByRole("combobox", { name: "Time zone" });
+		// 0px at a 16px root, 1600px at 32px.
+		const large = "@max-[calc(100rem-1600px)]/select-value:";
+		const value = screen.getByText("Not set (UTC)");
+		expect(value.className.split(" ")).toEqual(
+			expect.arrayContaining([
+				"truncate",
+				`${large}line-clamp-5`,
+				`${large}break-words`,
+				`${large}whitespace-normal`,
+			]),
+		);
+		expect(value.parentElement?.className).toContain("@container/select-value");
+		// The box grows with the lines, and its padding does not grow with the text.
+		const box = field.className.split(" ");
+		expect(box).toEqual(expect.arrayContaining(["min-h-(--control-height)", "px-[12px]"]));
+		expect(box).not.toContain("h-(--control-height)");
+		expect(box).not.toContain("px-3");
+	});
+
+	it("says so when there is nothing to choose, instead of opening an empty box", async () => {
+		render(<Select value="" onValueChange={vi.fn()} items={[]} aria-label="Choice" />);
+		const field = screen.getByRole("combobox", { name: "Choice" });
+		field.focus();
+		fireEvent.keyDown(field, { key: "ArrowDown" });
+		expect(await screen.findByText("Nothing to choose yet")).toBeTruthy();
+	});
+});
+
+describe("Select inside a form", () => {
+	const ITEMS = [
+		{ value: "a", label: "Option A" },
+		{ value: "b", label: "Option B" },
+	];
+
+	it("sends its value under its own name", () => {
+		render(
+			<form aria-label="Page">
+				<Select
+					name="theme"
+					required
+					value="b"
+					onValueChange={vi.fn()}
+					items={ITEMS}
+					aria-label="Theme"
+				/>
+			</form>,
+		);
+		const form = screen.getByRole("form") as HTMLFormElement;
+		expect(new FormData(form).get("theme")).toBe("b");
+		expect(form.querySelector<HTMLInputElement>('input[name="theme"]')?.required).toBe(true);
+		expect(screen.getByRole("combobox").getAttribute("aria-required")).toBe("true");
+	});
+
+	async function openList(onBlur: () => void) {
+		const onValueChange = vi.fn();
+		render(
+			<>
+				<Select
+					value="a"
+					onValueChange={onValueChange}
+					items={ITEMS}
+					aria-label="Choice"
+					onBlur={onBlur}
+				/>
+				<button type="button">Next</button>
+			</>,
+		);
+		const field = screen.getByRole("combobox", { name: "Choice" });
+		act(() => field.focus());
+		fireEvent.keyDown(field, { key: "ArrowDown" });
+		await screen.findByRole("option", { name: "Option A" });
+		return { field, onValueChange };
+	}
+	const settle = () => act(() => new Promise((done) => setTimeout(done, 150)));
+
+	it("choosing an option is not leaving the field", async () => {
+		const onBlur = vi.fn();
+		const { field, onValueChange } = await openList(onBlur);
+		fireEvent.keyDown(screen.getByRole("option", { name: "Option B" }), { key: "Enter" });
+		await settle();
+		expect(onValueChange).toHaveBeenCalledWith("b");
+		expect(document.activeElement).toBe(field);
+		expect(onBlur).not.toHaveBeenCalled();
+	});
+
+	it("closing the list with focus somewhere else is leaving it, once", async () => {
+		const onBlur = vi.fn();
+		await openList(onBlur);
+		fireEvent.keyDown(screen.getByRole("option", { name: "Option A" }), { key: "Tab" });
+		act(() => screen.getByRole("button", { name: "Next", hidden: true }).focus());
+		await settle();
+		expect(document.activeElement?.textContent).toBe("Next");
+		expect(onBlur).toHaveBeenCalledTimes(1);
 	});
 });

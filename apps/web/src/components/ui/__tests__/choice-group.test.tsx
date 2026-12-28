@@ -1,0 +1,154 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ChoiceGroup, ChoiceTile } from "../choice-group";
+
+afterEach(cleanup);
+
+type Layout = "split" | "stacked" | "wide";
+
+function Example({ onChange }: { onChange?: (value: Layout) => void }) {
+	const [value, setValue] = useState<Layout>("split");
+	return (
+		<ChoiceGroup<Layout>
+			label="Page layout"
+			value={value}
+			onValueChange={(next) => {
+				setValue(next);
+				onChange?.(next);
+			}}
+		>
+			<ChoiceTile
+				value="split"
+				title="Split"
+				description="Profile on the left"
+				media={<img src="data:," alt="Two columns" />}
+			/>
+			<ChoiceTile value="stacked" title="Stacked" />
+			<ChoiceTile value="wide" title="Wide" disabled />
+		</ChoiceGroup>
+	);
+}
+
+describe("ChoiceGroup", () => {
+	it("is a named radio group whose tiles are named by their title only", () => {
+		render(<Example />);
+		expect(screen.getByRole("radiogroup", { name: "Page layout" })).toBeTruthy();
+		const split = screen.getByRole("radio", { name: "Split" });
+		expect(split.getAttribute("aria-checked")).toBe("true");
+		const description = document.getElementById(split.getAttribute("aria-describedby") ?? "");
+		expect(description?.textContent).toBe("Profile on the left");
+		// The picture is decorative.
+		expect(screen.queryByRole("img")).toBeNull();
+	});
+
+	it("moves with the arrow keys and skips a disabled tile", async () => {
+		const onChange = vi.fn();
+		render(<Example onChange={onChange} />);
+		const split = screen.getByRole("radio", { name: "Split" });
+		const stacked = screen.getByRole("radio", { name: "Stacked" });
+		act(() => split.focus());
+		await act(async () => {
+			fireEvent.keyDown(split, { key: "ArrowDown" });
+		});
+		expect(document.activeElement).toBe(stacked);
+		expect(stacked.getAttribute("aria-checked")).toBe("true");
+		expect(split.getAttribute("aria-checked")).toBe("false");
+		await act(async () => {
+			fireEvent.keyDown(stacked, { key: "ArrowDown" });
+		});
+		expect(split.getAttribute("aria-checked")).toBe("true");
+		expect(onChange.mock.calls.map(([value]) => value)).toEqual(["stacked", "split"]);
+	});
+
+	it("shows the check on the chosen tile only", () => {
+		render(<Example />);
+		fireEvent.click(screen.getByRole("radio", { name: "Stacked" }));
+		expect(screen.getByRole("radio", { name: "Stacked" }).querySelector("svg")).not.toBeNull();
+		expect(screen.getByRole("radio", { name: "Split" }).querySelector("svg")).toBeNull();
+	});
+});
+
+describe("ChoiceGroup as a field", () => {
+	const tiles = (
+		<>
+			<ChoiceTile value="split" title="Split" media={<span>Left and right</span>} />
+			<ChoiceTile value="stacked" title="Stacked" />
+			<ChoiceTile value="wide" title="Wide" disabled />
+		</>
+	);
+	const classes = (name: string) => screen.getByRole("radio", { name }).className.split(/\s+/);
+
+	it("takes a field's props, and still takes the older name", () => {
+		const { rerender } = render(
+			<ChoiceGroup
+				id="layout"
+				aria-label="Layout"
+				aria-describedby="layout-hint"
+				value="split"
+				onValueChange={vi.fn()}
+			>
+				{tiles}
+			</ChoiceGroup>,
+		);
+		const group = screen.getByRole("radiogroup", { name: "Layout" });
+		expect(group.id).toBe("layout");
+		expect(group.getAttribute("aria-describedby")).toBe("layout-hint");
+		rerender(
+			<>
+				<h3 id="heading">Page layout</h3>
+				<ChoiceGroup labelledBy="heading" value="split" onValueChange={vi.fn()}>
+					{tiles}
+				</ChoiceGroup>
+			</>,
+		);
+		expect(screen.getByRole("radiogroup", { name: "Page layout" })).toBeTruthy();
+	});
+
+	it("needs a name", () => {
+		const props = { value: "split", onValueChange: vi.fn(), children: tiles };
+		// @ts-expect-error a group needs a name
+		const nameless = <ChoiceGroup {...props} />;
+		expect(nameless).toBeTruthy();
+	});
+
+	it("a picture adds nothing to the name", () => {
+		render(
+			<ChoiceGroup aria-label="Layout" value="split" onValueChange={vi.fn()}>
+				{tiles}
+			</ChoiceGroup>,
+		);
+		expect(screen.getByRole("radio", { name: "Split" })).toBeTruthy();
+	});
+
+	it("marks the choice with the accent-foreground edge", () => {
+		render(
+			<ChoiceGroup aria-label="Layout" value="split" onValueChange={vi.fn()}>
+				{tiles}
+			</ChoiceGroup>,
+		);
+		expect(classes("Split")).toEqual(
+			expect.arrayContaining([
+				"border-input-border",
+				"data-checked:not-data-disabled:border-accent-foreground",
+				"data-checked:not-data-disabled:bg-accent",
+			]),
+		);
+		expect(classes("Split").join(" ")).not.toContain("border-primary");
+	});
+
+	it("an error turns the edge of every enabled tile, and keeps the fill and check", () => {
+		render(
+			<ChoiceGroup aria-label="Layout" aria-invalid value="split" onValueChange={vi.fn()}>
+				{tiles}
+			</ChoiceGroup>,
+		);
+		expect(screen.getByRole("radiogroup").getAttribute("aria-invalid")).toBe("true");
+		for (const name of ["Split", "Stacked"]) {
+			expect(classes(name)).toContain("not-data-disabled:border-destructive");
+			expect(classes(name).join(" ")).not.toMatch(/shadow-\[inset/);
+		}
+		expect(classes("Split")).toContain("data-checked:not-data-disabled:bg-accent");
+		expect(screen.getByRole("radio", { name: "Split" }).querySelector("svg")).not.toBeNull();
+	});
+});

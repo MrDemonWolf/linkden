@@ -1,54 +1,78 @@
 "use client";
 
-import { getContrastRatio, getReadableTextColor } from "@linkden/ui/color-contrast";
-import { useState } from "react";
-import { FieldError } from "@/components/admin/field-feedback";
+import { getContrastRatio } from "@linkden/ui/color-contrast";
+import { CircleCheck, TriangleAlert } from "lucide-react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupInput } from "@/components/ui/input-group";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/ui/form-field";
+import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { normalizeHex } from "@/lib/validate";
+
+const NOT_A_COLOR = "Enter a hex color with 3 or 6 digits, like #0FACED";
+const AA = 4.5;
+const FIXES = [
+	{ name: "black", hex: "#000000" },
+	{ name: "white", hex: "#FFFFFF" },
+];
+
+interface ContrastCheck {
+	hex: string;
+	/** Ends the sentence, such as "your light background" or "the pass background". */
+	label: string;
+}
 
 interface ColorFieldProps {
 	id: string;
 	label: string;
 	value: string;
 	onChange: (value: string) => void;
+	/** The theme's color. The swatch shows it while the field is empty. */
+	presetValue?: string;
+	/** What an empty field stands for: the words in it and on Reset. */
+	presetName?: "theme color" | "pass default";
+	hint?: React.ReactNode;
+	/** The form's error for a value that is not a color. */
+	error?: string;
+	/** The form's `touch`. */
+	onBlur?: () => void;
+	/** The colors this one is drawn on. Help only: it never blocks a save. */
+	contrastChecks?: ContrastCheck[];
+	/** @deprecated Use `presetValue`. */
 	placeholder?: string;
-	/**
-	 * Paired color to check WCAG contrast against (e.g. the background this text
-	 * sits on). Shows a live ratio badge and, on AA failure, a one-tap fix chip.
-	 */
-	contrastAgainst?: { hex: string; label: string };
+	/** @deprecated Use `error`. */
+	invalid?: boolean;
+	/** @deprecated Use `contrastChecks`. */
+	contrastAgainst?: ContrastCheck;
 }
 
-/**
- * Normalize a loosely-typed hex string into canonical `#RRGGBB` (uppercase).
- * Accepts `#RGB`, `RGB`, `#RRGGBB`, `RRGGBB` (with/without leading `#`).
- * Returns null when the input can't be a valid 3/6-digit hex colour.
- */
-function normalizeHex(raw: string): string | null {
-	let v = raw.trim();
-	if (!v) return null;
-	if (!v.startsWith("#")) v = `#${v}`;
-	if (/^#[0-9a-fA-F]{3}$/.test(v)) {
-		v = `#${v
-			.slice(1)
-			.split("")
-			.map((c) => c + c)
-			.join("")}`;
+/** Rounded down, so a color that just misses never reads as "4.5:1, needs 4.5:1". */
+const ratioText = (ratio: number) => (Math.floor(ratio * 10) / 10).toFixed(1);
+
+function contrastLines(hex: string, checks: ContrastCheck[]) {
+	const results = checks.map((check) => {
+		const ratio = getContrastRatio(hex, check.hex);
+		return { ...check, ratio, passes: ratio >= AA };
+	});
+	const labels = checks.map((check) => check.label);
+	const isBothModes =
+		labels.length === 2 &&
+		labels.includes("your light background") &&
+		labels.includes("your dark background");
+	if (isBothModes && results.every((result) => result.passes)) {
+		return [{ text: "Easy to read on your light and dark backgrounds.", passes: true }];
 	}
-	if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toUpperCase();
-	return null;
+	return results.map(({ label, ratio, passes }) => ({
+		passes,
+		text: passes
+			? `Easy to read on ${label}.`
+			: `Hard to read on ${label} (${ratioText(ratio)}:1, needs 4.5:1).`,
+	}));
 }
 
 /**
- * Hex text input paired with a native color-picker swatch.
- * Canonical replacement for the inline `flex gap-2` + `<input type="color">`
- * pattern previously copy-pasted across admin sections.
- *
- * Validation: an empty value is allowed (inherits the theme default). Any other
- * value is normalized on blur (`#RGB`→`#RRGGBB`, adds `#`, uppercases) and shows
- * an inline error when it can't be parsed. The native swatch is only ever fed a
- * valid 7-char value — it falls back to the placeholder default (never `#000000`).
+ * A color as hex text, with the browser's color picker on the swatch. Empty means
+ * the theme's color. A short or bare hex becomes `#AABBCC` when the field is left;
+ * the form calls `normalizeHex` again before it validates.
  */
 export function ColorField({
 	id,
@@ -56,82 +80,132 @@ export function ColorField({
 	value,
 	onChange,
 	placeholder,
+	presetValue = placeholder,
+	presetName = "theme color",
+	hint,
+	error,
+	onBlur,
 	contrastAgainst,
+	contrastChecks = contrastAgainst ? [contrastAgainst] : [],
+	invalid = false,
 }: ColorFieldProps) {
-	const [error, setError] = useState<string | null>(null);
-	const errorId = `${id}-error`;
+	const input = useRef<HTMLInputElement>(null);
+	const [hasLeft, setHasLeft] = useState(false);
+	const hex = normalizeHex(value);
 
-	const swatchValue = normalizeHex(value) ?? normalizeHex(placeholder ?? "") ?? "#FFFFFF";
+	// A form that passes neither `error` nor `onBlur` has no error of its own yet.
+	const isUnmanaged = error === undefined && onBlur === undefined;
+	const showsOwn = invalid || (isUnmanaged && hasLeft && value.trim() !== "" && !hex);
 
-	const contrastHex = contrastAgainst ? normalizeHex(contrastAgainst.hex) : null;
-	const ownHex = normalizeHex(value);
-	const ratio = contrastHex && ownHex ? getContrastRatio(ownHex, contrastHex) : null;
-	const passesAA = ratio !== null && ratio >= 4.5;
+	const checks = contrastChecks.flatMap((check) => {
+		const background = normalizeHex(check.hex);
+		return background ? [{ ...check, hex: background }] : [];
+	});
+	const lines = hex ? contrastLines(hex, checks) : [];
+	const lineId = (index: number) => `${id}-contrast-${index}`;
+	const hasFailed = lines.some((line) => !line.passes);
+	const fix = FIXES.find((color) =>
+		checks.every((check) => getContrastRatio(color.hex, check.hex) >= AA),
+	);
 
-	const handleBlur = () => {
-		if (!value.trim()) {
-			setError(null);
-			return;
-		}
-		const normalized = normalizeHex(value);
-		if (normalized) {
-			setError(null);
-			if (normalized !== value) onChange(normalized);
-		} else {
-			setError("Enter a valid hex colour, e.g. #0FACED");
-		}
+	const set = (next: string) => {
+		setHasLeft(false);
+		onChange(next);
 	};
 
 	return (
-		<div className="space-y-1.5">
-			<Label htmlFor={id}>{label}</Label>
-			{/* The hex field and the swatch are one control: InputGroup owns the
-			    border, the focus ring and the invalid state, so the two halves can
-			    never drift apart. The swatch is a direct child rather than an
-			    InputGroupAddon because the addon refocuses the text input on click,
-			    which would fight the native colour picker. */}
-			<InputGroup className="min-h-11 md:h-8 md:min-h-0">
-				<InputGroupInput
-					id={id}
-					value={value}
-					onChange={(e) => {
-						if (error) setError(null);
-						onChange(e.target.value);
+		<div className="flex min-w-0 flex-col gap-1.5">
+			<FormField
+				id={id}
+				label={label}
+				hint={hint}
+				error={error ?? (showsOwn ? NOT_A_COLOR : undefined)}
+				onBlur={onBlur}
+			>
+				{(control) => (
+					<InputGroup>
+						{/* Not in an InputGroupAddon: a click there would focus the text field. */}
+						<input
+							type="color"
+							value={hex ?? normalizeHex(presetValue ?? "") ?? "#FFFFFF"}
+							onChange={(event) => set(event.target.value.toUpperCase())}
+							aria-label={`${label} color picker`}
+							className="ms-1 size-7 shrink-0 cursor-pointer appearance-none rounded-sm bg-transparent focus-ring pointer-coarse:-ms-px pointer-coarse:size-11 pointer-coarse:p-1.5 [&::-moz-color-swatch]:rounded-sm [&::-moz-color-swatch]:border [&::-moz-color-swatch]:border-solid [&::-moz-color-swatch]:border-input-border [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-input-border"
+						/>
+						<InputGroupInput
+							{...control}
+							ref={input}
+							value={value}
+							onChange={(event) => set(event.target.value)}
+							onBlur={(event) => {
+								setHasLeft(true);
+								if (hex && hex !== value) onChange(hex);
+								control.onBlur(event);
+							}}
+							aria-describedby={
+								[control["aria-describedby"], ...lines.map((_, index) => lineId(index))]
+									.filter(Boolean)
+									.join(" ") || undefined
+							}
+							placeholder={presetName === "pass default" ? "Pass default" : "Theme color"}
+							autoComplete="off"
+							autoCapitalize="none"
+							autoCorrect="off"
+							spellCheck={false}
+							className="px-2 font-mono placeholder:font-sans"
+						/>
+						{value !== "" && (
+							<InputGroupButton
+								aria-label={`Reset ${label} to the ${presetName}`}
+								onClick={() => {
+									set("");
+									input.current?.focus();
+								}}
+							>
+								Reset
+							</InputGroupButton>
+						)}
+					</InputGroup>
+				)}
+			</FormField>
+			{lines.map(({ text, passes }, index) => {
+				const Icon = passes ? CircleCheck : TriangleAlert;
+				return (
+					<p
+						key={text}
+						id={lineId(index)}
+						className="flex gap-1.5 text-helper text-muted-foreground"
+					>
+						<Icon
+							className={
+								passes
+									? "mt-0.5 size-3.5 shrink-0 text-success"
+									: "mt-0.5 size-3.5 shrink-0 text-warning"
+							}
+							aria-hidden="true"
+						/>
+						<span className="min-w-0">{text}</span>
+					</p>
+				);
+			})}
+			{hasFailed && fix && (
+				<Button
+					variant="outline"
+					size="sm"
+					className="self-start"
+					aria-label={`Use ${fix.name} for ${label}`}
+					onClick={() => {
+						set(fix.hex);
+						input.current?.focus();
 					}}
-					onBlur={handleBlur}
-					placeholder={placeholder}
-					aria-invalid={error ? true : undefined}
-					aria-describedby={error ? errorId : undefined}
-					// `h-full` alone resolved to 42px — the group's 44px minus its border.
-					className="min-h-11 md:h-full md:min-h-0"
-				/>
-				<input
-					type="color"
-					value={swatchValue}
-					onChange={(e) => {
-						setError(null);
-						onChange(e.target.value.toUpperCase());
-					}}
-					aria-label={`${label} color`}
-					className="h-11 w-11 shrink-0 cursor-pointer appearance-none rounded-md bg-transparent p-1 md:h-6 md:w-8 md:p-0.5 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-sm [&::-webkit-color-swatch]:border-none [&::-moz-color-swatch]:rounded-sm [&::-moz-color-swatch]:border-none"
-				/>
-			</InputGroup>
-			<FieldError id={errorId} error={error} delay={0} />
-			{ratio !== null && contrastAgainst && (
-				<p className="flex flex-wrap items-center gap-2 text-micro">
-					<span className={passesAA ? "font-medium text-success" : "font-medium text-warning"}>
-						{ratio.toFixed(1)}:1 vs {contrastAgainst.label}
-						{passesAA ? " — passes AA" : " — fails AA (4.5:1 needed)"}
-					</span>
-					{!passesAA && contrastHex && (
-						<Button
-							variant="outline"
-							size="xs"
-							onClick={() => onChange(getReadableTextColor(contrastHex).toUpperCase())}
-						>
-							Fix
-						</Button>
-					)}
+				>
+					Use {fix.name}
+				</Button>
+			)}
+			{hasFailed && !fix && (
+				<p className="text-helper text-muted-foreground">
+					Neither black nor white is easy to read on both backgrounds. Try another color, or choose
+					Reset to use the theme's light and dark colors.
 				</p>
 			)}
 		</div>

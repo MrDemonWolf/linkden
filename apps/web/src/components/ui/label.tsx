@@ -4,17 +4,36 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-function Label({ className, ...props }: React.ComponentProps<"label">) {
+/** 14px medium in the text colour, always. Selectable, so people can quote it. No icons. */
+function Label({
+	className,
+	optional = false,
+	as: Tag = "label",
+	children,
+	...props
+}: React.ComponentProps<"label"> & {
+	/** Adds "(optional)". */
+	optional?: boolean;
+	/** A group is named with `aria-labelledby`, so its label is a `span` and has no `htmlFor`. */
+	as?: "label" | "span";
+}) {
 	return (
-		// biome-ignore lint/a11y/noLabelWithoutControl: generic reusable primitive; htmlFor/children are supplied by consumers via ...props
-		<label
+		<Tag
 			data-slot="label"
 			className={cn(
-				"gap-2 text-sm font-medium leading-snug group-data-[disabled=true]:opacity-50 peer-disabled:opacity-50 flex items-center select-none group-data-[disabled=true]:pointer-events-none peer-disabled:cursor-not-allowed",
+				"flex items-center gap-2 text-ui font-medium text-foreground peer-data-disabled:cursor-not-allowed",
 				className,
 			)}
 			{...props}
-		/>
+		>
+			{optional ? (
+				<span>
+					{children} <span className="font-normal text-muted-foreground">(optional)</span>
+				</span>
+			) : (
+				children
+			)}
+		</Tag>
 	);
 }
 

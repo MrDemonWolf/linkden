@@ -314,6 +314,15 @@ describe("same-origin API binding proxy", () => {
 		expect(transport.api).not.toHaveBeenCalled();
 	});
 
+	it("rejects a Connection nomination that is not a header name", async () => {
+		const response = await proxyApiRequest(
+			new Request("https://admin.example.test/api/health", { headers: { connection: "foo bar" } }),
+		);
+		expect(response.status).toBe(400);
+		expect(response.headers.get("cache-control")).toBe("private, no-store");
+		expect(transport.api).not.toHaveBeenCalled();
+	});
+
 	it("exposes exactly the supported methods on both Next route modules", () => {
 		for (const routes of [apiRoutes, trpcRoutes]) {
 			for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const)
@@ -414,6 +423,9 @@ describe("explicit local preview fallback", () => {
 			{ "x-forwarded-host": "public.example.test" },
 			{ "x-forwarded-host": "localhost:3001/path" },
 			{ "x-forwarded-host": "localhost:3001?public.example.test" },
+			{ "x-forwarded-for": "" },
+			{ "x-forwarded-host": "" },
+			{ "x-forwarded-proto": "" },
 		];
 		for (const headers of metadata) {
 			expect((await proxyApiRequest(localRequest("/api/auth/dev-login", { headers }))).status).toBe(

@@ -1,91 +1,113 @@
 "use client";
 
 import { Inbox, Mail } from "lucide-react";
-import { QueryError } from "@/components/admin/dashboard/query-error";
-import { FieldError } from "@/components/admin/field-feedback";
+import { useRef, useState } from "react";
+import { LoadError } from "@/components/admin/load-error";
 import { SectionCard } from "@/components/admin/section-header";
 import { EmailSection } from "@/components/admin/settings/email-section";
+import { LoadingRegion, SettingsSkeleton } from "@/components/admin/skeleton-rows";
 import { StickySaveBar } from "@/components/admin/sticky-save-bar";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
+import { FormField } from "@/components/ui/form-field";
 import { useSettingsForm } from "@/hooks/use-settings-form";
-import {
-	DELIVERY_ITEMS,
-	type EmailState,
-	isDeliveryMode,
-	parse,
-	serialize,
-	validate,
-} from "./email-form";
+import { DELIVERY_ITEMS, type EmailState, parse, serialize, validate } from "./email-form";
 
 export default function EmailSettingsPage() {
-	const form = useSettingsForm<EmailState>({
-		parse,
-		serialize,
-		validate,
-		successMessage: "Email settings saved",
-	});
-	// A failed load would otherwise leave the skeleton up forever.
-	if (form.isError) {
-		return <QueryError message="Couldn't load settings" onRetry={() => form.refetch()} />;
-	}
-	if (form.isLoading || !form.state) {
-		return (
-			<div aria-busy="true" role="status" aria-label="Loading email settings">
-				<Skeleton className="h-64" />
-			</div>
+	const root = useRef<HTMLFormElement>(null);
+	const form = useSettingsForm<EmailState>({ parse, serialize, validate, root });
+	const [isRetrying, setIsRetrying] = useState(false);
+	const retry = async () => {
+		setIsRetrying(true);
+		await form.refetch();
+		setIsRetrying(false);
+	};
+
+	const { state, setState, touch, visibleErrors: errors } = form;
+	if (!state) {
+		return form.isError || isRetrying ? (
+			<LoadError
+				size="page"
+				title="Couldn't load your email settings"
+				onRetry={() => void retry()}
+				isRetrying={isRetrying}
+			/>
+		) : (
+			<LoadingRegion label="Loading email settings…">
+				<SettingsSkeleton />
+			</LoadingRegion>
 		);
 	}
-	const { state, setState } = form;
 
 	return (
-		<div className="space-y-6">
+		<form
+			ref={root}
+			noValidate
+			className="space-y-6"
+			onSubmit={(event) => {
+				event.preventDefault();
+				void form.save();
+			}}
+		>
 			<SectionCard
 				icon={Mail}
-				title="Email provider"
-				description="Used for password resets, magic links, and contact-form delivery"
+				title="Sending email"
+				description="LinkDen uses Resend to send password resets, sign-in links and message alerts."
 			>
 				<EmailSection
-					emailProvider={state.emailProvider}
-					emailApiKey={state.emailApiKey}
-					emailFrom={state.emailFrom}
-					onEmailProviderChange={(v) => setState({ ...state, emailProvider: v })}
-					onEmailApiKeyChange={(v) => setState({ ...state, emailApiKey: v })}
-					onEmailFromChange={(v) => setState({ ...state, emailFrom: v })}
+					state={state}
+					saved={form.saved ?? state}
+					onChange={(patch) => setState({ ...state, ...patch })}
+					errors={errors}
+					touch={touch}
 				/>
 			</SectionCard>
 			<SectionCard
 				icon={Inbox}
-				title="Contact-form delivery"
-				description="Where messages from your page's contact form go"
+				title="New messages"
+				description="Where messages from your contact form go"
 			>
-				<div className="space-y-1.5">
-					<Label htmlFor="s-contact-delivery">Deliver messages to</Label>
-					<Select
-						id="s-contact-delivery"
-						value={state.contactDelivery}
-						onValueChange={(v) => {
-							if (isDeliveryMode(v)) setState({ ...state, contactDelivery: v });
-						}}
-						items={DELIVERY_ITEMS}
-						aria-invalid={!!form.errors.contactDelivery}
-						aria-describedby={`s-contact-delivery-hint${form.errors.contactDelivery ? " s-contact-delivery-error" : ""}`}
-					/>
-					<p id="s-contact-delivery-hint" className="text-micro text-muted-foreground">
-						Email goes to the admin account&apos;s address through the provider above. Messages kept
-						in the Inbox are never lost to an email outage.
-					</p>
-					<FieldError id="s-contact-delivery-error" error={form.errors.contactDelivery} delay={0} />
-				</div>
+				<FormField
+					id="contactDelivery"
+					label="Send new messages to"
+					layout="row"
+					group
+					hint="Emails go to the address you sign in with. If one can't be sent, the message is kept in your Inbox."
+					error={errors.contactDelivery}
+					onBlur={() => touch("contactDelivery", "Send new messages to")}
+				>
+					{(control) => (
+						<ChoiceGroup
+							{...control}
+							columns={1}
+							value={state.contactDelivery}
+							onValueChange={(contactDelivery) => setState({ ...state, contactDelivery })}
+						>
+							{DELIVERY_ITEMS.map((item) => (
+								<ChoiceTile
+									key={item.value}
+									value={item.value}
+									title={item.label}
+									description={item.description}
+								/>
+							))}
+						</ChoiceGroup>
+					)}
+				</FormField>
 			</SectionCard>
+			{/* Lets Enter in a field save, as the button in the bar does. */}
+			<button type="submit" hidden tabIndex={-1}>
+				Save changes
+			</button>
 			<StickySaveBar
 				isDirty={form.isDirty}
 				isSaving={form.isSaving}
-				hasErrors={form.hasErrors}
+				errorCount={form.errorCount}
+				saveError={form.saveError}
+				changedElsewhere={form.changedElsewhere}
+				announce={form.blurError}
 				onSave={form.save}
-				onDiscard={form.reset}
+				onDiscard={form.discard}
 			/>
-		</div>
+		</form>
 	);
 }

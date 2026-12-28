@@ -1,6 +1,6 @@
-import type { Metadata } from "next";
+import { destinationMetadata } from "@/components/admin/nav-list";
 
-export const metadata: Metadata = { title: "Inbox" };
+export const metadata = destinationMetadata("/admin/inbox");
 
 export default function Layout({ children }: { children: React.ReactNode }) {
 	return children;

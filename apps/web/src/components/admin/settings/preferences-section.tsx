@@ -1,8 +1,8 @@
 "use client";
 
-import { Label } from "@/components/ui/label";
+import { FormField, SettingList } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+import { SwitchRow } from "./switch-row";
 
 const COMMON_TIMEZONES = [
 	// Americas
@@ -91,35 +91,29 @@ export function PreferencesSection({
 		onChange({ ...state, [key]: value });
 
 	return (
-		<div className="space-y-6">
-			<div className="space-y-1.5">
-				<Label htmlFor="pref-timezone">Timezone</Label>
-				<Select
-					id="pref-timezone"
-					value={state.timezone}
-					onValueChange={(v) => set("timezone", v)}
-					items={timezoneItems(state.timezone, browserTimeZone())}
-					aria-describedby="pref-timezone-hint"
-				/>
-				<p id="pref-timezone-hint" className="text-micro text-muted-foreground">
-					Inbox timestamps use this timezone.
-				</p>
-			</div>
-
-			<div className="flex items-start justify-between gap-3">
-				<div className="min-w-0">
-					<Label htmlFor="pref-admin-branding">Admin panel branding</Label>
-					<p className="mt-0.5 text-micro text-muted-foreground">
-						Show &quot;Powered by LinkDen&quot; in the admin footer
-					</p>
-				</div>
-				<Switch
-					id="pref-admin-branding"
-					checked={state.adminBrandingEnabled}
-					onCheckedChange={(v) => set("adminBrandingEnabled", v)}
-					aria-label="Admin panel branding"
-				/>
-			</div>
-		</div>
+		<SettingList>
+			<FormField
+				id="timezone"
+				label="Time zone"
+				hint="Used for dates and times in the editor."
+				layout="row"
+			>
+				{(control) => (
+					<Select
+						{...control}
+						name="timezone"
+						value={state.timezone}
+						onValueChange={(v) => set("timezone", v)}
+						items={timezoneItems(state.timezone, browserTimeZone())}
+					/>
+				)}
+			</FormField>
+			<SwitchRow
+				label='Show "Powered by LinkDen"'
+				description="At the bottom of the editor"
+				checked={state.adminBrandingEnabled}
+				onCheckedChange={(v) => set("adminBrandingEnabled", v)}
+			/>
+		</SettingList>
 	);
 }

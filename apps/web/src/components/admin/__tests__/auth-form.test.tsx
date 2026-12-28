@@ -1,0 +1,221 @@
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	AuthFormError,
+	AuthFormStatus,
+	AuthFrame,
+	AuthView,
+	authErrorMessage,
+	newPasswordError,
+	SERVER_UNREACHABLE,
+} from "../auth-form";
+
+afterEach(() => {
+	cleanup();
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+const LIBRARY = "The library's own words";
+
+describe("authErrorMessage", () => {
+	it.each([
+		[
+			"INVALID_EMAIL_OR_PASSWORD",
+			401,
+			"That email and password don't match. Try again, or reset your password.",
+		],
+		["INVALID_CODE", 401, "That code didn't work. Try the newest one in your app."],
+		[
+			"INVALID_BACKUP_CODE",
+			401,
+			"That backup code didn't work. Check it, or try one you haven't used.",
+		],
+		[
+			"TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE",
+			400,
+			"Too many wrong codes. Sign in again to enter a new one.",
+		],
+		// Arrives as a 429, where "wait a minute" would be wrong.
+		["ACCOUNT_TEMPORARILY_LOCKED", 429, "Too many wrong codes. Wait an hour, then sign in again."],
+		["INVALID_TWO_FACTOR_COOKIE", 401, "That sign-in attempt expired. Sign in again."],
+		["PASSWORD_TOO_SHORT", 400, "Use at least 8 characters"],
+		["PASSWORD_TOO_LONG", 400, "Shorten this to 128 characters or fewer."],
+	])("has its own sentence for %s", (code, status, text) => {
+		expect(authErrorMessage({ code, status, message: LIBRARY }, "Fallback")).toBe(text);
+	});
+
+	it.each([
+		[{ status: 429 }, "Too many attempts. Wait a minute and try again."],
+		[{ status: 502 }, SERVER_UNREACHABLE],
+		[{ status: 504 }, SERVER_UNREACHABLE],
+		[
+			{ status: 500 },
+			"Something failed on the server. Try again. If it keeps failing, check the server logs.",
+		],
+		[
+			{ status: 503, error: "authentication is misconfigured" },
+			"Something failed on the server (authentication is misconfigured). Try again. If it keeps failing, check the server logs.",
+		],
+		[{ status: 400 }, "Fallback"],
+		[{ status: 403, code: "SOMETHING_NEW" }, "Fallback"],
+	])("never shows the library's message for %o", (error, text) => {
+		expect(authErrorMessage({ ...error, message: LIBRARY }, "Fallback")).toBe(text);
+	});
+});
+
+it("checks a new password against the server's limits", () => {
+	expect(newPasswordError("", "Enter a password")).toBe("Enter a password");
+	expect(newPasswordError("1234567", "")).toBe("Use at least 8 characters");
+	expect(newPasswordError("12345678", "")).toBeUndefined();
+	expect(newPasswordError("a".repeat(129), "")).toMatch(/^Shorten this/);
+});
+
+describe("AuthFrame", () => {
+	it("keeps the theme control and the footer under the card, not in it", () => {
+		render(
+			<AuthFrame logoUrl={null} footer={<a href="/terms">Terms</a>}>
+				<h1>Sign in</h1>
+			</AuthFrame>,
+		);
+		const footer = screen.getByRole("contentinfo");
+		expect(footer.contains(screen.getByRole("link", { name: "Terms" }))).toBe(true);
+		expect(footer.querySelector("[aria-label='Editor theme']")).toBeTruthy();
+		expect(screen.getByRole("main").contains(footer)).toBe(false);
+	});
+
+	it("is wide only when asked, and only from 1024px", () => {
+		const { container, rerender } = render(<AuthFrame logoUrl={null}>x</AuthFrame>);
+		expect(container.innerHTML).not.toContain("960px");
+		rerender(
+			<AuthFrame logoUrl={null} width="wide">
+				x
+			</AuthFrame>,
+		);
+		expect(container.innerHTML).toContain("max-w-[420px]");
+		expect(container.innerHTML).toContain("lg:max-w-[960px]");
+	});
+});
+
+describe("AuthView focus", () => {
+	const view = (focus: "load" | "step" | "heading", first = "") => (
+		<AuthView title="Title" focus={focus}>
+			<input aria-label="First" data-first-focus={first} />
+		</AuthView>
+	);
+	const pointer = (isMouse: boolean) =>
+		vi.stubGlobal("matchMedia", () => ({ matches: isMouse, addEventListener: () => {} }));
+	const focused = () =>
+		document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName;
+
+	it.each([
+		["load", true, "", "First"],
+		["step", true, "", "First"],
+		["heading", true, "", "H1"],
+		// On touch the field would open the keyboard over the page.
+		["load", false, "", "H1"],
+		["step", false, "", "H1"],
+		["step", false, "always", "First"],
+	] as const)("%s with a mouse: %s, field %j: %s", (focus, isMouse, first, expected) => {
+		pointer(isMouse);
+		render(view(focus, first));
+		expect(focused()).toBe(expected);
+	});
+
+	it("shows where the focus is", () => {
+		render(view("heading"));
+		const { classList } = screen.getByRole("heading", { level: 1 });
+		expect(classList.contains("focus-ring")).toBe(true);
+		expect(classList.contains("outline-none")).toBe(false);
+	});
+
+	it("leaves the focus in a field the person is already in", () => {
+		pointer(false);
+		render(
+			<AuthView title="Title" focus="load">
+				{/* biome-ignore lint/a11y/noAutofocus: stands for a field used before the page was ready */}
+				<input aria-label="Second" autoFocus />
+			</AuthView>,
+		);
+		expect(focused()).toBe("Second");
+	});
+});
+
+it("describes the heading with the step and the sentence", () => {
+	const description = () =>
+		screen
+			.getByRole("heading", { level: 1 })
+			.getAttribute("aria-describedby")
+			?.split(" ")
+			.map((id) => document.getElementById(id)?.textContent);
+	const { rerender } = render(
+		<AuthView
+			title="Title"
+			focus="heading"
+			progress={<p>Step 2 of 3: Your page</p>}
+			description="Visitors can see this."
+		/>,
+	);
+	expect(description()).toEqual(["Step 2 of 3: Your page", "Visitors can see this."]);
+	rerender(<AuthView title="Title" focus="heading" />);
+	expect(description()).toBeUndefined();
+});
+
+it("keeps the alert region mounted, and adds the sign-in link for an ended session", () => {
+	const { rerender } = render(<AuthFormError message="" />);
+	const alert = screen.getByRole("alert");
+	rerender(<AuthFormError message="You're signed out." signIn />);
+	expect(screen.getByRole("alert")).toBe(alert);
+	expect(alert.textContent).toContain("You're signed out.");
+	const link = screen.getByRole("link", { name: /^Sign in/ });
+	expect(link.getAttribute("href")).toBe("/admin/login?tab=1");
+	expect(link.getAttribute("target")).toBe("_blank");
+});
+
+describe("AuthFormStatus", () => {
+	it("says how many fields are wrong, and a field's own error on leaving it", () => {
+		const { rerender } = render(<AuthFormStatus errorCount={0} blurError={null} isBusy={false} />);
+		expect(screen.getByRole("status").textContent).toBe("");
+		rerender(<AuthFormStatus errorCount={2} blurError={null} isBusy={false} />);
+		expect(screen.getByRole("status").textContent).toBe("2 fields need fixing");
+		rerender(<AuthFormStatus errorCount={2} blurError="Email: Enter your email" isBusy={false} />);
+		expect(screen.getByRole("status").textContent).toBe("Email: Enter your email");
+	});
+
+	it("says a new count on the next try, not when one field is fixed", () => {
+		const line = (attempt: number, errorCount: number) => (
+			<AuthFormStatus attempt={attempt} errorCount={errorCount} blurError={null} isBusy={false} />
+		);
+		const { rerender } = render(line(1, 3));
+		rerender(line(1, 2));
+		expect(screen.getByRole("status").textContent).toBe("3 fields need fixing");
+		rerender(line(2, 2));
+		expect(screen.getByRole("status").textContent).toBe("2 fields need fixing");
+	});
+
+	it("says the same count again on the next try", () => {
+		const line = (attempt: number, errorCount: number) => (
+			<AuthFormStatus attempt={attempt} errorCount={errorCount} blurError={null} isBusy={false} />
+		);
+		const { rerender } = render(line(1, 1));
+		const status = screen.getByRole("status");
+		const watcher = new MutationObserver(() => {});
+		watcher.observe(status, { childList: true, subtree: true });
+		rerender(line(2, 1));
+		expect(watcher.takeRecords().some(({ addedNodes }) => addedNodes.length > 0)).toBe(true);
+		expect(status.textContent).toBe("1 field needs fixing");
+		expect(screen.getByRole("status")).toBe(status);
+		rerender(line(2, 1));
+		expect(watcher.takeRecords()).toEqual([]);
+		watcher.disconnect();
+	});
+
+	it("says after 20 seconds that a request is slow", () => {
+		vi.useFakeTimers();
+		render(<AuthFormStatus errorCount={0} blurError={null} isBusy />);
+		act(() => void vi.advanceTimersByTime(19_000));
+		expect(screen.getByRole("status").textContent).toBe("");
+		act(() => void vi.advanceTimersByTime(1_000));
+		expect(screen.getByRole("status").textContent).toMatch(/longer than usual/);
+	});
+});

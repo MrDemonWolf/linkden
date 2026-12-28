@@ -4,13 +4,22 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * The roving-focus indicator for every menu row. The highlighted row has DOM
- * focus and this is its only indicator: `bg-accent` alone is ~1.03:1 (light) /
- * ~1.4:1 (dark) against the popover, so add a primary tint plus an inset ring
- * — the same treatment as the Select item (WCAG 2.4.7 / 1.4.11).
+ * One row for every item type: 44px for touch, 36px for a mouse. The highlighted
+ * row has DOM focus, so the fill is for the mouse and the outline is what a
+ * keyboard sees (WCAG 2.4.7 / 1.4.11). Text stays readable when disabled.
  */
-const ITEM_FOCUS =
-	"focus:bg-primary/10 focus:text-accent-foreground focus:ring-1 focus:ring-ring focus:ring-inset";
+const ITEM = [
+	"relative flex min-h-11 min-w-0 cursor-default items-center gap-2 rounded-sm px-2.5 py-1.5 text-ui select-none focus-ring-inset md:pointer-fine:min-h-9",
+	"data-inset:ps-8 data-disabled:pointer-events-none data-disabled:text-muted-foreground",
+	"[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+].join(" ");
+
+/** One or the other, never both: the text colour of a highlighted row must not depend on order. */
+const HIGHLIGHT = {
+	default:
+		"not-data-disabled:data-highlighted:bg-accent not-data-disabled:data-highlighted:text-accent-foreground",
+	destructive: "text-destructive not-data-disabled:data-highlighted:bg-destructive-subtle",
+} as const;
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
 	return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -36,7 +45,7 @@ function DropdownMenuContent({
 	return (
 		<MenuPrimitive.Portal>
 			<MenuPrimitive.Positioner
-				className="isolate z-50 outline-none"
+				className="isolate z-50"
 				align={align}
 				alignOffset={alignOffset}
 				side={side}
@@ -45,7 +54,8 @@ function DropdownMenuContent({
 				<MenuPrimitive.Popup
 					data-slot="dropdown-menu-content"
 					className={cn(
-						"z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-2 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95",
+						"z-50 max-h-(--available-height) max-w-(--available-width) w-(--anchor-width) min-w-[min(8rem,var(--available-width))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-overlay focus-ring-inset dark:border-input-border",
+						"duration-base ease-out data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:duration-fast data-instant:duration-0",
 						className,
 					)}
 					{...props}
@@ -70,7 +80,7 @@ function DropdownMenuLabel({
 		<MenuPrimitive.GroupLabel
 			data-slot="dropdown-menu-label"
 			data-inset={inset}
-			className={cn("px-3 py-2.5 text-xs text-muted-foreground data-inset:pl-8", className)}
+			className={cn("px-2.5 py-2 text-caption text-muted-foreground data-inset:ps-8", className)}
 			{...props}
 		/>
 	);
@@ -90,12 +100,7 @@ function DropdownMenuItem({
 			data-slot="dropdown-menu-item"
 			data-inset={inset}
 			data-variant={variant}
-			className={cn(
-				"group/dropdown-menu-item relative flex pointer-coarse:min-h-11 cursor-default items-center gap-3 rounded-lg px-3 py-2.5 text-sm outline-hidden select-none",
-				ITEM_FOCUS,
-				"not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:focus:ring-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
-				className,
-			)}
+			className={cn(ITEM, HIGHLIGHT[variant], "group/dropdown-menu-item", className)}
 			{...props}
 		/>
 	);
@@ -118,15 +123,15 @@ function DropdownMenuSubTrigger({
 			data-slot="dropdown-menu-sub-trigger"
 			data-inset={inset}
 			className={cn(
-				"flex cursor-default items-center gap-3 rounded-lg px-3 py-2.5 text-sm outline-hidden select-none",
-				ITEM_FOCUS,
-				"not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-8 data-popup-open:bg-accent data-popup-open:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				ITEM,
+				HIGHLIGHT.default,
+				"data-popup-open:bg-accent data-popup-open:text-accent-foreground",
 				className,
 			)}
 			{...props}
 		>
 			{children}
-			<ChevronRightIcon className="ml-auto" />
+			<ChevronRightIcon className="ms-auto rtl:-scale-x-100" aria-hidden="true" />
 		</MenuPrimitive.SubmenuTrigger>
 	);
 }
@@ -142,10 +147,7 @@ function DropdownMenuSubContent({
 	return (
 		<DropdownMenuContent
 			data-slot="dropdown-menu-sub-content"
-			className={cn(
-				"w-auto min-w-[96px] rounded-lg bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-				className,
-			)}
+			className={cn("w-auto min-w-24", className)}
 			align={align}
 			alignOffset={alignOffset}
 			side={side}
@@ -168,17 +170,12 @@ function DropdownMenuCheckboxItem({
 		<MenuPrimitive.CheckboxItem
 			data-slot="dropdown-menu-checkbox-item"
 			data-inset={inset}
-			className={cn(
-				"relative flex cursor-default items-center gap-3 rounded-lg py-2.5 pr-9 pl-3 text-sm outline-hidden select-none",
-				ITEM_FOCUS,
-				"focus:**:text-accent-foreground data-inset:pl-8 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-				className,
-			)}
+			className={cn(ITEM, HIGHLIGHT.default, "pe-9", className)}
 			checked={checked}
 			{...props}
 		>
 			<span
-				className="pointer-events-none absolute right-2 flex items-center justify-center"
+				className="pointer-events-none absolute end-2.5 flex items-center justify-center"
 				data-slot="dropdown-menu-checkbox-item-indicator"
 			>
 				<MenuPrimitive.CheckboxItemIndicator>
@@ -206,16 +203,11 @@ function DropdownMenuRadioItem({
 		<MenuPrimitive.RadioItem
 			data-slot="dropdown-menu-radio-item"
 			data-inset={inset}
-			className={cn(
-				"relative flex cursor-default items-center gap-3 rounded-lg py-2.5 pr-9 pl-3 text-sm outline-hidden select-none",
-				ITEM_FOCUS,
-				"focus:**:text-accent-foreground data-inset:pl-8 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-				className,
-			)}
+			className={cn(ITEM, HIGHLIGHT.default, "pe-9", className)}
 			{...props}
 		>
 			<span
-				className="pointer-events-none absolute right-2 flex items-center justify-center"
+				className="pointer-events-none absolute end-2.5 flex items-center justify-center"
 				data-slot="dropdown-menu-radio-item-indicator"
 			>
 				<MenuPrimitive.RadioItemIndicator>
@@ -242,7 +234,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
 		<span
 			data-slot="dropdown-menu-shortcut"
 			className={cn(
-				"ml-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground",
+				"ms-auto text-caption text-muted-foreground group-data-highlighted/dropdown-menu-item:text-inherit",
 				className,
 			)}
 			{...props}

@@ -1,60 +1,47 @@
-"use client";
-
-import { createContext, useContext, useEffect } from "react";
 import { cn } from "@/lib/utils";
-
-// The page's sub-tab label ("Profile", "SEO") is reported to the shell, whose
-// top bar renders the single kicker breadcrumb (`LINKS / PROFILE`).
-const KickerCtx = createContext<(label: string | null) => void>(() => {});
-export const KickerSetter = KickerCtx.Provider;
 
 interface PageHeaderProps {
 	title: React.ReactNode;
-	/** Sub-tab label for the top-bar kicker. Omit on a destination's root page. */
+	/** @deprecated Ignored: the header bar reads the section from the address. */
 	kicker?: string;
 	actions?: React.ReactNode;
 	badge?: React.ReactNode;
+	/** The description, and lines like it. */
 	children?: React.ReactNode;
 	className?: string;
 	style?: React.CSSProperties;
 }
 
-/** Page heading and description precede actions on phones; the shell owns the kicker. */
+/** Page heading and description. Actions sit right of them, or under them on a phone. */
 export function PageHeader({
 	title,
-	kicker,
+	kicker: _kicker,
 	actions,
 	badge,
 	children,
 	className,
 	style,
 }: PageHeaderProps) {
-	const setKicker = useContext(KickerCtx);
-	useEffect(() => {
-		setKicker(kicker ?? null);
-		return () => setKicker(null);
-	}, [kicker, setKicker]);
-
 	return (
 		<header
 			style={style}
 			className={cn(
-				"mb-4 grid gap-3 sm:mb-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:gap-y-2",
+				"grid gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start",
 				className,
 			)}
 		>
-			<div className="flex min-w-0 flex-wrap items-center gap-2">
-				<h1 className="font-display text-[24px] font-semibold leading-tight tracking-[-0.025em] sm:text-[28px]">
-					{title}
-				</h1>
-				{badge}
-			</div>
-			{children && <div className="min-w-0 sm:col-start-1 sm:row-start-2">{children}</div>}
-			{actions && (
-				<div className="flex flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-1 sm:self-start">
-					{actions}
+			<div className="min-w-0">
+				<div className="flex min-w-0 flex-wrap items-center gap-2">
+					<h1 className="min-w-0 font-display text-title-sm md:text-title">{title}</h1>
+					{badge}
 				</div>
-			)}
+				{children && (
+					<div className="mt-1 text-helper text-pretty text-muted-foreground sm:text-ui [&>p]:max-w-[60ch]">
+						{children}
+					</div>
+				)}
+			</div>
+			{actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
 		</header>
 	);
 }

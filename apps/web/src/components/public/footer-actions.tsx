@@ -1,44 +1,24 @@
-"use client";
+import { palette } from "./page-colors";
+import { DownloadIcon } from "./page-icons";
 
-import { Download } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import type { ThemeColors } from "./public-page";
-import { usePublicRuntime } from "./public-runtime";
-
-interface FooterActionsProps {
-	vcardEnabled: boolean;
-	/** Resolved page theme — tints the glass pills so they stay visible on light presets. */
-	themeColors?: ThemeColors;
-}
-
-const pillClass = cn(
-	buttonVariants({ variant: "outline", size: "lg" }),
-	// The outline variant's admin-token colors (background, border, and hover
-	// text) are all overridden here (twMerge keeps last) so the
-	// pills stay glass and hover text stays the page's themed color, which the
-	// anchors inherit from the ld-page wrapper's inline `color: themeColors.fg`.
-	"rounded-full gap-2 px-4 text-sm backdrop-blur-2xl bg-white/5 dark:bg-white/5 border-white/20 dark:border-white/20 hover:bg-white/10 dark:hover:bg-white/10 hover:text-inherit hover:-translate-y-0.5 hover:opacity-90 transition-all duration-300 no-underline",
-);
-
-export function FooterActions({ vcardEnabled, themeColors }: FooterActionsProps) {
-	const runtime = usePublicRuntime();
-	if (!vcardEnabled) return null;
-
-	// Theme-aware glass: tint from the page foreground so the pills read on both
-	// light and dark presets (the hardcoded white/5 glass vanished on light themes).
-	// Hex-alpha concat requires #RRGGBB; otherwise keep the class-based glass.
-	const fgIsHex6 = themeColors ? /^#[0-9a-fA-F]{6}$/.test(themeColors.fg) : false;
-	const pillStyle: React.CSSProperties | undefined =
-		themeColors && fgIsHex6
-			? { backgroundColor: `${themeColors.fg}0F`, borderColor: `${themeColors.fg}33` }
-			: undefined;
-
+/** "Save contact" under the blocks, when no contact card block draws its own button. */
+export function FooterActions({ vcardHref }: { vcardHref: string | undefined }) {
 	return (
-		<div className="mt-6 flex justify-center gap-3 pb-4">
-			<a href={runtime.vcardHref()} download="contact.vcf" className={pillClass} style={pillStyle}>
-				<Download className="h-4 w-4" aria-hidden="true" />
-				<span>Save vCard</span>
+		<div className="mt-6 flex justify-center gap-3 pb-4" data-ld-print="hide">
+			<a
+				href={vcardHref}
+				download="contact.vcf"
+				lang="en"
+				className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border bg-clip-padding px-4 text-sm font-medium whitespace-nowrap no-underline backdrop-blur-2xl transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px md:px-3 md:text-xs md:pointer-fine:h-9"
+				style={{
+					backgroundColor: palette.pillFill,
+					borderColor: palette.pillEdge,
+					color: palette.pillInk,
+					outlineColor: palette.ring,
+				}}
+			>
+				<DownloadIcon className="h-4 w-4" />
+				<span>Save contact</span>
 			</a>
 		</div>
 	);

@@ -1,373 +1,392 @@
 "use client";
 
-import { httpUrlSchema } from "@linkden/validators/blocks";
+import { httpUrlSchema, WEB_ADDRESS_TEXT, webAddressProblem } from "@linkden/validators/primitives";
 import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
-import { z } from "zod";
-import { FieldError } from "@/components/admin/field-feedback";
+import { Info, Palette, PanelBottom, Scale } from "lucide-react";
 import { ImageUploadField } from "@/components/admin/image-upload-field";
+import { SectionCard } from "@/components/admin/section-header";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { FormField, SettingList } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { replaceTemplateVars } from "@/lib/format";
-import { fieldError } from "@/lib/validate";
+import { fieldError, normalizeUrl } from "@/lib/validate";
+import { FieldGroup } from "./field-group";
+import { PRIVACY_POLICY_TEMPLATE, TERMS_TEMPLATE } from "./legal-templates";
+import { LegalTextField } from "./legal-text-field";
+import { SwitchRow } from "./switch-row";
 
 // Same caps the server applies (it truncates silently past them).
 const SITE_NAME_MAX = SETTING_REGISTRY.branding_site_name?.maxLength ?? 50;
 const FOOTER_TEXT_MAX = SETTING_REGISTRY.branding_text?.maxLength ?? 100;
+const PP_TEXT_MAX = SETTING_REGISTRY.branding_pp_text?.maxLength ?? 20_000;
+const TOS_TEXT_MAX = SETTING_REGISTRY.branding_tos_text?.maxLength ?? 20_000;
 
-/** Blank means "cleared"; only filled URLs are checked. */
-function urlError(value: string): string | null {
-	return value ? fieldError(httpUrlSchema, value) : null;
-}
-
-/**
- * Field → message for invalid branding values; `{}` when all valid. Hidden
- * fields (footer link while the footer is off, legal URLs in text mode) are
- * skipped. Upload fields hold relative `/api/images/…` paths and are not URLs.
- */
-export function brandingErrors(v: {
+export interface BrandingValues {
 	siteName: string;
+	logoUrl: string;
+	faviconUrl: string;
 	footerBrandingEnabled: boolean;
 	footerBrandingText: string;
 	footerBrandingLink: string;
-	ppMode: string;
+	/** Which of the two people see: the link or the owner's own text. */
+	ppMode: "url" | "text";
 	ppUrl: string;
-	tosMode: string;
+	ppText: string;
+	tosMode: "url" | "text";
 	tosUrl: string;
-}): Record<string, string> {
+	tosText: string;
+}
+
+/** Blank means "cleared". An address saved before the rule may stay. */
+export function legalLinkError(value: string, saved?: string): string | null {
+	if (!value) return null;
+	const wrong = fieldError(httpUrlSchema, value);
+	if (wrong || value === saved) return wrong;
+	const problem = webAddressProblem(value);
+	return problem && WEB_ADDRESS_TEXT[problem];
+}
+
+/** Counts as the server and the counter do, so most emoji are two. Zod's `max` takes them as one. */
+export function legalTextError(value: string, max = PP_TEXT_MAX): string | null {
+	return value.length > max
+		? `Shorten this to ${max.toLocaleString("en-US")} characters or fewer.`
+		: null;
+}
+
+/**
+ * The link or text that can't be saved and sits in the choice not in use. It is
+ * left out of the save, so it neither blocks the rest nor gets lost.
+ */
+export function heldLegalFields(
+	v: Pick<BrandingValues, "ppMode" | "ppUrl" | "ppText" | "tosMode" | "tosUrl" | "tosText">,
+	saved?: Partial<BrandingValues> | null,
+): Array<"ppUrl" | "ppText" | "tosUrl" | "tosText"> {
+	const held: ReturnType<typeof heldLegalFields> = [];
+	const isWrong = (name: "ppUrl" | "tosUrl") =>
+		legalLinkError(normalizeUrl(v[name]), saved?.[name]);
+	if (v.ppMode === "text" && isWrong("ppUrl")) held.push("ppUrl");
+	if (v.ppMode === "url" && legalTextError(v.ppText, PP_TEXT_MAX)) held.push("ppText");
+	if (v.tosMode === "text" && isWrong("tosUrl")) held.push("tosUrl");
+	if (v.tosMode === "url" && legalTextError(v.tosText, TOS_TEXT_MAX)) held.push("tosText");
+	return held;
+}
+
+/**
+ * Field → message for invalid branding values, in page order; `{}` when all valid.
+ * Hidden fields (footer link while the footer is off, the legal choice not in use)
+ * are skipped. Upload fields hold relative `/api/images/…` paths and are not URLs.
+ */
+export function brandingErrors(
+	v: Omit<BrandingValues, "logoUrl" | "faviconUrl">,
+	saved?: Partial<BrandingValues> | null,
+): Record<string, string> {
 	const errors: Record<string, string> = {};
-	const siteName = fieldError(z.string().max(SITE_NAME_MAX), v.siteName);
+	const siteName = legalTextError(v.siteName, SITE_NAME_MAX);
 	if (siteName) errors.siteName = siteName;
 	if (v.footerBrandingEnabled) {
-		const text = fieldError(z.string().max(FOOTER_TEXT_MAX), v.footerBrandingText);
+		const text = legalTextError(v.footerBrandingText, FOOTER_TEXT_MAX);
 		if (text) errors.footerBrandingText = text;
-		const link = urlError(v.footerBrandingLink);
+		const link = legalLinkError(v.footerBrandingLink, saved?.footerBrandingLink);
 		if (link) errors.footerBrandingLink = link;
 	}
-	const pp = v.ppMode === "url" ? urlError(v.ppUrl) : null;
-	if (pp) errors.ppUrl = pp;
-	const tos = v.tosMode === "url" ? urlError(v.tosUrl) : null;
-	if (tos) errors.tosUrl = tos;
+	const pp =
+		v.ppMode === "url"
+			? legalLinkError(v.ppUrl, saved?.ppUrl)
+			: legalTextError(v.ppText, PP_TEXT_MAX);
+	if (pp) errors[v.ppMode === "url" ? "ppUrl" : "ppText"] = pp;
+	const tos =
+		v.tosMode === "url"
+			? legalLinkError(v.tosUrl, saved?.tosUrl)
+			: legalTextError(v.tosText, TOS_TEXT_MAX);
+	if (tos) errors[v.tosMode === "url" ? "tosUrl" : "tosText"] = tos;
 	return errors;
 }
 
 interface BrandingSectionProps {
-	siteName: string;
-	logoUrl: string;
-	faviconUrl: string;
-	ppUrl: string;
-	tosUrl: string;
-	ppMode: string;
-	tosMode: string;
-	ppText: string;
-	tosText: string;
-	footerBrandingEnabled: boolean;
-	footerBrandingText: string;
-	footerBrandingLink: string;
+	values: BrandingValues;
+	/** What the form compares with. A held value equal to it needs no line. */
+	saved?: Partial<BrandingValues> | null;
+	/** Names of typed values that a switch hides and a save leaves out. */
+	hidden?: readonly string[];
+	onChange: (patch: Partial<BrandingValues>) => void;
+	/** The messages to show now, by field. */
+	errors?: Partial<Record<string, string>>;
+	touch?: (name: string, label: string) => void;
+	/** For the line that shows how the footer text comes out. */
 	profileName: string;
-	onSiteNameChange: (v: string) => void;
-	onLogoUrlChange: (v: string) => void;
-	onFaviconUrlChange: (v: string) => void;
-	onPpUrlChange: (v: string) => void;
-	onTosUrlChange: (v: string) => void;
-	onPpModeChange: (v: string) => void;
-	onTosModeChange: (v: string) => void;
-	onPpTextChange: (v: string) => void;
-	onTosTextChange: (v: string) => void;
-	onFooterBrandingEnabledChange: (v: boolean) => void;
-	onFooterBrandingTextChange: (v: string) => void;
-	onFooterBrandingLinkChange: (v: string) => void;
 }
 
-function Toggle({
-	id,
-	checked,
-	onChange,
-	label,
-	description,
-}: {
-	id: string;
-	checked: boolean;
-	onChange: (v: boolean) => void;
-	label: string;
-	description: string;
-}) {
-	return (
-		<div className="flex items-start gap-3">
-			<div className="min-w-0 flex-1">
-				<Label htmlFor={id} className="text-sm font-medium">
-					{label}
-				</Label>
-				<p className="mt-0.5 text-micro leading-tight text-muted-foreground">{description}</p>
-			</div>
-			<Switch id={id} checked={checked} onCheckedChange={onChange} aria-label={label} />
-		</div>
-	);
-}
+const LEGAL_MODES = [
+	{ value: "url", label: "Link" },
+	{ value: "text", label: "Your own text" },
+] as const;
 
-/**
- * URL-vs-Text switch for a legal link. Single-select `ToggleGroup` (Base UI's
- * `multiple` defaults to false); an empty `next` means the pressed segment was
- * re-pressed, so it is ignored and one mode always stays selected. `label`
- * names the group — the two segments read "URL"/"Text" in both instances, so
- * without it a screen reader cannot tell the privacy group from the terms one.
- */
-function ModeToggle({
-	value,
-	onChange,
-	label,
-}: {
-	value: string;
-	onChange: (v: string) => void;
-	label: string;
-}) {
-	return (
-		<ToggleGroup
-			value={[value]}
-			onValueChange={(next) => {
-				const picked = next[0];
-				if (picked) onChange(picked);
-			}}
-			size="sm"
-			spacing={0}
-			aria-label={label}
-			className="rounded-md border border-border p-0.5"
-		>
-			<ToggleGroupItem
-				value="url"
-				className="min-h-11 px-3 md:min-h-7 md:px-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:aria-pressed:bg-primary hover:aria-pressed:text-primary-foreground"
-			>
-				URL
-			</ToggleGroupItem>
-			<ToggleGroupItem
-				value="text"
-				className="min-h-11 px-3 md:min-h-7 md:px-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:aria-pressed:bg-primary hover:aria-pressed:text-primary-foreground"
-			>
-				Text
-			</ToggleGroupItem>
-		</ToggleGroup>
-	);
-}
+const NOTICE_ID = "branding-legal-notice";
+const HELD_END = "or choose Discard, which drops every change you haven't saved.";
 
+const DOCUMENTS = [
+	{
+		id: "branding-pp",
+		label: "Privacy policy",
+		mode: "ppMode",
+		link: "ppUrl",
+		linkLabel: "Link to your privacy policy",
+		placeholder: "https://example.com/privacy",
+		text: "ppText",
+		textLabel: "Privacy policy text",
+		textMax: PP_TEXT_MAX,
+		template: PRIVACY_POLICY_TEMPLATE,
+		buttonLabel: "Use the privacy policy template",
+		dialogTitle: "Replace your privacy policy text?",
+	},
+	{
+		id: "branding-tos",
+		label: "Terms of service",
+		mode: "tosMode",
+		link: "tosUrl",
+		linkLabel: "Link to your terms",
+		placeholder: "https://example.com/terms",
+		text: "tosText",
+		textLabel: "Terms text",
+		textMax: TOS_TEXT_MAX,
+		template: TERMS_TEMPLATE,
+		buttonLabel: "Use the terms template",
+		dialogTitle: "Replace your terms text?",
+	},
+] as const;
+
+/** Site name and logo, Footer, and Privacy policy and terms: the first three cards of Branding. */
 export function BrandingSection({
-	siteName,
-	logoUrl,
-	faviconUrl,
-	ppUrl,
-	tosUrl,
-	ppMode,
-	tosMode,
-	ppText,
-	tosText,
-	footerBrandingEnabled,
-	footerBrandingText,
-	footerBrandingLink,
+	values,
+	saved,
+	hidden = [],
+	onChange,
+	errors = {},
+	touch,
 	profileName,
-	onSiteNameChange,
-	onLogoUrlChange,
-	onFaviconUrlChange,
-	onPpUrlChange,
-	onTosUrlChange,
-	onPpModeChange,
-	onTosModeChange,
-	onPpTextChange,
-	onTosTextChange,
-	onFooterBrandingEnabledChange,
-	onFooterBrandingTextChange,
-	onFooterBrandingLinkChange,
 }: BrandingSectionProps) {
-	const errors = brandingErrors({
-		siteName,
-		footerBrandingEnabled,
-		footerBrandingText,
-		footerBrandingLink,
-		ppMode,
-		ppUrl,
-		tosMode,
-		tosUrl,
-	});
+	/** A web address gets its `https://` when the field is left. */
+	const leaveLink = (name: "footerBrandingLink" | "ppUrl" | "tosUrl", label: string) => () => {
+		const url = normalizeUrl(values[name]);
+		if (url !== values[name]) onChange({ [name]: url });
+		touch?.(name, label);
+	};
+	const held = heldLegalFields(values, saved).filter((name) => values[name] !== saved?.[name]);
+	const { footerBrandingText } = values;
+
 	return (
-		<div className="space-y-6">
-			{/* Site Name */}
-			<div className="space-y-1.5">
-				<Label htmlFor="branding-site-name">Site Name</Label>
-				<Input
-					id="branding-site-name"
-					value={siteName}
-					onChange={(e) => onSiteNameChange(e.target.value)}
-					placeholder="LinkDen"
-					maxLength={SITE_NAME_MAX}
-					aria-invalid={!!errors.siteName}
-					aria-describedby={
-						errors.siteName ? "branding-site-name-error" : "branding-site-name-hint"
-					}
-				/>
-				<p id="branding-site-name-hint" className="text-micro text-muted-foreground">
-					Displayed in the admin rail, login page, and browser tab
-				</p>
-				<FieldError id="branding-site-name-error" error={errors.siteName} />
-			</div>
-
-			{/* Logo + Favicon side by side. Each is a fieldset so its legend names the
-			    upload's generic Replace / Re-crop / Remove buttons for screen readers. */}
-			<div className="grid gap-6 sm:grid-cols-2">
-				<fieldset className="min-w-0 space-y-1.5" aria-describedby="branding-logo-hint">
-					<legend className="text-sm font-medium">Logo</legend>
-					<p id="branding-logo-hint" className="text-micro text-muted-foreground">
-						Shown on login page and admin sidebar
-					</p>
-					<ImageUploadField
-						ariaLabel="logo"
-						value={logoUrl}
-						purpose="logo"
-						onUploadComplete={onLogoUrlChange}
-						aspectRatio="logo"
-					/>
-				</fieldset>
-				<fieldset className="min-w-0 space-y-1.5" aria-describedby="branding-favicon-hint">
-					<legend className="text-sm font-medium">Favicon</legend>
-					<p id="branding-favicon-hint" className="text-micro text-muted-foreground">
-						Browser tab icon (auto-cropped to square)
-					</p>
-					<ImageUploadField
-						ariaLabel="favicon"
-						value={faviconUrl}
-						purpose="favicon"
-						onUploadComplete={onFaviconUrlChange}
-						aspectRatio="square"
-					/>
-				</fieldset>
-			</div>
-
-			{/* Footer Branding */}
-			<div className="space-y-3">
-				<Toggle
-					id="branding-footer-toggle"
-					checked={footerBrandingEnabled}
-					onChange={onFooterBrandingEnabledChange}
-					label="Footer Branding"
-					description="Display a footer with custom text and link on public page"
-				/>
-				{footerBrandingEnabled && (
-					<div className="grid gap-3 sm:grid-cols-2">
-						<div className="space-y-1.5">
-							<Label htmlFor="branding-footer-text">Custom Text</Label>
-							<Input
-								id="branding-footer-text"
-								value={footerBrandingText}
-								onChange={(e) => onFooterBrandingTextChange(e.target.value)}
-								placeholder="Powered by LinkDen"
-								maxLength={FOOTER_TEXT_MAX}
-								aria-invalid={!!errors.footerBrandingText}
-								aria-describedby={
-									errors.footerBrandingText ? "branding-footer-text-error" : undefined
-								}
-							/>
-							<FieldError id="branding-footer-text-error" error={errors.footerBrandingText} />
-							<p className="text-micro text-muted-foreground leading-tight">
-								Variables: <code className="rounded bg-muted px-1">{"{{year}}"}</code>{" "}
-								<code className="rounded bg-muted px-1">{"{{copyright}}"}</code>{" "}
-								<code className="rounded bg-muted px-1">{"{{name}}"}</code>
-							</p>
-							{footerBrandingText && /\{\{(year|copyright|name)\}\}/.test(footerBrandingText) && (
-								<p className="text-micro text-muted-foreground">
-									Preview:{" "}
-									<span className="font-medium text-foreground">
-										{replaceTemplateVars(footerBrandingText, profileName || "Your Name")}
-									</span>
-								</p>
+		<>
+			<div id="site-name-and-logo" className="scroll-mt-20">
+				<SectionCard
+					icon={Palette}
+					title="Site name and logo"
+					description="Your own name and logo in place of LinkDen's."
+				>
+					<div className="space-y-4">
+						<FormField
+							id="branding-site-name"
+							label="Site name"
+							hint="Shown in the editor menu, on the sign-in page and in the browser tab"
+							error={errors.siteName}
+							counter={{ value: values.siteName, max: SITE_NAME_MAX }}
+							onBlur={() => touch?.("siteName", "Site name")}
+						>
+							{(control) => (
+								<Input
+									{...control}
+									name="siteName"
+									value={values.siteName}
+									onChange={(event) => onChange({ siteName: event.target.value })}
+									placeholder="LinkDen"
+									autoComplete="off"
+								/>
 							)}
-						</div>
-						<div className="space-y-1.5">
-							<Label htmlFor="branding-footer-link">Custom Link</Label>
-							<Input
-								id="branding-footer-link"
-								value={footerBrandingLink}
-								onChange={(e) => onFooterBrandingLinkChange(e.target.value)}
-								placeholder="https://yourdomain.com"
-								type="url"
-								inputMode="url"
-								aria-invalid={!!errors.footerBrandingLink}
-								aria-describedby={
-									errors.footerBrandingLink ? "branding-footer-link-error" : undefined
-								}
+						</FormField>
+						<FieldGroup columns={2}>
+							<ImageUploadField
+								id="branding-logo"
+								label="Logo"
+								hint="Shown on the sign-in page and in the editor menu"
+								value={values.logoUrl}
+								purpose="logo"
+								aspectRatio="logo"
+								previewFit="contain"
+								onUploadComplete={(logoUrl) => onChange({ logoUrl })}
 							/>
-							<FieldError id="branding-footer-link-error" error={errors.footerBrandingLink} />
-						</div>
+							<ImageUploadField
+								id="branding-favicon"
+								label="Browser tab icon"
+								hint="Cropped to a square."
+								value={values.faviconUrl}
+								purpose="favicon"
+								aspectRatio="logo"
+								onUploadComplete={(faviconUrl) => onChange({ faviconUrl })}
+							/>
+						</FieldGroup>
 					</div>
-				)}
+				</SectionCard>
 			</div>
 
-			{/* Legal Links */}
-			<div className="space-y-3">
-				<h3 className="text-sm font-medium">Legal Links</h3>
-				<p className="text-micro text-muted-foreground -mt-2">
-					Both appear on the login page. The privacy policy also appears on your public page: in the
-					footer and next to the contact form's consent checkbox.
-				</p>
-				<div className="grid gap-3 sm:grid-cols-2">
-					<div className="space-y-1.5">
-						<div className="flex items-center gap-2">
-							<Label htmlFor="branding-pp">Privacy Policy</Label>
-							<ModeToggle value={ppMode} onChange={onPpModeChange} label="Privacy policy source" />
+			<div id="footer" className="scroll-mt-20">
+				<SectionCard icon={PanelBottom} title="Footer">
+					<div className="space-y-6">
+						<div className="space-y-1.5">
+							<SwitchRow
+								label="Show footer"
+								description="A line at the bottom of your page"
+								checked={values.footerBrandingEnabled}
+								onCheckedChange={(footerBrandingEnabled) => onChange({ footerBrandingEnabled })}
+							/>
+							<p
+								id="branding-footer-held"
+								role="status"
+								className="text-helper text-muted-foreground"
+							>
+								{hidden.includes("footerBrandingText") &&
+									`The footer text isn't saved, because it's over ${FOOTER_TEXT_MAX} characters. `}
+								{hidden.includes("footerBrandingLink") &&
+									"The footer link isn't saved, because it can't be used as a link. "}
+								{hidden.some((name) => name.startsWith("footerBranding")) &&
+									"Turn the footer on to fix this."}
+							</p>
 						</div>
-						{ppMode === "url" ? (
-							<Input
-								id="branding-pp"
-								type="url"
-								value={ppUrl}
-								onChange={(e) => onPpUrlChange(e.target.value)}
-								placeholder="https://yourdomain.com/privacy"
-								inputMode="url"
-								aria-invalid={!!errors.ppUrl}
-								aria-describedby={errors.ppUrl ? "branding-pp-error" : undefined}
-							/>
-						) : (
-							<Textarea
-								id="branding-pp"
-								value={ppText}
-								onChange={(e) => onPpTextChange(e.target.value)}
-								placeholder="Enter your privacy policy text..."
-								rows={4}
-							/>
+						{values.footerBrandingEnabled && (
+							<FieldGroup columns={2}>
+								<FormField
+									id="branding-footer-text"
+									label="Footer text"
+									error={errors.footerBrandingText}
+									counter={{ value: footerBrandingText, max: FOOTER_TEXT_MAX }}
+									onBlur={() => touch?.("footerBrandingText", "Footer text")}
+									hint={
+										<>
+											You can use <code>{"{{year}}"}</code> for the year,{" "}
+											<code>{"{{copyright}}"}</code> for © and <code>{"{{name}}"}</code> for your
+											name.
+											{/\{\{(year|copyright|name)\}\}/.test(footerBrandingText) && (
+												<span className="mt-1 block text-foreground">
+													{replaceTemplateVars(footerBrandingText, profileName || "Your Name")}
+												</span>
+											)}
+										</>
+									}
+								>
+									{(control) => (
+										<Input
+											{...control}
+											name="footerBrandingText"
+											value={footerBrandingText}
+											onChange={(event) => onChange({ footerBrandingText: event.target.value })}
+											placeholder="Powered by LinkDen"
+										/>
+									)}
+								</FormField>
+								<FormField
+									id="branding-footer-link"
+									label="Footer link"
+									error={errors.footerBrandingLink}
+									onBlur={leaveLink("footerBrandingLink", "Footer link")}
+								>
+									{(control) => (
+										<Input
+											{...control}
+											name="footerBrandingLink"
+											type="url"
+											value={values.footerBrandingLink}
+											onChange={(event) => onChange({ footerBrandingLink: event.target.value })}
+											placeholder="https://example.com"
+										/>
+									)}
+								</FormField>
+							</FieldGroup>
 						)}
-						<FieldError id="branding-pp-error" error={errors.ppUrl} />
 					</div>
-					<div className="space-y-1.5">
-						<div className="flex items-center gap-2">
-							<Label htmlFor="branding-tos">Terms of Service</Label>
-							<ModeToggle
-								value={tosMode}
-								onChange={onTosModeChange}
-								label="Terms of service source"
-							/>
-						</div>
-						{tosMode === "url" ? (
-							<Input
-								id="branding-tos"
-								type="url"
-								value={tosUrl}
-								onChange={(e) => onTosUrlChange(e.target.value)}
-								placeholder="https://yourdomain.com/terms"
-								inputMode="url"
-								aria-invalid={!!errors.tosUrl}
-								aria-describedby={errors.tosUrl ? "branding-tos-error" : undefined}
-							/>
-						) : (
-							<Textarea
-								id="branding-tos"
-								value={tosText}
-								onChange={(e) => onTosTextChange(e.target.value)}
-								placeholder="Enter your terms of service text..."
-								rows={4}
-							/>
-						)}
-						<FieldError id="branding-tos-error" error={errors.tosUrl} />
-					</div>
-				</div>
+				</SectionCard>
 			</div>
-		</div>
+
+			<div id="privacy-policy-and-terms" className="scroll-mt-20">
+				<SectionCard
+					icon={Scale}
+					title="Privacy policy and terms"
+					description="Both show on the sign-in page. The privacy policy also shows on your page, in the footer and by the contact form, and in the privacy banner unless the banner has its own link."
+				>
+					<div className="space-y-6">
+						<Alert variant="info" id={NOTICE_ID}>
+							<Info aria-hidden="true" />
+							<AlertDescription>
+								You run this site, so you're responsible for it and for what these texts say. The
+								templates are a starting point. LinkDen doesn't give legal advice, and the LinkDen
+								project isn't responsible for sites other people run.
+							</AlertDescription>
+						</Alert>
+						<SettingList>
+							{DOCUMENTS.map((doc) => (
+								<div key={doc.id} className="space-y-4">
+									<div className="space-y-1.5">
+										<FormField id={`${doc.id}-mode`} label={doc.label} group>
+											{(control) => (
+												<SegmentedControl
+													{...control}
+													value={values[doc.mode]}
+													onValueChange={(mode) => onChange({ [doc.mode]: mode })}
+													options={LEGAL_MODES}
+												/>
+											)}
+										</FormField>
+										{/* Focus comes here when a held value is the only thing left to save. */}
+										<p
+											id={`${doc.id}-held`}
+											role="status"
+											tabIndex={-1}
+											className="rounded-sm text-helper text-muted-foreground focus-ring"
+										>
+											{held.includes(doc.link) &&
+												`The address under Link isn't saved, because it can't be used as a link. Fix it there, ${HELD_END}`}
+											{held.includes(doc.text) &&
+												`Your own text isn't saved, because it's over ${doc.textMax.toLocaleString("en-US")} characters. Shorten it there, ${HELD_END}`}
+										</p>
+									</div>
+									{values[doc.mode] === "url" ? (
+										<FormField
+											id={doc.id}
+											label={doc.linkLabel}
+											error={errors[doc.link]}
+											onBlur={leaveLink(doc.link, doc.linkLabel)}
+										>
+											{(control) => (
+												<Input
+													{...control}
+													name={doc.link}
+													type="url"
+													value={values[doc.link]}
+													onChange={(event) => onChange({ [doc.link]: event.target.value })}
+													placeholder={doc.placeholder}
+												/>
+											)}
+										</FormField>
+									) : (
+										<LegalTextField
+											id={doc.id}
+											name={doc.text}
+											label={doc.textLabel}
+											buttonLabel={doc.buttonLabel}
+											dialogTitle={doc.dialogTitle}
+											template={doc.template}
+											noticeId={NOTICE_ID}
+											value={values[doc.text]}
+											onChange={(text) => onChange({ [doc.text]: text })}
+											error={errors[doc.text]}
+											max={doc.textMax}
+											onBlur={() => touch?.(doc.text, doc.textLabel)}
+										/>
+									)}
+								</div>
+							))}
+						</SettingList>
+					</div>
+				</SectionCard>
+			</div>
+		</>
 	);
 }

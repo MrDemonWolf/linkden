@@ -1,34 +1,16 @@
 "use client";
 
-import { env } from "@linkden/env/web";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import { lazy, Suspense, useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useEffect, useState } from "react";
 
-import { queryClient, trpcClient } from "@/utils/trpc";
-import { type PublicRuntime, PublicRuntimeProvider } from "./public/public-runtime";
+import { queryClient } from "@/utils/trpc";
+import { ADMIN_DEFAULT_THEME } from "./public/color-mode-script";
 
 import { ThemeProvider } from "./theme-provider";
 import { Toaster } from "./ui/sonner";
 
-const DynamicBlockIcon = lazy(() => import("./public/block-icon-dynamic"));
-
-const publicRuntime: PublicRuntime = {
-	renderUnresolvedIcon: (icon, className) => (
-		<Suspense
-			fallback={
-				<span className={cn("inline-flex h-5 w-5 shrink-0", className)} aria-hidden="true" />
-			}
-		>
-			<DynamicBlockIcon icon={icon} className={className} />
-		</Suspense>
-	),
-	submitContact: (input) => trpcClient.public.submitContact.mutate(input),
-	vcardHref: (blockId) =>
-		`${env.NEXT_PUBLIC_SERVER_URL}/api/vcard${blockId ? `?block=${encodeURIComponent(blockId)}` : ""}`,
-};
-
+/** The editor's theme, data and toasts. Only app/admin/layout.tsx mounts it. */
 export default function Providers({ children }: { children: React.ReactNode }) {
 	// Devtools crash with "RangeError: Incorrect locale information provided"
 	// in minimal-ICU browsers (e.g. headless Chromium), tripping the Next error
@@ -46,12 +28,17 @@ export default function Providers({ children }: { children: React.ReactNode }) {
 	}, []);
 
 	return (
-		<ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
+		<ThemeProvider
+			attribute="class"
+			defaultTheme={ADMIN_DEFAULT_THEME}
+			enableSystem
+			disableTransitionOnChange
+		>
 			<QueryClientProvider client={queryClient}>
-				<PublicRuntimeProvider value={publicRuntime}>{children}</PublicRuntimeProvider>
+				{children}
 				{devtoolsSupported && <ReactQueryDevtools />}
 			</QueryClientProvider>
-			<Toaster richColors />
+			<Toaster />
 		</ThemeProvider>
 	);
 }

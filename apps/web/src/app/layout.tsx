@@ -1,8 +1,9 @@
 import { env } from "@linkden/env/web";
+import { resolvePageMetadata } from "@linkden/validators/public-settings";
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono } from "next/font/google";
+import { JetBrains_Mono } from "next/font/google";
 import "../index.css";
-import Providers from "@/components/providers";
+import { PublicRouteModeScript } from "@/components/public/color-mode-script";
 import { SwRegister } from "@/components/sw-register";
 
 // Static on purpose: the profile-driven title, SEO, OG card, favicon and theme
@@ -13,10 +14,13 @@ export const viewport: Viewport = {
 	width: "device-width",
 	initialScale: 1,
 	maximumScale: 5,
-	themeColor: "#00ACED",
+	themeColor: [
+		{ media: "(prefers-color-scheme: light)", color: "#EFF7FF" },
+		{ media: "(prefers-color-scheme: dark)", color: "#0A1633" },
+	],
 };
 
-const geistMono = Geist_Mono({
+const jetBrainsMono = JetBrains_Mono({
 	subsets: ["latin"],
 	variable: "--font-mono",
 	weight: ["400", "500"],
@@ -27,8 +31,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
 	// Makes relative icon/OG URLs absolute — crawlers need absolute OG images.
 	metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL),
-	title: "LinkDen",
-	description: "Your personal link-in-bio page",
+	...resolvePageMetadata(null, null),
 	icons: {
 		icon: [
 			{ url: "/logo.svg", type: "image/svg+xml" },
@@ -45,8 +48,11 @@ export default function RootLayout({
 }>) {
 	return (
 		<html lang="en" suppressHydrationWarning>
-			<body className={`${geistMono.variable} antialiased`}>
-				<Providers>{children}</Providers>
+			<body className={`${jetBrainsMono.variable} antialiased`}>
+				{/* No providers here: visitors would download the editor's libraries.
+				    They are in admin/layout.tsx. */}
+				<PublicRouteModeScript />
+				{children}
 				<SwRegister />
 			</body>
 		</html>

@@ -3,8 +3,16 @@ import { OG_TEMPLATE_IDS, SETTING_REGISTRY } from "@linkden/validators/settings-
 import { pagePrimaryColor } from "./theme-colors";
 
 const DEFAULT_TEMPLATE = OG_TEMPLATE_IDS[0];
-const DEFAULT_NAME = "My Links";
-const DEFAULT_THEME = "#6366f1";
+/** The page title's own fallback (resolvePageMetadata). */
+const DEFAULT_NAME = "Links";
+/** Deep Blue. Used only when neither a custom colour nor a known preset is saved. */
+export const DEFAULT_OG_THEME = "#0d4d8c";
+/**
+ * Part of every canonical `/og` URL. Raise it whenever a template's look changes:
+ * cards are cached for days under their URL, so an unchanged URL keeps showing the
+ * old design.
+ */
+export const OG_DESIGN_VERSION = "2";
 const NAME_MAX = SETTING_REGISTRY.seo_title?.maxLength ?? 100;
 const BIO_MAX = SETTING_REGISTRY.bio?.maxLength ?? 300;
 
@@ -39,7 +47,7 @@ export function normalizeOgParams(searchParams: URLSearchParams): OgParams {
 		template,
 		name: bounded(searchParams.get("name"), DEFAULT_NAME, NAME_MAX),
 		bio: bounded(searchParams.get("bio"), "", BIO_MAX),
-		theme: /^#[0-9a-f]{6}$/i.test(requestedTheme) ? requestedTheme.toLowerCase() : DEFAULT_THEME,
+		theme: /^#[0-9a-f]{6}$/i.test(requestedTheme) ? requestedTheme.toLowerCase() : DEFAULT_OG_THEME,
 	};
 }
 
@@ -49,9 +57,15 @@ export function canonicalOgSearch(params: OgParams, avatar: string): string {
 		name: params.name,
 		bio: params.bio,
 		theme: params.theme,
+		v: OG_DESIGN_VERSION,
 	});
 	if (avatar) search.set("avatar", avatar);
 	return search.toString();
+}
+
+/** Templates that show the avatar. The others leave it out of their URL. */
+export function ogDrawsAvatar(template: OgTemplate): boolean {
+	return template === "profile" || template === "doorway";
 }
 
 export function ogRateLimitKey(headers: Pick<Headers, "get">): string {
@@ -109,7 +123,7 @@ export function ogAllowedOrigins(...extra: Array<string | null | undefined>): Se
 export function ogThemeColor(
 	settings: { customPrimary?: string | null; themePreset?: string | null } | null | undefined,
 ): string {
-	return pagePrimaryColor(settings, DEFAULT_THEME);
+	return pagePrimaryColor(settings, DEFAULT_OG_THEME);
 }
 
 /** The stored-profile fields an OG card is drawn from (public.getPage). */
@@ -145,10 +159,9 @@ export function ogContentFromPage(
 			theme: ogThemeColor(page?.settings),
 		}),
 	);
-	const avatar =
-		params.template === "profile"
-			? normalizeOgAvatar(page?.profile?.image ?? null, siteOrigin, allowedOrigins)
-			: "";
+	const avatar = ogDrawsAvatar(params.template)
+		? normalizeOgAvatar(page?.profile?.image ?? null, siteOrigin, allowedOrigins)
+		: "";
 	return { params, avatar };
 }
 

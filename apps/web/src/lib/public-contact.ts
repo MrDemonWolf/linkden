@@ -1,4 +1,13 @@
-import type { ContactSubmission } from "@/components/public/public-runtime";
+import type { contactSubmissionSchema } from "@linkden/validators/blocks";
+import type { z } from "zod";
+
+export type ContactSubmission = z.input<typeof contactSubmissionSchema>;
+
+/** Where the page's contact form sends: the API of the live page, or the static page's one action. */
+export interface ContactAction {
+	kind: "trpc" | "action";
+	url: string;
+}
 
 /** A deliberate public action, never an administrative API or arbitrary redirect target. */
 export function publicContactEndpoint(value: string): string {
@@ -16,42 +25,65 @@ export function publicContactEndpoint(value: string): string {
 	return url.href;
 }
 
+const CODES: Record<number, string> = {
+	400: "BAD_REQUEST",
+	403: "FORBIDDEN",
+	429: "TOO_MANY_REQUESTS",
+};
+
+/** The error the form reads: the server's message, plus a code even when the body says nothing. */
+const failure = (status: number, message: unknown, code?: unknown) =>
+	Object.assign(
+		new Error(typeof message === "string" && message ? message : "Contact submission failed"),
+		{
+			data: {
+				httpStatus: status,
+				code: typeof code === "string" ? code : (CODES[status] ?? "INTERNAL_SERVER_ERROR"),
+			},
+		},
+	);
+
+type Json = Record<string, unknown> | null;
+const record = (value: unknown): Json =>
+	value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+
+async function post(url: string, input: ContactSubmission, init: RequestInit) {
+	const response = await fetch(url, {
+		method: "POST",
+		headers: { "content-type": "application/json", accept: "application/json" },
+		body: JSON.stringify(input),
+		...init,
+	});
+	const body = record(await response.json().catch(() => null));
+	return { response, body };
+}
+
+/** The static page's sender: one public action, no cookies, no redirects. */
 export function createPublicContactSubmit(endpoint: string) {
 	const target = publicContactEndpoint(endpoint);
-	return async (input: ContactSubmission): Promise<void> => {
-		const response = await fetch(target, {
-			method: "POST",
-			headers: { "content-type": "application/json", accept: "application/json" },
+	return async (input: ContactSubmission, signal?: AbortSignal): Promise<void> => {
+		const { response, body } = await post(target, input, {
 			credentials: "omit",
 			redirect: "error",
 			referrerPolicy: "no-referrer",
-			body: JSON.stringify(input),
+			signal,
 		});
-		const body: unknown = await response.json().catch(() => null);
-		if (
-			!response.ok ||
-			!body ||
-			typeof body !== "object" ||
-			!("success" in body) ||
-			body.success !== true
-		) {
-			const message =
-				body && typeof body === "object" && "error" in body && typeof body.error === "string"
-					? body.error
-					: "Contact submission failed";
-			throw Object.assign(new Error(message), {
-				data: {
-					httpStatus: response.status,
-					code:
-						response.status === 429
-							? "TOO_MANY_REQUESTS"
-							: response.status === 403
-								? "FORBIDDEN"
-								: response.status === 400
-									? "BAD_REQUEST"
-									: "INTERNAL_SERVER_ERROR",
-				},
-			});
-		}
+		if (!response.ok || body?.success !== true) throw failure(response.status, body?.error);
 	};
 }
+
+/** The live page's sender: `public.submitContact` as a plain request, without the tRPC client. */
+export function submitContactTrpc(url: string) {
+	return async (input: ContactSubmission, signal?: AbortSignal): Promise<void> => {
+		const { response, body } = await post(`${url}/trpc/public.submitContact`, input, {
+			credentials: "include",
+			signal,
+		});
+		if (response.ok && record(record(body?.result)?.data)?.success === true) return;
+		const error = record(body?.error);
+		throw failure(response.status, error?.message, record(error?.data)?.code);
+	};
+}
+
+export const createContactSubmit = (action: ContactAction) =>
+	action.kind === "action" ? createPublicContactSubmit(action.url) : submitContactTrpc(action.url);

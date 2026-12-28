@@ -38,6 +38,12 @@ describe("legacyAdminPath", () => {
 		expect(legacyAdminPath("/admin/settings", "")).toBe("/admin/settings");
 	});
 
+	it.each(["constructor", "toString", "__proto__"])("treats the inherited %s as unknown", (tab) => {
+		expect(legacyAdminPath("/admin/settings", tab)).toBe("/admin/settings");
+		expect(legacyAdminRedirect("/admin/settings", tab)).toBeNull();
+		expect(legacyAdminRedirect("/admin/builder", tab)).toBe("/admin/links");
+	});
+
 	it("ignores tabs on routes that never had them", () => {
 		expect(legacyAdminPath("/admin/appearance", "seo")).toBe("/admin/design");
 		expect(legacyAdminPath("/admin/wallet", "data")).toBe("/admin/settings/wallet");

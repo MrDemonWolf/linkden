@@ -1,11 +1,12 @@
-"use client";
-
 import { getReadableTextColor } from "@linkden/ui/color-contrast";
-import { ArrowRight } from "lucide-react";
 import { safeHttpUrl, safeImageSrc } from "@/lib/safe-url";
+import { classFor, RADIUS_CLASSES } from "./action-button";
 import { BlockIcon, type ResolvedBlockIcon } from "./block-icon";
-import { usePreview } from "./preview-context";
-import type { ThemeColors } from "./public-page";
+import { palette } from "./page-colors";
+import type { RenderIcon } from "./page-data";
+import { english, ownerWords, ownWords } from "./page-direction";
+import { ArrowIcon } from "./page-icons";
+import type { InkFor } from "./page-palette";
 
 interface LinkBlockProps {
 	block: {
@@ -13,23 +14,19 @@ interface LinkBlockProps {
 		title: string | null;
 		url: string | null;
 		icon: string | null;
-		/** Server-resolved glyph (app/page.tsx); absent in the admin preview. */
+		/** Resolved glyph (lib/block-icons.ts); absent in the editor preview. */
 		iconSvg?: ResolvedBlockIcon | null;
+		/** What the block still needs (lib/page-blocks.ts). */
+		missing?: string | null;
 	};
 	config: Record<string, unknown>;
-	colorMode: "light" | "dark";
-	themeColors: ThemeColors;
+	/** Editor preview only: draws an icon that has no resolved glyph. */
+	renderIcon?: RenderIcon;
+	/** Checks the owner's own text color; without it the page's is used. */
+	inkFor?: InkFor;
+	/** The page's first block: its picture loads at once. */
+	eager?: boolean;
 }
-
-const radiusClasses: Record<string, string> = {
-	none: "rounded-none",
-	sm: "rounded-sm",
-	md: "rounded-md",
-	lg: "rounded-lg",
-	xl: "rounded-xl",
-	"2xl": "rounded-2xl",
-	full: "rounded-full",
-};
 
 const textAlignClasses: Record<string, string> = {
 	left: "text-left",
@@ -37,62 +34,70 @@ const textAlignClasses: Record<string, string> = {
 	right: "text-right",
 };
 
+// Under 18rem of page (a phone with large text) the row stands as a column:
+// beside two 44px slots the title would have no room.
+const NARROW_SIDE: Record<string, string> = {
+	left: "@max-[18rem]:ltr:self-start @max-[18rem]:rtl:self-end",
+	right: "@max-[18rem]:ltr:self-end @max-[18rem]:rtl:self-start",
+};
+
 // Hover border/glow read CSS vars that the anchor sets inline (see `vars`), so
 // the same markup works in the admin preview, which renders outside `.ld-page`.
 const CARD =
-	"ld-link-block group relative w-full border shadow-card backdrop-blur-xl transition-[transform,border-color,box-shadow,background-color,color] duration-[220ms] ease-out hover:-translate-y-px hover:border-(--ld-primary) hover:shadow-(--ld-glow) active:scale-[.985] focus-visible:outline-2 focus-visible:outline-offset-2";
+	"ld-link-block group relative w-full border shadow-card backdrop-blur-xl transition-[translate,scale,border-color,box-shadow,background-color,color] duration-[220ms] ease-out hover:-translate-y-px hover:border-(--ld-primary) hover:shadow-(--ld-glow) active:scale-[.985] focus-visible:outline-2 focus-visible:outline-offset-2";
 
 /**
- * Signal accent: grows from the left edge on hover. Parent needs `group` +
+ * Signal accent: grows from the start edge on hover. Parent needs `group` +
  * `overflow-hidden`. primary→accent rather than →secondary: every preset's
  * `--ld-secondary` is a surface tint, not a second hue.
  */
-function Accent({ colors }: { colors: ThemeColors }) {
+function Accent() {
 	return (
 		<span
 			aria-hidden="true"
-			className="pointer-events-none absolute left-0 top-1/2 h-0 w-0.5 -translate-y-1/2 rounded-r-full transition-[height] duration-[220ms] ease-out group-hover:h-6"
-			style={{ backgroundImage: `linear-gradient(${colors.primary}, ${colors.accent})` }}
+			className="pointer-events-none absolute start-0 top-1/2 h-0 w-0.5 -translate-y-1/2 rounded-e-full transition-[height] duration-[220ms] ease-out group-hover:h-6"
+			style={{ backgroundImage: `linear-gradient(${palette.primary}, ${palette.accent})` }}
 		/>
 	);
 }
 
-export function LinkBlock({ block, config, themeColors: colors }: LinkBlockProps) {
-	const { isPreview } = usePreview();
-
-	const title = block.title || "Untitled Link";
-	const emoji = config.emoji as string | undefined;
+export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBlockProps) {
+	const href = safeHttpUrl(block.url);
+	const emoji = ownWords(config.emoji);
 	const emojiPosition = (config.emojiPosition as string) || "left";
 	const textAlign = (config.textAlign as string) || "center";
-	const description = config.description as string | undefined;
+	const description = ownWords(config.description);
 	const thumbnail = safeImageSrc(config.thumbnail) ?? undefined;
 	const variant = (config.variant as string) || (thumbnail ? "thumbnail" : "classic");
 	const isHighlighted = config.isHighlighted as boolean | undefined;
 	const isOutlined = config.isOutlined as boolean | undefined;
 	const customBgColor = config.customBgColor as string | undefined;
-	const radius = radiusClasses[(config.borderRadius as string) || "2xl"] || "rounded-2xl";
+	const customTextColor = config.customTextColor as string | undefined;
+	const radius = classFor(RADIUS_CLASSES, config.borderRadius) ?? "rounded-2xl";
 	const newTab = config.newTab !== false;
-
-	const handleClick = (e: React.MouseEvent) => {
-		if (isPreview) e.preventDefault();
-	};
 
 	// Solid surface + its readable text. White-on-bright-primary fails contrast
 	// (1.37–2.58:1), so highlighted/custom surfaces pick the legible one.
-	const surface = isHighlighted ? colors.primary : customBgColor || colors.card;
-	const ink = isHighlighted
-		? getReadableTextColor(colors.primary)
-		: customBgColor
-			? (config.customTextColor as string) || getReadableTextColor(customBgColor)
-			: isOutlined
-				? colors.fg
-				: colors.cardFg;
-	const descriptionColor = isHighlighted || customBgColor ? ink : colors.mutedFg;
+	const surface = isHighlighted ? palette.primary : customBgColor || palette.card;
+	const featured = variant === "featured" && !!thumbnail;
+	// An outlined row paints nothing, so its text stands on the page.
+	const seeThrough = isOutlined && !featured;
+	const ownInk = (painted: string, standard: string) =>
+		(customTextColor && inkFor?.(customTextColor, painted, standard)) || standard;
+	const ink = seeThrough
+		? ownInk("bg", palette.fg)
+		: isHighlighted
+			? palette.onPrimary
+			: customBgColor
+				? ownInk(customBgColor, getReadableTextColor(customBgColor))
+				: ownInk("card", palette.cardFg);
+	const descriptionColor = !seeThrough && (isHighlighted || customBgColor) ? ink : palette.mutedFg;
+	const words = ownerWords(block.title, href ? `Visit ${new URL(href).hostname}` : "Untitled link");
 
 	const vars = {
-		"--ld-primary": colors.primary,
-		"--ld-glow": `0 0 0 1px color-mix(in srgb, ${colors.primary} 30%, transparent), 0 14px 40px -16px color-mix(in srgb, ${colors.primary} 40%, transparent)`,
-		outlineColor: colors.primary,
+		"--ld-primary": palette.primary,
+		"--ld-glow": `0 0 0 1px color-mix(in srgb, ${palette.primary} 30%, transparent), 0 14px 40px -16px color-mix(in srgb, ${palette.primary} 40%, transparent)`,
+		outlineColor: palette.ring,
 	} as React.CSSProperties;
 	const cardStyle: React.CSSProperties = {
 		...vars,
@@ -101,59 +106,86 @@ export function LinkBlock({ block, config, themeColors: colors }: LinkBlockProps
 			: isHighlighted || customBgColor
 				? surface
 				: `color-mix(in srgb, ${surface} 85%, transparent)`,
-		borderColor: isHighlighted ? colors.primary : colors.border,
+		borderColor: isHighlighted ? palette.primary : palette.border,
 		color: ink,
 	};
 
+	// Editor preview only: visitors never get a link that has no usable address.
+	if (block.missing === "address")
+		return (
+			<div
+				className={`ld-link-block flex min-h-[60px] flex-col items-center justify-center border border-dashed px-3 py-2 text-center ${radius}`}
+				style={{ borderColor: palette.fieldEdge, color: palette.fg }}
+			>
+				<span className="text-body font-semibold" {...ownerWords(block.title, "Untitled link")} />
+				<span className="text-small" style={{ color: palette.mutedFg }} {...english}>
+					{block.url?.trim() ? "Check the address" : "Add an address"} to show this link
+				</span>
+			</div>
+		);
+
 	const anchorProps = {
-		href: safeHttpUrl(block.url) ?? "#",
+		href: href ?? undefined,
 		target: newTab ? "_blank" : undefined,
 		rel: config.noFollow ? "noopener noreferrer nofollow" : "noopener noreferrer",
-		onClick: handleClick,
 	};
 
 	const iconOrEmoji = block.icon ? (
-		<BlockIcon icon={block.icon} svg={block.iconSvg} />
+		renderIcon && block.iconSvg === undefined ? (
+			renderIcon(block.icon)
+		) : (
+			<BlockIcon icon={block.icon} svg={block.iconSvg} />
+		)
 	) : emoji && emojiPosition === "left" ? (
 		<span className="text-xl leading-none" aria-hidden="true">
 			{emoji}
 		</span>
 	) : null;
 
+	const opensOutside = newTab && (
+		<span className="sr-only" lang="en">
+			{" "}
+			(opens in new tab)
+		</span>
+	);
+
 	// ── Featured: 16:9 cover, title as a solid pill over the bottom-left edge ──
-	if (variant === "featured" && thumbnail) {
+	if (featured) {
 		return (
 			<a
 				{...anchorProps}
 				className="ld-link-block group block w-full rounded-2xl transition-transform duration-[220ms] ease-out hover:-translate-y-px active:scale-[.985] focus-visible:outline-2 focus-visible:outline-offset-2"
 				style={vars}
 			>
-				<span className="relative block">
+				<span className="relative flow-root">
 					<span
 						className="relative block overflow-hidden rounded-2xl border shadow-card transition-[border-color,box-shadow] duration-[220ms] ease-out group-hover:border-(--ld-primary) group-hover:shadow-(--ld-glow)"
-						style={{ borderColor: colors.border }}
+						style={{ borderColor: palette.border }}
 					>
 						{/* alt="" — the pill below names the link; a title alt would read twice. */}
 						<img
 							src={thumbnail}
 							alt=""
-							loading="lazy"
+							loading={eager ? undefined : "lazy"}
 							className="aspect-video w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
 						/>
-						<Accent colors={colors} />
+						<Accent />
 					</span>
+					{/* A long title grows down, not up over the picture. */}
 					<span
-						className="absolute -bottom-3 left-3 inline-flex min-h-11 max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-pill px-4 text-body font-semibold shadow-card"
+						className="relative -mt-8 -mb-3 ms-3 flex min-h-11 w-fit max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-[22px] px-4 py-2 text-body font-semibold shadow-card @max-[18rem]:flex-col @max-[18rem]:items-start @max-[18rem]:gap-1 print:mt-2 print:mb-0"
 						style={{ backgroundColor: surface, color: ink }}
 					>
 						{iconOrEmoji}
-						<span className="truncate">{title}</span>
+						<span className="min-w-0" data-ld-print-url={href ?? undefined} {...words} />
+						{opensOutside}
 					</span>
 				</span>
 				{description && (
 					<span
-						className="mt-5 block px-1 text-small line-clamp-2"
-						style={{ color: colors.mutedFg }}
+						className="mt-5 line-clamp-2 px-1 text-small @max-[18rem]:line-clamp-none"
+						style={{ color: palette.mutedFg }}
+						dir="auto"
 					>
 						{description}
 					</span>
@@ -169,44 +201,62 @@ export function LinkBlock({ block, config, themeColors: colors }: LinkBlockProps
 		) : (
 			iconOrEmoji
 		);
-	const trail =
-		emoji && emojiPosition === "right" ? (
-			<span className="text-xl leading-none" aria-hidden="true">
-				{emoji}
-			</span>
-		) : (
-			<ArrowRight
-				className="h-5 w-5 opacity-40 transition-[opacity,transform] duration-[220ms] ease-out group-hover:translate-x-0.5 group-hover:opacity-80"
-				aria-hidden="true"
-			/>
-		);
+	const ownTrail = emoji && emojiPosition === "right";
+	const trail = ownTrail ? (
+		<span className="text-xl leading-none" aria-hidden="true">
+			{emoji}
+		</span>
+	) : (
+		<ArrowIcon className="h-5 w-5 opacity-40 transition-[opacity,translate] duration-[220ms] ease-out group-hover:translate-x-0.5 group-hover:opacity-80 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
+	);
+
+	const side = classFor(NARROW_SIDE, textAlign) ?? "";
+
+	// The same pill on a card up to 84px high; on a taller one a full round would cut the text.
+	const shape = radius === "rounded-full" ? "rounded-[42px]" : radius;
 
 	return (
 		<a
 			{...anchorProps}
-			className={`${CARD} flex min-h-[60px] items-center gap-3 overflow-hidden py-2 pl-3 pr-2 ${radius}`}
+			className={`${CARD} flex min-h-[60px] items-center gap-3 overflow-hidden py-2 ps-3 pe-2 @max-[18rem]:flex-col @max-[18rem]:gap-1 @max-[18rem]:px-3 ${shape}`}
 			style={cardStyle}
 		>
-			<Accent colors={colors} />
+			<Accent />
 			{lead ? (
-				<span className="flex h-11 w-11 shrink-0 items-center justify-center">{lead}</span>
+				<span className={`flex h-11 w-11 shrink-0 items-center justify-center ${side}`}>
+					{lead}
+				</span>
 			) : (
 				// Balance the trailing 44px slot so a centered title is truly centered.
-				textAlign === "center" && <span className="w-11 shrink-0" aria-hidden="true" />
+				textAlign === "center" && (
+					<span className="w-11 shrink-0 @max-[18rem]:hidden" aria-hidden="true" />
+				)
 			)}
-			<span className={`min-w-0 flex-1 ${textAlignClasses[textAlign] || "text-center"}`}>
-				<span className="block truncate text-body font-semibold">{title}</span>
+			<span
+				className={`min-w-0 flex-1 @max-[18rem]:w-full @max-[18rem]:flex-none ${classFor(textAlignClasses, textAlign) ?? "text-center"}`}
+			>
+				<span
+					className="block text-body font-semibold"
+					data-ld-print-url={href ?? undefined}
+					{...words}
+				/>
+				{opensOutside}
 				{description && (
 					<span
-						className="line-clamp-1 block text-small font-normal"
+						className="line-clamp-2 text-small font-normal @max-[18rem]:line-clamp-none"
 						style={{ color: descriptionColor }}
 						title={description}
+						dir="auto"
 					>
 						{description}
 					</span>
 				)}
 			</span>
-			<span className="flex h-11 w-11 shrink-0 items-center justify-center">{trail}</span>
+			<span
+				className={`flex h-11 w-11 shrink-0 items-center justify-center ${ownTrail ? side : "@max-[18rem]:hidden"}`}
+			>
+				{trail}
+			</span>
 		</a>
 	);
 }

@@ -1,9 +1,16 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BottomTabBar } from "../admin-shell";
-import { activeNavItem, isNavActive, NAV_ITEMS, subTabLabel } from "../nav-list";
+import {
+	activeNavItem,
+	activeSection,
+	destinationMetadata,
+	isNavActive,
+	NAV_ITEMS,
+	sectionMetadata,
+} from "../nav-list";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/links" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/admin/links", useRouter: () => ({}) }));
 vi.mock("@linkden/env/web", () => ({
 	env: {
 		NEXT_PUBLIC_SERVER_URL: "http://localhost:3000",
@@ -13,49 +20,76 @@ vi.mock("@linkden/env/web", () => ({
 afterEach(cleanup);
 
 describe("shared admin navigation", () => {
-	it("keeps profile authoring and settings without retired feature routes", () => {
-		expect(NAV_ITEMS.map((item) => item.href)).toEqual([
+	it("holds every destination and section, in order", () => {
+		expect(NAV_ITEMS.map((item) => [item.label, item.sections.map((s) => s.label)])).toEqual([
+			["Page", ["Blocks", "Profile", "Social links"]],
+			["Design", ["Theme", "Banner", "Branding", "Sharing"]],
+			["Inbox", ["Inbox"]],
+			["Settings", ["Account", "Email", "Spam protection", "Wallet pass", "Data"]],
+		]);
+		for (const item of NAV_ITEMS) expect(item.sections[0]?.href).toBe(item.href);
+	});
+
+	it("finds the destination and section of an address", () => {
+		expect(activeNavItem("/admin/links/social")?.label).toBe("Page");
+		expect(activeSection("/admin/links/social")?.label).toBe("Social links");
+		expect(activeSection("/admin/links")?.label).toBe("Blocks");
+		expect(activeNavItem("/admin/insights")).toBeUndefined();
+		// A made-up address inside Settings is not the Account page.
+		expect(activeNavItem("/admin/settings/nope")?.label).toBe("Settings");
+		expect(activeSection("/admin/settings/nope")).toBeUndefined();
+		for (const [pathname, label] of [
+			["/admin/links/profile/nope", "Page"],
+			["/admin/settings/email/nope", "Settings"],
+			["/admin/inbox/nope", "Inbox"],
+		] as const) {
+			expect(activeNavItem(pathname)?.label).toBe(label);
+			expect(activeSection(pathname)).toBeUndefined();
+		}
+		expect(isNavActive("/admin/links", "/admin/links-extra")).toBe(false);
+	});
+
+	it("titles each browser tab '{Section} · {Destination} · LinkDen'", () => {
+		// The editor's own layout adds "· LinkDen" to `default`.
+		expect(destinationMetadata("/admin/links").title).toEqual({
+			template: "%s · Page · LinkDen",
+			default: "Blocks · Page",
+		});
+		expect(destinationMetadata("/admin/inbox").title).toBe("Inbox");
+		expect(sectionMetadata("/admin/design/seo").title).toBe("Sharing");
+		expect(sectionMetadata("/admin/settings/integrations").title).toBe("Spam protection");
+	});
+});
+
+describe("phone tabs", () => {
+	it("shows all four destinations with their words, and no More menu", () => {
+		render(<BottomTabBar pathname="/admin/design/banner" unreadCount={2} />);
+		const links = screen.getAllByRole("link");
+		expect(links.map((link) => link.getAttribute("href"))).toEqual([
 			"/admin/links",
 			"/admin/design",
 			"/admin/inbox",
 			"/admin/settings",
 		]);
-		expect(activeNavItem("/admin/links/social")?.label).toBe("Profile page");
-		expect(activeNavItem("/admin/insights")).toBeUndefined();
-		expect(isNavActive("/admin/links", "/admin/links-extra")).toBe(false);
-		expect(new Set(NAV_ITEMS.map((item) => item.href)).size).toBe(NAV_ITEMS.length);
-	});
-
-	it("labels derived sub-tab crumbs like the SubTabs strips, acronyms included", () => {
-		// Design/Links layouts report no kicker, so the top bar reads the path segment.
-		expect(subTabLabel("seo")).toBe("SEO");
-		for (const [segment, label] of [
-			["banner", "Banner"],
-			["branding", "Branding"],
-			["profile", "Profile"],
-			["social", "Social"],
-			["two-words", "Two Words"],
-		]) {
-			expect(subTabLabel(segment)).toBe(label);
+		expect(screen.queryByRole("button")).toBeNull();
+		for (const link of links) {
+			expect(link.className).toContain("min-h-14");
+			expect(link.innerHTML).not.toContain("truncate");
+			expect(link.className).toContain("px-[4px] pt-[max(0px,1rem-16px)]");
 		}
+		// Above the icon as text grows, so it stays inside the Inbox tab.
+		const badge = screen.getByText("2").className;
+		expect(badge).toContain("-translate-x-1/2");
+		expect(badge).toContain("bottom-[calc(100%-max(3px,28px-1rem,22px-0.6875rem))]");
+		expect(badge).not.toContain("left-[28px]");
+		const design = screen.getByRole("link", { name: "Design" });
+		expect(design.getAttribute("aria-current")).toBe("page");
+		expect(design.className).toContain("font-semibold");
+		expect(screen.getByRole("link", { name: "Inbox, 2 unread" }).textContent).toContain("Inbox");
 	});
 
-	it("keeps compact mobile tabs and reaches Design and Settings through a keyboard menu", async () => {
-		render(<BottomTabBar pathname="/admin/design" unreadCount={2} />);
-		expect(screen.getByRole("link", { name: "Profile page" }).textContent).toContain("Profile");
-		expect(screen.getByRole("link", { name: "Inbox, 2 unread" }).getAttribute("href")).toBe(
-			"/admin/inbox",
-		);
-		expect(screen.getAllByRole("link")).toHaveLength(2);
-		const more = screen.getByRole("button", { name: "More navigation" });
-		expect(more.getAttribute("aria-current")).toBe("page");
-		more.focus();
-		fireEvent.keyDown(more, { key: "ArrowDown" });
-		const design = await screen.findByRole("menuitem", { name: "Design" });
-		expect(design.getAttribute("href")).toBe("/admin/design");
-		expect(design.getAttribute("aria-current")).toBe("page");
-		expect(screen.getByRole("menuitem", { name: "Settings" }).getAttribute("href")).toBe(
-			"/admin/settings",
-		);
+	it("leaves while the on-screen keyboard is open", () => {
+		render(<BottomTabBar pathname="/admin/links" unreadCount={0} />);
+		expect(screen.getByRole("navigation").className).toContain("in-data-keyboard:hidden");
 	});
 });

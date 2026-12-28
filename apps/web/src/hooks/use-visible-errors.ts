@@ -1,0 +1,122 @@
+"use client";
+
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
+
+export interface VisibleErrorsOptions {
+	/** Names whose value is blank right now: they wait for Save, not for blur. */
+	empty?: readonly string[];
+	/** The form. Focus never goes outside it. */
+	root?: RefObject<HTMLElement | null>;
+	/** Opens the group, tab or view that holds the field. Runs before focus moves. */
+	reveal?: (name: string) => void;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * Decides when a field's error shows: after the person leaves the field with a
+ * wrong value, or after a save attempt. From then on it follows each key.
+ *
+ * `errors` holds every current error, with its keys in form order.
+ */
+export function useVisibleErrors(
+	errors: Record<string, string | undefined>,
+	options: VisibleErrorsOptions = {},
+) {
+	/** Names that were wrong at the last save attempt. */
+	const [attempted, setAttempted] = useState(NONE);
+	const [touched, setTouched] = useState(NONE);
+	/** From a save attempt that found errors until none is left. */
+	const [isCounting, setIsCounting] = useState(false);
+	/** The field just left, until the next render says whether that made an error show. */
+	const [left, setLeft] = useState<{ name: string; label?: string } | null>(null);
+	const [announced, setAnnounced] = useState<{ name: string; text: string } | null>(null);
+	const [focus, setFocus] = useState<{ name: string } | null>(null);
+
+	const visibleErrors: Record<string, string> = {};
+	for (const [name, message] of Object.entries(errors)) {
+		if (!message) continue;
+		if (attempted.has(name) || (touched.has(name) && !options.empty?.includes(name))) {
+			visibleErrors[name] = message;
+		}
+	}
+
+	const visibleCount = Object.keys(visibleErrors).length;
+	// An error that comes back while typing is not a new attempt, so it brings no count.
+	if (isCounting && visibleCount === 0) setIsCounting(false);
+
+	const latest = useRef({ errors, options, visibleErrors });
+	useEffect(() => {
+		latest.current = { errors, options, visibleErrors };
+	});
+
+	// After the render that follows a blur, so a value the field tidied up on its
+	// way out is judged, not the one before it.
+	const leftMessage = left ? visibleErrors[left.name] : undefined;
+	const leftText = left?.label && leftMessage ? `${left.label}: ${leftMessage}` : leftMessage;
+	useEffect(() => {
+		if (!left) return;
+		setLeft(null);
+		if (leftText) setAnnounced({ name: left.name, text: leftText });
+	}, [left, leftText]);
+
+	const isAnnouncedFixed = announced !== null && !visibleErrors[announced.name];
+	useEffect(() => {
+		if (isAnnouncedFixed) setAnnounced(null);
+	}, [isAnnouncedFixed]);
+
+	// The field may only now be on screen, so wait for the render and one frame.
+	useEffect(() => {
+		if (!focus) return;
+		const frame = requestAnimationFrame(() => {
+			const { root } = latest.current.options;
+			const scope = root ? root.current : document;
+			if (scope) focusFirstInvalid(scope, focus.name);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [focus]);
+
+	/** Call when the person leaves a field. The label starts the spoken message. */
+	const touch = useCallback((name: string, label?: string) => {
+		const wasVisible = latest.current.visibleErrors[name] !== undefined;
+		setTouched((names) => (names.has(name) ? names : new Set(names).add(name)));
+		if (!wasVisible) setLeft({ name, label });
+	}, []);
+
+	/** Shows every error of `checked` and focuses the first. True when there is none. */
+	const check = useCallback((checked: Record<string, string | undefined>) => {
+		const names = Object.keys(checked).filter((name) => checked[name]);
+		setAttempted(names.length > 0 ? new Set(names) : NONE);
+		setIsCounting(names.length > 0);
+		setAnnounced(null);
+		setLeft(null);
+		const first = names[0];
+		if (first === undefined) return true;
+		latest.current.options.reveal?.(first);
+		setFocus({ name: first });
+		return false;
+	}, []);
+
+	const attempt = useCallback(() => check(latest.current.errors), [check]);
+
+	const clear = useCallback(() => {
+		setAttempted(NONE);
+		setIsCounting(false);
+		setTouched(NONE);
+		setAnnounced(null);
+		setLeft(null);
+	}, []);
+
+	return {
+		visibleErrors,
+		errorCount: isCounting ? visibleCount : 0,
+		// In the same render as the count this blur may raise, so the status line can tell.
+		blurError: leftText ?? (isAnnouncedFixed ? null : (announced?.text ?? null)),
+		touch,
+		attempt,
+		clear,
+		/** For `useSettingsForm`, whose `save` checks values that are not on screen yet. */
+		check,
+	};
+}

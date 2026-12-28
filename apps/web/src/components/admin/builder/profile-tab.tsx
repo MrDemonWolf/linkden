@@ -1,27 +1,23 @@
 "use client";
 
 import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Save, User } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import { z } from "zod";
-import { CharCount, FieldError } from "@/components/admin/field-feedback";
+import { useMemo, useRef } from "react";
+import { DesignForm, DesignLoading } from "@/components/admin/appearance/design-form";
 import { ImageUploadField } from "@/components/admin/image-upload-field";
-import { SectionHeader } from "@/components/admin/section-header";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { SectionCard } from "@/components/admin/section-header";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { fieldError } from "@/lib/validate";
-import { trpc } from "@/utils/trpc";
+import { useLiveChange } from "@/hooks/use-live-change";
+import { useSettingsForm } from "@/hooks/use-settings-form";
+import { authClient } from "@/lib/auth-client";
 
-// Same caps the server applies (it truncates silently past them).
+// The limits the server enforces.
 const NAME_MAX = SETTING_REGISTRY.profile_name?.maxLength ?? 50;
 const BIO_MAX = SETTING_REGISTRY.bio?.maxLength ?? 300;
-const nameSchema = z.string().max(NAME_MAX);
-const bioSchema = z.string().max(BIO_MAX);
+/** Counts as the server and the counter do, so most emoji are two. Zod's `max` takes them as one. */
+const lengthError = (text: string, max: number) =>
+	text.length > max ? `Shorten this to ${max} characters or fewer.` : undefined;
 
 export interface ProfileLive {
 	name: string;
@@ -29,153 +25,136 @@ export interface ProfileLive {
 	image: string | null;
 }
 
-interface ProfileTabProps {
-	onDirtyChange: (dirty: boolean) => void;
-	/** In-progress values for the live preview (`overrides.profile`); null once everything is saved. */
-	onLiveChange?: (profile: ProfileLive | null) => void;
+interface ProfileForm {
+	photo: string;
+	name: string;
+	bio: string;
 }
 
-export function ProfileTab({ onDirtyChange, onLiveChange }: ProfileTabProps) {
-	const qc = useQueryClient();
-	const settingsQuery = useQuery(trpc.settings.getAll.queryOptions());
-	const updateSettings = useMutation(trpc.settings.updateBulk.mutationOptions());
+const parse = (settings: Record<string, string>): ProfileForm => ({
+	photo: settings.avatar_url ?? "",
+	name: settings.profile_name ?? "",
+	bio: settings.bio ?? "",
+});
 
-	const [profileName, setProfileName] = useState("");
-	const [bio, setBio] = useState("");
-	const [avatarUrl, setAvatarUrl] = useState("");
+const serialize = ({ photo, name, bio }: ProfileForm) => [
+	{ key: "avatar_url" as const, value: photo },
+	{ key: "profile_name" as const, value: name },
+	{ key: "bio" as const, value: bio },
+];
 
-	const [savedProfileName, setSavedProfileName] = useState("");
-	const [savedBio, setSavedBio] = useState("");
-	const [savedAvatarUrl, setSavedAvatarUrl] = useState("");
+/** Only spaces is empty: a page with a blank name would show no name at all. */
+const orEmpty = (text: string) => (text.trim() ? text : "");
+const normalize = (form: ProfileForm): ProfileForm => ({
+	...form,
+	name: orEmpty(form.name),
+	bio: orEmpty(form.bio),
+});
 
-	// Latest committed values for the hydration effect (synced before it runs).
-	const latest = useRef({
-		profileName,
-		bio,
-		avatarUrl,
-		savedProfileName,
-		savedBio,
-		savedAvatarUrl,
-	});
-	useEffect(() => {
-		latest.current = { profileName, bio, avatarUrl, savedProfileName, savedBio, savedAvatarUrl };
-	});
+function validate({ name, bio }: ProfileForm): Record<string, string> {
+	const errors: Record<string, string> = {};
+	const nameError = lengthError(name, NAME_MAX);
+	const bioError = lengthError(bio, BIO_MAX);
+	if (nameError) errors.name = nameError;
+	if (bioError) errors.bio = bioError;
+	return errors;
+}
 
-	// Fresh data (the refetch after a save, a focus refetch) moves the saved
-	// baseline, and each field the admin hasn't edited; an unsaved edit stays.
-	useEffect(() => {
-		const s = settingsQuery.data;
-		if (!s) return;
-		const name = s.profile_name ?? "";
-		const b = s.bio ?? "";
-		const avatar = s.avatar_url ?? "";
-		const cur = latest.current;
-		if (cur.profileName === cur.savedProfileName) setProfileName(name);
-		if (cur.bio === cur.savedBio) setBio(b);
-		if (cur.avatarUrl === cur.savedAvatarUrl) setAvatarUrl(avatar);
-		setSavedProfileName(name);
-		setSavedBio(b);
-		setSavedAvatarUrl(avatar);
-	}, [settingsQuery.data]);
+export function ProfileTab({
+	onLiveChange,
+}: {
+	/** What is on screen now, for the live preview (`overrides.profile`). */
+	onLiveChange?: (profile: ProfileLive | null) => void;
+}) {
+	const root = useRef<HTMLFormElement>(null);
+	const form = useSettingsForm<ProfileForm>({ parse, serialize, normalize, validate, root });
+	const accountName = authClient.useSession().data?.user.name ?? "";
+	const { state, setState, touch, visibleErrors } = form;
 
-	const profileDirty =
-		profileName !== savedProfileName || bio !== savedBio || avatarUrl !== savedAvatarUrl;
+	const live = useMemo(
+		() =>
+			state && {
+				name: orEmpty(state.name) || accountName,
+				bio: orEmpty(state.bio) || null,
+				image: state.photo || null,
+			},
+		[state, accountName],
+	);
+	useLiveChange(live, onLiveChange);
 
-	useEffect(() => {
-		onDirtyChange(profileDirty);
-	}, [profileDirty, onDirtyChange]);
+	if (!state) {
+		return <DesignLoading name="profile" isError={form.isError} refetch={() => form.refetch()} />;
+	}
 
-	useEffect(() => {
-		onLiveChange?.(
-			profileDirty ? { name: profileName, bio: bio || null, image: avatarUrl || null } : null,
-		);
-		return () => onLiveChange?.(null);
-	}, [profileDirty, profileName, bio, avatarUrl, onLiveChange]);
-
-	const nameError = fieldError(nameSchema, profileName);
-	const bioError = fieldError(bioSchema, bio);
-	const hasErrors = !!(nameError || bioError);
-
-	const handleSaveProfile = async () => {
-		if (hasErrors) return;
-		const changes: Array<{ key: string; value: string }> = [];
-		if (profileName !== savedProfileName) changes.push({ key: "profile_name", value: profileName });
-		if (bio !== savedBio) changes.push({ key: "bio", value: bio });
-		if (avatarUrl !== savedAvatarUrl) changes.push({ key: "avatar_url", value: avatarUrl });
-
-		if (changes.length === 0) return;
-
-		try {
-			await updateSettings.mutateAsync(changes as Parameters<typeof updateSettings.mutateAsync>[0]);
-			await qc.invalidateQueries({ queryKey: trpc.settings.getAll.queryOptions().queryKey });
-			setSavedProfileName(profileName);
-			setSavedBio(bio);
-			setSavedAvatarUrl(avatarUrl);
-			toast.success("Profile updated");
-		} catch {
-			toast.error("Failed to save profile");
-		}
-	};
+	const update = (patch: Partial<ProfileForm>) =>
+		setState((current) => (current ? { ...current, ...patch } : current));
 
 	return (
-		<div className="space-y-4">
-			<Card>
-				<SectionHeader icon={User} title="Profile Info" variant="primary" />
-				<CardContent className="space-y-5">
+		<DesignForm
+			root={root}
+			bar={{
+				isDirty: form.isDirty,
+				isSaving: form.isSaving,
+				errorCount: form.errorCount,
+				saveError: form.saveError,
+				changedElsewhere: form.changedElsewhere,
+				announce: form.blurError,
+				onSave: form.save,
+				onDiscard: form.discard,
+			}}
+		>
+			<SectionCard title="Your profile">
+				<div className="space-y-5">
 					<ImageUploadField
-						label="Avatar"
-						value={avatarUrl}
+						id="profile-photo"
+						label="Photo"
+						hint="With no photo, your page shows your initials."
+						value={state.photo}
 						purpose="avatar"
-						onUploadComplete={(url) => setAvatarUrl(url)}
 						aspectRatio="square"
+						onUploadComplete={(photo) => update({ photo })}
 					/>
-
-					<div className="space-y-1.5">
-						<Label htmlFor="profileName" className="text-sm font-medium">
-							Display Name
-						</Label>
-						<Input
-							id="profileName"
-							value={profileName}
-							onChange={(e) => setProfileName(e.target.value)}
-							placeholder="Your name"
-							aria-invalid={!!nameError}
-							aria-describedby={nameError ? "profileName-error" : undefined}
-						/>
-						<CharCount value={profileName} max={NAME_MAX} />
-						<FieldError id="profileName-error" error={nameError} />
-					</div>
-
-					<div className="space-y-1.5">
-						<Label htmlFor="bio" className="text-sm font-medium">
-							Bio
-						</Label>
-						<Textarea
-							id="bio"
-							value={bio}
-							onChange={(e) => setBio(e.target.value)}
-							placeholder="Tell visitors about yourself..."
-							rows={3}
-							aria-invalid={!!bioError}
-							aria-describedby={bioError ? "bio-error" : undefined}
-						/>
-						<CharCount value={bio} max={BIO_MAX} />
-						<FieldError id="bio-error" error={bioError} />
-					</div>
-
-					{profileDirty && (
-						<Button
-							size="sm"
-							onClick={handleSaveProfile}
-							disabled={updateSettings.isPending || hasErrors}
-							className="w-full"
-						>
-							<Save className="mr-1.5 h-3.5 w-3.5" />
-							{updateSettings.isPending ? "Saving..." : "Save Profile"}
-						</Button>
-					)}
-				</CardContent>
-			</Card>
-		</div>
+					<FormField
+						id="profile-name"
+						label="Name"
+						hint={`Up to ${NAME_MAX} characters. If you leave this empty, your page shows your account name.`}
+						error={visibleErrors.name}
+						counter={{ value: state.name, max: NAME_MAX }}
+						onBlur={() => touch("name", "Name")}
+					>
+						{(control) => (
+							<Input
+								{...control}
+								name="name"
+								autoComplete="name"
+								dir="auto"
+								value={state.name}
+								onChange={(e) => update({ name: e.target.value })}
+							/>
+						)}
+					</FormField>
+					<FormField
+						id="profile-bio"
+						label="Bio"
+						hint={`Up to ${BIO_MAX} characters.`}
+						error={visibleErrors.bio}
+						counter={{ value: state.bio, max: BIO_MAX }}
+						onBlur={() => touch("bio", "Bio")}
+					>
+						{(control) => (
+							<Textarea
+								{...control}
+								name="bio"
+								rows={3}
+								dir="auto"
+								placeholder="Designer and illustrator in Leeds"
+								value={state.bio}
+								onChange={(e) => update({ bio: e.target.value })}
+							/>
+						)}
+					</FormField>
+				</div>
+			</SectionCard>
+		</DesignForm>
 	);
 }

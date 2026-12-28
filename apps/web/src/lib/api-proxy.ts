@@ -22,6 +22,7 @@ const HOP_HEADERS = [
 	"transfer-encoding",
 	"upgrade",
 ];
+// Keep in step with packages/auth/src/dev-login.ts.
 const LOOPBACK_IPS = new Set(["127.0.0.1", "::1", "[::1]", "::ffff:127.0.0.1"]);
 const PROXY_HOP = "x-linkden-api-proxy";
 
@@ -52,18 +53,21 @@ function localTarget(request: Request): URL | null {
 	if (request.headers.has("cf-ray") || request.headers.has("forwarded")) return null;
 	for (const name of ["cf-connecting-ip", "x-forwarded-for", "x-real-ip"]) {
 		const value = request.headers.get(name);
-		if (value && !value.split(",").every((ip) => LOOPBACK_IPS.has(ip.trim()))) return null;
+		if (value !== null && !value.split(",").every((ip) => LOOPBACK_IPS.has(ip.trim()))) return null;
 	}
 	const forwardedHost = request.headers.get("x-forwarded-host");
 	if (
-		forwardedHost &&
+		forwardedHost !== null &&
 		!forwardedHost
 			.split(",")
 			.every((value) => sameLocalPort(localHttpOrigin(`http://${value.trim()}`), incoming))
 	)
 		return null;
 	const forwardedProto = request.headers.get("x-forwarded-proto");
-	if (forwardedProto && !forwardedProto.split(",").every((value) => value.trim() === "http"))
+	if (
+		forwardedProto !== null &&
+		!forwardedProto.split(",").every((value) => value.trim() === "http")
+	)
 		return null;
 	return target;
 }
@@ -116,10 +120,12 @@ export async function proxyApiRequest(request: Request): Promise<Response> {
 		return response;
 	}
 	if (request.headers.has(PROXY_HOP)) return failure("API proxy loop prevented", 508);
-	// A Connection nomination must not erase the upstream's CSRF/auth evidence.
+	// A Connection nomination must not erase the upstream's CSRF/auth evidence, and
+	// Headers.delete throws on one that is not a header name.
 	if (
 		connectionHeaders(request.headers).some(
 			(name) =>
+				!/^[!#$%&'*+.^_`|~0-9a-z-]+$/.test(name) ||
 				["origin", "referer", "cookie", "authorization"].includes(name) ||
 				name.startsWith("sec-fetch-"),
 		)

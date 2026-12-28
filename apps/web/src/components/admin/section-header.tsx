@@ -5,80 +5,60 @@ import { SectionRule } from "@/components/ui/section-rule";
 import { cn } from "@/lib/utils";
 
 interface SectionHeaderProps {
-	icon: LucideIcon;
+	icon?: LucideIcon;
 	title: string;
+	/** One line under the title. */
+	description?: string;
+	/** A button or badge at the right. */
+	action?: React.ReactNode;
 	count?: number;
+	/** @deprecated Every count looks the same. */
 	variant?: "primary" | "muted";
 }
 
-export function SectionHeader({ icon: Icon, title, count, variant = "muted" }: SectionHeaderProps) {
+/** Heading only, for cards that lay out their own content. Looks the same as `SectionCard`'s. */
+export function SectionHeader({
+	icon: Icon,
+	title,
+	description,
+	action,
+	count,
+}: SectionHeaderProps) {
 	return (
 		<CardHeader>
-			<CardTitle className="flex items-center gap-2 text-base text-foreground">
-				<span
-					className={cn(
-						"flex size-7 items-center justify-center rounded-md",
-						variant === "primary" ? "bg-primary/10 ring-1 ring-primary/20" : "bg-muted/80",
-					)}
-				>
-					<Icon
-						className={cn(
-							"size-4",
-							variant === "primary" ? "text-primary" : "text-muted-foreground",
-						)}
-						aria-hidden="true"
-					/>
-				</span>
-				{title}
-				{count !== undefined &&
-					(variant === "primary" ? (
-						<Badge variant="outline" className="ml-1 text-micro border-primary/30 text-primary">
-							{count}
-						</Badge>
-					) : (
-						<span className="text-xs font-normal text-muted-foreground">({count})</span>
-					))}
-			</CardTitle>
+			<div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+				<div className="min-w-0 flex-1 basis-48 space-y-1">
+					<div className="flex min-w-0 items-center gap-2">
+						<CardTitle className="flex min-w-0 items-center gap-2">
+							{Icon && (
+								<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+							)}
+							<span className="min-w-0 wrap-anywhere">{title}</span>
+						</CardTitle>
+						{count ? <Badge>{count}</Badge> : null}
+					</div>
+					{description && <p className="text-helper text-muted-foreground">{description}</p>}
+				</div>
+				{action && <div className="shrink-0">{action}</div>}
+			</div>
 		</CardHeader>
 	);
 }
 
 interface SectionCardProps {
-	icon: LucideIcon;
+	icon?: LucideIcon;
 	title: string;
 	description?: string;
+	action?: React.ReactNode;
 	children: React.ReactNode;
 	className?: string;
 }
 
-/**
- * Canonical section container for the admin forms: a Card with an icon-accented
- * header row followed by its content. The icon accent uses the `--primary` token
- * (never a hardcoded colour) so it tracks the Midnight Studio brand and passes
- * contrast in both light and dark. Replaces the ad-hoc blue-500 header blocks
- * previously copy-pasted across the Settings and Wallet pages.
- */
-export function SectionCard({
-	icon: Icon,
-	title,
-	description,
-	children,
-	className,
-}: SectionCardProps) {
+/** Shared form section: a quiet heading and aligned content gutters. */
+export function SectionCard({ children, className, ...header }: SectionCardProps) {
 	return (
 		<Card className={className}>
-			{/* CardHeader owns the header band, so its padding tracks the Card's own
-			    (the old `-mx-6 px-6` row was hand-tuned to a gutter Card no longer
-			    uses, which pushed the title 8px out of line with the body). */}
-			<CardHeader className="flex flex-row items-start gap-3 border-b border-border/50">
-				<div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary ring-1 ring-primary/20">
-					<Icon className="size-4" aria-hidden="true" />
-				</div>
-				<div className="min-w-0">
-					<CardTitle className="font-semibold">{title}</CardTitle>
-					{description && <p className="mt-0.5 text-micro text-muted-foreground">{description}</p>}
-				</div>
-			</CardHeader>
+			<SectionHeader {...header} />
 			<CardContent>{children}</CardContent>
 		</Card>
 	);
@@ -96,7 +76,7 @@ export function SectionLabel({
 	className?: string;
 }) {
 	return (
-		<SectionRule as="h3" className={cn("text-sm", className)}>
+		<SectionRule as="h3" className={cn("text-ui", className)}>
 			{children}
 		</SectionRule>
 	);

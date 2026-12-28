@@ -1,7 +1,9 @@
+import { MAX_UPLOAD_BYTES } from "@linkden/validators/uploads";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { hasSessionCookie } from "@/lib/admin-routes";
+import { familyCoverage, supportedName, supportedText } from "@/lib/og-glyphs";
 import {
 	canonicalOgSearch,
 	normalizeOgAvatar,
@@ -9,9 +11,10 @@ import {
 	type OgContent,
 	ogAllowedOrigins,
 	ogContentFromPage,
+	ogDrawsAvatar,
 	ogRateLimitKey,
 } from "@/lib/og-params";
-import { OG_IMAGE_SIZE, renderOgTemplate } from "@/lib/og-template";
+import { loadOgFonts, OG_IMAGE_SIZE, renderOgTemplate } from "@/lib/og-template";
 import { getPublicPage } from "@/lib/public-page";
 import { apiFetch } from "@/lib/server-api";
 
@@ -71,26 +74,69 @@ function waitUntil(promise: Promise<unknown>) {
 	}
 }
 
-const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
-
 /**
  * The avatar as a data: URL, read through the API service binding. Satori
  * would otherwise fetch the /api/images URL itself, and a Worker's fetch to its
  * own zone skips the zone's Routes (lib/server-api.ts) — it would hit this web
- * worker, not the API. "" (initials fallback) on any failure or a format the
- * renderer can't decode (it has no WebP support).
+ * worker, not the API. An empty `src` (initials fallback) on any failure or a
+ * format the renderer can't decode (it has no WebP support). `retry` marks a
+ * failure that may pass, so its card is not kept.
  */
-async function avatarDataUrl(src: string): Promise<string> {
-	if (!src) return "";
+async function avatarDataUrl(src: string): Promise<{ src: string; retry: boolean }> {
+	if (!src) return { src: "", retry: false };
 	try {
 		const res = await apiFetch(new URL(src).pathname);
 		const type = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
-		if (!res.ok || !/^image\/(png|jpeg|gif)$/.test(type)) return "";
+		if (!res.ok || !/^image\/(png|jpeg|gif)$/.test(type))
+			return { src: "", retry: res.status === 429 || res.status >= 500 };
 		const bytes = await res.arrayBuffer();
-		if (bytes.byteLength > AVATAR_MAX_BYTES) return "";
-		return `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+		if (bytes.byteLength > MAX_UPLOAD_BYTES) return { src: "", retry: false };
+		return {
+			src: `data:${type};base64,${Buffer.from(bytes).toString("base64")}`,
+			retry: false,
+		};
 	} catch {
-		return "";
+		return { src: "", retry: true };
+	}
+}
+
+type OgFonts = Awaited<ReturnType<typeof loadOgFonts>>;
+let ogFonts: OgFonts | undefined;
+let ogFaces: ReadonlySet<number>[] | undefined;
+
+/**
+ * The card fonts, read from the Worker's static assets (public/og-fonts) so they
+ * add nothing to the Worker script. Kept per isolate: Satori caches its parsed
+ * fonts against this array. `undefined` on any failure, and the renderer then
+ * uses its bundled Geist face. The next render tries again.
+ *
+ * Development reads them from disk instead (`next dev` runs in apps/web): under
+ * `bun dev` the ASSETS binding exists but serves an old or missing build, and the
+ * request's own origin is wrong behind an HTTPS tunnel.
+ */
+async function cardFonts(): Promise<OgFonts | undefined> {
+	if (ogFonts) return ogFonts;
+	try {
+		if (process.env.NODE_ENV === "development") {
+			const { readFile } = await import("node:fs/promises");
+			// The comment keeps the bundler from tracing the whole project into the build.
+			const folder = `${/* turbopackIgnore: true */ process.cwd()}/public/og-fonts`;
+			ogFonts = await loadOgFonts(
+				async (file) => new Uint8Array(await readFile(`${folder}/${file}`)).buffer,
+			);
+			return ogFonts;
+		}
+		const assets: { fetch(url: string): Promise<Response> } | undefined =
+			getCloudflareContext().env.ASSETS;
+		ogFonts = await loadOgFonts(async (file) => {
+			const res = await assets?.fetch(`https://assets.local/og-fonts/${file}`);
+			if (!res?.ok) throw new Error(`Share image font unavailable: ${file}`);
+			return res.arrayBuffer();
+		});
+		return ogFonts;
+	} catch (error) {
+		console.error("Share image fonts could not be loaded; using the bundled face.", error);
+		return undefined;
 	}
 }
 
@@ -100,14 +146,13 @@ export async function GET(req: NextRequest) {
 	// The avatar is fetched by the image renderer, so an arbitrary URL would turn
 	// this route into an open image proxy (and an SSRF vector). Only images this
 	// deployment serves are allowed (same-origin, the API or the site origin);
-	// everything else renders the initials fallback. Only the profile template
-	// draws it, so it is not part of any other template's canonical URL.
+	// everything else renders the initials fallback. Only templates that draw it
+	// have it in their canonical URL.
 	const allowedOrigins = ogAllowedOrigins(origin);
 	const params = normalizeOgParams(searchParams);
-	const avatar =
-		params.template === "profile"
-			? normalizeOgAvatar(searchParams.get("avatar"), origin, allowedOrigins)
-			: "";
+	const avatar = ogDrawsAvatar(params.template)
+		? normalizeOgAvatar(searchParams.get("avatar"), origin, allowedOrigins)
+		: "";
 	const canonicalSearch = canonicalOgSearch(params, avatar);
 	if (searchParams.toString() !== canonicalSearch) {
 		const canonicalUrl = new URL(req.nextUrl);
@@ -147,11 +192,23 @@ export async function GET(req: NextRequest) {
 		if (!page) cacheable = false;
 		content = ogContentFromPage(page, params.template, origin, allowedOrigins);
 	}
-	const avatarSrc = await avatarDataUrl(content.avatar);
+	const [avatarImage, fonts] = await Promise.all([avatarDataUrl(content.avatar), cardFonts()]);
+	// A card in the fallback face, or missing its avatar for now, must not be kept for a week.
+	if (!fonts || avatarImage.retry) cacheable = false;
 
-	const element = renderOgTemplate(content.params, avatarSrc);
+	// The renderer would send unsupported text to third parties (lib/og-glyphs.ts). Only
+	// the drawn copy is filtered: the URL and the cache key keep the stored text. A name
+	// with nothing left to draw becomes the site address.
+	if (fonts) ogFaces ??= familyCoverage(fonts);
+	const faces = fonts && ogFaces;
+	const drawn = {
+		...content.params,
+		name: supportedName(content.params.name, faces) || req.nextUrl.hostname,
+		bio: supportedText(content.params.bio, faces),
+	};
+	const element = renderOgTemplate(drawn, avatarImage.src);
 
-	const response = new ImageResponse(element, OG_IMAGE_SIZE);
+	const response = new ImageResponse(element, { ...OG_IMAGE_SIZE, ...(fonts && { fonts }) });
 
 	if (!cacheable) {
 		response.headers.set("Cache-Control", "private, no-store");

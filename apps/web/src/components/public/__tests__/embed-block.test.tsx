@@ -1,8 +1,9 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CONSENT_VERSION } from "../consent-banner";
-import { EmbedBlock } from "../embed-block";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { allowSlowImports } from "./page-fixture";
 
+allowSlowImports();
 const block = {
 	id: "e1",
 	title: "My clip",
@@ -10,53 +11,161 @@ const block = {
 	embedUrl: "https://player.example.com/embed/1",
 };
 
-const iframe = () => document.querySelector("iframe");
+const frames = () => document.querySelectorAll("iframe");
+const grant = (functional: boolean, v = 3) =>
+	localStorage.setItem("linkden-consent", JSON.stringify({ functional, v, ts: Date.now() }));
 
-describe("EmbedBlock consent gate", () => {
-	beforeEach(() => localStorage.clear());
-	afterEach(cleanup);
+// The last answer on a page is kept in memory, so each test gets its own page.
+let EmbedBlock: typeof import("../embed-block").EmbedBlock;
+let saveConsent: typeof import("../consent-store").saveConsent;
+beforeEach(async () => {
+	localStorage.clear();
+	vi.resetModules();
+	({ EmbedBlock } = await import("../embed-block"));
+	({ saveConsent } = await import("../consent-store"));
+});
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+});
 
-	it("shows a click-to-load facade instead of contacting the provider", () => {
-		render(<EmbedBlock block={block} config={{}} colorMode="light" consentRequired />);
-		expect(iframe()).toBeNull();
-		expect(screen.getByText(/player\.example\.com/)).toBeTruthy();
+const gated = { config: {}, gated: true, consentStored: true };
+const load = () => screen.getAllByRole("button", { name: "Load embed" });
 
-		fireEvent.click(screen.getByRole("button", { name: /load/i }));
-		expect(iframe()?.getAttribute("src")).toBe(block.embedUrl);
+describe("EmbedBlock", () => {
+	it("shows the notice instead of contacting the provider, until Load", () => {
+		render(<EmbedBlock block={block} {...gated} />);
+		expect(frames()).toHaveLength(0);
+		expect(screen.getByText(/loads from player\.example\.com, which receives/)).toBeTruthy();
+		fireEvent.click(load()[0]!);
+		expect(frames()[0]).toHaveAttribute("src", block.embedUrl);
+		expect(frames()[0]?.parentElement).toHaveClass("aspect-video");
+		// The notice stays, unseen and unreachable, so the box keeps its height.
+		expect(screen.queryByRole("button", { name: "Load embed" })).toBeNull();
+		expect(screen.getByText(/which receives/)).not.toBeVisible();
+		// The box around the player has focus and its name.
+		expect(screen.getByRole("group", { name: "My clip" })).toHaveFocus();
 	});
+
+	it.each(["constructor", "__proto__", "toString"])(
+		"a stored type %s that is no service has no name",
+		(embedType) => {
+			render(<EmbedBlock block={{ ...block, embedType }} {...gated} />);
+			expect(load()).toHaveLength(1);
+		},
+	);
 
 	it("loads straight away when the visitor allowed embedded media", () => {
-		localStorage.setItem(
-			"linkden-consent",
-			JSON.stringify({ functional: true, v: CONSENT_VERSION, ts: Date.now() }),
-		);
-		render(<EmbedBlock block={block} config={{}} colorMode="light" consentRequired />);
-		expect(iframe()).not.toBeNull();
+		grant(true);
+		render(<EmbedBlock block={block} {...gated} />);
+		expect(frames()).toHaveLength(1);
 	});
 
-	it("loads once the visitor grants it in the banner", () => {
-		render(<EmbedBlock block={block} config={{}} colorMode="light" consentRequired />);
-		act(() => {
-			window.dispatchEvent(
-				new CustomEvent("linkden:consent", {
-					detail: { essential: true, analytics: false, marketing: false, functional: true },
-				}),
+	it("loads once the visitor grants it in the banner, and not after a no", () => {
+		render(<EmbedBlock block={block} {...gated} />);
+		act(() => saveConsent({ functional: false }));
+		expect(frames()).toHaveLength(0);
+		act(() => saveConsent({ functional: true }));
+		expect(frames()).toHaveLength(1);
+	});
+
+	it("with the banner off, the player is in the server's HTML", () => {
+		render(<EmbedBlock block={block} {...gated} gated={false} />);
+		expect(frames()).toHaveLength(1);
+		// YouTube refuses players whose page hides the Referer.
+		expect(frames()[0]).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+		// No forms, no pop-ups, no leading this page elsewhere.
+		expect(frames()[0]).toHaveAttribute("sandbox", "allow-scripts allow-same-origin");
+		expect(renderToStaticMarkup(<EmbedBlock block={block} {...gated} gated={false} />)).toContain(
+			"<iframe",
+		);
+	});
+
+	it("turns the address someone copied into the player's own", () => {
+		const player = (embedType: string, embedUrl: string) =>
+			new DOMParser()
+				.parseFromString(
+					renderToStaticMarkup(
+						<EmbedBlock block={{ ...block, embedType, embedUrl }} {...gated} gated={false} />,
+					),
+					"text/html",
+				)
+				.querySelector("iframe")
+				?.getAttribute("src");
+		expect(player("youtube", "https://youtu.be/Ex4mpleVid0?si=abc")).toContain(
+			"/embed/Ex4mpleVid0",
+		);
+		expect(player("youtube", "javascript:alert(1)")).toBeUndefined();
+	});
+
+	it.each([true, false])("the preview shows only a placeholder (banner %s)", (on) => {
+		grant(true);
+		const { container } = render(<EmbedBlock block={block} {...gated} gated={on} isPreview />);
+		expect(container.querySelector("iframe, button, a, noscript")).toBeNull();
+		expect(screen.getByText("Embed")).toBeTruthy();
+	});
+
+	it("without JavaScript, links to the address beside the hidden card", () => {
+		const dom = (title: string | null) =>
+			new DOMParser().parseFromString(
+				renderToStaticMarkup(<EmbedBlock block={{ ...block, title }} {...gated} />),
+				"text/html",
 			);
-		});
-		expect(iframe()).not.toBeNull();
+		const link = dom("My clip").querySelector("noscript a");
+		expect(link?.getAttribute("href")).toBe(block.embedUrl);
+		expect(link?.textContent).toBe("My clip (opens in new tab)");
+		expect(link?.classList).toContain("min-h-11");
+		expect(link?.querySelector("span")?.dir).toBe("auto");
+		expect(link?.closest("[data-ld-needs-js]")).toBeNull();
+		const bare = dom(null).querySelector("noscript a");
+		expect(bare?.textContent).toBe(`${block.embedUrl} (opens in new tab)`);
+		expect(bare?.querySelector("span")?.dir).toBe("ltr");
+	});
+});
+
+describe("EmbedGate", () => {
+	it("ignores a saved grant when the banner does not offer the choice", () => {
+		grant(true);
+		render(<EmbedBlock block={block} {...gated} consentStored={false} />);
+		expect(frames()).toHaveLength(0);
+		fireEvent.click(load()[0]!);
+		expect(frames()).toHaveLength(1);
 	});
 
-	it("stays gated after 'Essential only'", () => {
-		localStorage.setItem(
-			"linkden-consent",
-			JSON.stringify({ functional: false, v: CONSENT_VERSION, ts: Date.now() }),
+	it("'Essential only' closes every embed, also when it can't be stored", async () => {
+		grant(true);
+		const view = render(
+			<>
+				<EmbedBlock block={block} {...gated} />
+				<EmbedBlock block={{ ...block, id: "e2" }} {...gated} />
+			</>,
 		);
-		render(<EmbedBlock block={block} config={{}} colorMode="light" consentRequired />);
-		expect(iframe()).toBeNull();
+		expect(frames()).toHaveLength(2);
+		vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+			throw new DOMException("full", "QuotaExceededError");
+		});
+		act(() => saveConsent({ functional: false }));
+		expect(frames()).toHaveLength(0);
+		expect(localStorage.getItem("linkden-consent")).toBeNull();
+		view.unmount();
+		render(<EmbedBlock block={{ ...block, id: "e3" }} {...gated} />);
+		await waitFor(() => expect(load()).toHaveLength(1));
+		expect(frames()).toHaveLength(0);
 	});
 
-	it("has no gate when the consent banner is off", () => {
-		render(<EmbedBlock block={block} config={{}} colorMode="light" consentRequired={false} />);
-		expect(iframe()).not.toBeNull();
+	it("Load opens one embed; a later no closes it too", () => {
+		render(
+			<>
+				<EmbedBlock block={block} {...gated} />
+				<EmbedBlock block={{ ...block, id: "e2" }} {...gated} />
+			</>,
+		);
+		fireEvent.click(load()[0]!);
+		expect(frames()).toHaveLength(1);
+		act(() => saveConsent({ functional: true }));
+		expect(frames()).toHaveLength(2);
+		act(() => saveConsent({ functional: false }));
+		expect(frames()).toHaveLength(0);
+		expect(load()).toHaveLength(2);
 	});
 });

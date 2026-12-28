@@ -1,77 +1,121 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { flattenPages, INBOX_PAGE_SIZE, pageHasMore } from "../inbox-pages";
-import { useInboxSelection } from "../use-inbox-selection";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type Row = { id: string; isRead: boolean; name: string };
+vi.mock("next/navigation", () => ({
+	useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 
-const unread: Row = { id: "a", isRead: false, name: "Ada" };
-const read: Row = { id: "b", isRead: true, name: "Bo" };
+import { isOnePane, useInboxAddress, useInboxSelection } from "../use-inbox-selection";
 
-describe("useInboxSelection", () => {
-	afterEach(cleanup);
+const setPanes = (count: 1 | 2) =>
+	vi.stubGlobal("matchMedia", () => ({
+		matches: count === 2,
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+	}));
 
-	it("marks an unread message read exactly once per open, never on re-render", () => {
-		const onAutoMarkRead = vi.fn();
-		const { result, rerender } = renderHook(({ rows }) => useInboxSelection(rows, onAutoMarkRead), {
-			initialProps: { rows: [unread, read] },
-		});
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
 
-		act(() => result.current.select("a"));
-		expect(onAutoMarkRead).toHaveBeenCalledTimes(1);
-		expect(onAutoMarkRead).toHaveBeenCalledWith("a");
+describe("useInboxAddress", () => {
+	beforeEach(() => window.history.replaceState(null, "", "/admin/inbox?filter=unread"));
 
-		// Stale list (refetch not back yet) and repeated renders don't re-fire it.
-		rerender({ rows: [unread, read] });
-		rerender({ rows: [{ ...unread }, read] });
-		expect(onAutoMarkRead).toHaveBeenCalledTimes(1);
+	it("adds a step with one pane, so Back is the list, and keeps the filter", () => {
+		setPanes(1);
+		const push = vi.spyOn(window.history, "pushState");
+		const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+		const { result, rerender } = renderHook(() => useInboxAddress());
+		result.current.open("a");
+		expect(push).toHaveBeenCalledOnce();
+		expect(window.location.search).toBe("?filter=unread&message=a");
+		rerender();
+		result.current.close();
+		expect(back).toHaveBeenCalledOnce();
 	});
 
-	it("does not auto-mark an already-read message", () => {
-		const onAutoMarkRead = vi.fn();
-		const { result } = renderHook(() => useInboxSelection([unread, read], onAutoMarkRead));
-		act(() => result.current.select("b"));
-		expect(onAutoMarkRead).not.toHaveBeenCalled();
-		expect(result.current.selected?.id).toBe("b");
+	it("replaces the address of a message that was opened first", () => {
+		setPanes(1);
+		window.history.replaceState(null, "", "/admin/inbox?message=a");
+		const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+		const { result } = renderHook(() => useInboxAddress());
+		result.current.close();
+		expect(back).not.toHaveBeenCalled();
+		expect(window.location.search).toBe("");
 	});
 
-	it("leaves an explicit 'Mark as unread' alone", () => {
-		const onAutoMarkRead = vi.fn();
-		const { result, rerender } = renderHook(({ rows }) => useInboxSelection(rows, onAutoMarkRead), {
-			initialProps: { rows: [unread] },
-		});
-		act(() => result.current.select("a"));
-		rerender({ rows: [{ ...unread, isRead: true }] });
-		// Admin marks it unread again; the refetched row comes back unread.
-		act(() => result.current.setPinnedRead("a", false));
-		rerender({ rows: [{ ...unread, isRead: false }] });
-		expect(onAutoMarkRead).toHaveBeenCalledTimes(1);
-		expect(result.current.selected?.isRead).toBe(false);
+	it("adds no step beside the list", () => {
+		setPanes(2);
+		const steps = window.history.length;
+		const { result, rerender } = renderHook(() => useInboxAddress());
+		result.current.open("a");
+		rerender();
+		result.current.open("b");
+		expect(window.history.length).toBe(steps);
+		expect(window.location.search).toBe("?filter=unread&message=b");
 	});
 
-	it("keeps the open message visible when the Unread filter drops it", () => {
-		const { result, rerender } = renderHook(({ rows }) => useInboxSelection(rows, vi.fn()), {
-			initialProps: { rows: [unread] as Row[] },
-		});
-		act(() => result.current.select("a"));
-		// The refetched Unread list no longer contains the now-read message.
-		rerender({ rows: [] });
-		expect(result.current.selected).toMatchObject({ id: "a", isRead: true, name: "Ada" });
+	it("counts panes in rem, as the layout does, so larger text in the browser changes both", () => {
+		vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 1024px)" }));
+		expect(isOnePane()).toBe(true);
+		const steps = window.history.length;
+		const { result } = renderHook(() => useInboxAddress());
+		result.current.open("a");
+		expect(window.history.length).toBe(steps + 1);
+	});
 
-		act(() => result.current.clear());
-		expect(result.current.selected).toBeNull();
+	it("closes the message when a filter changes", () => {
+		setPanes(2);
+		window.history.replaceState(null, "", "/admin/inbox?message=a&form=x");
+		const { result } = renderHook(() => useInboxAddress());
+		result.current.setFilters({ filter: "read" });
+		expect(window.location.search).toBe("?form=x&filter=read");
 	});
 });
 
-describe("inbox pages", () => {
-	it("flattens offset pages and drops rows duplicated by a shifted offset", () => {
-		const rows = flattenPages([[unread, read], undefined, [read, { ...unread, id: "c" }]]);
-		expect(rows.map((r) => r.id)).toEqual(["a", "b", "c"]);
+describe("useInboxSelection", () => {
+	it("counts only loaded rows, in the order of the list", () => {
+		const { result, rerender } = renderHook(({ ids }) => useInboxSelection(ids), {
+			initialProps: { ids: ["a", "b", "c"] },
+		});
+		act(() => result.current.start());
+		act(() => result.current.toggle("c", true));
+		act(() => result.current.toggle("a", true));
+		expect(result.current.checkedIds).toEqual(["a", "c"]);
+		expect(result.current).toMatchObject({ isAll: false, isSome: true });
+		rerender({ ids: ["a", "b"] });
+		expect(result.current.checkedIds).toEqual(["a"]);
+		// It left the list, so it left the selection for good.
+		rerender({ ids: ["a", "b", "c"] });
+		expect(result.current.checkedIds).toEqual(["a"]);
+		expect(result.current.isChecked("c")).toBe(false);
 	});
 
-	it("offers older messages only after a full page", () => {
-		expect(pageHasMore(undefined)).toBe(false);
-		expect(pageHasMore(new Array(INBOX_PAGE_SIZE - 1).fill(0))).toBe(false);
-		expect(pageHasMore(new Array(INBOX_PAGE_SIZE).fill(0))).toBe(true);
+	it("leaves the next selection alone when an answer from before Done arrives", () => {
+		const ids = ["a", "b"];
+		const { result } = renderHook(() => useInboxSelection(ids));
+		const session = result.current.session();
+		act(() => result.current.stop());
+		act(() => result.current.toggle("a", true));
+		act(() => result.current.drop(["a"], session));
+		expect(result.current.checkedIds).toEqual(["a"]);
+	});
+
+	it("selects all, then none, drops what is done, and forgets on Done", () => {
+		const ids = ["a", "b"];
+		const { result } = renderHook(() => useInboxSelection(ids));
+		act(() => result.current.start());
+		act(() => result.current.toggleAll());
+		expect(result.current).toMatchObject({ isAll: true, isSome: false });
+		act(() => result.current.drop(["a"], result.current.session()));
+		expect(result.current.checkedIds).toEqual(["b"]);
+		act(() => result.current.toggleAll());
+		act(() => result.current.toggleAll());
+		expect(result.current.checkedIds).toEqual([]);
+		act(() => result.current.toggle("a", true));
+		act(() => result.current.stop());
+		expect(result.current).toMatchObject({ isSelecting: false, checkedIds: [] });
 	});
 });

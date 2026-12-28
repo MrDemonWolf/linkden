@@ -1,3 +1,4 @@
+import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
 import { describe, expect, it } from "vitest";
 import {
 	hasBalancedBraces,
@@ -14,8 +15,10 @@ describe("liveCustomCss", () => {
 		expect(liveCustomCss("a{}</style><script>x</script>")).not.toMatch(/<\/style/i);
 	});
 
-	it("caps the size", () => {
-		expect(liveCustomCss("a".repeat(30_000))).toHaveLength(20_000);
+	it("caps the size at the limit the setting is saved with", () => {
+		const limit = SETTING_REGISTRY.custom_css.maxLength ?? 0;
+		expect(limit).toBeGreaterThan(0);
+		expect(liveCustomCss("a".repeat(limit + 1))).toHaveLength(limit);
 	});
 });
 

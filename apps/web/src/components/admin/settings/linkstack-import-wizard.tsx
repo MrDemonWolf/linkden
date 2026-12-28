@@ -1,12 +1,14 @@
 "use client";
 
 import { Checkbox } from "@linkden/ui";
+import { themePresets } from "@linkden/ui/themes";
 import { MAX_BLOCKS } from "@linkden/validators/blocks";
+import { isLinkStackExport } from "@linkden/validators/linkstack";
 import { themePresetFromName } from "@linkden/validators/settings-registry";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, CheckCircle2, FileJson, Upload } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
+import { CircleAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ConfirmProgress } from "@/components/admin/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -15,342 +17,461 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	useBusyLock,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { useSaveEffect } from "@/hooks/use-save-effect";
+import { notify } from "@/lib/notify";
 import { trpc } from "@/utils/trpc";
+import { dataWrite, FileButton } from "./data-section";
 import {
-	isLinkStackExport,
+	BIO_MAX,
+	NAME_MAX,
 	type PreparedLinkStackImport,
 	prepareLinkStackImport,
 } from "./linkstack-payload";
 import { mutationErrorMessage } from "./mutation-error";
 
-type WizardStep = "upload" | "options" | "importing" | "done";
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
-interface ImportStats {
-	linksImported: number;
-	settingsUpdated: boolean;
+const WRONG_FILE = {
+	tooLarge: "That file is over 10 MB. Choose a LinkStack export.",
+	unreadable: "Couldn't read that file. Choose a LinkStack export that ends in .json.",
+	notAnExport:
+		"This isn't a LinkStack export. Choose the .json file you downloaded from LinkStack.",
+	nothingInIt:
+		"LinkDen can't use anything in this file. Choose a LinkStack export with web links, a name, a bio or a theme LinkDen has.",
+	tooManyLinks: `This file has more than ${MAX_BLOCKS} links, the most a page can hold. Choose another file.`,
+};
+
+/** What a file holds that LinkDen can use. */
+function contentsOf(file: PreparedLinkStackImport) {
+	const { links, littlelink_name, littlelink_description, theme } = file.payload;
+	const preset = themePresetFromName(theme);
+	return {
+		linkCount: links.length,
+		canBringLinks: links.length > 0 && links.length <= MAX_BLOCKS,
+		hasProfile: !!(littlelink_name || littlelink_description),
+		/** The name of the theme here, or null when LinkDen has no such theme. */
+		themeLabel: preset ? (themePresets.find((t) => t.name === preset)?.label ?? preset) : null,
+	};
 }
+
+async function readExport(file: File): Promise<PreparedLinkStackImport | { problem: string }> {
+	if (file.size > MAX_FILE_BYTES) return { problem: WRONG_FILE.tooLarge };
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(await file.text());
+	} catch {
+		return { problem: WRONG_FILE.unreadable };
+	}
+	if (!isLinkStackExport(parsed)) return { problem: WRONG_FILE.notAnExport };
+	const prepared = prepareLinkStackImport(parsed);
+	const { linkCount, canBringLinks, hasProfile, themeLabel } = contentsOf(prepared);
+	if (canBringLinks || hasProfile || themeLabel) return prepared;
+	return { problem: linkCount > 0 ? WRONG_FILE.tooManyLinks : WRONG_FILE.nothingInIt };
+}
+
+/** What a finished import wrote. */
+interface ImportResult {
+	links: number;
+	/** "Name", "Bio" or "Name and bio", or null. */
+	profile: string | null;
+	theme: boolean;
+}
+
+/** "2 links", "Name and bio", "Theme": only what came over. */
+const importedParts = ({ links, profile, theme }: ImportResult): string[] => [
+	...(links > 0 ? [links === 1 ? "1 link" : `${links} links`] : []),
+	...(profile ? [profile] : []),
+	...(theme ? ["Theme"] : []),
+];
+
+/** Links are added. The other two replace what is on the page, so the person picks them. */
+const FIRST = { links: true, profile: false, theme: false };
+
+/** No answer that is LinkDen's own: the import may have been written all the same. */
+const isUnanswered = (error: unknown) =>
+	!(error as { data?: { httpStatus?: unknown } | null } | null)?.data?.httpStatus;
+
+/** When visitors see it, in the words of the restore question. */
+const WHEN_SEEN = {
+	direct: "Your page changes as soon as the import finishes.",
+	static: "Publish afterwards to update your page.",
+	unknown: "Your page may change as soon as the import finishes.",
+};
 
 interface LinkStackImportWizardProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	/** The page changed or may have: an answer is in, also after closing, or none came. */
 	onImportComplete: () => void;
 }
 
+/** Brings links, name, bio and theme over from LinkStack: choose the file, choose what, done. */
 export function LinkStackImportWizard({
 	open,
 	onOpenChange,
 	onImportComplete,
 }: LinkStackImportWizardProps) {
-	const [step, setStep] = useState<WizardStep>("upload");
-	const [parsedData, setParsedData] = useState<PreparedLinkStackImport | null>(null);
-	const [importLinks, setImportLinks] = useState(true);
-	const [importProfile, setImportProfile] = useState(true);
-	const [importTheme, setImportTheme] = useState(true);
-	const [stats, setStats] = useState<ImportStats | null>(null);
-	const fileInputRef = useRef<HTMLInputElement>(null);
-	const checkboxId = useId();
-
-	const importMutation = useMutation(trpc.backup.importLinkStack.mutationOptions());
-
-	const reset = useCallback(() => {
-		setStep("upload");
-		setParsedData(null);
-		setImportLinks(true);
-		setImportProfile(true);
-		setImportTheme(true);
-		setStats(null);
-		if (fileInputRef.current) fileInputRef.current.value = "";
-	}, []);
-
-	// Reset when dialog closes
+	const [file, setFile] = useState<PreparedLinkStackImport | null>(null);
+	const [result, setResult] = useState<ImportResult | null>(null);
+	const [isBusy, setIsBusy] = useState(false);
+	const title = useRef<HTMLHeadingElement>(null);
+	const isOpen = useRef(open);
+	/** Goes up when the dialog opens or closes. A file read for an earlier opening is dropped. */
+	const opening = useRef(0);
 	useEffect(() => {
-		if (!open) {
-			// Small delay so animation finishes before reset
-			const timer = setTimeout(reset, 200);
-			return () => clearTimeout(timer);
+		isOpen.current = open;
+		opening.current += 1;
+		return () => {
+			isOpen.current = false;
+		};
+	}, [open]);
+	const { canPublish, mode } = useSaveEffect();
+
+	// Each opening starts at the file, unless an import is still running.
+	const [wasOpen, setWasOpen] = useState(open);
+	if (open !== wasOpen) {
+		setWasOpen(open);
+		if (open && !isBusy) {
+			setFile(null);
+			setResult(null);
 		}
-	}, [open, reset]);
+	}
 
-	const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-		const file = e.target.files?.[0];
-		if (!file) return;
-		// Same cap as the backup import: refuse before reading it into memory.
-		if (file.size > 10 * 1024 * 1024) {
-			toast.error("That file is too large to be a LinkStack export (max 10 MB).");
-			if (fileInputRef.current) fileInputRef.current.value = "";
-			return;
-		}
+	const step = result ? "done" : file ? "choices" : "file";
+	const [shownStep, setShownStep] = useState(step);
+	useEffect(() => {
+		if (step === shownStep) return;
+		setShownStep(step);
+		// The button that was pressed is gone, so the new step's title is read next.
+		if (open) title.current?.focus();
+	}, [step, shownStep, open]);
 
-		try {
-			const text = await file.text();
-			const parsed = JSON.parse(text);
-
-			if (!isLinkStackExport(parsed)) {
-				toast.error(
-					"This doesn't look like a LinkStack export file. Make sure it contains links and profile data.",
-				);
-				if (fileInputRef.current) fileInputRef.current.value = "";
-				return;
-			}
-
-			setParsedData(prepareLinkStackImport(parsed));
-		} catch {
-			toast.error("Failed to parse file. Make sure it is valid JSON.");
-			if (fileInputRef.current) fileInputRef.current.value = "";
-		}
-	};
-
-	const data = parsedData?.payload;
-	// Only http(s) links become blocks, so count what will actually be imported.
-	const linkCount = data?.links.length ?? 0;
-	const skippedCount = parsedData?.linksSkipped ?? 0;
-	const tooManyLinks = linkCount > MAX_BLOCKS;
-	const hasProfile = !!(data?.littlelink_name || data?.littlelink_description);
-	// A theme is carried over only when its name is a LinkDen preset (the
-	// server applies the same rule and writes it to theme_preset).
-	const themePreset = themePresetFromName(data?.theme);
-	const hasTheme = themePreset !== null;
-	const willImportLinks = importLinks && linkCount > 0 && !tooManyLinks;
-	const willImportProfile = importProfile && hasProfile;
-	const willImportTheme = importTheme && hasTheme;
-	const nothingSelected = !willImportLinks && !willImportProfile && !willImportTheme;
-	const nothingImported = !!stats && stats.linksImported === 0 && !stats.settingsUpdated;
-
-	const handleImport = async () => {
-		if (!parsedData) return;
-
-		setStep("importing");
-
-		try {
-			const result = await importMutation.mutateAsync({
-				data: parsedData.payload,
-				options: {
-					importLinks: willImportLinks,
-					importProfile: willImportProfile,
-					importTheme: willImportTheme,
-				},
-			});
-			setStats(result.stats);
-			setStep("done");
-			onImportComplete();
-		} catch (err) {
-			// The router's reason (e.g. the block limit) beats a generic retry prompt.
-			toast.error(mutationErrorMessage(err, "Import failed. Nothing was changed."));
-			setStep("options");
-		}
-	};
+	const isNothing = result && importedParts(result).length === 0;
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-md">
-				{step === "upload" && (
-					<>
-						<DialogHeader>
-							<DialogTitle>Select File</DialogTitle>
-							<DialogDescription>Upload your LinkStack export JSON file.</DialogDescription>
-						</DialogHeader>
-
-						<div className="space-y-4">
-							{!parsedData ? (
-								<button
-									type="button"
-									onClick={() => fileInputRef.current?.click()}
-									className="flex w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border/60 p-8 text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
-								>
-									<Upload className="h-8 w-8" />
-									<span className="text-sm font-medium">Click to select file</span>
-									<span className="text-xs">JSON files only</span>
-								</button>
-							) : (
-								<div className="rounded-lg border border-border/50 p-4 space-y-2">
-									<div className="flex items-center gap-2">
-										<FileJson className="h-4 w-4 text-primary" />
-										<span className="text-sm font-medium">File parsed successfully</span>
-									</div>
-									<div className="text-xs text-muted-foreground space-y-1">
-										{data?.littlelink_name && <p>Profile: {data.littlelink_name}</p>}
-										<p>
-											Links to import: {linkCount}
-											{skippedCount > 0 &&
-												` (${skippedCount} skipped: only http/https links can be imported)`}
-										</p>
-										{hasTheme && <p>Theme: {data?.theme}</p>}
-									</div>
-									<Button
-										variant="ghost"
-										size="xs"
-										onClick={() => {
-											setParsedData(null);
-											if (fileInputRef.current) fileInputRef.current.value = "";
-										}}
-									>
-										Choose different file
-									</Button>
-								</div>
-							)}
-							<input
-								ref={fileInputRef}
-								type="file"
-								accept=".json"
-								onChange={handleFileSelect}
-								className="hidden"
-								aria-label="Select LinkStack export file"
-							/>
-						</div>
-
-						<DialogFooter>
-							<Button size="sm" disabled={!parsedData} onClick={() => setStep("options")}>
-								Next
-								<ArrowRight className="ml-1.5 h-3 w-3" />
-							</Button>
-						</DialogFooter>
-					</>
-				)}
-
-				{step === "options" && (
-					<>
-						<DialogHeader>
-							<DialogTitle>What to Import</DialogTitle>
-							<DialogDescription>
-								Choose what data to import from your LinkStack export.
-							</DialogDescription>
-						</DialogHeader>
-
-						<div className="space-y-3">
-							<label
-								htmlFor={`${checkboxId}-links`}
-								className={`flex items-center gap-3 rounded-lg border border-border/50 p-3 transition-colors ${linkCount > 0 && !tooManyLinks ? "cursor-pointer hover:bg-muted/50" : "opacity-50 cursor-not-allowed"}`}
-							>
-								<Checkbox
-									id={`${checkboxId}-links`}
-									checked={willImportLinks}
-									onCheckedChange={setImportLinks}
-									disabled={linkCount === 0 || tooManyLinks}
-								/>
-								<div>
-									<p className="text-sm font-medium">Import Links</p>
-									<p className="text-xs text-muted-foreground">
-										{tooManyLinks
-											? `${linkCount} links is more than the ${MAX_BLOCKS}-block limit`
-											: linkCount === 0
-												? "No http/https links found"
-												: `${linkCount} link${linkCount !== 1 ? "s" : ""} added to your page — nothing existing is removed`}
-										{skippedCount > 0 && linkCount > 0 && `; ${skippedCount} non-web skipped`}
-									</p>
-								</div>
-							</label>
-
-							<label
-								htmlFor={`${checkboxId}-profile`}
-								className={`flex items-center gap-3 rounded-lg border border-border/50 p-3 transition-colors ${hasProfile ? "cursor-pointer hover:bg-muted/50" : "opacity-50 cursor-not-allowed"}`}
-							>
-								<Checkbox
-									id={`${checkboxId}-profile`}
-									checked={importProfile && hasProfile}
-									onCheckedChange={setImportProfile}
-									disabled={!hasProfile}
-								/>
-								<div>
-									<p className="text-sm font-medium">Import Profile</p>
-									<p className="text-xs text-muted-foreground">
-										{hasProfile ? "Replaces your current name and bio" : "No profile data found"}
-									</p>
-								</div>
-							</label>
-
-							<label
-								htmlFor={`${checkboxId}-theme`}
-								className={`flex items-center gap-3 rounded-lg border border-border/50 p-3 transition-colors ${hasTheme ? "cursor-pointer hover:bg-muted/50" : "opacity-50 cursor-not-allowed"}`}
-							>
-								<Checkbox
-									id={`${checkboxId}-theme`}
-									checked={importTheme && hasTheme}
-									onCheckedChange={setImportTheme}
-									disabled={!hasTheme}
-								/>
-								<div>
-									<p className="text-sm font-medium">Import Theme</p>
-									<p className="text-xs text-muted-foreground">
-										{hasTheme
-											? `Switches your theme preset to "${themePreset}"`
-											: data?.theme
-												? `"${data.theme}" has no matching LinkDen preset, so it will be skipped`
-												: "No theme data found"}
-									</p>
-								</div>
-							</label>
-						</div>
-
-						<DialogFooter className="flex-row justify-between sm:justify-between">
-							<Button variant="ghost" size="sm" onClick={() => setStep("upload")}>
-								<ArrowLeft className="mr-1.5 h-3 w-3" />
-								Back
-							</Button>
-							<Button size="sm" disabled={nothingSelected} onClick={handleImport}>
-								Import
-								<ArrowRight className="ml-1.5 h-3 w-3" />
-							</Button>
-						</DialogFooter>
-					</>
-				)}
-
-				{step === "importing" && (
-					<>
-						<DialogHeader>
-							<DialogTitle>Importing...</DialogTitle>
-							<DialogDescription>Please wait while your data is being imported.</DialogDescription>
-						</DialogHeader>
-
-						{/* One round trip — an indeterminate spinner is the honest shape.
-						    The old bar animated through three fabricated stages. */}
-						<div className="flex flex-col items-center gap-3 py-8">
-							<Spinner className="h-5 w-5 text-muted-foreground" />
-							<p className="text-center text-xs text-muted-foreground">
-								Writing your LinkStack data…
-							</p>
-						</div>
-					</>
-				)}
-
-				{step === "done" && (
-					<>
-						<DialogHeader>
-							<DialogTitle>{nothingImported ? "Nothing Imported" : "Import Complete"}</DialogTitle>
-							<DialogDescription>
-								{nothingImported
-									? "The file had nothing LinkDen could use for the options you picked."
-									: "Your LinkStack data has been imported."}
-							</DialogDescription>
-						</DialogHeader>
-
-						<div className="flex flex-col items-center gap-4 py-4">
-							<div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-								<CheckCircle2 className="h-6 w-6 text-primary" />
-							</div>
-
-							{stats && (
-								<div className="text-center text-sm space-y-1">
-									{stats.linksImported > 0 && (
-										<p>
-											{stats.linksImported} link
-											{stats.linksImported !== 1 ? "s" : ""} imported
-										</p>
-									)}
-									{stats.settingsUpdated && <p>Profile settings updated</p>}
-								</div>
-							)}
-						</div>
-
-						<DialogFooter>
-							<Button size="sm" onClick={() => onOpenChange(false)}>
-								Close
-							</Button>
-						</DialogFooter>
-					</>
+		<Dialog open={open} onOpenChange={onOpenChange} busy={isBusy} disablePointerDismissal>
+			<DialogContent>
+				<DialogHeader>
+					<DialogTitle ref={title} tabIndex={-1} className="rounded-sm focus-ring">
+						{step === "file"
+							? "Move from LinkStack"
+							: step === "choices"
+								? "What do you want to bring over?"
+								: isNothing
+									? "Nothing was imported"
+									: "Import complete"}
+					</DialogTitle>
+					<DialogDescription>
+						{step === "file"
+							? 'In LinkStack, choose "Export all data" and save the .json file. Then choose that file here.'
+							: step === "choices"
+								? `Nothing changes until you choose Import. ${WHEN_SEEN[mode ?? "unknown"]}`
+								: isNothing
+									? "The file had nothing LinkDen could use for what you chose."
+									: "This is now in LinkDen:"}
+					</DialogDescription>
+				</DialogHeader>
+				{result ? (
+					<ResultStep result={result} onDone={() => onOpenChange(false)} />
+				) : file ? (
+					<ChoicesStep
+						file={file}
+						isBusy={isBusy}
+						onBusy={setIsBusy}
+						onBack={() => setFile(null)}
+						onResult={(answer) => {
+							onImportComplete();
+							if (isOpen.current) {
+								setResult(answer);
+								return;
+							}
+							// Closed meanwhile: the result step is not on screen, so a toast says it.
+							const parts = importedParts(answer);
+							if (parts.length === 0) {
+								notify.info("The LinkStack import finished. Nothing was imported.");
+							} else notify.saved(`LinkStack import complete: ${parts.join(", ")}`, { canPublish });
+						}}
+						onUnsure={onImportComplete}
+						isOpen={() => isOpen.current}
+					/>
+				) : (
+					<FileButton
+						label="Choose file…"
+						hint="A .json file, up to 10 MB."
+						onFile={async (chosen) => {
+							const mine = opening.current;
+							const read = await readExport(chosen);
+							if (mine !== opening.current) return null;
+							if ("problem" in read) return read.problem;
+							setFile(read);
+							return null;
+						}}
+					/>
 				)}
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+interface ChoicesStepProps {
+	file: PreparedLinkStackImport;
+	isBusy: boolean;
+	onBusy: (isBusy: boolean) => void;
+	onBack: () => void;
+	onResult: (result: ImportResult) => void;
+	/** No answer came, so the page may have changed. */
+	onUnsure: () => void;
+	/** Whether the dialog is still on screen when an answer comes. */
+	isOpen: () => boolean;
+}
+
+/** The choices are the confirmation, so waiting and failing happen here too. */
+function ChoicesStep({
+	file,
+	isBusy,
+	onBusy,
+	onBack,
+	onResult,
+	onUnsure,
+	isOpen,
+}: ChoicesStepProps) {
+	const { linkCount, canBringLinks, hasProfile, themeLabel } = contentsOf(file);
+	const { payload, linksSkipped, isNameCut, isBioCut } = file;
+	const profileLabel =
+		payload.littlelink_name && payload.littlelink_description
+			? "Name and bio"
+			: payload.littlelink_name
+				? "Name"
+				: "Bio";
+	const send = useMutation({
+		...trpc.backup.importLinkStack.mutationOptions(),
+		meta: dataWrite("import"),
+	});
+	const [wanted, setWanted] = useState(FIRST);
+	const [hasTried, setHasTried] = useState(false);
+	const [failure, setFailure] = useState<string | null>(null);
+	const isLocked = useBusyLock(isBusy);
+	const group = useRef<HTMLFieldSetElement>(null);
+
+	const links = wanted.links && canBringLinks;
+	const profile = wanted.profile && hasProfile;
+	const theme = wanted.theme && themeLabel !== null;
+	const isNothing = !links && !profile && !theme;
+	const error = hasTried && isNothing ? "Choose at least one thing to bring over" : null;
+
+	const run = async (event: React.FormEvent) => {
+		event.preventDefault();
+		if (isBusy) return;
+		setFailure(null);
+		setHasTried(true);
+		if (isNothing) {
+			group.current?.querySelector<HTMLElement>('[role="checkbox"]:not([data-disabled])')?.focus();
+			return;
+		}
+		onBusy(true);
+		try {
+			const { stats } = await send.mutateAsync({
+				// Only what was chosen: the API refuses a long list, wanted or not.
+				data: {
+					...(links && { links: payload.links }),
+					...(profile && {
+						littlelink_name: payload.littlelink_name,
+						littlelink_description: payload.littlelink_description,
+					}),
+					...(theme && { theme: payload.theme }),
+				},
+				options: { importLinks: links, importProfile: profile, importTheme: theme },
+			});
+			onResult({
+				links: stats.linksImported,
+				profile: stats.settingsUpdated && profile ? profileLabel : null,
+				theme: stats.settingsUpdated && theme,
+			});
+		} catch (cause) {
+			// Links get a new id each time, so a second import would add them twice.
+			const mayBeIn = links && isUnanswered(cause);
+			if (mayBeIn) onUnsure();
+			// The API's own reason (a full page) says more than "try again".
+			const text = mayBeIn
+				? "Couldn't confirm the import. Check your page for the new links before you try again."
+				: mutationErrorMessage(cause, "Couldn't import from LinkStack. Try again.");
+			if (isOpen()) setFailure(text);
+			else notify.error(text);
+		} finally {
+			onBusy(false);
+		}
+	};
+
+	const toggle = (name: keyof typeof FIRST) => (isOn: boolean) =>
+		setWanted((before) => ({ ...before, [name]: isOn }));
+
+	return (
+		<form onSubmit={run} noValidate className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+			<div className="space-y-1 rounded-md bg-muted px-3 py-2.5 text-helper wrap-anywhere">
+				<p className="font-medium">Found in this file:</p>
+				<ul className="list-disc ps-5">
+					<li>{`${linkCount} ${linkCount === 1 ? "link" : "links"}`}</li>
+					{payload.littlelink_name && (
+						<li>
+							Name: <span dir="auto">{payload.littlelink_name}</span>
+						</li>
+					)}
+					{payload.littlelink_description && (
+						<li>
+							Bio:{" "}
+							<span dir="auto" className="whitespace-pre-line">
+								{payload.littlelink_description}
+							</span>
+						</li>
+					)}
+					{payload.theme && <li>Theme: {payload.theme}</li>}
+				</ul>
+			</div>
+			<fieldset
+				ref={group}
+				className="min-w-0 space-y-4"
+				aria-describedby={error ? "linkstack-choices-error" : undefined}
+			>
+				<legend className="sr-only">What do you want to bring over?</legend>
+				<Choice
+					id="linkstack-links"
+					label="Links"
+					checked={links}
+					onChange={toggle("links")}
+					disabled={!canBringLinks || isBusy}
+					isInvalid={!!error}
+				>
+					{linkCount > MAX_BLOCKS
+						? `This file has more than ${MAX_BLOCKS} links, the most a page can hold, so its links can't be brought over.`
+						: linkCount === 0
+							? "There are no web links in this file."
+							: `${linkCount === 1 ? "1 link" : `${linkCount} links`} will be added to your page. Nothing is removed.`}
+					{linksSkipped > 0 &&
+						linkCount <= MAX_BLOCKS &&
+						(linksSkipped === 1
+							? " 1 link is skipped because it isn't a web link."
+							: ` ${linksSkipped} links are skipped because they aren't web links.`)}
+				</Choice>
+				<Choice
+					id="linkstack-profile"
+					label="Name and bio"
+					checked={profile}
+					onChange={toggle("profile")}
+					disabled={!hasProfile || isBusy}
+					isInvalid={!!error}
+				>
+					{hasProfile
+						? payload.littlelink_name && payload.littlelink_description
+							? "Replaces your name and bio."
+							: `Replaces your ${payload.littlelink_name ? "name" : "bio"}.`
+						: "There is no name or bio in this file."}
+					{isNameCut && ` The name is cut to ${NAME_MAX} characters.`}
+					{isBioCut && ` The bio is cut to ${BIO_MAX} characters.`}
+				</Choice>
+				<Choice
+					id="linkstack-theme"
+					label="Theme"
+					checked={theme}
+					onChange={toggle("theme")}
+					disabled={!themeLabel || isBusy}
+					isInvalid={!!error}
+				>
+					{themeLabel
+						? `Changes your theme to ${themeLabel}.`
+						: payload.theme
+							? `LinkDen has no theme called "${payload.theme}", so this is skipped.`
+							: "There is no theme in this file."}
+				</Choice>
+				{error && (
+					<p id="linkstack-choices-error" className="flex gap-1.5 text-helper text-destructive">
+						<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+						{error}
+					</p>
+				)}
+			</fieldset>
+			<p role="status" className={isBusy ? "flex items-center gap-2 text-helper" : "sr-only"}>
+				{isBusy && (
+					<>
+						<Spinner className="size-4" />
+						Bringing over your LinkStack data…
+					</>
+				)}
+				{!isBusy && error}
+			</p>
+			<ConfirmProgress error={failure} isSlow={isBusy && !isLocked} />
+			<DialogFooter>
+				<Button variant="outline" disabled={isBusy} onClick={onBack}>
+					Choose another file
+				</Button>
+				<Button type="submit" loading={isBusy} loadingText="Importing…">
+					Import
+				</Button>
+			</DialogFooter>
+		</form>
+	);
+}
+
+function Choice({
+	id,
+	label,
+	checked,
+	onChange,
+	disabled,
+	isInvalid,
+	children,
+}: {
+	id: string;
+	label: string;
+	checked: boolean;
+	onChange: (isOn: boolean) => void;
+	disabled: boolean;
+	isInvalid: boolean;
+	children: React.ReactNode;
+}) {
+	return (
+		<div className="flex gap-3">
+			<Checkbox
+				id={id}
+				name={id}
+				className="mt-px"
+				checked={checked}
+				onCheckedChange={onChange}
+				disabled={disabled}
+				aria-invalid={isInvalid && !disabled ? true : undefined}
+				aria-describedby={`${id}-hint`}
+			/>
+			<div className="min-w-0 space-y-0.5">
+				<Label htmlFor={id}>{label}</Label>
+				<p id={`${id}-hint`} className="text-helper wrap-anywhere text-muted-foreground">
+					{children}
+				</p>
+			</div>
+		</div>
+	);
+}
+
+function ResultStep({ result, onDone }: { result: ImportResult; onDone: () => void }) {
+	const { canPublish } = useSaveEffect();
+	const parts = importedParts(result);
+	return (
+		<>
+			{parts.length > 0 && (
+				<div className="space-y-3">
+					<ul className="list-disc space-y-1 ps-5">
+						{parts.map((part) => (
+							<li key={part}>{part}</li>
+						))}
+					</ul>
+					{canPublish && <p>Publish to update your page.</p>}
+				</div>
+			)}
+			<DialogFooter>
+				<Button onClick={onDone}>Done</Button>
+			</DialogFooter>
+		</>
 	);
 }

@@ -27,7 +27,8 @@ export const CROP_PRESETS: Record<ImagePurpose, CropPreset> = {
 	wallet_icon: { aspect: 1, maxSize: 87, format: "png", dimensions: "87 × 87" },
 	wallet_thumbnail: { aspect: 1, maxSize: 270, format: "png", dimensions: "270 × 270" },
 	wallet_strip: { aspect: 375 / 144, maxSize: 1125, format: "png", dimensions: "1125 × 432" },
-	banner: { aspect: 16 / 9, maxSize: 1920, format: "webp", dimensions: "1920 × 1080" },
+	// Twice the widest cover on the page (672 px).
+	banner: { aspect: 16 / 9, maxSize: 1344, format: "webp", dimensions: "1344 × 756" },
 	og_image: { aspect: 1.91, maxSize: 1200, format: "png", dimensions: "1200 × 630" },
 	logo: { aspect: undefined, maxSize: 1024, format: "png", dimensions: "≤ 1024" },
 	login_logo: { aspect: undefined, maxSize: 512, format: "png", dimensions: "≤ 512" },

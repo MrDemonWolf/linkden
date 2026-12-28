@@ -1,279 +1,227 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, AlertTriangle, CheckCircle2, Eye, EyeOff, Loader2, Lock } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { WolfLogo } from "@/components/wolf-logo";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useRef, useState } from "react";
+import {
+	AuthFormError,
+	AuthFormStatus,
+	AuthFrame,
+	AuthView,
+	authErrorMessage,
+	newPasswordError,
+	SERVER_UNREACHABLE,
+	useAuthErrors,
+	useRefusedField,
+} from "@/components/admin/auth-form";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
+import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth-client";
+import { cn } from "@/lib/utils";
 import { trpc } from "@/utils/trpc";
 
-export default function ResetPasswordPage() {
-	const router = useRouter();
-	const searchParams = useSearchParams();
-	const token = searchParams.get("token") ?? "";
+const LOGIN = "/admin/login";
+const passwordError = (value: string) => newPasswordError(value, "Enter a new password");
 
-	const [newPassword, setNewPassword] = useState("");
-	const [confirmPassword, setConfirmPassword] = useState("");
-	const [showPassword, setShowPassword] = useState(false);
-	const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [formError, setFormError] = useState("");
-	const [success, setSuccess] = useState(false);
+function BackToSignIn({ disabled = false }: { disabled?: boolean }) {
+	// A link can't be turned off, so a button stands in for it.
+	return disabled ? (
+		<Button type="button" variant="link" className="w-full" disabled>
+			Back to sign-in
+		</Button>
+	) : (
+		<Link href={LOGIN} className={cn(buttonVariants({ variant: "link" }), "w-full")}>
+			Back to sign-in
+		</Link>
+	);
+}
 
-	const setupStatus = useQuery(trpc.public.getSetupStatus.queryOptions());
-	const branding = setupStatus.data?.branding;
-	const logoUrl = branding?.logoUrl || null;
+/** The form can't work without a good link, so this takes its place. */
+function NewLinkView({
+	title,
+	description,
+	focus,
+}: {
+	title: string;
+	description: string;
+	focus: "load" | "heading";
+}) {
+	return (
+		<AuthView title={title} description={description} focus={focus}>
+			<div className="flex flex-col gap-3">
+				<Link href={`${LOGIN}?forgot=1`} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+					Get a new link
+				</Link>
+				<BackToSignIn />
+			</div>
+		</AuthView>
+	);
+}
 
-	const Logo = () =>
-		logoUrl ? (
-			<img
-				src={logoUrl}
-				alt=""
-				className="mx-auto h-11 w-11 rounded-xl object-cover ring-1 ring-border"
-			/>
-		) : (
-			<WolfLogo className="mx-auto h-11 w-11" />
-		);
+function NewPasswordForm({
+	token,
+	onDone,
+	onLinkExpired,
+}: {
+	token: string;
+	onDone: () => void;
+	onLinkExpired: () => void;
+}) {
+	const [password, setPassword] = useState("");
+	const [isSaving, setIsSaving] = useState(false);
+	const [failure, setFailure] = useState<{ isPassword: boolean; text: string } | null>(null);
+	const formRef = useRef<HTMLFormElement>(null);
+	const field = useRef<HTMLInputElement>(null);
+	const form = useAuthErrors(
+		{ password: passwordError(password) },
+		{ empty: password ? [] : ["password"], root: formRef },
+	);
 
-	const handleSubmit = async (e: React.FormEvent) => {
-		e.preventDefault();
-		setFormError("");
+	const refusal = useRefusedField(failure?.isPassword ? failure : null, field);
 
-		if (!token) {
-			setFormError("Missing reset token. Please use the link from your email.");
-			return;
-		}
-
-		if (!newPassword) {
-			setFormError("Please enter a new password");
-			return;
-		}
-
-		if (newPassword.length < 8) {
-			setFormError("Password must be at least 8 characters");
-			return;
-		}
-
-		if (newPassword !== confirmPassword) {
-			setFormError("Passwords do not match");
-			return;
-		}
-
-		setIsSubmitting(true);
+	const save = async (event: React.FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		if (isSaving) return;
+		// From the field itself: a password manager can fill it without an event.
+		const newPassword = String(new FormData(event.currentTarget).get("new-password") ?? "");
+		setPassword(newPassword);
+		setFailure(null);
+		if (!form.check({ password: passwordError(newPassword) })) return;
+		setIsSaving(true);
 		try {
-			await authClient.resetPassword(
-				{ newPassword, token },
-				{
-					onSuccess: () => {
-						setSuccess(true);
-						toast.success("Password reset successfully");
-						setTimeout(() => {
-							router.push("/admin/login");
-						}, 2000);
-					},
-					onError: (error) => {
-						const msg = error.error.message || "Failed to reset password";
-						setFormError(msg);
-						toast.error(msg);
-					},
-				},
-			);
+			const { error } = await authClient.resetPassword({ newPassword, token });
+			if (!error) onDone();
+			else if (error.code === "INVALID_TOKEN") onLinkExpired();
+			else {
+				setFailure({
+					isPassword: error.code === "PASSWORD_TOO_SHORT" || error.code === "PASSWORD_TOO_LONG",
+					text: authErrorMessage(
+						error,
+						"Couldn't change your password. Try again, or get a new link.",
+					),
+				});
+			}
+		} catch {
+			setFailure({ isPassword: false, text: SERVER_UNREACHABLE });
 		} finally {
-			setIsSubmitting(false);
+			setIsSaving(false);
 		}
 	};
 
 	return (
-		<div className="min-h-screen bg-background text-foreground flex flex-col">
-			<main className="flex-1 flex items-center justify-center p-4 sm:p-6">
-				<div className="w-full max-w-[400px]">
-					{success ? (
-						<div className="rounded-xl border border-border bg-card shadow-sm p-6 sm:p-8 text-center space-y-3">
-							<div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-success/10">
-								<CheckCircle2 className="h-5 w-5 text-success" />
-							</div>
-							<h2 className="text-sm font-semibold text-foreground">Password reset successful</h2>
-							<p className="text-xs text-muted-foreground">
-								Your password has been updated. Redirecting you to the login page...
-							</p>
-							<button
-								type="button"
-								className="text-xs text-primary underline underline-offset-2 hover:no-underline focus-visible:ring-2 focus-visible:ring-ring rounded"
-								onClick={() => router.push("/admin/login")}
-							>
-								Go to sign in
-							</button>
-						</div>
-					) : !token ? (
-						/* Missing / expired token — dedicated state, no form shown */
-						<div className="rounded-xl border border-border bg-card shadow-sm p-6 sm:p-8 text-center space-y-4">
-							<div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 ring-1 ring-destructive/20">
-								<AlertTriangle className="h-5 w-5 text-destructive" />
-							</div>
-							<div className="space-y-1.5">
-								<h1 className="text-lg font-bold text-foreground tracking-tight">
-									This reset link is invalid
-								</h1>
-								<p className="text-sm text-muted-foreground leading-relaxed">
-									The link may have expired or is missing its security token. Request a fresh link
-									and we&apos;ll email you a new one.
-								</p>
-							</div>
-							<Button type="button" className="w-full" onClick={() => router.push("/admin/login")}>
-								Request a new link
-							</Button>
-							<button
-								type="button"
-								className="text-xs text-primary underline underline-offset-2 hover:no-underline focus-visible:ring-2 focus-visible:ring-ring rounded"
-								onClick={() => router.push("/admin/login")}
-							>
-								Back to sign in
-							</button>
-						</div>
-					) : (
-						<div className="rounded-xl border border-border bg-card shadow-sm p-6 sm:p-8">
-							{/* Title inside card */}
-							<div className="text-center mb-8">
-								<Logo />
-								<h1 className="mt-4 text-xl font-semibold text-foreground tracking-tight">
-									Reset Password
-								</h1>
-								<p className="mt-1 text-sm text-muted-foreground">
-									Enter a new password for your account
-								</p>
-							</div>
-
-							<form
-								onSubmit={handleSubmit}
-								className="space-y-4"
-								aria-describedby={formError ? "reset-error" : undefined}
-							>
-								<div aria-live="polite" aria-atomic="true">
-									{formError && (
-										<div
-											id="reset-error"
-											className="flex items-center gap-2 rounded-md bg-destructive/10 border border-destructive/20 px-3 py-2 text-xs text-destructive"
-										>
-											<AlertCircle className="h-3.5 w-3.5 shrink-0" />
-											<span>{formError}</span>
-										</div>
-									)}
-								</div>
-
-								<div className="space-y-1.5">
-									<Label
-										htmlFor="new-password"
-										className="text-sm font-medium text-muted-foreground"
-									>
-										New Password
-									</Label>
-									<div className="relative">
-										<Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-										<Input
-											id="new-password"
-											type={showPassword ? "text" : "password"}
-											placeholder="At least 8 characters"
-											value={newPassword}
-											onChange={(e) => setNewPassword(e.target.value)}
-											autoComplete="new-password"
-											className="pl-10"
-											required
-											autoFocus
-										/>
-										<button
-											type="button"
-											onClick={() => setShowPassword(!showPassword)}
-											className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground"
-											aria-label={showPassword ? "Hide password" : "Show password"}
-											aria-pressed={showPassword}
-										>
-											{showPassword ? (
-												<EyeOff className="h-3.5 w-3.5" />
-											) : (
-												<Eye className="h-3.5 w-3.5" />
-											)}
-										</button>
-									</div>
-								</div>
-
-								<div className="space-y-1.5">
-									<Label
-										htmlFor="confirm-password"
-										className="text-sm font-medium text-muted-foreground"
-									>
-										Confirm Password
-									</Label>
-									<div className="relative">
-										<Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-										<Input
-											id="confirm-password"
-											type={showConfirmPassword ? "text" : "password"}
-											placeholder="Re-enter your password"
-											value={confirmPassword}
-											onChange={(e) => setConfirmPassword(e.target.value)}
-											autoComplete="new-password"
-											className="pl-10"
-											required
-										/>
-										<button
-											type="button"
-											onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-											className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground"
-											aria-label={showConfirmPassword ? "Hide password" : "Show password"}
-											aria-pressed={showConfirmPassword}
-										>
-											{showConfirmPassword ? (
-												<EyeOff className="h-3.5 w-3.5" />
-											) : (
-												<Eye className="h-3.5 w-3.5" />
-											)}
-										</button>
-									</div>
-								</div>
-
-								<Button type="submit" variant="default" className="w-full" disabled={isSubmitting}>
-									{isSubmitting ? (
-										<>
-											<Loader2 className="h-4 w-4 animate-spin" />
-											Resetting...
-										</>
-									) : (
-										"Reset Password"
-									)}
-								</Button>
-
-								<div className="text-center">
-									<button
-										type="button"
-										className="text-xs text-primary underline underline-offset-2 hover:no-underline focus-visible:ring-2 focus-visible:ring-ring rounded"
-										onClick={() => router.push("/admin/login")}
-									>
-										Back to sign in
-									</button>
-								</div>
-							</form>
-						</div>
+		<AuthView
+			title="Set a new password"
+			description="You'll be signed out everywhere."
+			focus="load"
+		>
+			<form
+				ref={formRef}
+				// Until the script runs the browser sends this form itself, and GET would put the password in the address.
+				method="post"
+				onSubmit={save}
+				noValidate
+				className="flex flex-col gap-4"
+			>
+				<FormField
+					id="new-password"
+					label="New password"
+					hint="At least 8 characters."
+					error={form.visibleErrors.password ?? (failure?.isPassword ? failure.text : undefined)}
+					onBlur={() => form.touch("password", "New password")}
+				>
+					{(control) => (
+						<PasswordInput
+							{...control}
+							ref={field}
+							name="new-password"
+							size="lg"
+							// The answer is about the password that was sent.
+							readOnly={isSaving}
+							autoComplete="new-password"
+							value={password}
+							onChange={(event) => {
+								if (failure?.isPassword) setFailure(null);
+								setPassword(event.target.value);
+							}}
+							data-first-focus=""
+						/>
 					)}
-
-					{/* Below-card link */}
-					{!success && token && (
-						<p className="mt-4 text-center text-xs text-muted-foreground">
-							Remember your password?{" "}
-							<a
-								href="/admin/login"
-								className="text-primary hover:text-primary/80 transition-colors"
-							>
-								Sign in
-							</a>
-						</p>
-					)}
+				</FormField>
+				<div>
+					<AuthFormError message={failure && !failure.isPassword ? failure.text : ""} />
+					<Button
+						type="submit"
+						size="lg"
+						className="w-full"
+						loading={isSaving}
+						loadingText="Saving…"
+					>
+						Set a new password
+					</Button>
+					<AuthFormStatus
+						attempt={form.attempt}
+						errorCount={form.errorCount}
+						blurError={form.blurError}
+						refusal={refusal}
+						isBusy={isSaving}
+					/>
 				</div>
-			</main>
-		</div>
+				{/* The answer says which password works, so nothing leaves this screen before it. */}
+				<BackToSignIn disabled={isSaving} />
+			</form>
+		</AuthView>
 	);
+}
+
+export default function ResetPasswordPage() {
+	const search = useSearchParams();
+	const token = search.get("token") ?? "";
+	const [outcome, setOutcome] = useState<"done" | "expired" | null>(null);
+	const { data: setup } = useQuery(trpc.public.getSetupStatus.queryOptions());
+
+	const screen = () => {
+		if (outcome === "done") {
+			return (
+				<AuthView
+					title="Password changed"
+					description="Sign in with your new password."
+					focus="heading"
+				>
+					<Link href={LOGIN} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+						Sign in
+					</Link>
+				</AuthView>
+			);
+		}
+		// The API sends a link that is already dead here with an error and no token.
+		if (outcome === "expired" || (!token && search.has("error"))) {
+			return (
+				<NewLinkView
+					title="This link doesn't work anymore"
+					description="Reset links work once and last 1 hour. Get a new one below."
+					focus="heading"
+				/>
+			);
+		}
+		if (!token) {
+			return (
+				<NewLinkView
+					title="This link is incomplete"
+					description="Open it again from the email, or get a new one."
+					focus="heading"
+				/>
+			);
+		}
+		return (
+			<NewPasswordForm
+				token={token}
+				onDone={() => setOutcome("done")}
+				onLinkExpired={() => setOutcome("expired")}
+			/>
+		);
+	};
+
+	return <AuthFrame logoUrl={setup?.branding.logoUrl ?? null}>{screen()}</AuthFrame>;
 }

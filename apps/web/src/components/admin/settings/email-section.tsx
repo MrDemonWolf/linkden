@@ -1,125 +1,148 @@
 "use client";
 
 import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
-import { AtSign, Key, Mail } from "lucide-react";
-import { z } from "zod";
-import { FieldError } from "@/components/admin/field-feedback";
+import { TriangleAlert } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { FormField, SettingList } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { fieldError } from "@/lib/validate";
-import { FieldGroup } from "./field-group";
-import { SecretInput } from "./secret-input";
+import { isValidEmail } from "@/lib/contact-form";
+import { SecretInput, secretHint } from "./secret-input";
 
 const API_KEY_MAX = SETTING_REGISTRY.email_api_key?.maxLength ?? 512;
 
 /** Field → message for invalid email settings. Blank values are "cleared". */
 export function emailErrors(v: { emailApiKey: string; emailFrom: string }): Record<string, string> {
 	const errors: Record<string, string> = {};
-	const key = fieldError(z.string().max(API_KEY_MAX), v.emailApiKey);
-	if (key) errors.emailApiKey = key;
-	// Resend accepts `Name <address>` — validate the address part only.
-	const address = v.emailFrom.match(/<([^>]*)>\s*$/)?.[1] ?? v.emailFrom;
-	const from = v.emailFrom ? fieldError(z.email(), address.trim()) : null;
-	if (from) errors.emailFrom = from;
-	// A key with no sender saves cleanly and then sends from
-	// noreply@example.com (packages/auth), which no provider will accept — so
-	// "Email settings saved" would be reported for a setup that cannot send.
-	if (v.emailApiKey && !v.emailFrom.trim()) {
-		errors.emailFrom = "Required — mail cannot send without a verified sender address";
+	if (v.emailApiKey.length > API_KEY_MAX) {
+		errors.emailApiKey = `Shorten this to ${API_KEY_MAX} characters or fewer.`;
+	}
+	const from = v.emailFrom.trim();
+	if (!from) {
+		// A key alone would save, and then send from an address no service accepts.
+		if (v.emailApiKey) {
+			errors.emailFrom = "Enter a from address. Email can't be sent without one.";
+		}
+	} else if (!isValidEmail((from.match(/<([^>]*)>$/)?.[1] ?? from).trim())) {
+		errors.emailFrom = "Enter an email address, like hi@example.com";
 	}
 	return errors;
 }
 
-interface EmailSectionProps {
+interface EmailFields {
 	emailProvider: string;
 	emailApiKey: string;
 	emailFrom: string;
-	onEmailProviderChange: (v: string) => void;
-	onEmailApiKeyChange: (v: string) => void;
-	onEmailFromChange: (v: string) => void;
 }
 
-export function EmailSection({
-	emailProvider,
-	emailApiKey,
-	emailFrom,
-	onEmailProviderChange,
-	onEmailApiKeyChange,
-	onEmailFromChange,
-}: EmailSectionProps) {
-	const effectiveProvider = emailProvider || "resend";
-	const errors = emailErrors({ emailApiKey, emailFrom });
-	return (
-		<div className="space-y-4">
-			<div className="flex items-center gap-3">
-				<Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-				<div>
-					<p className="text-sm font-medium">Resend</p>
-					<p className="text-micro text-muted-foreground">Email delivery provider</p>
-				</div>
-			</div>
-			{effectiveProvider !== "resend" && (
-				<div className="space-y-2">
-					<p className="text-micro text-warning">
-						Your saved provider is no longer supported. Switch to Resend to send email.
-					</p>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => onEmailProviderChange("resend")}
-					>
-						Use Resend
-					</Button>
-				</div>
-			)}
+const isResend = (service: string) => service === "" || service === "resend";
 
-			{/* Credentials */}
-			<FieldGroup columns={2}>
-				<div className="space-y-1.5">
-					<Label htmlFor="s-email-key">
-						<span className="flex items-center gap-1.5">
-							<Key className="h-3 w-3 text-muted-foreground" />
-							API Key
-						</span>
-					</Label>
-					<SecretInput
-						id="s-email-key"
-						type="password"
-						value={emailApiKey}
-						onValueChange={onEmailApiKeyChange}
-						hintId="s-email-key-hint"
-						maxLength={API_KEY_MAX}
-						placeholder={effectiveProvider === "resend" ? "re_..." : "API key"}
-						aria-invalid={!!errors.emailApiKey}
-						aria-describedby={errors.emailApiKey ? "s-email-key-error" : undefined}
-					/>
-					<FieldError id="s-email-key-error" error={errors.emailApiKey} />
-				</div>
-				<div className="space-y-1.5">
-					<Label htmlFor="s-email-from">
-						<span className="flex items-center gap-1.5">
-							<AtSign className="h-3 w-3 text-muted-foreground" />
-							From Address
-						</span>
-					</Label>
-					<Input
-						id="s-email-from"
-						value={emailFrom}
-						onChange={(e) => onEmailFromChange(e.target.value)}
-						placeholder="noreply@yourdomain.com"
-						inputMode="email"
-						aria-invalid={!!errors.emailFrom}
-						aria-describedby={errors.emailFrom ? "s-email-from-error" : "s-email-from-hint"}
-					/>
-					<p id="s-email-from-hint" className="text-micro text-muted-foreground">
-						A verified sender, or{" "}
-						<code className="rounded bg-muted px-1">Name &lt;address&gt;</code>
-					</p>
-					<FieldError id="s-email-from-error" error={errors.emailFrom} />
-				</div>
-			</FieldGroup>
+/** Saved settings LinkDen can send with. The rule of `resolveEmailTransport` in packages/email. */
+export const isEmailSetUp = (v: EmailFields) =>
+	isResend(v.emailProvider) && !!v.emailApiKey && !!v.emailFrom;
+
+interface EmailSectionProps {
+	state: EmailFields;
+	/** The values on the server. The status line is about these, not about what is typed. */
+	saved: EmailFields;
+	onChange: (patch: Partial<EmailFields>) => void;
+	/** The errors to show now. */
+	errors: Record<string, string>;
+	touch: (name: string, label: string) => void;
+}
+
+export function EmailSection({ state, saved, onChange, errors, touch }: EmailSectionProps) {
+	/** Resend is picked here, and not saved yet. */
+	const isSwitching = isResend(state.emailProvider);
+	return (
+		<div className="space-y-5">
+			{isResend(saved.emailProvider) ? (
+				<p className="text-ui">
+					{isEmailSetUp(saved)
+						? "Your key and from address are saved. LinkDen hasn't tested them."
+						: "Email isn't set up. LinkDen can't send password resets, sign-in links or message alerts."}
+				</p>
+			) : (
+				<Alert variant="warning">
+					<TriangleAlert aria-hidden="true" />
+					<AlertDescription className="space-y-2">
+						<p id="email-service-warning">
+							LinkDen can't send with the email service saved here.{" "}
+							{isSwitching ? "Save your changes to switch to Resend." : "Switch to Resend."}
+						</p>
+						{/* It stays after the press, so the focus does too. */}
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={isSwitching}
+							focusableWhenDisabled={isSwitching}
+							aria-describedby="email-service-warning"
+							onClick={() => onChange({ emailProvider: "resend" })}
+						>
+							Use Resend
+						</Button>
+					</AlertDescription>
+				</Alert>
+			)}
+			<p className="text-helper text-muted-foreground">
+				To connect it, verify your domain in{" "}
+				<a
+					href="https://resend.com/domains"
+					target="_blank"
+					rel="noopener"
+					className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:px-px pointer-coarse:py-3.75"
+				>
+					Resend<span className="sr-only"> (opens in a new tab)</span>
+				</a>
+				, make an API key there, then paste the key here.
+			</p>
+			<SettingList>
+				<FormField
+					id="emailApiKey"
+					label="Resend API key"
+					layout="row"
+					hint={secretHint(
+						state.emailApiKey,
+						saved.emailApiKey && !state.emailApiKey
+							? "Saving now removes the key. Password resets, sign-in links and message alerts then stop."
+							: "Starts with re_",
+					)}
+					error={errors.emailApiKey}
+					onBlur={() => touch("emailApiKey", "Resend API key")}
+				>
+					{(control) => (
+						<SecretInput
+							{...control}
+							name="emailApiKey"
+							type="password"
+							value={state.emailApiKey}
+							onValueChange={(emailApiKey) => onChange({ emailApiKey })}
+						/>
+					)}
+				</FormField>
+				<FormField
+					id="emailFrom"
+					label="From address"
+					layout="row"
+					hint="Use a domain you verified in Resend. To add a name: Rowan <hi@example.com>"
+					error={errors.emailFrom}
+					onBlur={() => touch("emailFrom", "From address")}
+				>
+					{(control) => (
+						<Input
+							{...control}
+							name="emailFrom"
+							inputMode="email"
+							autoComplete="off"
+							autoCapitalize="none"
+							spellCheck={false}
+							placeholder="hi@example.com"
+							value={state.emailFrom}
+							onChange={(event) => onChange({ emailFrom: event.target.value })}
+						/>
+					)}
+				</FormField>
+			</SettingList>
 		</div>
 	);
 }

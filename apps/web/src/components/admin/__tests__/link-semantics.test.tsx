@@ -5,6 +5,9 @@ import { Inbox } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/admin/settings/wallet" }));
+vi.mock("@/hooks/use-save-effect", () => ({
+	useSaveEffect: () => ({ mode: "direct", canPublish: false }),
+}));
 
 import { SettingsShell } from "@/app/admin/settings/settings-shell";
 import { EmptyState } from "../empty-state";
@@ -24,13 +27,14 @@ function sourceFiles(dir: string): string[] {
 describe("navigation styled as a button keeps link semantics", () => {
 	it("renders the Settings section nav as links, the current one marked as the page", () => {
 		render(<SettingsShell>content</SettingsShell>);
-		const nav = screen.getAllByRole("navigation", { name: "Settings sections" });
-		const links = nav.flatMap((n) => [...n.querySelectorAll("a")]);
-		expect(links.length).toBeGreaterThan(0);
+		// One strip at every width.
+		const nav = screen.getByRole("navigation", { name: "Settings sections" });
+		const links = [...nav.querySelectorAll("a")];
+		expect(links).toHaveLength(5);
 		for (const link of links) expect(link.hasAttribute("role")).toBe(false);
-		const wallet = screen.getAllByRole("link", { name: "Wallet" });
+		const wallet = screen.getAllByRole("link", { name: "Wallet pass" });
 		expect(wallet.every((a) => a.getAttribute("aria-current") === "page")).toBe(true);
-		expect(screen.queryAllByRole("button", { name: "Wallet" })).toHaveLength(0);
+		expect(screen.queryAllByRole("button", { name: "Wallet pass" })).toHaveLength(0);
 	});
 
 	it("renders an EmptyState href action as a link, and an onClick action as a button", () => {

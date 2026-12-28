@@ -1,0 +1,595 @@
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+/** Every request of the page goes to `ask`, which a test sets. */
+const server = vi.hoisted(() => ({
+	ask: async (_name: string, _input?: unknown): Promise<unknown> => undefined,
+}));
+vi.mock("@/utils/trpc", () => {
+	const query = (name: string) => {
+		const key = ["forms", name];
+		const queryKey = (input?: unknown) => (input === undefined ? [key] : [key, { input }]);
+		return {
+			queryOptions: (input?: unknown) => ({
+				queryKey: queryKey(input),
+				queryFn: () => server.ask(name, input),
+			}),
+			queryKey,
+			pathKey: () => [key],
+		};
+	};
+	const mutation = (name: string) => ({
+		mutationOptions: () => ({ mutationFn: (input: unknown) => server.ask(name, input) }),
+	});
+	const raw = (name: string) => ({ query: (input?: unknown) => server.ask(name, input) });
+	return {
+		trpc: {
+			forms: {
+				...Object.fromEntries(["list", "count", "unreadCount", "get"].map((n) => [n, query(n)])),
+				...Object.fromEntries(
+					["setRead", "markAllRead", "delete", "deleteMultiple"].map((n) => [n, mutation(n)]),
+				),
+			},
+		},
+		trpcClient: {
+			forms: Object.fromEntries(["list", "count", "get"].map((n) => [n, raw(n)])),
+		},
+	};
+});
+
+import {
+	createLoads,
+	createLocalChanges,
+	flattenPages,
+	INBOX_PAGE_SIZE,
+	inGroups,
+	neighborOf,
+	toPage,
+	useInboxMessages,
+} from "../inbox-pages";
+
+afterEach(cleanup);
+
+const row = (id: string, isRead = true) => ({ id, isRead, createdAt: "2026-01-01T00:00:00.000Z" });
+const rows = (count: number) => Array.from({ length: count }, (_, i) => row(`m${i}`));
+const wait = () => new Promise((done) => setTimeout(done));
+/** A request that is answered when the test says so. */
+const held = () => {
+	let answer = () => {};
+	let refuse = (_error: Error) => {};
+	const request = new Promise<void>((resolve, reject) => {
+		answer = resolve;
+		refuse = reject;
+	});
+	return { request, answer, refuse };
+};
+
+describe("toPage", () => {
+	it("shows 50 of 51 and starts the next page after the 50th", () => {
+		const page = toPage(rows(INBOX_PAGE_SIZE + 1), 7);
+		expect(page.rows).toHaveLength(50);
+		expect(page.askedAt).toBe(7);
+		expect(page.next).toEqual({ createdAt: "2026-01-01T00:00:00.000Z", id: "m49" });
+	});
+
+	it("has no next page after exactly 50, or none", () => {
+		expect(toPage(rows(INBOX_PAGE_SIZE), 1).next).toBeNull();
+		expect(toPage([], 1).next).toBeNull();
+	});
+});
+
+it("shows a message that is on two pages once", () => {
+	const flat = flattenPages([{ rows: [row("a"), row("b")] }, { rows: [row("b"), row("c")] }]);
+	expect(flat.map((r) => r.id)).toEqual(["a", "b", "c"]);
+});
+
+describe("createLocalChanges", () => {
+	const never = Number.NEGATIVE_INFINITY;
+	const later = Number.POSITIVE_INFINITY;
+
+	it("keeps a change over an older answer, and trusts one that was asked for after it", async () => {
+		const local = createLocalChanges();
+		const save = held();
+		const marked = local.mark([row("a", false)], true, () => save.request, vi.fn());
+		expect(local.now(row("a", false), never)?.isRead).toBe(true);
+		save.answer();
+		expect(await marked).toEqual({ done: ["a"] });
+		expect(local.now(row("a", false), never)?.isRead).toBe(true);
+		expect(local.now(row("a", false), later)?.isRead).toBe(false);
+		await local.remove([row("a")], async () => {}, vi.fn());
+		expect(local.now(row("a"), never)).toBeNull();
+	});
+
+	it("keeps what the server has over an older answer when a mark fails", async () => {
+		const local = createLocalChanges();
+		await local.mark([row("a", false)], true, async () => {}, vi.fn());
+		const onBack = vi.fn();
+		const error = new Error("no");
+		const failed = local.mark([row("a", true)], false, () => Promise.reject(error), onBack);
+		expect(await failed).toEqual({ done: [], error });
+		expect(onBack).toHaveBeenCalledExactlyOnceWith(1);
+		expect(local.now(row("a", false), never)?.isRead).toBe(true);
+	});
+
+	it("sends writes to one message in turn, others at once, and goes on after a failure", async () => {
+		const local = createLocalChanges();
+		const sent: string[] = [];
+		const first = held();
+		const send = (name: string, id: string, isRead: boolean, answer: Promise<unknown>) =>
+			local.mark(
+				[row(id, !isRead)],
+				isRead,
+				() => {
+					sent.push(name);
+					return answer;
+				},
+				vi.fn(),
+			);
+		const all = [
+			send("a1", "a", true, first.request),
+			send("a2", "a", false, Promise.resolve()),
+			send("b", "b", true, Promise.resolve()),
+		];
+		await wait();
+		expect(sent).toEqual(["a1", "b"]);
+		first.refuse(new Error("no"));
+		await Promise.all(all);
+		expect(sent).toEqual(["a1", "b", "a2"]);
+		expect(local.now(row("a"), never)?.isRead).toBe(false);
+		expect(local.isBusy()).toBe(false);
+	});
+
+	it("holds every group of a mark back from what is asked for later", async () => {
+		const local = createLocalChanges();
+		const sent: string[] = [];
+		const first = held();
+		const save = vi.fn((ids: string[]) => {
+			sent.push(`mark ${ids.length}`);
+			return sent.length === 1 ? first.request : Promise.resolve();
+		});
+		const mark = local.mark(rows(250), false, save, vi.fn());
+		const all = local.markAll({}, async () => void sent.push("all"));
+		await wait();
+		expect(sent).toEqual(["mark 100"]);
+		expect(local.isBusy()).toBe(true);
+		first.answer();
+		await Promise.all([mark, all]);
+		expect(sent).toEqual(["mark 100", "mark 100", "mark 50", "all"]);
+		expect(local.now(row("m249", false), never)?.isRead).toBe(true);
+		expect(local.isBusy()).toBe(false);
+	});
+
+	it("says which messages are done when a later group fails", async () => {
+		const local = createLocalChanges();
+		const save = vi.fn().mockResolvedValueOnce({}).mockRejectedValue(new Error("no"));
+		const { done, error } = await local.remove(rows(250), save, vi.fn());
+		expect(done).toHaveLength(100);
+		expect(error).toBeTruthy();
+		expect(save).toHaveBeenCalledTimes(2);
+	});
+
+	it("counts on from an answer with what was saved since, or not at all", async () => {
+		const local = createLocalChanges();
+		await local.mark([row("a", false)], true, async () => {}, vi.fn());
+		expect(local.count(5, never, { isRead: false })).toBe(4);
+		expect(local.count(5, never, {})).toBe(5);
+		expect(local.count(5, later, { isRead: false })).toBe(5);
+		expect(local.count(5, never, { isRead: false, blockId: "form" })).toBe(5);
+		await local.remove([row("a"), row("b", false)], async () => {}, vi.fn());
+		expect(local.count(5, never, {})).toBe(3);
+		expect(local.count(5, never, { isRead: false })).toBe(3);
+		await local.markAll({}, async () => {});
+		expect(local.count(5, never, { isRead: false })).toBe(0);
+		expect(local.count(5, never, {})).toBeUndefined();
+	});
+});
+
+describe("createLoads", () => {
+	it("loads one after the other, and once for all who ask meanwhile", async () => {
+		const loads = createLoads();
+		const log: string[] = [];
+		const older = held();
+		void loads.older(() => {
+			log.push("older");
+			return older.request;
+		});
+		const load = async () => log.push("refresh") > 0;
+		const [a, b] = [loads.refresh(load), loads.refresh(load)];
+		await wait();
+		expect(log).toEqual(["older"]);
+		older.refuse(new Error("no"));
+		expect(await Promise.all([a, b])).toEqual([true, true]);
+		expect(log).toEqual(["older", "refresh"]);
+		await loads.refresh(load);
+		expect(log).toEqual(["older", "refresh", "refresh"]);
+	});
+
+	it("still waits for an older page that was asked for between two refreshes", async () => {
+		const loads = createLoads();
+		const log: string[] = [];
+		const load = async () => log.push("refresh") > 0;
+		const older = held();
+		void loads.refresh(load);
+		void loads.older(() => {
+			log.push("older");
+			return older.request;
+		});
+		void loads.refresh(load);
+		await wait();
+		const last = loads.refresh(load);
+		await wait();
+		expect(log).toEqual(["refresh", "older"]);
+		older.answer();
+		await last;
+		expect(log).toEqual(["refresh", "older", "refresh"]);
+	});
+});
+
+describe("neighborOf", () => {
+	it("takes the next one that stays, else the one before", () => {
+		const ids = ["a", "b", "c", "d"];
+		expect(neighborOf(ids, "b", new Set(["b"]))).toBe("c");
+		expect(neighborOf(ids, "b", new Set(["b", "c"]))).toBe("d");
+		expect(neighborOf(ids, "d", new Set(["d", "c"]))).toBe("b");
+		expect(neighborOf(ids, "d", new Set(ids))).toBeNull();
+		expect(neighborOf(ids, "not loaded", new Set())).toBeNull();
+	});
+});
+
+it("makes groups of 100 at most", () => {
+	expect(inGroups(rows(250)).map((group) => group.length)).toEqual([100, 100, 50]);
+	expect(inGroups([])).toEqual([]);
+});
+
+/**
+ * A model of the Inbox: a server with messages, the page's own hook, and a network where
+ * every request waits until the test lets the server see it, and then until the test lets
+ * the answer go. A seed decides what the person, another device and the network do, so the
+ * orders that nobody thought of are tried too.
+ */
+describe("whatever the order of requests and answers", () => {
+	type Filters = { isRead?: boolean; blockId?: string };
+	interface Message {
+		id: string;
+		isRead: boolean;
+		blockId: string;
+		createdAt: string;
+	}
+	interface Waiting {
+		name: string;
+		run: () => unknown;
+		/** Set when the server has seen it. */
+		answer?: () => void;
+		resolve: (value: unknown) => void;
+		reject: (error: Error) => void;
+	}
+
+	/** mulberry32: the same numbers for the same seed. */
+	const randomOf = (seed: number) => {
+		let state = seed;
+		return () => {
+			state = (state + 0x6d2b79f5) | 0;
+			let t = Math.imul(state ^ (state >>> 15), 1 | state);
+			t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+			return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+		};
+	};
+
+	function world(count: number, isRead: (i: number) => boolean) {
+		const at = (minute: number) => new Date(Date.UTC(2026, 0, 1) + minute * 60_000).toISOString();
+		const model = {
+			messages: Array.from(
+				{ length: count },
+				(_, i): Message => ({
+					id: `m${i + 1}`,
+					isRead: isRead(i),
+					blockId: i % 3 ? "a" : "b",
+					createdAt: at(-i),
+				}),
+			),
+			waiting: [] as Waiting[],
+		};
+		let arrived = 0;
+		const match = ({ isRead: read, blockId }: Filters = {}) =>
+			model.messages.filter(
+				(m) => (read === undefined || m.isRead === read) && (!blockId || m.blockId === blockId),
+			);
+		const setRead = (ids: readonly string[], read: boolean) => {
+			for (const m of model.messages) if (ids.includes(m.id)) m.isRead = read;
+		};
+		const remove = (ids: readonly string[]) => {
+			model.messages = model.messages.filter((m) => !ids.includes(m.id));
+		};
+		const arrive = () => {
+			arrived += 1;
+			model.messages.unshift({
+				id: `n${arrived}`,
+				isRead: false,
+				blockId: "a",
+				createdAt: at(arrived),
+			});
+		};
+		// biome-ignore lint/suspicious/noExplicitAny: what the page sends
+		const api: Record<string, (input: any) => unknown> = {
+			list: ({ before, limit, ...filters }) =>
+				match(filters)
+					.filter((m) => !before || m.createdAt < before.createdAt)
+					.slice(0, limit)
+					.map((m) => ({ ...m })),
+			count: (filters) => ({ total: match(filters).length }),
+			unreadCount: () => ({ count: match({ isRead: false }).length }),
+			get: ({ id }) => {
+				const found = model.messages.find((m) => m.id === id);
+				return found ? { ...found } : null;
+			},
+			setRead: ({ ids, isRead: read }) => setRead(ids, read),
+			markAllRead: (filters) =>
+				setRead(
+					match(filters).map((m) => m.id),
+					true,
+				),
+			delete: ({ id }) => remove([id]),
+			deleteMultiple: ({ ids }) => remove(ids),
+		};
+		server.ask = (name, input) =>
+			new Promise((resolve, reject) => {
+				const copy = input === undefined ? undefined : structuredClone(input);
+				model.waiting.push({ name, run: () => api[name]?.(copy) ?? null, resolve, reject });
+			});
+		const WRITES = ["setRead", "markAllRead", "delete", "deleteMultiple"];
+		return Object.assign(model, {
+			match,
+			setRead,
+			remove,
+			arrive,
+			isWrite: (request: Waiting) => WRITES.includes(request.name),
+			/** The server sees it now; its answer still waits. */
+			see(request: Waiting, fails?: "refused" | "lost") {
+				const value = fails === "refused" ? undefined : request.run();
+				request.answer = () => (fails ? request.reject(new Error("no")) : request.resolve(value));
+			},
+			release(request: Waiting) {
+				if (!request.answer) this.see(request);
+				model.waiting.splice(model.waiting.indexOf(request), 1);
+				request.answer?.();
+			},
+		});
+	}
+	type World = ReturnType<typeof world>;
+
+	/** Long enough for an answer to reach the screen, and for what it makes the page ask for. */
+	const flush = () =>
+		act(async () => {
+			for (let i = 0; i < 4; i += 1) await new Promise((done) => setImmediate(done));
+		});
+
+	function openInbox(client: QueryClient, filters: Filters, openId: string | null) {
+		const wrapper = ({ children }: { children: ReactNode }) =>
+			createElement(QueryClientProvider, { client }, children);
+		return renderHook(
+			(props: { filters: Filters; openId: string | null }) =>
+				useInboxMessages(props.filters, props.openId),
+			{ wrapper, initialProps: { filters, openId } },
+		);
+	}
+	function setup(net: World, start: Filters = {}) {
+		const client = new QueryClient({
+			defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+		});
+		let props = { filters: start, openId: null as string | null };
+		let view = openInbox(client, props.filters, props.openId);
+		const inbox = () => view.result.current;
+		/** Lets the server see and answer everything, also what those answers ask for. */
+		const answerAll = async () => {
+			await flush();
+			for (let i = 0; net.waiting.length > 0; i += 1) {
+				if (i > 400) throw new Error("The page never stops asking");
+				net.release(net.waiting[0] as Waiting);
+				await flush();
+			}
+		};
+		return {
+			client,
+			inbox,
+			props: () => props,
+			answerAll,
+			show(next: Partial<typeof props>) {
+				props = { ...props, ...next };
+				view.rerender(props);
+			},
+			/** To another page of the editor and back. */
+			comeBack() {
+				view.unmount();
+				view = openInbox(client, props.filters, props.openId);
+			},
+			/** What the shell and the Inbox ask for every 30 seconds. */
+			poll: () => {
+				void client.refetchQueries({ queryKey: [["forms", "unreadCount"]] });
+				void client.refetchQueries({ queryKey: [["forms", "list"], "newest", props.filters] });
+			},
+			/** The tab is shown again. */
+			focus: () => {
+				void client.refetchQueries({ queryKey: [["forms", "unreadCount"]] });
+				void inbox().refresh();
+			},
+			hasBadge: () => client.getQueryState([["forms", "unreadCount"]])?.status === "success",
+			unread: () => client.getQueryData<{ count: number }>([["forms", "unreadCount"]])?.count,
+		};
+	}
+	type Page = ReturnType<typeof setup>;
+
+	/** What is on the screen agrees with the server, whichever messages those are. */
+	const expectTrueRows = (net: World, page: Page) => {
+		const { rows, message } = page.inbox();
+		const saved = new Map(net.messages.map((m) => [m.id, m.isRead]));
+		expect(rows.filter((row) => saved.get(row.id) !== row.isRead)).toEqual([]);
+		if (message) expect(saved.get(message.id)).toBe(message.isRead);
+		// A count that was refused leaves the badge as it was until the next one.
+		if (page.hasBadge()) expect(page.unread()).toBe(net.match({ isRead: false }).length);
+	};
+	/** The screen is what a fresh load of as many pages would show. */
+	const expectFresh = (net: World, page: Page) => {
+		expectTrueRows(net, page);
+		const { rows, total, hasNew, list, message } = page.inbox();
+		const all = net.match(page.props().filters);
+		const pages = list.data?.pages.length ?? 0;
+		expect(rows.map((row) => row.id)).toEqual(
+			all.slice(0, pages * INBOX_PAGE_SIZE).map((m) => m.id),
+		);
+		expect(total).toBe(all.length);
+		expect(hasNew).toBe(false);
+		expect(page.unread()).toBe(net.match({ isRead: false }).length);
+		const { openId } = page.props();
+		if (openId) expect(message?.id).toBe(net.messages.find((m) => m.id === openId)?.id);
+	};
+
+	type Rows = Page["inbox"] extends () => { rows: infer T } ? T : never;
+	const FILTERS: readonly Filters[] = [
+		{},
+		{ isRead: false },
+		{ isRead: true },
+		{ blockId: "a" },
+		{ blockId: "a", isRead: false },
+	];
+
+	async function play(seed: number, log: string[]) {
+		const random = randomOf(seed);
+		const below = (n: number) => Math.floor(random() * n);
+		const pick = <T>(items: readonly T[]) => items[below(items.length)] as T;
+		const net = world(105 + below(30), () => random() < 0.5);
+		const page = setup(net, pick(FILTERS));
+		/** The last state asked for here, and what a delete here was answered for. */
+		const asked = new Map<string, boolean>();
+		const gone = new Set<string>();
+		let isOnlyHere = true;
+		await flush();
+		if (random() < 0.8) await page.answerAll();
+
+		const mark = (messages: readonly { id: string; isRead: boolean }[], isRead: boolean) => {
+			void page
+				.inbox()
+				.mark(messages as Rows, isRead)
+				.then(({ error }) => {
+					if (error) asked.clear();
+				});
+			for (const m of messages) asked.set(m.id, isRead);
+		};
+		const some = () => {
+			const { rows } = page.inbox();
+			if (random() < 0.3) return rows;
+			const from = below(rows.length || 1);
+			return rows.slice(from, from + 1 + below(3));
+		};
+		const steps: Record<string, () => void> = {
+			open: () => {
+				const { rows } = page.inbox();
+				const id = random() < 0.7 ? pick(rows)?.id : pick(net.messages)?.id;
+				if (!id) return;
+				act(() => page.show({ openId: id }));
+				const { message } = page.inbox();
+				if (message && !message.isRead) mark([message], true);
+			},
+			toggle: () => {
+				const { message } = page.inbox();
+				if (message) mark([message], !message.isRead);
+			},
+			markSome: () => mark(some(), random() < 0.5),
+			markAll: () => {
+				asked.clear();
+				void page
+					.inbox()
+					.markAllRead()
+					.catch(() => {});
+			},
+			remove: () => {
+				const messages = some();
+				if (messages.length === 0) return;
+				for (const m of messages) asked.delete(m.id);
+				void page
+					.inbox()
+					.remove(messages)
+					.then(({ done }) => {
+						for (const id of done) gone.add(id);
+					});
+			},
+			older: () => {
+				if (page.inbox().list.hasNextPage) page.inbox().loadOlder();
+			},
+			poll: () => page.poll(),
+			focus: () => page.focus(),
+			filter: () => page.show({ filters: pick(FILTERS), openId: null }),
+			comeBack: () => page.comeBack(),
+			elsewhere: () => {
+				isOnlyHere = false;
+				const ids = [pick(net.messages)?.id ?? ""];
+				const what = below(4);
+				if (what === 0) net.arrive();
+				else if (what === 1) net.remove(ids);
+				else net.setRead(ids, what === 2);
+			},
+		};
+		// The ones named twice happen twice as often.
+		const names = [...Object.keys(steps), "open", "toggle", "markSome", "older", "focus"];
+		const check = () => {
+			for (const row of page.inbox().rows) {
+				if (gone.has(row.id)) throw new Error(`${row.id} was deleted and came back`);
+				const wanted = asked.get(row.id);
+				if (isOnlyHere && wanted !== undefined && wanted !== row.isRead) {
+					throw new Error(`${row.id} should be ${wanted ? "read" : "unread"}`);
+				}
+			}
+		};
+		for (let i = 0; i < 24; i += 1) {
+			// The network moves more often than the person, in any order.
+			const request = random() < 0.65 ? pick(net.waiting) : undefined;
+			if (request) {
+				const fails =
+					!request.answer && random() < 0.08 ? pick(["refused", "lost"] as const) : undefined;
+				log.push(
+					`${request.answer ? "answer" : `see${fails ? ` (${fails})` : ""}`} ${request.name}`,
+				);
+				if (request.answer) net.release(request);
+				else {
+					if (fails === "lost" && net.isWrite(request)) isOnlyHere = false;
+					net.see(request, fails);
+				}
+			} else {
+				const name = pick(names);
+				log.push(name);
+				act(() => steps[name]?.());
+			}
+			await flush();
+			check();
+		}
+		await page.answerAll();
+		check();
+		log.push("everything has answered");
+		if (isOnlyHere && page.inbox().list.data) expectTrueRows(net, page);
+		page.focus();
+		await page.answerAll();
+		log.push("the tab was shown again");
+		expectFresh(net, page);
+	}
+
+	// Without this the page hears of an answer after a timer, and 300 sequences take minutes.
+	beforeAll(() => notifyManager.setScheduler(queueMicrotask));
+	afterAll(() => notifyManager.setScheduler((run) => setTimeout(run)));
+
+	const SEEDS = Number(process.env.INBOX_SEEDS ?? 300);
+	const FIRST = Number(process.env.INBOX_SEED ?? 1);
+	it(`the screen ends equal to the server (${SEEDS} random sequences)`, {
+		timeout: 240_000,
+	}, async () => {
+		for (let seed = FIRST; seed < FIRST + SEEDS; seed += 1) {
+			const log: string[] = [];
+			try {
+				await play(seed, log);
+			} catch (error) {
+				throw new Error(`Seed ${seed}: ${log.join(", ")}\n${(error as Error).message}`);
+			}
+			cleanup();
+		}
+	});
+});

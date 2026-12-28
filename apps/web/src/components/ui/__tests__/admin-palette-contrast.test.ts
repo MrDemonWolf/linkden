@@ -1,23 +1,26 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buttonVariants } from "../button";
 
 /**
  * Locks the admin palette in src/index.css (the tokens every primitive in this
  * folder paints with) to the WCAG pairs it is tuned for — the admin-side twin
- * of packages/ui's theme-contrast test for the public presets.
+ * of packages/ui's theme-contrast test for the public presets. It reads only
+ * index.css and the kit's own files, so a screen can change without it.
  */
 
 type Rgb = [number, number, number];
 type Rgba = { rgb: Rgb; alpha: number };
+type Vars = Record<string, string>;
 
 const css = readFileSync(resolve(__dirname, "../../../index.css"), "utf8");
 
-function block(selector: string): Record<string, string> {
+function block(selector: string): Vars {
 	const start = css.indexOf(`\n${selector} {`);
 	if (start === -1) throw new Error(`${selector} block not found in index.css`);
 	const body = css.slice(start, css.indexOf("\n}", start));
-	const vars: Record<string, string> = {};
+	const vars: Vars = {};
 	for (const [, name, value] of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
 		if (name && value) vars[name] = value.trim();
 	}
@@ -79,76 +82,389 @@ function ratio(a: Rgb, b: Rgb): number {
 	return (hi + 0.05) / (lo + 0.05);
 }
 
+/** The colours of one mode, and a check that names the pair when it fails. */
+function palette(mode: string, vars: Vars) {
+	const value = (name: string): string => {
+		const found = vars[name];
+		if (!found) throw new Error(`${mode}: ${name} missing`);
+		const alias = /^var\((--[\w-]+)\)$/.exec(found)?.[1];
+		return alias ? value(alias) : found;
+	};
+	const opaque = (name: string): Rgb => {
+		const { rgb, alpha } = parse(value(name));
+		expect(alpha, `${mode}: ${name} must be opaque`).toBe(1);
+		return rgb;
+	};
+	/** A fill with the hover or pressed layer, or both, painted over it. */
+	const tinted = (plane: string, ...states: string[]): Rgb =>
+		states.reduce((fill, state) => {
+			const { rgb, alpha } = parse(value(state));
+			return over(rgb, fill, alpha);
+		}, opaque(plane));
+	/** The unrounded ratio is compared; only the message rounds. */
+	const atLeast = (floor: number, a: Rgb, b: Rgb, name: string) => {
+		const r = ratio(a, b);
+		expect(r, `${mode}: ${name}: ${r.toFixed(3)}:1`).toBeGreaterThanOrEqual(floor);
+	};
+	/** `text` on `plane` at rest, hovered and pressed. */
+	const inEveryState = (floor: number, text: string, plane: string) => {
+		for (const states of [[], ["--state-hover"], ["--state-pressed"]]) {
+			atLeast(
+				floor,
+				opaque(text),
+				tinted(plane, ...states),
+				`${text} on ${plane} ${states.join()}`,
+			);
+		}
+	};
+	return { opaque, tinted, atLeast, inEveryState, value };
+}
+
+// Cascade order: the base palette sits on <html>, the admin scope on <body>, so
+// a value the dark admin block leaves out comes from the light one, not the base.
 const light = { ...block(":root, .public-scope"), ...block(".admin-scope") };
 const modes = {
 	light,
 	dark: {
 		...light,
 		...block(".dark, .dark .public-scope"),
+		...block(".admin-scope"),
 		...block(".dark .admin-scope, .admin-scope.dark"),
 	},
 };
+const SIDEBAR = block('.admin-scope [data-slot="sidebar"]');
+
+const PLANES = ["--card", "--background", "--surface-2", "--popover"] as const;
+
+/** State and status colours, light then dark. */
+const STATE_TOKENS: Record<string, [string, string]> = {
+	"--state-hover": ["rgba(13, 77, 140, 0.08)", "rgba(144, 221, 252, 0.08)"],
+	"--state-pressed": ["rgba(13, 77, 140, 0.14)", "rgba(144, 221, 252, 0.14)"],
+	"--primary-hover": ["#0A3D70", "#62C3EE"],
+	"--primary-pressed": ["#082F57", "#90DDFC"],
+	"--destructive-hover": ["#8E1B27", "#FFC9CB"],
+	"--scrim": ["rgba(10, 22, 51, 0.6)", "rgba(4, 10, 24, 0.7)"],
+	"--skeleton": ["#C9DCEF", "#2C456C"],
+	"--info": ["#0D4D8C", "#90DDFC"],
+	"--info-subtle": ["#D9ECFB", "#1A416F"],
+	"--info-border": ["#92AFCB", "#4A7798"],
+	"--success-subtle": ["#E3F3EC", "#1A3F52"],
+	"--success-border": ["#93BCAC", "#3E7673"],
+	"--warning-subtle": ["#FBF1DC", "#33384A"],
+	"--warning-border": ["#C3B08C", "#766B51"],
+	"--destructive-subtle": ["#FBEDEE", "#3A2C4B"],
+	"--destructive-border": ["#D89CA1", "#7C6579"],
+	"--avatar-foreground": ["#EFF7FF", "#EFF7FF"],
+	"--avatar-ring": ["#0D4D8C", "#3AAEE3"],
+};
+/** A tint painted by `state-layer` only: a `bg-*` class would replace the fill. */
+const NO_UTILITY = ["--state-hover", "--state-pressed"];
 
 describe("admin palette contrast (WCAG AA)", () => {
 	for (const [mode, vars] of Object.entries(modes)) {
-		const opaque = (name: string): Rgb => {
-			const value = vars[name];
-			if (!value) throw new Error(`${mode}: ${name} missing`);
-			const { rgb, alpha } = parse(value);
-			expect(alpha, `${mode}: ${name} must be opaque`).toBe(1);
-			return rgb;
-		};
+		const { opaque, tinted, atLeast, inEveryState, value } = palette(mode, vars);
+		const sidebar = palette(`${mode} sidebar`, { ...vars, ...SIDEBAR });
+
+		it(`${mode}: every state and status token has its value and a utility`, () => {
+			for (const [token, values] of Object.entries(STATE_TOKENS)) {
+				expect(vars[token], `${mode}: ${token}`).toBe(values[mode === "dark" ? 1 : 0]);
+				const utility = `--color-${token.slice(2)}: var(${token});`;
+				if (NO_UTILITY.includes(token)) expect(css).not.toContain(utility);
+				else expect(css).toContain(utility);
+			}
+		});
+
+		it(`${mode}: text clears 4.5:1 on every plane at rest, hovered and pressed`, () => {
+			for (const text of ["--foreground", "--muted-foreground", "--accent-foreground"]) {
+				for (const plane of PLANES) inEveryState(4.5, text, plane);
+			}
+		});
+
+		it(`${mode}: text on a selected item clears 4.5:1 in every state`, () => {
+			for (const text of ["--foreground", "--accent-foreground"]) {
+				inEveryState(4.5, text, "--accent");
+			}
+			// An open row under the mouse has both layers. 5.97 in dark.
+			atLeast(
+				4.5,
+				opaque("--foreground"),
+				tinted("--accent", "--state-hover", "--state-pressed"),
+				"--foreground on --accent under both layers",
+			);
+		});
+
+		it(`${mode}: status text and body text clear 4.5:1 on every subtle fill`, () => {
+			for (const status of ["info", "success", "warning", "destructive"]) {
+				const fill = opaque(`--${status}-subtle`);
+				atLeast(4.5, opaque(`--${status}`), fill, `--${status} on its subtle fill`);
+				atLeast(4.5, opaque("--foreground"), fill, `--foreground on --${status}-subtle`);
+			}
+			for (const plane of PLANES) {
+				atLeast(4.5, opaque("--destructive"), opaque(plane), `error text on ${plane}`);
+			}
+		});
 
 		it(`${mode}: success/warning text clears 4.5:1 on its own tint`, () => {
-			// The tints in use: bg-*/10 and /15 badges, plus the warning chip's
-			// hover:bg-warning/20 on the card.
-			const cardTints = { "--success": [0.1, 0.15], "--warning": [0.1, 0.15, 0.2] };
-			for (const [token, cardAlphas] of Object.entries(cardTints)) {
-				const fg = opaque(token);
-				const surfaces = [
-					["card", opaque("--card"), cardAlphas],
-					["background", opaque("--background"), [0.1, 0.15]],
-				] as const;
-				for (const [surface, bg, alphas] of surfaces) {
-					for (const alpha of alphas) {
-						const r = ratio(fg, over(fg, bg, alpha));
-						expect(
-							r,
-							`${mode} ${token} on ${token}/${alpha * 100} over ${surface}: ${r.toFixed(2)}:1`,
-						).toBeGreaterThanOrEqual(4.5);
+			// Only screens that are not converted yet tint a status colour.
+			for (const token of ["--success", "--warning"]) {
+				for (const plane of ["--card", "--background"]) {
+					for (const alpha of [0.1, 0.15]) {
+						const fill = over(opaque(token), opaque(plane), alpha);
+						atLeast(4.5, opaque(token), fill, `${token} on its ${alpha} tint over ${plane}`);
 					}
 				}
-				const onSolid = ratio(opaque(`${token}-foreground`), fg);
-				expect(onSolid, `${mode} ${token}-foreground on solid`).toBeGreaterThanOrEqual(4.5);
+				atLeast(4.5, opaque(`${token}-foreground`), opaque(token), `${token}-foreground on solid`);
 			}
 		});
 
-		it(`${mode}: the form-control boundary clears 3:1 on every plane`, () => {
-			const border = opaque("--input-border");
-			for (const plane of ["--card", "--background", "--surface-2", "--popover"]) {
-				const r = ratio(border, opaque(plane));
-				expect(r, `${mode} --input-border on ${plane}: ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(
-					3,
+		it(`${mode}: filled, disabled and placeholder text clears 4.5:1`, () => {
+			const pairs: [string, string][] = [
+				["--primary-foreground", "--primary"],
+				["--primary-foreground", "--primary-hover"],
+				["--primary-foreground", "--primary-pressed"],
+				["--destructive-foreground", "--destructive"],
+				// Hovered and pressed share one fill.
+				["--destructive-foreground", "--destructive-hover"],
+				["--secondary-foreground", "--secondary"],
+				["--muted-foreground", "--muted"],
+				["--muted-foreground", "--card"],
+				// Tooltips.
+				["--background", "--foreground"],
+			];
+			for (const [text, fill] of pairs) {
+				atLeast(4.5, opaque(text), opaque(fill), `${text} on ${fill}`);
+			}
+		});
+
+		it(`${mode}: control edges clear 3:1 on every plane`, () => {
+			for (const plane of PLANES) {
+				// Fields, unselected tiles and chips; then an invalid one.
+				atLeast(3, opaque("--input-border"), opaque(plane), `--input-border on ${plane}`);
+				atLeast(3, opaque("--destructive"), opaque(plane), `--destructive on ${plane}`);
+				// A hovered field, tile or chip.
+				inEveryState(3, "--muted-foreground", plane);
+			}
+			inEveryState(3, "--muted-foreground", "--accent");
+			// An invalid selected tile keeps its fill.
+			atLeast(3, opaque("--destructive"), opaque("--accent"), "--destructive on --accent");
+		});
+
+		it(`${mode}: the focus outline clears 3:1 on every plane`, () => {
+			expect(css).toMatch(/\* \{\s*@apply border-border outline-ring;/);
+			for (const plane of [...PLANES, "--accent"]) inEveryState(3, "--ring", plane);
+		});
+
+		it(`${mode}: the switch clears 3:1 against its row and its own track`, () => {
+			const pairs: [string, string][] = [
+				["--primary", "--card"],
+				["--primary", "--accent"],
+				["--primary-foreground", "--primary"],
+				["--primary-hover", "--accent"],
+				["--input-border", "--card"],
+			];
+			for (const [part, plane] of pairs) {
+				atLeast(3, opaque(part), opaque(plane), `switch: ${part} on ${plane}`);
+			}
+		});
+
+		it(`${mode}: the sidebar's own values clear their floors on navy`, () => {
+			sidebar.inEveryState(4.5, "--sidebar-foreground", "--sidebar");
+			sidebar.inEveryState(4.5, "--muted-foreground", "--sidebar");
+			sidebar.inEveryState(4.5, "--sidebar-accent-foreground", "--sidebar-accent");
+			// The bar beside the current item.
+			sidebar.inEveryState(3, "--sidebar-primary", "--sidebar-accent");
+			for (const fill of ["--primary", "--primary-hover", "--primary-pressed"]) {
+				sidebar.atLeast(
+					4.5,
+					sidebar.opaque("--sidebar-primary-foreground"),
+					sidebar.opaque(fill),
+					`--sidebar-primary-foreground on ${fill}`,
 				);
 			}
-		});
-
-		it(`${mode}: --data-up tracks --success`, () => {
-			expect(vars["--data-up"]).toBe("var(--success)");
-		});
-
-		it(`${mode}: primary and muted body text clear 4.5:1 on every content plane`, () => {
-			for (const text of ["--primary", "--foreground", "--muted-foreground"]) {
-				for (const plane of ["--card", "--background", "--surface-2", "--popover"]) {
-					expect(
-						ratio(opaque(text), opaque(plane)),
-						`${mode}: ${text} on ${plane}`,
-					).toBeGreaterThanOrEqual(4.5);
-				}
+			for (const plane of ["--sidebar", "--sidebar-accent"]) {
+				sidebar.inEveryState(3, "--sidebar-ring", plane);
 			}
-			expect(ratio(opaque("--primary-foreground"), opaque("--primary"))).toBeGreaterThanOrEqual(
-				4.5,
+		});
+
+		it(`${mode}: every shared role in the sidebar takes its on-navy value`, () => {
+			expect(SIDEBAR).toEqual({
+				"--foreground": "var(--sidebar-foreground)",
+				"--muted-foreground": "#A9BFD9",
+				"--muted": "var(--sidebar-accent)",
+				"--accent": "var(--sidebar-accent)",
+				"--accent-foreground": "var(--sidebar-accent-foreground)",
+				"--border": "var(--sidebar-border)",
+				"--input-border": "#7E9CC2",
+				"--primary": "var(--sidebar-primary)",
+				"--primary-foreground": "var(--sidebar-primary-foreground)",
+				"--primary-hover": "#62C3EE",
+				"--primary-pressed": "#90DDFC",
+				"--ring": "var(--sidebar-ring)",
+				"--avatar-ring": "#3AAEE3",
+				"--state-hover": "rgba(144, 221, 252, 0.08)",
+				"--state-pressed": "rgba(144, 221, 252, 0.14)",
+			});
+		});
+
+		it(`${mode}: the owner's initials clear 4.5:1 on every step of the fill`, () => {
+			expect(value("--avatar-fill")).toBe(
+				"linear-gradient(135deg, var(--avatar-from), var(--avatar-to))",
+			);
+			const steps = Array.from({ length: 101 }, (_, step) =>
+				ratio(
+					opaque("--avatar-foreground"),
+					over(opaque("--avatar-to"), opaque("--avatar-from"), step / 100),
+				),
+			);
+			expect(Math.min(...steps)).toBeGreaterThanOrEqual(4.5);
+			expect(Math.min(...steps)).toBeCloseTo(7.9, 1);
+		});
+
+		it(`${mode}: the ring of the owner's picture clears 3:1`, () => {
+			atLeast(3, opaque("--avatar-ring"), opaque("--card"), "--avatar-ring on the header");
+			sidebar.atLeast(
+				3,
+				sidebar.opaque("--avatar-ring"),
+				sidebar.opaque("--sidebar"),
+				"--avatar-ring on the sidebar",
 			);
 		});
 	}
+
+	it("only the ring of the owner's picture changes with the mode", () => {
+		const names = (vars: Vars) => Object.keys(vars).filter((name) => name.startsWith("--avatar"));
+		expect(names(block(".admin-scope"))).toHaveLength(5);
+		expect(names(block(".dark .admin-scope, .admin-scope.dark"))).toEqual(["--avatar-ring"]);
+		expect(names(SIDEBAR)).toEqual(["--avatar-ring"]);
+	});
+
+	// Outside .admin-scope: the page-load error card and the shared controls on
+	// the public page. .admin-scope overrides these, so no test above reads them.
+	for (const [mode, vars] of Object.entries({
+		light: block(":root, .public-scope"),
+		dark: { ...block(":root, .public-scope"), ...block(".dark, .dark .public-scope") },
+	})) {
+		it(`base ${mode}: filled controls, the primary and the ring clear their floors`, () => {
+			const { opaque, atLeast } = palette(`base ${mode}`, vars);
+			for (const plane of ["--background", "--card"]) {
+				atLeast(4.5, opaque("--primary"), opaque(plane), `--primary on ${plane}`);
+				atLeast(3, opaque("--ring"), opaque(plane), `--ring on ${plane}`);
+			}
+			for (const [text, fills] of [
+				["--primary-foreground", ["--primary", "--primary-hover", "--primary-pressed"]],
+				["--destructive-foreground", ["--destructive", "--destructive-hover"]],
+			] as const) {
+				for (const fill of fills) atLeast(4.5, opaque(text), opaque(fill), `${text} on ${fill}`);
+			}
+		});
+	}
+});
+
+describe("how the kit draws its states", () => {
+	const VARIANTS = [
+		"default",
+		"outline",
+		"secondary",
+		"ghost",
+		"destructive",
+		"destructive-solid",
+		"link",
+	] as const;
+
+	const kitFiles = [
+		resolve(__dirname, ".."),
+		resolve(__dirname, "../../../../../../packages/ui/src/components"),
+	]
+		.flatMap((dir) =>
+			readdirSync(dir)
+				.filter((name) => /\.tsx?$/.test(name))
+				.map((name) => ({ name, text: readFileSync(resolve(dir, name), "utf8") })),
+		)
+		// The shell and the block editor own these two.
+		.filter(({ name }) => name !== "sidebar.tsx" && name !== "field.tsx");
+
+	it("focus is an outline, so forced colours keep it", () => {
+		for (const variant of VARIANTS) {
+			expect(buttonVariants({ variant }).split(" "), variant).toContain("focus-ring");
+		}
+		for (const { name, text } of kitFiles) {
+			expect(text, name).not.toMatch(/focus-visible:(ring)/);
+			// The group draws the outline for the control inside it.
+			if (name !== "input-group.tsx") {
+				expect(text, name).not.toMatch(/outline-(none|hidden)/);
+			}
+		}
+		for (const name of ["field-control.ts", "checkbox.tsx", "switch.tsx", "toggle-group.tsx"]) {
+			const files = kitFiles.filter((file) => file.name === name);
+			expect(
+				files.some(({ text }) => /\bfocus-ring(?!-)/.test(text)),
+				name,
+			).toBe(true);
+		}
+		for (const [utility, offset] of [
+			["focus-ring", "2px"],
+			["focus-ring-inset", "-2px"],
+		]) {
+			expect(css).toMatch(
+				new RegExp(
+					`@utility ${utility} \\{\\s*&:focus-visible \\{\\s*outline-style: solid;\\s*outline-width: 2px;\\s*outline-offset: ${offset};\\s*\\}`,
+				),
+			);
+		}
+	});
+
+	it("a filled control keeps the 2px gap, because the ring vanishes against its fill", () => {
+		for (const variant of ["default", "destructive-solid"] as const) {
+			expect(buttonVariants({ variant })).not.toContain("focus-ring-inset");
+		}
+		for (const name of ["checkbox.tsx", "switch.tsx"]) {
+			expect(kitFiles.find((file) => file.name === name)?.text).not.toContain("focus-ring-inset");
+		}
+	});
+
+	it("drops the fallback outline only where a control draws its own focus ring", () => {
+		expect(css).toMatch(
+			/@media not \(forced-colors: active\) \{\s*\[class\*="focus-visible:(ring)-"\]:focus-visible \{\s*outline-style: none;/,
+		);
+	});
+
+	it("nothing blurs its backdrop or animates every property", () => {
+		for (const { name, text } of kitFiles) {
+			expect(text, name).not.toMatch(/transition-(all)|backdrop-(blur)/);
+		}
+	});
+
+	it("a state is a layer over the fill, and primary is never a text colour", () => {
+		for (const { name, text } of kitFiles) {
+			expect(text, name).not.toMatch(/\bbg-(state)-/);
+			expect(text, name).not.toMatch(/(?<![\w-])text-(primary)(?![\w-])/);
+		}
+	});
+
+	it("text uses the six sizes, or the two size variables", () => {
+		for (const { name, text } of kitFiles) {
+			expect(text, name).not.toMatch(/(?<![\w-])text-(xs|sm|base|lg|xl|\dxl)(?![\w-])/);
+			for (const [, size] of text.matchAll(/(?<![\w-])text-\[([^\]]+)\]/g)) {
+				expect(size, name).toMatch(/^length:var\(--(field|control)-font-size\)$/);
+			}
+		}
+	});
+
+	it("disabled is a colour, never a fade", () => {
+		for (const { name, text } of kitFiles) {
+			expect(text, name).not.toMatch(/disabled\]?:opacity-(?!100)/);
+		}
+	});
+
+	it("outline buttons draw the control boundary in both modes, never the --input fill", () => {
+		const classes = buttonVariants({ variant: "outline" }).split(" ");
+		expect(classes).toContain("border-input-border");
+		expect(classes.filter((c) => /^(dark:)?border-(input|border)$/.test(c))).toEqual([]);
+	});
+
+	it("filled buttons paint under their border, also from a bare buttonVariants() call", () => {
+		for (const variant of ["default", "secondary", "destructive", "destructive-solid"] as const) {
+			expect(buttonVariants({ variant })).not.toContain("bg-clip-padding");
+		}
+	});
 });

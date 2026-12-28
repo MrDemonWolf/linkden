@@ -1,3 +1,4 @@
+// Keep in step with packages/auth/src/local-url.ts.
 const LOOPBACK_AUTHORITY = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i;
 
 /** Reject aliases, credentials and parser-normalized hostnames before URL parsing. */

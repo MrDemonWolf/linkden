@@ -38,6 +38,26 @@ describe("explicit development API rewrites", () => {
 		expect(routes.beforeFiles.some((rule) => rule.source === "/og")).toBe(false);
 	});
 
+	it.each([
+		"https://evil.example",
+		"http://192.168.1.5:3000",
+		"http://user@localhost:3000",
+		"http://127.0.0.1:3000/path",
+	])("refuses to start when the override is not a local origin: %s", async (value) => {
+		await expect(rewrites("development", value)).rejects.toThrow(
+			"DEV_API_ORIGIN must be a local http:// origin",
+		);
+		expect(await rewrites("production", value)).toEqual([]);
+	});
+
+	it("accepts a trailing slash without doubling it in the destinations", async () => {
+		const routes = await rewrites("development", "http://127.0.0.1:13000/");
+		expect(routes).toHaveProperty(
+			"beforeFiles.0.destination",
+			"http://127.0.0.1:13000/trpc/:path*",
+		);
+	});
+
 	it.each(["production", "test", ""])("has no development proxy in %j", async (mode) => {
 		expect(await rewrites(mode)).toEqual([]);
 	});

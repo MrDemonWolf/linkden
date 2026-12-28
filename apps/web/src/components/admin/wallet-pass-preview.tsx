@@ -1,8 +1,10 @@
 "use client";
 
 import { WALLET_DEFAULTS } from "@linkden/validators/wallet";
+import { RefreshCw } from "lucide-react";
 import QRCode from "qrcode";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, type RefObject, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 interface PassFieldView {
 	key: string;
@@ -21,7 +23,6 @@ interface WalletPassPreviewProps {
 	thumbnailUrl?: string;
 	stripUrl?: string;
 	organizationName?: string;
-	profileImage?: string;
 	headerFields?: PassFieldView[];
 	primaryFields?: PassFieldView[];
 	secondaryFields?: PassFieldView[];
@@ -75,7 +76,70 @@ const luminance = (c: string) => {
 	return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 };
 
-export function WalletPassPreview({
+/** A field with no text keeps its place here, so a template shows its layout. The pass leaves it out. */
+const textOf = (value: string) => (value.trim() === "" ? "—" : value);
+
+/**
+ * Both sides of the pass, one at a time, with the button that turns it over below
+ * the card. Its words stay ordinary text, so it is a group and never one image.
+ */
+export function WalletPassPreview(props: WalletPassPreviewProps) {
+	const [isBack, setIsBack] = useState(false);
+	const button = useRef<HTMLButtonElement>(null);
+	const hasFlipped = useRef(false);
+	// Each side has its own button, so focus moves on to the one that replaced it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once the other side is on screen
+	useEffect(() => {
+		if (hasFlipped.current) button.current?.focus();
+	}, [isBack]);
+	const card = useRef<HTMLDivElement>(null);
+	/** The back is at least as tall as the front, as the two sides of one card are. */
+	const [frontHeight, setFrontHeight] = useState<number>();
+
+	const shown = isBack
+		? props.backFields
+		: [
+				...(props.headerFields ?? []),
+				...(props.primaryFields ?? []),
+				...(props.secondaryFields ?? []),
+				...(props.auxiliaryFields ?? []),
+			];
+
+	return (
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls, and this is a picture of a pass
+		<div role="group" aria-label="Wallet pass preview" className="space-y-3">
+			<PassSide {...props} isBack={isBack} card={card} frontHeight={frontHeight} />
+			{shown?.some((field) => field.value.trim() === "") && (
+				<p className="text-center text-helper text-muted-foreground">
+					A field that shows “—” has no text yet. It's left off the pass.
+				</p>
+			)}
+			{(isBack || !!props.backFields?.length) && (
+				<div className="flex justify-center">
+					<Button
+						key={isBack ? "front" : "back"}
+						ref={button}
+						variant="outline"
+						size="sm"
+						onClick={() => {
+							hasFlipped.current = true;
+							if (!isBack) setFrontHeight(card.current?.offsetHeight);
+							setIsBack(!isBack);
+						}}
+					>
+						<RefreshCw aria-hidden="true" />
+						{isBack ? "Front of the pass" : "Back of the pass"}
+					</Button>
+				</div>
+			)}
+		</div>
+	);
+}
+
+function PassSide({
+	isBack,
+	card,
+	frontHeight,
 	backgroundColor,
 	foregroundColor,
 	labelColor,
@@ -83,7 +147,6 @@ export function WalletPassPreview({
 	thumbnailUrl,
 	stripUrl,
 	organizationName,
-	profileImage,
 	headerFields = [],
 	primaryFields = [],
 	secondaryFields = [],
@@ -92,29 +155,36 @@ export function WalletPassPreview({
 	qrUrl,
 	showQrCode = true,
 	highlightedZone,
-}: WalletPassPreviewProps) {
+}: WalletPassPreviewProps & {
+	isBack: boolean;
+	card: RefObject<HTMLDivElement | null>;
+	frontHeight: number | undefined;
+}) {
 	const bg = backgroundColor || DEFAULT_BG;
 	const fg = foregroundColor || DEFAULT_FG;
 	const label = labelColor || DEFAULT_LABEL;
-	const thumb = thumbnailUrl || profileImage;
 	const isDark = luminance(bg) < 0.55;
 
 	const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-	const [showBack, setShowBack] = useState(false);
 
 	useEffect(() => {
 		if (!qrUrl) {
 			setQrDataUrl(null);
 			return;
 		}
+		// An answer for an older address, or after the preview has gone, is dropped.
+		let isCurrent = true;
 		QRCode.toDataURL(qrUrl, {
 			width: 240,
 			margin: 0,
 			color: { dark: "#000000", light: "#FFFFFF" },
 			errorCorrectionLevel: "M",
 		})
-			.then(setQrDataUrl)
-			.catch(() => setQrDataUrl(null));
+			.then((url) => isCurrent && setQrDataUrl(url))
+			.catch(() => isCurrent && setQrDataUrl(null));
+		return () => {
+			isCurrent = false;
+		};
 	}, [qrUrl]);
 
 	// Layered card surface: crown highlight + diagonal gradient, dot-grain texture, edge lift.
@@ -130,33 +200,31 @@ export function WalletPassPreview({
 		backgroundSize: "7px 7px",
 	};
 
-	const zoneRing = (zone: PassZone) =>
-		highlightedZone === zone
-			? "outline outline-2 outline-offset-2 outline-cyan-400/60 rounded-lg transition-all"
-			: "outline outline-2 outline-offset-2 outline-transparent rounded-lg transition-all";
+	// The card clips its overflow and the ring sits outside its box, so each zone's
+	// gutter is margin, not padding. The strip zone fills its image: its ring goes inside.
+	const zoneRing = (zone: PassZone, shape = "outline-offset-4 rounded-md") =>
+		`outline-2 transition-colors ${shape} ${
+			highlightedZone === zone ? "outline-cyan-400/60" : "outline-transparent"
+		}`;
 
 	const microLabel = "text-[7.5px] font-semibold uppercase tracking-[0.14em]";
 
-	if (showBack) {
+	if (isBack) {
 		return (
-			<div className="relative overflow-hidden rounded-[20px]" style={cardStyle}>
+			<div
+				className="relative overflow-hidden rounded-[20px]"
+				style={{ ...cardStyle, minHeight: frontHeight }}
+			>
 				<div className="pointer-events-none absolute inset-0" style={texture} />
-				<div className="relative flex items-center justify-between px-5 pt-5">
-					<span className="text-[12px] font-semibold tracking-tight">
-						{organizationName || "Back"}
-					</span>
-					<button
-						type="button"
-						onClick={() => setShowBack(false)}
-						className={`${microLabel} relative opacity-60 transition-opacity after:absolute after:-inset-x-2 after:-inset-y-3.5 after:content-[''] hover:opacity-100`}
-					>
-						Front ›
-					</button>
-				</div>
+				{organizationName?.trim() && (
+					<div className="relative px-5 pt-5">
+						<span className="text-[12px] font-semibold tracking-tight wrap-anywhere">
+							{organizationName}
+						</span>
+					</div>
+				)}
 				<div className={`relative mx-4 mt-3 mb-4 px-1 ${zoneRing("back")}`}>
-					{backFields.length === 0 && (
-						<p className="text-[10px] opacity-50">No back-of-pass fields yet.</p>
-					)}
+					{backFields.length === 0 && <p className="text-[10px]">No fields yet.</p>}
 					{backFields.map((f) => (
 						<div
 							key={f.key}
@@ -170,7 +238,7 @@ export function WalletPassPreview({
 								className="mt-1 whitespace-pre-wrap break-words text-[10.5px] leading-snug"
 								style={{ color: fg }}
 							>
-								{f.value || "—"}
+								{textOf(f.value)}
 							</p>
 						</div>
 					))}
@@ -181,34 +249,86 @@ export function WalletPassPreview({
 
 	const stripMode = !!stripUrl;
 
+	/**
+	 * The organization and the third row (role, email), stacked business-card style. The signed
+	 * pass has no name on it while the setting is empty: only notifications then say LinkDen.
+	 */
+	const organization = organizationName?.trim() && (
+		<p className={`${microLabel} mb-1 wrap-anywhere`} style={{ color: label }}>
+			{organizationName}
+		</p>
+	);
+	const thirdRow = auxiliaryFields.length > 0 && (
+		<div className={`mt-2 space-y-1 ${zoneRing("auxiliary")}`}>
+			{auxiliaryFields.map((f) => (
+				<div key={f.key}>
+					<p className={`${microLabel} wrap-anywhere`} style={{ color: label }}>
+						{f.label}
+					</p>
+					<p className="text-[11px] font-medium wrap-anywhere" style={{ color: fg }}>
+						{textOf(f.value)}
+					</p>
+				</div>
+			))}
+		</div>
+	);
+	/** With or without a strip: the pass has no thumbnail until one is uploaded. */
+	const thumbnail = thumbnailUrl ? (
+		<img
+			src={thumbnailUrl}
+			alt="Thumbnail"
+			className="h-[64px] w-[64px] shrink-0 rounded-2xl object-cover"
+			style={{
+				boxShadow: `0 4px 12px rgba(0,0,0,0.3), inset 0 0 0 1px ${rgba(fg, 0.12)}`,
+			}}
+		/>
+	) : (
+		<div
+			aria-hidden="true"
+			data-slot="thumbnail-empty"
+			className="h-[64px] w-[64px] shrink-0 rounded-2xl"
+			style={{
+				backgroundColor: rgba(fg, 0.06),
+				boxShadow: `inset 0 0 0 1px ${rgba(fg, 0.14)}`,
+			}}
+		/>
+	);
+
 	return (
-		<div className="relative overflow-hidden rounded-[20px]" style={cardStyle}>
+		<div ref={card} className="relative overflow-hidden rounded-[20px]" style={cardStyle}>
 			<div className="pointer-events-none absolute inset-0" style={texture} />
 
 			{/* Header — logo chip (left) + header fields (right); stays visible when collapsed */}
-			<div className={`relative flex items-center justify-between px-5 pt-5 ${zoneRing("header")}`}>
+			<div
+				className={`relative mx-5 mt-5 flex items-start justify-between gap-3 ${zoneRing("header")}`}
+			>
 				{logoUrl ? (
-					<img src={logoUrl} alt="Logo" className="h-[26px] w-auto max-w-[110px] object-contain" />
+					<img
+						src={logoUrl}
+						alt={organizationName?.trim() ? `${organizationName.trim()} logo` : "Logo"}
+						className="h-[26px] w-auto max-w-[110px] shrink-0 object-contain"
+					/>
 				) : (
 					<div
-						className="flex h-[26px] w-[26px] items-center justify-center rounded-[8px] text-[11px] font-bold"
+						aria-hidden="true"
+						className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] text-[11px] font-bold"
 						style={{
 							backgroundColor: rgba(label, 0.18),
 							color: label,
 							boxShadow: `inset 0 0 0 1px ${rgba(label, 0.28)}`,
 						}}
 					>
-						{(organizationName || "W").charAt(0).toUpperCase()}
+						{(organizationName?.trim() || "W").charAt(0).toUpperCase()}
 					</div>
 				)}
-				<div className="flex items-start gap-3">
+				<div className="flex min-w-0 flex-wrap items-start justify-end gap-x-3 gap-y-1">
 					{headerFields.slice(0, 3).map((f) => (
-						<div key={f.key} className="text-right">
-							<p className={microLabel} style={{ color: label, opacity: 0.85 }}>
+						<div key={f.key} className="min-w-0 text-right">
+							<p className={`${microLabel} wrap-anywhere`} style={{ color: label }}>
 								{f.label}
 							</p>
-							<p className="text-[10px] font-semibold" style={{ color: fg }}>
-								{f.value || "—"}
+							<p className="text-[10px] font-semibold wrap-anywhere" style={{ color: fg }}>
+								{textOf(f.value)}
 							</p>
 						</div>
 					))}
@@ -216,105 +336,73 @@ export function WalletPassPreview({
 			</div>
 
 			{stripMode ? (
-				<div className="relative mx-4 mt-3 h-[92px] overflow-hidden rounded-xl">
-					<img src={stripUrl} alt="Strip" className="h-full w-full object-cover" />
-					<div
-						className={`absolute inset-0 flex items-end px-3 py-2 ${zoneRing("primary")}`}
-						style={{
-							background: "linear-gradient(to top, rgba(0,0,0,0.55), transparent 60%)",
-						}}
-					>
+				<>
+					<div className="relative mx-4 mt-3 min-h-[92px] overflow-hidden rounded-xl">
+						<img
+							src={stripUrl}
+							// biome-ignore lint/a11y/noRedundantAlt: the name of its upload field
+							alt="Strip image"
+							className="absolute inset-0 h-full w-full object-cover"
+						/>
+						<div
+							className={`relative flex min-h-[92px] items-end px-3 py-2 ${zoneRing("primary", "-outline-offset-2 rounded-[inherit]")}`}
+							style={{
+								background: "linear-gradient(to top, rgba(0,0,0,0.55), transparent 60%)",
+							}}
+						>
+							{primaryFields[0] && (
+								<div className="min-w-0 flex-1">
+									<p
+										className={`${microLabel} wrap-anywhere`}
+										style={{ color: "#fff", textShadow: "0 1px 2px rgba(0,0,0,0.7)" }}
+									>
+										{primaryFields[0].label}
+									</p>
+									<p
+										className="text-[17px] font-bold leading-tight tracking-tight wrap-anywhere"
+										style={{ color: "#fff", textShadow: "0 1px 4px rgba(0,0,0,0.8)" }}
+									>
+										{textOf(primaryFields[0].value)}
+									</p>
+								</div>
+							)}
+						</div>
+					</div>
+					<div className="relative flex items-start justify-between gap-3 px-5 pt-3">
+						<div className="min-w-0 flex-1">
+							{organization}
+							{thirdRow}
+						</div>
+						{thumbnail}
+					</div>
+				</>
+			) : (
+				<div className="relative flex items-start justify-between gap-3 px-5 pt-4">
+					<div className={`min-w-0 flex-1 ${zoneRing("primary")}`}>
+						{organization}
 						{primaryFields[0] && (
-							<div className="min-w-0 flex-1">
-								<p
-									className={microLabel}
-									style={{ color: "#fff", textShadow: "0 1px 2px rgba(0,0,0,0.7)" }}
-								>
+							<>
+								<p className={`${microLabel} wrap-anywhere`} style={{ color: label }}>
 									{primaryFields[0].label}
 								</p>
 								<p
-									className="text-[17px] font-bold leading-tight tracking-tight"
-									style={{ color: "#fff", textShadow: "0 1px 4px rgba(0,0,0,0.8)" }}
+									className="text-[19px] font-bold leading-[1.1] tracking-tight wrap-anywhere"
+									style={{ color: fg }}
 								>
-									{primaryFields[0].value || "—"}
+									{textOf(primaryFields[0].value)}
 								</p>
-							</div>
+							</>
 						)}
+						{thirdRow}
 					</div>
-				</div>
-			) : (
-				<div className="relative flex items-start justify-between px-5 pt-4">
-					<div className={`min-w-0 flex-1 pr-3 ${zoneRing("primary")}`}>
-						{organizationName && (
-							<p className={`${microLabel} mb-1`} style={{ color: label }}>
-								{organizationName}
-							</p>
-						)}
-						{primaryFields[0] ? (
-							<p
-								className="text-[19px] font-bold leading-[1.1] tracking-tight"
-								style={{ color: fg }}
-							>
-								{primaryFields[0].value || "Your Name"}
-							</p>
-						) : (
-							<p
-								className="text-[19px] font-bold leading-[1.1] tracking-tight"
-								style={{ color: fg }}
-							>
-								Your Name
-							</p>
-						)}
-						{/* role / email etc. stacked under the name, business-card style */}
-						{auxiliaryFields.length > 0 && (
-							<div className={`mt-2 space-y-1 ${zoneRing("auxiliary")}`}>
-								{auxiliaryFields.map((f) => (
-									<div key={f.key}>
-										<p className={microLabel} style={{ color: label, opacity: 0.9 }}>
-											{f.label}
-										</p>
-										<p
-											className="truncate text-[11px] font-medium"
-											style={{ color: fg, opacity: 0.92 }}
-											title={f.value}
-										>
-											{f.value || "—"}
-										</p>
-									</div>
-								))}
-							</div>
-						)}
-					</div>
-					<div className="flex-shrink-0">
-						{thumb ? (
-							<img
-								src={thumb}
-								alt="Thumbnail"
-								className="h-[64px] w-[64px] rounded-2xl object-cover"
-								style={{
-									boxShadow: `0 4px 12px rgba(0,0,0,0.3), inset 0 0 0 1px ${rgba(fg, 0.12)}`,
-								}}
-							/>
-						) : (
-							<div
-								className="flex h-[64px] w-[64px] items-center justify-center rounded-2xl text-[9px] font-medium"
-								style={{
-									backgroundColor: rgba(fg, 0.06),
-									color: rgba(fg, 0.35),
-									boxShadow: `inset 0 0 0 1px ${rgba(fg, 0.14)}`,
-								}}
-							>
-								Photo
-							</div>
-						)}
-					</div>
+					{thumbnail}
 				</div>
 			)}
 
 			{/* Secondary fields — PHONE / INTERNET style row */}
 			{secondaryFields.length > 0 && (
 				<div
-					className={`relative mt-3 grid gap-x-4 gap-y-2.5 px-5 ${zoneRing("secondary")} ${
+					className={`relative mx-5 mt-3 grid gap-x-4 gap-y-2.5 ${zoneRing("secondary")} ${
 						secondaryFields.length === 1
 							? "grid-cols-1"
 							: secondaryFields.length === 2
@@ -326,15 +414,11 @@ export function WalletPassPreview({
 				>
 					{secondaryFields.map((field) => (
 						<div key={field.key} className="min-w-0">
-							<p className={microLabel} style={{ color: label }}>
+							<p className={`${microLabel} wrap-anywhere`} style={{ color: label }}>
 								{field.label}
 							</p>
-							<p
-								className="mt-0.5 truncate text-[11.5px] font-medium"
-								style={{ color: fg }}
-								title={field.value}
-							>
-								{field.value || "—"}
+							<p className="mt-0.5 text-[11.5px] font-medium wrap-anywhere" style={{ color: fg }}>
+								{textOf(field.value)}
 							</p>
 						</div>
 					))}
@@ -351,9 +435,12 @@ export function WalletPassPreview({
 						}}
 					>
 						{qrDataUrl ? (
-							<img src={qrDataUrl} alt="QR Code" className="h-[104px] w-[104px]" />
+							<img src={qrDataUrl} alt="QR code for your page" className="h-[104px] w-[104px]" />
 						) : (
-							<div className="grid h-[104px] w-[104px] grid-cols-8 grid-rows-8 gap-[1px]">
+							<div
+								aria-hidden="true"
+								className="grid h-[104px] w-[104px] grid-cols-8 grid-rows-8 gap-[1px]"
+							>
 								{Array.from({ length: 64 }).map((_, i) => (
 									<div
 										key={i}
@@ -370,32 +457,10 @@ export function WalletPassPreview({
 							</div>
 						)}
 					</div>
-					<p
-						className="mt-2.5 text-[8.5px] font-medium tracking-wide"
-						style={{ color: rgba(fg, 0.5) }}
-					>
-						Scan to view profile
-					</p>
 				</div>
 			)}
 
 			{!showQrCode && <div className="pb-5" />}
-
-			{/* In flow at the bottom-right corner (where Wallet puts its flip control), so it
-			    never covers the header fields; the negative margin tucks it into the padding
-			    above, beside the centred QR caption. The ::after keeps a 44px touch target. */}
-			{backFields.length > 0 && (
-				<div className="relative -mt-3 flex justify-end px-3 pb-4">
-					<button
-						type="button"
-						onClick={() => setShowBack(true)}
-						className={`relative rounded px-1.5 py-0.5 ${microLabel} opacity-50 transition-opacity after:absolute after:-inset-x-2 after:-inset-y-4 after:content-[''] hover:opacity-100`}
-						style={{ color: fg }}
-					>
-						Back ›
-					</button>
-				</div>
-			)}
 		</div>
 	);
 }

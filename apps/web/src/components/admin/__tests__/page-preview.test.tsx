@@ -1,146 +1,412 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PublicPage } from "@/components/public/public-page";
-import { PagePreview, type PreviewBlock } from "../page-preview";
+import {
+	allowSlowImports,
+	everyBlock,
+	block as fixture,
+	pageData,
+} from "@/components/public/__tests__/page-fixture";
+import type { PageData } from "@/components/public/page-data";
+import { PagePreview, type PreviewBlock, previewCaption } from "../page-preview";
+import { PreviewFrameContext } from "../page-preview-viewport";
 
-const api = vi.hoisted(() => ({ page: vi.fn(), blocks: vi.fn() }));
+allowSlowImports();
+
+const api = vi.hoisted(() => ({
+	page: vi.fn(),
+	blocks: vi.fn(),
+	settings: vi.fn(),
+	publication: vi.fn(),
+}));
 vi.mock("@linkden/env/web", () => ({ env: { NEXT_PUBLIC_SITE_URL: "https://public.example" } }));
-vi.mock("@/components/admin/page-preview-viewport", () => ({
-	PagePreviewViewport: ({ children }: { children: ReactNode }) => children,
-}));
-vi.mock("@/components/ui/tooltip", () => ({
-	TooltipHint: ({ children }: { children: ReactNode }) => children,
-}));
-vi.mock("@/components/public/public-page", () => ({
-	PublicPage: (props: unknown) => <output data-testid="page">{JSON.stringify(props)}</output>,
-}));
-vi.mock("@/utils/trpc", () => ({
-	trpc: {
-		public: {
-			getPage: {
-				queryOptions: () => ({ queryKey: [["public", "getPage"]], queryFn: api.page }),
-				queryKey: () => [["public", "getPage"]],
-			},
+vi.mock("@/utils/trpc", () => {
+	const query = (key: string[], run: () => unknown) => ({
+		queryOptions: () => ({ queryKey: [key], queryFn: run }),
+		queryKey: () => [key],
+	});
+	return {
+		trpc: {
+			public: { getPage: query(["public", "getPage"], () => api.page()) },
+			blocks: { list: query(["blocks", "list"], () => api.blocks()) },
+			settings: { getAll: query(["settings", "getAll"], () => api.settings()) },
+			publication: { status: query(["publication", "status"], () => api.publication()) },
 		},
-		blocks: {
-			list: { queryOptions: () => ({ queryKey: [["blocks", "list"]], queryFn: api.blocks }) },
+	};
+});
+// The real page, watched: `data` is what the picture draws.
+const drawn = vi.hoisted(() => ({ data: null as PageData | null, mode: "" }));
+vi.mock("@/components/public/public-page-preview", async (original) => {
+	const real = await original<typeof import("@/components/public/public-page-preview")>();
+	return {
+		PublicPagePreview: (props: ComponentProps<typeof real.PublicPagePreview>) => {
+			drawn.data = props.data;
+			drawn.mode = props.mode;
+			return <real.PublicPagePreview {...props} />;
 		},
-	},
-}));
+	};
+});
 
-type Data = ComponentProps<typeof PublicPage>["data"];
-function page(): Data {
-	return {
-		profile: { name: "Ada", image: null, bio: "Saved", isVerified: false },
-		blocks: [],
-		settings: {
-			seoTitle: null,
-			seoDescription: null,
-			seoOgImage: null,
-			brandingEnabled: false,
-			brandingText: "",
-			defaultColorMode: "light",
-			vcardEnabled: false,
-			contactFormEnabled: false,
-			captchaProvider: "none",
-			captchaSiteKey: null,
-			bannerPreset: null,
-			bannerEnabled: false,
-			themePreset: "default",
-			customPrimary: null,
-			customSecondary: null,
-			customAccent: null,
-			customBackground: null,
-			customCss: null,
-			socialIconShape: null,
-		},
-	};
-}
-function block(
-	id: string,
-	type = "link",
-	isEnabled = true,
-	status: "draft" | "published" = "published",
-): PreviewBlock & { isEnabled: boolean; status: "draft" | "published" } {
-	return {
-		id,
-		type,
-		isEnabled,
-		status,
-		title: id,
-		url: "https://example.com",
-		icon: null,
-		embedType: null,
-		embedUrl: null,
-		socialIcons: null,
-		config: null,
-		position: 0,
-	};
-}
-const rendered = () =>
-	JSON.parse(screen.getByTestId("page").textContent ?? "{}") as { data: Data; previewMode: string };
-function mount(props: ComponentProps<typeof PagePreview> = {}) {
+const row = (id: string, more: Partial<PreviewBlock> = {}): PreviewBlock => ({
+	...fixture("link", { id, title: id, url: "https://example.com" }),
+	isEnabled: true,
+	status: "published",
+	scheduledStart: null,
+	scheduledEnd: null,
+	...more,
+});
+const shownIds = () => drawn.data?.blocks.map((b) => b.id);
+
+function mount(props: ComponentProps<typeof PagePreview> = {}, place?: "rail" | "sheet") {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const preview = <PagePreview {...props} />;
 	render(
 		<QueryClientProvider client={client}>
-			<PagePreview {...props} />
+			{place ? (
+				<PreviewFrameContext value={{ place, mode: "dark" }}>{preview}</PreviewFrameContext>
+			) : (
+				preview
+			)}
 		</QueryClientProvider>,
 	);
 	return client;
 }
-beforeEach(() => {
-	api.page.mockReset().mockResolvedValue(page());
-	api.blocks.mockReset().mockResolvedValue([]);
-});
-afterEach(cleanup);
 
-describe("honest shared page preview", () => {
-	it("uses labelled sample content only when the inventory is empty", async () => {
+beforeEach(() => {
+	drawn.data = null;
+	api.page.mockReset().mockResolvedValue(pageData());
+	api.blocks.mockReset().mockResolvedValue([]);
+	api.settings.mockReset().mockResolvedValue({});
+	api.publication.mockReset().mockResolvedValue({ mode: "direct", available: false });
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
+	vi.stubGlobal("matchMedia", () => ({
+		matches: false,
+		addEventListener() {},
+		removeEventListener() {},
+	}));
+});
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
+
+describe("what the preview shows", () => {
+	it("shows example links only when there are no blocks", async () => {
 		mount();
-		await screen.findByText("Sample content · no blocks yet");
-		expect(rendered().data.blocks[0]?.id).toBe("sample-header");
+		await screen.findByText("Example links. Add a block to replace them.");
+		expect(shownIds()?.[0]).toBe("sample-0");
 	});
-	it("shows the real empty page after all existing blocks are disabled", async () => {
-		api.blocks.mockResolvedValue([block("disabled", "link", false)]);
+
+	it("leaves out hidden blocks, a feature that is off and blocks outside their schedule", async () => {
+		api.blocks.mockResolvedValue([
+			row("shown"),
+			row("hidden", { isEnabled: false }),
+			row("form", { type: "connect" }),
+			row("later", { scheduledStart: "2099-01-05T09:00:00Z" }),
+			row("over", { scheduledEnd: "2020-01-05T09:00:00Z" }),
+			row("draft", { status: "draft" }),
+		]);
 		mount();
-		await screen.findByText("No visible blocks");
-		expect(rendered().data.blocks).toEqual([]);
-		expect(screen.queryByText("Sample")).toBeNull();
+		await screen.findByText(
+			"Includes 1 draft visitors can't see. 2 blocks are outside their schedule.",
+		);
+		expect(shownIds()).toEqual(["shown", "draft"]);
 	});
-	it("keeps feature-gated overrides hidden and identifies visible block drafts", async () => {
-		const inventory = [block("contact", "connect"), block("draft", "link", true, "draft")];
-		api.blocks.mockResolvedValue(inventory);
-		mount({ overrides: { blocks: inventory } });
-		await screen.findByText("Includes block drafts");
-		expect(rendered().data.blocks.map((b) => b.id)).toEqual(["draft"]);
+
+	it.each([
+		["hidden", { isEnabled: false }, "Preview only. This block is hidden."],
+		[
+			"later",
+			{ scheduledStart: new Date(2099, 0, 5, 9) },
+			"Preview only. This block starts Jan 5, 2099, 9:00 AM.",
+		],
+		[
+			"over",
+			{ scheduledEnd: new Date(2020, 0, 3, 17) },
+			"Preview only. This block ended Jan 3, 2020, 5:00 PM.",
+		],
+	])("always shows the open block: %s", async (id, more, caption) => {
+		api.blocks.mockResolvedValue([row("a"), row(id, more)]);
+		mount({ focusBlockId: id });
+		await screen.findByText(caption);
+		expect(shownIds()).toEqual(["a", id]);
 	});
-	it("does not replace the only feature-gated block with sample links", async () => {
-		api.blocks.mockResolvedValue([block("contact", "connect")]);
+
+	it("draws a saved embed address without its sign-in name, as visitors get it", async () => {
+		api.blocks.mockResolvedValue([
+			row("clip", {
+				type: "embed",
+				url: null,
+				embedType: "youtube",
+				embedUrl: "https://user:secret@www.youtube.com/watch?v=Ex4mpleVid0",
+			}),
+		]);
+		mount({ focusBlockId: "clip" });
+		await screen.findByText("What visitors see");
+		expect(drawn.data?.blocks[0]?.embedUrl).toBe("https://www.youtube.com/watch?v=Ex4mpleVid0");
+	});
+
+	it("follows the clock while nobody touches the page", async () => {
+		const start = Date.now() + 60_000;
+		vi.useFakeTimers({ now: start - 60_000, toFake: ["Date", "setTimeout", "clearTimeout"] });
+		try {
+			api.blocks.mockResolvedValue([
+				row("a"),
+				row("timed", {
+					scheduledStart: new Date(start),
+					scheduledEnd: new Date(start + 60_000),
+				}),
+			]);
+			mount();
+			const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+			await wait(100);
+			expect(shownIds()).toEqual(["a"]);
+			await wait(60_000);
+			expect(shownIds()).toEqual(["a", "timed"]);
+			await wait(60_000);
+			expect(shownIds()).toEqual(["a"]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("does not show the open block while its feature is off", async () => {
+		api.blocks.mockResolvedValue([row("form", { type: "connect", isEnabled: false })]);
+		mount({ focusBlockId: "form" });
+		await screen.findByText(/^Messages are off, so this block isn't in the preview\./);
+		expect(shownIds()).toEqual([]);
+	});
+
+	it("lays unsaved blocks over the saved list, whichever way it is passed", async () => {
+		api.blocks.mockResolvedValue([row("a"), row("b")]);
+		mount({ overrides: { blocks: [row("b", { title: "Typed" })] } });
+		await waitFor(() => expect(shownIds()).toEqual(["a", "b"]));
+		expect(drawn.data?.blocks[1]?.title).toBe("Typed");
+	});
+
+	it("draws the saved photo or the unsaved one, never the account's picture", async () => {
+		api.page.mockResolvedValue(pageData({}, [], { image: "https://photos.example/me" }));
 		mount();
-		await screen.findByText("No visible blocks");
-		expect(rendered().data.blocks).toEqual([]);
+		await waitFor(() => expect(drawn.data).not.toBeNull());
+		expect(drawn.data?.profile.image).toBeNull();
+		cleanup();
+
+		api.settings.mockResolvedValue({ avatar_url: "/api/images/avatar/saved.webp" });
+		mount();
+		await waitFor(() => expect(drawn.data?.profile.image).toBe("/api/images/avatar/saved.webp"));
+		cleanup();
+
+		mount({ overrides: { profile: { image: "" } } });
+		await waitFor(() => expect(drawn.data?.profile.image).toBeNull());
 	});
-	it("refreshes saved vCard feature changes while preserving unsaved overrides", async () => {
-		const client = mount({ overrides: { profile: { bio: "Unsaved draft" } } });
-		await screen.findByText("Sample content · no blocks yet");
+
+	it("waits for the settings, and one Try again covers whatever failed", async () => {
+		api.settings.mockRejectedValueOnce(new Error("no"));
+		mount();
+		expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the preview");
+		expect(drawn.data).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+		await waitFor(() => expect(drawn.data).not.toBeNull());
+		expect(api.page).toHaveBeenCalledTimes(1);
+	});
+
+	it("follows a saved change of the contact card, and keeps the unsaved bio", async () => {
+		const client = mount({ overrides: { profile: { bio: "Unsaved" } } });
+		await screen.findByText(/^Example links/);
 		client.setQueryData([["vcard", "getConfig"]], { enabled: false });
-		api.page.mockResolvedValue({ ...page(), settings: { ...page().settings, vcardEnabled: true } });
+		api.page.mockResolvedValue(pageData({ vcardEnabled: true }));
 		await act(() => client.invalidateQueries({ queryKey: [["vcard", "getConfig"]] }));
-		await waitFor(() => expect(rendered().data.settings.vcardEnabled).toBe(true));
-		expect(rendered().data.profile.bio).toBe("Unsaved draft");
+		await waitFor(() => expect(drawn.data?.settings.vcardEnabled).toBe(true));
+		expect(drawn.data?.profile.bio).toBe("Unsaved");
 	});
-	it("keeps mode controls and draft availability without the duplicate mobile heading", async () => {
-		api.blocks.mockResolvedValue([block("draft", "link", true, "draft")]);
+});
+
+describe("around the picture", () => {
+	it("has its own light and dark control outside the column and the sheets", async () => {
 		const onModeChange = vi.fn();
 		mount({ headerLabel: null, onModeChange });
-		await screen.findByText("Includes block drafts");
-		fireEvent.click(screen.getByRole("button", { name: "Dark preview" }));
+		await screen.findByText(/^Example links/);
+		fireEvent.click(screen.getByRole("radio", { name: "Preview in dark mode" }));
 		expect(onModeChange).toHaveBeenCalledWith("dark");
-		expect(rendered().previewMode).toBe("dark");
-		expect(screen.getByRole("button", { name: "Dark preview" }).getAttribute("aria-pressed")).toBe(
-			"true",
+		expect(drawn.mode).toBe("dark");
+		expect(screen.queryByText(/not here\.$/)).toBeNull();
+		expect(screen.queryByRole("button", { name: /copy|open/i })).toBeNull();
+	});
+
+	it("leaves the header to the column and to the sheet, and links to the page in the sheet", async () => {
+		mount({}, "rail");
+		await screen.findByText(
+			"Your page as it looks on a phone. Links, forms and embeds work there, not here.",
 		);
+		expect(screen.queryByRole("radiogroup")).toBeNull();
+		expect(screen.queryByRole("link", { name: /View page/ })).toBeNull();
+		await waitFor(() => expect(drawn.mode).toBe("dark"));
+		cleanup();
+		mount({}, "sheet");
+		const link = await screen.findByRole("link", { name: /^View page ?\(opens in a new tab\)$/ });
+		expect(link.getAttribute("href")).toBe("https://public.example");
+	});
+
+	it("takes no header, a height, a mode and a class from a page of its own", async () => {
+		mount({ showHeader: false, maxHeight: "50vh", mode: "dark", className: "look-step" });
+		const caption = await screen.findByText(/^Example links/);
+		expect(screen.queryByRole("radiogroup")).toBeNull();
+		expect(screen.getByRole("region", { name: "Page preview" }).style.maxHeight).toBe("50vh");
+		expect(caption.closest(".look-step")).toBeTruthy();
+		await waitFor(() => expect(drawn.mode).toBe("dark"));
+	});
+
+	it("puts a plain caption on the scrolling box", async () => {
+		mount();
+		const caption = await screen.findByText(/^Example links/);
+		expect(caption.closest("[role=status], [aria-live]")).toBeNull();
+		expect(
+			screen.getByRole("region", { name: "Page preview" }).getAttribute("aria-describedby"),
+		).toBe(caption.id);
+	});
+
+	it("says in words what the picture shows, with unsaved text and without private titles", async () => {
+		api.page.mockResolvedValue({
+			...pageData({ contactFormEnabled: true, vcardEnabled: true }, [], { bio: "Maps" }),
+			socialNetworks: [
+				{ slug: "github", name: "GitHub", url: "https://github.com", hex: "#000", svgPath: "" },
+				{ slug: "x", name: "X", url: "https://x.com", hex: "#000", svgPath: "" },
+			],
+		});
+		const own = (type: string, more: Parameters<typeof fixture>[1]) =>
+			row(type, { ...fixture(type, more), id: type });
+		api.blocks.mockResolvedValue([
+			own("header", { title: "My work" }),
+			own("text", { title: "Private", config: { body: "Some words" } }),
+			own("divider", { title: "Private too" }),
+			own("image", { config: { src: "https://example.com/a.png", caption: "Lakes" } }),
+			own("embed", {
+				title: "Clip",
+				embedType: "youtube",
+				embedUrl: "https://youtu.be/Ex4mpleVid0",
+				config: { showTitle: false },
+			}),
+			own("connect", { title: "Write to me", config: { displayMode: "inline" } }),
+			own("vcard", { title: "My card", config: { fullName: "Ada", buttonText: "Keep me" } }),
+			{ ...own("location", { title: "Chicago" }), status: "draft" },
+			row("talks"),
+		]);
+		mount({
+			focusBlockId: "talks",
+			overrides: {
+				blocks: [row("talks", { title: "Talks", config: JSON.stringify({ description: "2026" }) })],
+			},
+		});
+		const intro = await screen.findByText("In this preview, from top to bottom:");
+		const items = intro.parentElement?.querySelectorAll("ol > li") ?? [];
+		expect(Array.from(items, (item) => item.textContent)).toEqual([
+			"Profile: Ada. Maps",
+			"Social links: GitHub, X",
+			"Heading: My work",
+			"Text: Some words",
+			"Divider",
+			"Image: Picture with no description. Lakes",
+			"Embed: YouTube",
+			"Contact form: Write to me",
+			"Contact card: Keep me",
+			"Location: Chicago, draft",
+			"Link: Talks. 2026, open in the editor",
+		]);
+	});
+});
+
+describe("two previews at once", () => {
+	it("load nothing from other sites, draw only in their own box and repeat no id", async () => {
+		api.page.mockResolvedValue(
+			pageData({
+				contactFormEnabled: true,
+				vcardEnabled: true,
+				captchaProvider: "turnstile",
+				captchaSiteKey: "key",
+			}),
+		);
+		api.blocks.mockResolvedValue(everyBlock().map((b) => ({ ...row(b.id), ...b })));
+		const client = new QueryClient();
+		const { container } = render(
+			<QueryClientProvider client={client}>
+				<PagePreview />
+				<PagePreview />
+			</QueryClientProvider>,
+		);
+		await waitFor(() => expect(container.querySelectorAll(".ld-page")).toHaveLength(2));
+		await waitFor(() => expect(container.querySelectorAll("form")).toHaveLength(2));
+		expect(document.querySelectorAll("iframe, script[src], link[rel=stylesheet]")).toHaveLength(0);
+		// Nothing but the test's own container: no toaster, dialog or banner beside it.
+		expect(Array.from(document.body.children)).toEqual([container]);
+		const ids = Array.from(document.querySelectorAll("[id]"), (element) => element.id);
+		expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+		expect(container.querySelectorAll("[inert] .ld-page")).toHaveLength(2);
+	});
+});
+
+describe("previewCaption", () => {
+	const nothing: Parameters<typeof previewCaption>[0] = {
+		isSample: false,
+		open: null,
+		isUnsaved: false,
+		drafts: 0,
+		outsideSchedule: 0,
+		empty: null,
+		mode: "direct",
+	};
+	const caption = (more: Partial<typeof nothing>) => previewCaption({ ...nothing, ...more });
+	const open = { ...row("a"), featureOff: false };
+
+	it("says 'What visitors see' alone, and only in direct mode", () => {
+		expect(caption({})).toBe("What visitors see");
+		expect(caption({ mode: undefined })).toBe("Your saved page.");
+		expect(caption({ mode: "static" })).toBe(
+			"Your saved page. Visitors see changes after you publish.",
+		);
+		expect(caption({ isUnsaved: true })).toBe("Includes changes you haven't saved.");
+	});
+
+	it("adds nothing to the example links", () => {
+		expect(caption({ isSample: true, isUnsaved: true, mode: "static" })).toBe(
+			"Example links. Add a block to replace them.",
+		);
+	});
+
+	it("joins the lines in order, with the publish line last", () => {
+		expect(
+			caption({ isUnsaved: true, drafts: 2, outsideSchedule: 1, empty: "other", mode: "static" }),
+		).toBe(
+			"Includes changes you haven't saved. Includes 2 drafts visitors can't see. 1 block is outside its schedule. No blocks to show. The blocks list says why. Visitors see changes after you publish.",
+		);
+		expect(caption({ empty: "all-hidden" })).toBe("All your blocks are hidden.");
+	});
+
+	it("uses one line about the open block, and then leaves out the others' schedules", () => {
+		expect(caption({ open, outsideSchedule: 2 })).toBe("What visitors see");
+		expect(
+			caption({
+				open: { ...open, type: "vcard", featureOff: true, isEnabled: false },
+				isUnsaved: true,
+			}),
+		).toBe(
+			"Contact cards are off, so this block isn't in the preview. Includes changes you haven't saved.",
+		);
+		const image = { ...open, type: "image", config: "{}" };
+		expect(caption({ open: image })).toBe("This block shows nothing until it has an image.");
+		expect(caption({ open: { ...image, isEnabled: false } })).toBe(
+			"Preview only. This block is hidden.",
+		);
+		expect(caption({ open: { ...image, config: '{"src":"https://a.example/a.png"}' } })).toBe(
+			"What visitors see",
+		);
+		// It draws its own "Add an address" box.
+		expect(caption({ open: { ...open, url: null } })).toBe("What visitors see");
 	});
 });
