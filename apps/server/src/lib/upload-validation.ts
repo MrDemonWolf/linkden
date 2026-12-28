@@ -15,16 +15,23 @@ export const MAX_FILE_SIZE = MAX_UPLOAD_BYTES; // 5MB, shared with the admin upl
 // the file limit plus a small allowance for multipart framing.
 export const MAX_UPLOAD_BODY_SIZE = MAX_FILE_SIZE + 16 * 1024;
 
-export const ALLOWED_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "ico"]);
-
-export const ALLOWED_MIME_TYPES = new Set([
-	"image/jpeg",
-	"image/png",
-	"image/gif",
-	"image/webp",
-	"image/x-icon",
-	"image/vnd.microsoft.icon",
+/** The types a file may claim for its extension. The first is the one stored and served. */
+const EXT_TO_MIME = new Map<string, [string, ...string[]]>([
+	["jpg", ["image/jpeg"]],
+	["jpeg", ["image/jpeg"]],
+	["png", ["image/png"]],
+	["gif", ["image/gif"]],
+	["webp", ["image/webp"]],
+	["ico", ["image/x-icon", "image/vnd.microsoft.icon"]],
 ]);
+
+export const ALLOWED_EXTENSIONS = new Set(EXT_TO_MIME.keys());
+
+export const ALLOWED_MIME_TYPES = new Set([...EXT_TO_MIME.values()].flat());
+
+/** The name, the claimed type and the bytes must all say the same image type. */
+export const TYPE_MISMATCH =
+	"This file isn't the image type its name says. Save it again as PNG or JPG.";
 
 export function validateUploadContentLength(raw: string | null | undefined) {
 	if (!raw) {
@@ -48,13 +55,14 @@ export function validateUploadContentLength(raw: string | null | undefined) {
 }
 
 export type UploadValidationError =
-	| { ok: false; status: 400; error: string }
-	| { ok: false; status: 413; error: string };
+	{ ok: false; status: 400; error: string } | { ok: false; status: 413; error: string };
 
 export type UploadValidationOk = {
 	ok: true;
 	ext: string;
 	purpose: UploadPurpose;
+	/** What to store as the object's type, instead of what the client claimed. */
+	contentType: string;
 };
 
 export function validateUpload(args: {
@@ -70,17 +78,15 @@ export function validateUpload(args: {
 	}
 
 	const ext = (fileName.split(".").pop() || "").toLowerCase();
-	if (!ALLOWED_EXTENSIONS.has(ext)) {
+	const types = EXT_TO_MIME.get(ext);
+	if (!types || !ALLOWED_MIME_TYPES.has(mimeType)) {
 		return {
 			ok: false,
 			status: 400,
-			error: `File type not allowed. Allowed types: ${[...ALLOWED_EXTENSIONS].join(", ")}`,
+			error: `Choose one of these: ${[...ALLOWED_EXTENSIONS].join(", ")}.`,
 		};
 	}
-
-	if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-		return { ok: false, status: 400, error: `MIME type not allowed: ${mimeType}` };
-	}
+	if (!types.includes(mimeType)) return { ok: false, status: 400, error: TYPE_MISMATCH };
 
 	const purposeResult = uploadPurposeEnum.safeParse(purpose);
 	if (!purposeResult.success) {
@@ -91,7 +97,12 @@ export function validateUpload(args: {
 		};
 	}
 
-	return { ok: true, ext, purpose: purposeResult.data };
+	// Apple Wallet shows no other type; the pass would silently leave it out.
+	if (purposeResult.data.startsWith("wallet_") && ext !== "png") {
+		return { ok: false, status: 400, error: "Wallet images must be PNG." };
+	}
+
+	return { ok: true, ext, purpose: purposeResult.data, contentType: types[0] };
 }
 
 export function buildR2Key(purpose: UploadPurpose, ext: string, uuid: string): string {

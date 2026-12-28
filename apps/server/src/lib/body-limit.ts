@@ -7,7 +7,7 @@ export async function bodyWithinLimit(
 ): Promise<boolean> {
 	const raw = c.req.raw;
 	if (Number(raw.headers.get("content-length")) > maxSize) {
-		void raw.body?.cancel().catch(() => {});
+		// Leave an unread body to the runtime so cancellation cannot abort the 413 response.
 		return false;
 	}
 	if (!raw.body) return true;
@@ -43,6 +43,6 @@ export async function bodyWithinLimit(
 export const countedBodyLimit =
 	(maxSize: number): MiddlewareHandler =>
 	async (c, next) => {
-		if (!(await bodyWithinLimit(c, maxSize))) return c.text("Payload Too Large", 413);
+		if (!(await bodyWithinLimit(c, maxSize))) return c.json({ error: "Payload Too Large" }, 413);
 		await next();
 	};

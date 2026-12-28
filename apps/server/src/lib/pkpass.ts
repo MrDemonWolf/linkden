@@ -7,6 +7,7 @@
 // node-forge is pure JS (no native crypto), fflate is a tiny pure-JS zip, and
 // PNG/CRC are hand-rolled — all Workers-compatible. Web Crypto does the SHA-1.
 
+import type { WalletSigningMaterial, WalletSigningProblems } from "@linkden/api/context";
 import { normalizeSigningMaterial, type PassField } from "@linkden/validators/wallet";
 import { zipSync, zlibSync } from "fflate";
 import forge from "node-forge";
@@ -201,7 +202,9 @@ function binaryStringToUint8(bin: string): Uint8Array {
 	return out;
 }
 
-function loadSignerKey(material: SigningMaterial): forge.pki.rsa.PrivateKey {
+function loadSignerKey(
+	material: Pick<SigningMaterial, "signerKeyPem" | "signerKeyPassphrase">,
+): forge.pki.rsa.PrivateKey {
 	let key: forge.pki.rsa.PrivateKey | null = null;
 	let cause: unknown;
 	const pem = normalizeSigningMaterial(material.signerKeyPem);
@@ -218,10 +221,75 @@ function loadSignerKey(material: SigningMaterial): forge.pki.rsa.PrivateKey {
 	return key;
 }
 
+function keyMatchesCert(key: forge.pki.rsa.PrivateKey, cert: forge.pki.Certificate): boolean {
+	const publicKey = cert.publicKey as forge.pki.rsa.PublicKey;
+	return publicKey.n.equals(key.n) && publicKey.e.equals(key.e);
+}
+
+function tryLoad<T>(load: () => T): T | null {
+	try {
+		return load();
+	} catch {
+		return null;
+	}
+}
+
+// Subject field Apple writes the pass type ID to (userId).
+const UID_OID = "0.9.2342.19200300.100.1.1";
+
+/**
+ * What would stop these values from signing a usable pass, as one code per item. Absent
+ * values are not a problem here. Never throws, logs or returns any of the material.
+ */
+export function checkSigningMaterial(
+	material: WalletSigningMaterial & { signerKeyPassphrase?: string },
+	now = new Date(),
+): WalletSigningProblems {
+	const { signerCertPem, signerKeyPem, signerKeyPassphrase, wwdrCertPem } = material;
+	const problems: WalletSigningProblems = {};
+
+	const cert = signerCertPem ? tryLoad(() => certFromPemOrDer(signerCertPem)) : null;
+	if (signerCertPem && !cert) problems.signerCert = "unreadable";
+	else if (cert && cert.validity.notAfter < now) problems.signerCert = "expired";
+	else if (cert && cert.validity.notBefore > now) problems.signerCert = "notYet";
+
+	const wwdr = wwdrCertPem ? tryLoad(() => certFromPemOrDer(wwdrCertPem)) : null;
+	if (wwdrCertPem && !wwdr) problems.wwdrCert = "unreadable";
+	else if (wwdr && wwdr.validity.notAfter < now) problems.wwdrCert = "expired";
+	else if (cert && wwdr && !cert.isIssuer(wwdr)) problems.wwdrCert = "otherIssuer";
+
+	if (signerKeyPem) {
+		const key = tryLoad(() => loadSignerKey({ signerKeyPem, signerKeyPassphrase }));
+		if (!key) {
+			problems.signerKey = normalizeSigningMaterial(signerKeyPem).includes("ENCRYPTED")
+				? "password"
+				: "unreadable";
+		} else if (cert && !keyMatchesCert(key, cert)) {
+			problems.signerKey = "otherCertificate";
+		}
+	}
+
+	if (cert) {
+		const team = cert.subject.getField("OU")?.value;
+		if (team && material.teamIdentifier && team !== material.teamIdentifier) {
+			problems.teamId = "otherTeam";
+		}
+		const passType = cert.subject.getField({ type: UID_OID })?.value;
+		if (passType && material.passTypeIdentifier && passType !== material.passTypeIdentifier) {
+			problems.passTypeId = "otherPassType";
+		}
+	}
+	return problems;
+}
+
 export function signManifest(manifest: string, material: SigningMaterial): Uint8Array {
 	const cert = certFromPemOrDer(material.signerCertPem);
 	const wwdr = certFromPemOrDer(material.wwdrCertPem);
 	const key = loadSignerKey(material);
+	// forge signs with any key; Wallet would only refuse the pass on the device.
+	if (!keyMatchesCert(key, cert)) {
+		throw new Error("Wallet signer certificate and key do not match");
+	}
 
 	const p7 = forge.pkcs7.createSignedData();
 	p7.content = forge.util.createBuffer(manifest, "utf8");

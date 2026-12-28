@@ -21,6 +21,13 @@ describe("counted request body limit", () => {
 		expect(response.headers.get("x-original")).toBe("kept");
 	});
 
+	it("answers an oversized body with a JSON 413", async () => {
+		const app = new Hono().post("/", countedBodyLimit(4), (c) => c.text("reached"));
+		const response = await app.request("http://local/", { method: "POST", body: "ééé" });
+		expect(response.status).toBe(413);
+		expect(await response.json()).toEqual({ error: "Payload Too Large" });
+	});
+
 	it("preserves a body fragmented into one-byte and empty chunks", async () => {
 		const payload = "fragmented é payload\n".repeat(256);
 		const bytes = encode(payload);
@@ -77,7 +84,7 @@ describe("counted request body limit", () => {
 		expect(stream.locked).toBe(false);
 	});
 
-	it("rejects oversized declared bodies early and cancels their stream", async () => {
+	it("rejects oversized declared bodies without reading or aborting their transport", async () => {
 		const cancelled = vi.fn();
 		const stream = new ReadableStream<Uint8Array>({
 			start(controller) {
@@ -96,7 +103,8 @@ describe("counted request body limit", () => {
 			},
 		};
 		expect(await bodyWithinLimit(context, 4)).toBe(false);
-		expect(cancelled).toHaveBeenCalledTimes(1);
+		expect(cancelled).not.toHaveBeenCalled();
+		expect(context.req.raw.bodyUsed).toBe(false);
 	});
 
 	it("keeps empty requests usable and releases a failed reader", async () => {

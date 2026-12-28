@@ -5,6 +5,7 @@ import forge from "node-forge";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
 	buildPassJson,
+	checkSigningMaterial,
 	generatePkpass,
 	hexToRgb,
 	type PkpassInput,
@@ -232,6 +233,17 @@ describe("generatePkpass (signed)", () => {
 		expect(Object.keys(unzipSync(bundle))).toContain("signature");
 	});
 
+	it("refuses a signer key that does not belong to the certificate", async () => {
+		const other = forge.pki.rsa.generateKeyPair({ bits: 1024, e: 0x10001 });
+		const error = await generatePkpass(baseInput, {
+			...material,
+			signerKeyPem: forge.pki.privateKeyToPem(other.privateKey),
+		}).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(Error);
+		expect((error as Error).message).toContain("do not match");
+		expect((error as Error).message).not.toContain("BEGIN");
+	});
+
 	it("decrypts a passphrase-protected key, and fails loudly on the wrong passphrase", async () => {
 		const encrypted = forge.pki.encryptRsaPrivateKey(keys.privateKey, "correct horse");
 		const ok = await generatePkpass(baseInput, {
@@ -247,5 +259,143 @@ describe("generatePkpass (signed)", () => {
 				signerKeyPassphrase: "wrong",
 			}),
 		).rejects.toThrow("Unable to load wallet signer key");
+	});
+});
+
+describe("checkSigningMaterial", () => {
+	const UID = "0.9.2342.19200300.100.1.1";
+	const DAY = 86_400_000;
+	const WWDR_NAME = [{ name: "commonName", value: "Apple WWDR (test)" }];
+	const PASS_NAME = [
+		{ type: UID, value: "pass.com.example" },
+		{ name: "commonName", value: "Pass Type ID: pass.com.example" },
+		{ shortName: "OU", value: "ABCDE12345" },
+	];
+	type Name = forge.pki.CertificateField[];
+
+	let signerKeys: forge.pki.rsa.KeyPair;
+	let wwdrKeys: forge.pki.rsa.KeyPair;
+	let material: Required<Omit<Parameters<typeof checkSigningMaterial>[0], "signerKeyPassphrase">>;
+
+	/** A certificate PEM, issued by the test WWDR and valid from `from` to `to` days from now. */
+	function certPem(subject: Name, keys: forge.pki.rsa.KeyPair, from = -1, to = 365): string {
+		const cert = forge.pki.createCertificate();
+		cert.publicKey = keys.publicKey;
+		cert.serialNumber = "01";
+		cert.validity.notBefore = new Date(Date.now() + from * DAY);
+		cert.validity.notAfter = new Date(Date.now() + to * DAY);
+		cert.setSubject(subject);
+		cert.setIssuer(WWDR_NAME);
+		cert.sign(wwdrKeys.privateKey, forge.md.sha256.create());
+		return forge.pki.certificateToPem(cert);
+	}
+
+	beforeAll(() => {
+		signerKeys = forge.pki.rsa.generateKeyPair({ bits: 1024, e: 0x10001 });
+		wwdrKeys = forge.pki.rsa.generateKeyPair({ bits: 1024, e: 0x10001 });
+		material = {
+			signerCertPem: certPem(PASS_NAME, signerKeys),
+			signerKeyPem: forge.pki.privateKeyToPem(signerKeys.privateKey),
+			wwdrCertPem: certPem(WWDR_NAME, wwdrKeys),
+			teamIdentifier: "ABCDE12345",
+			passTypeIdentifier: "pass.com.example",
+		};
+	});
+
+	it("finds nothing wrong with a matching set, or with values that are absent", () => {
+		expect(checkSigningMaterial(material)).toEqual({});
+		expect(checkSigningMaterial({})).toEqual({});
+		expect(
+			checkSigningMaterial({
+				teamIdentifier: "ABCDE12345",
+				passTypeIdentifier: "pass.com.example",
+			}),
+		).toEqual({});
+	});
+
+	it("reports expired certificates", () => {
+		const afterBoth = new Date(Date.now() + 400 * DAY);
+		expect(checkSigningMaterial(material, afterBoth)).toEqual({
+			signerCert: "expired",
+			wwdrCert: "expired",
+		});
+	});
+
+	it("reports a signer certificate that is not valid yet", () => {
+		const signerCertPem = certPem(PASS_NAME, signerKeys, 1);
+		expect(checkSigningMaterial({ ...material, signerCertPem })).toEqual({ signerCert: "notYet" });
+	});
+
+	it("reports unreadable material and skips the checks that need it", () => {
+		const broken = "-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydA==\n-----END CERTIFICATE-----";
+		expect(
+			checkSigningMaterial({
+				...material,
+				signerCertPem: broken,
+				signerKeyPem: "not a key",
+				wwdrCertPem: "not a certificate",
+			}),
+		).toEqual({ signerCert: "unreadable", signerKey: "unreadable", wwdrCert: "unreadable" });
+	});
+
+	it("reports a missing or wrong password, and accepts the right one", () => {
+		// PKCS#8 says ENCRYPTED in its label, the legacy PKCS#1 form in a header.
+		const pkcs8 = forge.pki.encryptedPrivateKeyToPem(
+			forge.pki.encryptPrivateKeyInfo(
+				forge.pki.wrapRsaPrivateKey(forge.pki.privateKeyToAsn1(signerKeys.privateKey)),
+				"correct horse",
+			),
+		);
+		const legacy = forge.pki.encryptRsaPrivateKey(signerKeys.privateKey, "correct horse", {
+			legacy: true,
+			algorithm: "aes256",
+		});
+		// Base64-wrapped, as an env var often carries it.
+		for (const signerKeyPem of [pkcs8, legacy, forge.util.encode64(pkcs8)]) {
+			const encrypted = { ...material, signerKeyPem };
+			expect(checkSigningMaterial(encrypted)).toEqual({ signerKey: "password" });
+			expect(checkSigningMaterial({ ...encrypted, signerKeyPassphrase: "wrong" })).toEqual({
+				signerKey: "password",
+			});
+			expect(checkSigningMaterial({ ...encrypted, signerKeyPassphrase: "correct horse" })).toEqual(
+				{},
+			);
+		}
+	});
+
+	it("reports a key that belongs to another certificate", () => {
+		const signerKeyPem = forge.pki.privateKeyToPem(wwdrKeys.privateKey);
+		expect(checkSigningMaterial({ ...material, signerKeyPem })).toEqual({
+			signerKey: "otherCertificate",
+		});
+	});
+
+	it("reports a WWDR certificate that did not issue the signer certificate", () => {
+		const wwdrCertPem = certPem([{ name: "commonName", value: "Another WWDR" }], wwdrKeys);
+		expect(checkSigningMaterial({ ...material, wwdrCertPem })).toEqual({ wwdrCert: "otherIssuer" });
+	});
+
+	it("reports the Team ID of another team", () => {
+		expect(checkSigningMaterial({ ...material, teamIdentifier: "ZZZZZ99999" })).toEqual({
+			teamId: "otherTeam",
+		});
+	});
+
+	it("reports another pass type ID", () => {
+		expect(checkSigningMaterial({ ...material, passTypeIdentifier: "pass.com.other" })).toEqual({
+			passTypeId: "otherPassType",
+		});
+	});
+
+	it("reports no ID problem when the certificate names no team or pass type", () => {
+		const signerCertPem = certPem([{ name: "commonName", value: "Pass" }], signerKeys);
+		expect(
+			checkSigningMaterial({
+				...material,
+				signerCertPem,
+				teamIdentifier: "ZZZZZ99999",
+				passTypeIdentifier: "pass.com.other",
+			}),
+		).toEqual({});
 	});
 });

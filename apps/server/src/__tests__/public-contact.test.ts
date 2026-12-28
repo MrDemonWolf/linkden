@@ -350,7 +350,11 @@ describe("dedicated public contact endpoint", () => {
 	it("shares the atomic daily budget with the legacy form", async () => {
 		const day = new Date().toISOString().slice(0, 10);
 		await db.insert(contactQuota).values({ id: "site", day, reserved: CONTACT_DAILY_LIMIT - 1 });
-		const responses = await Promise.all([call(), call()]);
+		// Three different messages, so none of them can be answered as a repeat of another.
+		const responses = await Promise.all([
+			call({ ...fields, message: "One" }),
+			call({ ...fields, message: "Two" }),
+		]);
 		expect(responses.map((response) => response.status).sort()).toEqual([200, 429]);
 		expect(await db.select().from(contactSubmission)).toHaveLength(1);
 		const caller = appRouter.createCaller({ session: null, headers: new Headers() });
@@ -358,9 +362,9 @@ describe("dedicated public contact endpoint", () => {
 			ok: true,
 			json: async () => ({ success: true, hostname: "admin.example", action: "contact" }),
 		});
-		await expect(caller.public.submitContact(fields)).rejects.toMatchObject({
-			code: "TOO_MANY_REQUESTS",
-		});
+		await expect(
+			caller.public.submitContact({ ...fields, message: "Three" }),
+		).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
 		expect(await db.select().from(contactQuota)).toMatchObject([{ reserved: CONTACT_DAILY_LIMIT }]);
 	});
 
@@ -372,7 +376,7 @@ describe("dedicated public contact endpoint", () => {
 			const response = await call();
 			expect(response.status).toBe(503);
 			expect(await response.json()).toEqual({
-				error: "Contact service is unavailable. Please try again later.",
+				error: "Your message wasn't sent. Try again later.",
 			});
 			expect(await db.select().from(contactSubmission)).toEqual([]);
 			expect(await db.select().from(contactQuota)).toMatchObject([{ reserved: 1 }]);
@@ -396,30 +400,32 @@ describe("dedicated public contact endpoint", () => {
 });
 
 describe("private Wallet public profile URL", () => {
+	const callWallet = (publicSiteUrl?: string, bindings: Record<string, unknown> = {}) =>
+		worker.fetch(
+			new Request("https://admin.example/api/admin/wallet-pass"),
+			{
+				CORS_ORIGIN: "https://admin.example",
+				...(publicSiteUrl === undefined ? {} : { PUBLIC_SITE_URL: publicSiteUrl }),
+				WALLET_SIGNER_CERT: "test-cert",
+				WALLET_SIGNER_KEY: "test-key",
+				WALLET_WWDR_CERT: "test-wwdr",
+				WALLET_TEAM_ID: "test-team",
+				WALLET_PASS_TYPE_ID: "pass.example",
+				...bindings,
+			} as never,
+			{
+				waitUntil: vi.fn(),
+				passThroughOnException: vi.fn(),
+				props: {},
+			} as unknown as ExecutionContext,
+		);
+
 	it("prefers the explicit public origin and fails closed on malformed configuration", async () => {
 		getSession.mockResolvedValue({ user: { id: "admin" } });
 		await db.insert(siteSettings).values([
 			{ key: "wallet_pass_enabled", value: "true" },
 			{ key: "wallet_show_qr_code", value: "true" },
 		]);
-		const callWallet = (publicSiteUrl?: string) =>
-			worker.fetch(
-				new Request("https://admin.example/api/admin/wallet-pass"),
-				{
-					CORS_ORIGIN: "https://admin.example",
-					...(publicSiteUrl === undefined ? {} : { PUBLIC_SITE_URL: publicSiteUrl }),
-					WALLET_SIGNER_CERT: "test-cert",
-					WALLET_SIGNER_KEY: "test-key",
-					WALLET_WWDR_CERT: "test-wwdr",
-					WALLET_TEAM_ID: "test-team",
-					WALLET_PASS_TYPE_ID: "pass.example",
-				} as never,
-				{
-					waitUntil: vi.fn(),
-					passThroughOnException: vi.fn(),
-					props: {},
-				} as unknown as ExecutionContext,
-			);
 		expect((await callWallet("https://public.example/")).status).toBe(200);
 		expect(generatePkpass).toHaveBeenLastCalledWith(
 			expect.objectContaining({ barcodeMessage: "https://public.example" }),
@@ -439,5 +445,54 @@ describe("private Wallet public profile URL", () => {
 		])
 			expect((await callWallet(invalid)).status).toBe(503);
 		expect(generatePkpass).not.toHaveBeenCalled();
+	});
+
+	it("sends a private download and hands only stored PNG images to the generator", async () => {
+		getSession.mockResolvedValue({ user: { id: "admin" } });
+		const logo = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+		const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
+		const object = (bytes: Uint8Array, contentType: string) => ({
+			httpMetadata: { contentType },
+			arrayBuffer: async () => bytes.slice().buffer,
+		});
+		const get = vi.fn(async (key: string) =>
+			key === "wallet_icon/1712345678901.jpg"
+				? object(jpeg, "image/jpeg")
+				: object(logo, "image/png"),
+		);
+		await db.insert(siteSettings).values([
+			{ key: "wallet_pass_enabled", value: "true" },
+			{ key: "wallet_organization_name", value: "Acme & Co" },
+			{ key: "wallet_logo_url", value: "/api/images/wallet_logo/1712345678901.png" },
+			{ key: "wallet_icon_url", value: "/api/images/wallet_icon/1712345678901.jpg" },
+			{ key: "wallet_thumbnail_url", value: "/api/images/wallet_thumbnail/../secret.png" },
+		]);
+
+		const res = await callWallet("https://public.example", { IMAGES_BUCKET: { get } });
+
+		expect(res.status).toBe(200);
+		expect(res.headers.get("content-type")).toBe("application/vnd.apple.pkpass");
+		expect(res.headers.get("content-disposition")).toBe('attachment; filename="acme-co.pkpass"');
+		expect(res.headers.get("cache-control")).toBe("private, no-store");
+		expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+		expect(generatePkpass).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				images: { logo, icon: undefined, thumbnail: undefined, strip: undefined },
+			}),
+			expect.anything(),
+		);
+		expect(get.mock.calls.map(([key]) => key).sort()).toEqual([
+			"wallet_icon/1712345678901.jpg",
+			"wallet_logo/1712345678901.png",
+		]);
+	});
+
+	it("hides why signing failed", async () => {
+		getSession.mockResolvedValue({ user: { id: "admin" } });
+		await setting("wallet_pass_enabled", "true");
+		generatePkpass.mockRejectedValueOnce(new Error("private signing detail"));
+		const res = await callWallet("https://public.example");
+		expect(res.status).toBe(503);
+		expect(await res.text()).toBe("Wallet pass is not available yet.");
 	});
 });

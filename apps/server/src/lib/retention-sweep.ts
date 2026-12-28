@@ -1,15 +1,32 @@
+import { extractImageKeys } from "@linkden/api/utils/image-keys";
 import { db } from "@linkden/db";
 import { retentionDeletes } from "@linkden/db/retention";
-import { block, siteSettings } from "@linkden/db/schema/index";
+import { block, siteSettings, user } from "@linkden/db/schema/index";
 import { sql } from "drizzle-orm";
-import { extractImageKeys } from "./image-keys";
 import { logError } from "./log";
+import { runNightlyCopy } from "./nightly-copy";
+import { ALLOWED_EXTENSIONS, UPLOAD_PURPOSES } from "./upload-validation";
 
 // Grace period before an unreferenced R2 object is considered an orphan — avoids
 // deleting an image that was just uploaded but not yet saved to a setting/block.
 export const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000;
 
-/** Collect every R2 image key still referenced by a setting value or block. */
+// Keys LinkDen itself wrote: `<purpose>/<uuid>.<ext>`, or a millisecond timestamp
+// in early releases, which also used the purpose "misc" and kept the extension's
+// case as typed (".PNG"). The bucket may be an existing one holding unrelated
+// files, so the sweep never deletes other keys.
+const APP_IMAGE_KEY = new RegExp(
+	`^(?:${[...UPLOAD_PURPOSES, "misc"].join("|")})/(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|\\d{13})\\.(?:${[...ALLOWED_EXTENSIONS].join("|")})$`,
+);
+
+export function isAppImageKey(key: string): boolean {
+	return APP_IMAGE_KEY.test(key.replace(/\.[^.]+$/, (ext) => ext.toLowerCase()));
+}
+
+/**
+ * Collect every R2 image key still referenced by a setting value, a block, the
+ * active approval or the account picture (the page's fallback avatar).
+ */
 export async function collectReferencedKeys(): Promise<Set<string>> {
 	const settings = await db.select({ value: siteSettings.value }).from(siteSettings);
 	const blocks = await db
@@ -20,7 +37,9 @@ export async function collectReferencedKeys(): Promise<Set<string>> {
 			config: block.config,
 		})
 		.from(block);
+	const users = await db.select({ image: user.image }).from(user);
 	const texts: string[] = [];
+	for (const u of users) if (u.image) texts.push(u.image);
 	for (const s of settings) texts.push(s.value);
 	for (const b of blocks) {
 		if (b.url) texts.push(b.url);
@@ -61,7 +80,7 @@ export interface SweepResult {
 }
 
 /**
- * Delete R2 images no longer referenced anywhere and older than the grace
+ * Delete LinkDen-written R2 images no longer referenced anywhere and older than the grace
  * window. Deletes go out one batch per listed page (R2 takes up to 1000 keys
  * per call) and only count once R2 confirms them.
  */
@@ -72,7 +91,12 @@ export async function sweepOrphanImages(bucket: R2Bucket, now: number): Promise<
 	do {
 		const listed = await bucket.list({ cursor });
 		const orphans = listed.objects
-			.filter((obj) => !referenced.has(obj.key) && now - obj.uploaded.getTime() >= ORPHAN_GRACE_MS)
+			.filter(
+				(obj) =>
+					isAppImageKey(obj.key) &&
+					!referenced.has(obj.key) &&
+					now - obj.uploaded.getTime() >= ORPHAN_GRACE_MS,
+			)
 			.map((obj) => obj.key);
 		if (orphans.length > 0) {
 			try {
@@ -90,14 +114,16 @@ export async function sweepOrphanImages(bucket: R2Bucket, now: number): Promise<
 
 /**
  * Scheduled maintenance: prune expired analytics / sessions / contacts / audit
- * logs, then sweep orphaned R2 images. Each step runs even if the other fails
- * and logs its own structured error line; if anything failed the promise
+ * logs, sweep orphaned R2 images, then make the nightly copy of the database
+ * when there is a bucket for it. Each step runs even if another fails and logs
+ * its own structured error line; if anything failed the promise
  * rejects with an AggregateError so the cron invocation is reported as an
  * exception instead of a silent success.
  */
 export async function runScheduledMaintenance(
 	bucket: R2Bucket | undefined,
 	now: Date = new Date(),
+	backups?: R2Bucket,
 ): Promise<void> {
 	const errors: unknown[] = [];
 	try {
@@ -117,6 +143,18 @@ export async function runScheduledMaintenance(
 			if (failed > 0) errors.push(new Error(`${failed} orphan image delete(s) failed`));
 		} catch (e) {
 			logError({ path: "scheduled", step: "orphan-sweep" }, e);
+			errors.push(e);
+		}
+	}
+	// Last, so the copy holds the pruned data. It runs even if a step above failed.
+	if (backups) {
+		try {
+			const result = await runNightlyCopy(backups, now);
+			console.log(
+				JSON.stringify({ level: "info", path: "scheduled", step: "nightly-copy", result }),
+			);
+		} catch (e) {
+			logError({ path: "scheduled", step: "nightly-copy" }, e);
 			errors.push(e);
 		}
 	}

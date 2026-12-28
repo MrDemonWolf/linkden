@@ -20,8 +20,13 @@
 		{
 			"binding": "IMAGES_BUCKET",
 			"bucket_name": "linkden-images"
+		},
+		{
+			"binding": "BACKUPS_BUCKET",
+			"bucket_name": "linkden-backups"
 		}
 	],
+	"version_metadata": { "binding": "CF_VERSION_METADATA" },
 	"ratelimits": [
 		{ "name": "RL_AUTH", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
 		{ "name": "RL_STRICT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } },
@@ -32,7 +37,7 @@
 		{ "name": "RL_SIGNIN", "namespace_id": "1006", "simple": { "limit": 30, "period": 60 } }
 	],
 	"triggers": {
-		// Daily retention sweep — see src/lib/retention-sweep.ts.
+		// Daily retention sweep and nightly database copy: src/lib/retention-sweep.ts
 		"crons": ["0 3 * * *"]
 	}
 }

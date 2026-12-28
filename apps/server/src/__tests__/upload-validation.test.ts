@@ -46,9 +46,11 @@ describe("validateUpload", () => {
 	});
 
 	it("rejects disallowed extensions", () => {
-		const r = validateUpload({ ...good, fileName: "doc.pdf" });
-		expect(r.ok).toBe(false);
-		if (!r.ok) expect(r.status).toBe(400);
+		expect(validateUpload({ ...good, fileName: "doc.pdf" })).toEqual({
+			ok: false,
+			status: 400,
+			error: "Choose one of these: jpg, jpeg, png, gif, webp, ico.",
+		});
 	});
 
 	it("rejects files with no extension", () => {
@@ -56,10 +58,12 @@ describe("validateUpload", () => {
 		expect(r.ok).toBe(false);
 	});
 
-	it("rejects disallowed MIME types", () => {
-		const r = validateUpload({ ...good, mimeType: "application/pdf" });
-		expect(r.ok).toBe(false);
-		if (!r.ok) expect(r.error).toContain("MIME type not allowed");
+	it("rejects disallowed MIME types with the same advice", () => {
+		expect(validateUpload({ ...good, mimeType: "application/pdf" })).toEqual({
+			ok: false,
+			status: 400,
+			error: "Choose one of these: jpg, jpeg, png, gif, webp, ico.",
+		});
 	});
 
 	it("rejects null purpose", () => {
@@ -76,6 +80,40 @@ describe("validateUpload", () => {
 		const r = validateUpload({ ...good, fileName: "PHOTO.PNG" });
 		expect(r.ok).toBe(true);
 		if (r.ok) expect(r.ext).toBe("png");
+	});
+
+	it.each([
+		["photo.png", "image/jpeg"],
+		["photo.jpg", "image/png"],
+		["photo.gif", "image/webp"],
+		["icon.ico", "image/png"],
+	])("rejects %s claimed as %s", (fileName, mimeType) => {
+		expect(validateUpload({ ...good, fileName, mimeType })).toEqual({
+			ok: false,
+			status: 400,
+			error: "This file isn't the image type its name says. Save it again as PNG or JPG.",
+		});
+	});
+
+	it.each([
+		["a.jpg", "image/jpeg", "image/jpeg"],
+		["a.jpeg", "image/jpeg", "image/jpeg"],
+		["a.ico", "image/x-icon", "image/x-icon"],
+		["a.ico", "image/vnd.microsoft.icon", "image/x-icon"],
+	])("stores %s sent as %s as %s", (fileName, mimeType, contentType) => {
+		expect(validateUpload({ ...good, fileName, mimeType })).toMatchObject({
+			ok: true,
+			contentType,
+		});
+	});
+
+	it("takes only PNG for the wallet images", () => {
+		for (const purpose of VALID_UPLOAD_PURPOSES.filter((p) => p.startsWith("wallet_"))) {
+			expect(validateUpload({ ...good, purpose }).ok).toBe(true);
+			expect(
+				validateUpload({ ...good, purpose, fileName: "a.jpg", mimeType: "image/jpeg" }),
+			).toEqual({ ok: false, status: 400, error: "Wallet images must be PNG." });
+		}
 	});
 
 	it.each(VALID_UPLOAD_PURPOSES)("accepts purpose %s", (purpose) => {
