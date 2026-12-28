@@ -1,58 +1,128 @@
 # LinkDen - Self-Hosted Link-in-Bio Platform
 
-LinkDen combines a profile-page builder and a private single-admin editor. It
-runs on Cloudflare Workers, D1 and R2, with Next.js, Hono and shared TypeScript
-packages.
-
-The current worktree includes a simpler admin interface and an opt-in native
-static publisher. **Legacy dynamic serving remains the default.** Local tests,
-previews and these notes do not imply that the new publisher or
-production routing has been deployed.
+LinkDen is an open-source page for your links that you host yourself
+on Cloudflare. You edit it in a private editor with one account, and
+your content stays in your own Cloudflare account: a database (D1) for
+your text and settings, and file storage (R2) for your images and
+nightly copies of the database. Visitors get one page with your links,
+contact form and contact card.
 
 ## Features
 
-- **Profile builder** — Arrange links, headers, embeds, contact forms, vCards,
-  locations, images, text and dividers using the real public renderer in a plain
-  document preview. Desktop can use a sticky profile beside stacked blocks, or
-  a single vertical layout; narrow pages always stack.
-- **Design controls** — Light/dark presets, public colour overrides, custom CSS,
-  branding and social icon shapes. The admin uses neutral gray/charcoal surfaces,
-  restrained blue accents and a shared footer.
-- **Inbox** — Contact submissions with configured CAPTCHA and optional Resend
-  notifications. Embedded media has separate click-to-load consent controls.
-- **Wallet and vCard** — Design a Wallet card and download a signed `.pkpass`
-  through the authenticated editor when usable signing material is configured.
-  Visitors can download configured `.vcf` contact details.
-- **Data portability** — Protected JSON backup/import and LinkStack import.
-  Image references in JSON exports do not include the uploaded image files.
-- **Auth controls** — Password sign-in, authenticator/backup-code 2FA with an
-  account lockout, a database-enforced single admin claimed through a
-  WordPress-style first-run wizard, secret masking, validation and security rate
-  limits. Development login is strict-local only.
-- **Privacy** — Profile event collection is retired; historical records/read APIs
-  remain compatible.
-- **Opt-in frozen publication** — Build approved public-only snapshots, bundled
-  uploads and social images, with serialized activation,
-  verification and last-good recovery. Cloud integration and cutover remain
-  separately approved verification gates.
+- **Blocks** - Nine types: links, headings, text, images, embeds,
+  dividers, contact forms, contact cards and locations. Drag to
+  reorder, hide without deleting, and schedule start and end times.
+- **Live preview** - The editor draws your page with the same
+  components visitors get, including changes you haven't saved.
+- **Design** - 11 themes with light and dark colors, custom colors,
+  banners, custom CSS, your own branding, and a side by side or stacked
+  layout on wide screens. Phones always get one column.
+- **Share images** - Five templates that draw your name, bio and
+  main color for link previews, or upload your own image.
+- **Social links** - More than 50 networks, shown as circles or
+  rounded squares.
+- **Inbox** - Messages from your contact form, with optional email
+  alerts through Resend and an optional CAPTCHA from Turnstile,
+  reCAPTCHA or hCaptcha.
+- **Contact card and Apple Wallet** - Visitors can save your details to
+  their phone. With your own Apple signing keys, you can also download a
+  signed Wallet pass from the editor and share it yourself.
+- **Account security** - One account, two-factor sign-in with backup
+  codes, a lockout after repeated wrong codes, and rate limits.
+- **Privacy** - LinkDen doesn't record visits or clicks. Embeds wait for
+  the visitor's consent by default.
+- **Backups and import** - Download and restore your content as JSON,
+  or import from LinkStack. Backups list your uploaded images but do not
+  contain the files.
+- **Static publishing (optional)** - Serve your page as ready-made
+  files and publish when you choose. This is off by default and needs
+  its own setup.
 
-## Documentation
+## Getting Started
 
-The docs source is in [`apps/docs`](./apps/docs). Run it locally with:
+To put your page online, follow
+[Deploy your page](https://mrdemonwolf.github.io/linkden/docs/self-hosting/deploy).
+For updates, costs, backups and static publishing, read the
+[Cloudflare guide](https://mrdemonwolf.github.io/linkden/docs/self-hosting/cloudflare).
+All settings are in the
+[environment variable list](https://mrdemonwolf.github.io/linkden/docs/self-hosting/environment-variables).
+The other guides are in the
+[documentation](https://mrdemonwolf.github.io/linkden/docs). Its source is in `apps/docs/content/docs`.
 
-```bash
-bun run dev:docs
-```
+To try LinkDen on your computer:
 
-Open `http://localhost:3002`. Start with the self-hosting
-[Cloudflare guide](./apps/docs/content/docs/self-hosting/cloudflare.mdx) and
-[environment reference](./apps/docs/content/docs/self-hosting/environment-variables.mdx).
+1. Clone the repository and install its dependencies.
+2. Add the local environment files from [Setup](#setup).
+3. Apply the database migrations.
+4. Start the API and the web app.
+5. Open `http://localhost:3001` and create your account.
 
-## Local development
+## Usage
 
-Use the Bun version declared by `package.json`, Node.js 24, and installed
-repository tools. Standalone local development does not need the shared Alchemy
-state store.
+| Local service | Address                       |
+| ------------- | ----------------------------- |
+| Your page     | `http://localhost:3001`       |
+| Editor        | `http://localhost:3001/admin` |
+| API           | `http://localhost:3000`       |
+| Website, docs | `http://localhost:3002`       |
+
+Until the site has an account, the home page redirects to
+`/admin/setup`. The first person to create an account owns the site, so
+create yours right after your first deploy. Then turn on two-factor
+sign-in under **Settings → Account**.
+
+The editor has four areas:
+
+- **Page** - Blocks, profile and social links.
+- **Design** - Theme, banner, branding and sharing.
+- **Inbox** - Messages from your contact form.
+- **Settings** - Account, email, spam protection, Wallet pass and data.
+
+### Deployment
+
+`bun run deploy` creates or updates the Cloudflare resources and
+applies pending migrations. It changes a live account, so check the
+account, state store and environment values first. The checked-in
+Alchemy state store belongs to MrDemonWolf; configure your own if you
+host a separate copy.
+
+A custom domain is optional. Without one, the page and editor both run
+on the web Worker's `workers.dev` address.
+
+By default, the web Worker builds your page on each visit, so saved
+changes show right away. Static publishing is separate and optional.
+`bun run build:public` only writes local files and does not deploy them.
+The publishing workflow is pinned to `MrDemonWolf/linkden`, so forks
+need to adapt it.
+
+## Tech Stack
+
+| Layer        | Technology                                               |
+| ------------ | -------------------------------------------------------- |
+| Frontend     | Next.js 16.5, React 19.3, Tailwind CSS 4.3, Base UI 1.10 |
+| API          | Hono 4.13, tRPC 11, Zod 4                                |
+| Auth         | Better Auth 1.6                                          |
+| Database     | Drizzle ORM 0.45, Cloudflare D1                          |
+| File storage | Cloudflare R2                                            |
+| Email        | React Email templates, Resend delivery                   |
+| Docs         | Fumadocs 16                                              |
+| Hosting      | Cloudflare Workers, OpenNext, Alchemy                    |
+| Tooling      | Bun 1.3.14, Turborepo 2, TypeScript 6, Biome 2           |
+| Testing      | Vitest 4, Playwright 1.66                                |
+
+## Development
+
+### Prerequisites
+
+- Bun 1.3.14, the version pinned in `package.json`
+- Node.js 24, the version in `.node-version`
+- OpenSSL, or another way to generate a random secret
+
+The setup below does not need a Cloudflare account.
+
+### Setup
+
+1. Clone the repository and install dependencies.
 
 ```bash
 git clone https://github.com/MrDemonWolf/linkden.git
@@ -60,162 +130,122 @@ cd linkden
 bun install --frozen-lockfile
 ```
 
-Generate a private local auth secret with `openssl rand -base64 32`. Configure:
+2. Generate a secret with `openssl rand -base64 32`, then create
+   `apps/server/.dev.vars`. Never commit this file.
 
 ```bash
-# apps/server/.dev.vars — local Wrangler only; never commit it.
-BETTER_AUTH_SECRET=replace-with-your-generated-random-value
+BETTER_AUTH_SECRET=replace-with-your-generated-value
 BETTER_AUTH_URL=http://localhost:3001
 CORS_ORIGIN=http://localhost:3001
+```
 
-# apps/web/.env.local
+3. Create `apps/web/.env.local`.
+
+```bash
 NEXT_PUBLIC_SERVER_URL=http://localhost:3001
 NEXT_PUBLIC_SITE_URL=http://localhost:3001
 INTERNAL_SERVER_URL=http://127.0.0.1:3000
 ```
 
-For a new local database, apply the named migration history from the API package:
+4. Apply the migrations to your local database. If you are upgrading an
+   existing one, export it first.
 
 ```bash
 bun run --cwd apps/server wrangler d1 migrations apply linkden-db --local
 ```
 
-This writes the selected local database. Inspect/export an existing store before
-upgrading it; do not reset it or replay every SQL file manually. Alchemy tracks
-full migration filenames (`0000` to `0015`); preserve them and the current Drizzle
-snapshot chain.
-
-Run these in separate terminals:
+5. Start the API.
 
 ```bash
 bun run dev:server
 ```
 
+6. Open a second terminal in the same folder and start the web app.
+
 ```bash
 bun run dev:web
 ```
 
-Open `http://localhost:3001`. Until an admin exists, the home page redirects to
-`/admin/setup`; create the single admin there, then configure 2FA under
-Settings → Account. Use the same hostname consistently for the local
-API and web app. `DEV_API_ORIGIN` can configure a standalone local web rewrite;
-`DEV_LOGIN` and `NEXT_PUBLIC_DEV_LOGIN` remain optional development-only flags.
-They do not enable login through tunnels or production pages.
+Open the app at `localhost`, matching the addresses above, so sign-in
+works.
 
-`bun run dev` is the alternative Alchemy development flow. It applies migrations
-and needs a configured state store/token. The checked-in shared store belongs to
-MrDemonWolf; other self-hosters must configure their own.
+### Development Scripts
 
-| Local service | Default origin |
-|---------------|----------------|
-| Public page/editor | `http://localhost:3001` |
-| API | `http://localhost:3000` |
-| Docs | `http://localhost:3002` |
+- `bun run dev` - Start every app through Alchemy. This needs a
+  configured state store and `ALCHEMY_STATE_TOKEN`.
+- `bun run dev:web` - Start the web app.
+- `bun run dev:server` - Start the API with Wrangler.
+- `bun run dev:docs` - Start the landing page and docs site.
+- `bun run build` - Build all apps and packages.
+- `bun run build:public <input.json> <out>` - Build static public
+  files on your machine.
+- `bun run db:generate` - Generate a migration from schema changes.
+- `bun run db:reset` - Delete the local databases and uploaded images of
+  both `bun run dev` and `bun run dev:server`.
+- `bun run deploy` - Deploy to Cloudflare.
+- `bunx --package=tsx tsx scripts/brand-icons.ts` - Rebuild every icon
+  after editing the logo files in
+  [`packages/ui/brand`](./packages/ui/brand/README.md). It needs
+  `rsvg-convert` and ImageMagick 7.
 
-## Deployment and publication
+Password recovery and factory reset are covered in
+[troubleshooting](https://mrdemonwolf.github.io/linkden/docs/self-hosting/troubleshooting).
+There is no `db:push` script, because it would skip the migration
+history.
 
-`bun run deploy` provisions/updates the configured Cloudflare app and applies
-pending migrations. It is a cloud mutation, not a local preview command. Confirm
-the account, existing resources, state store and configuration before approving
-it. Production deployment, DNS/routes/certificates, billing and destructive
-changes require explicit operator approval.
+### Code Quality
 
-In default legacy serving, auth, CORS, browser API and public URL values use the
-web origin. Without `SITE_DOMAIN` the whole site, admin included, runs on the web
-Worker's `workers.dev` URL: the web Worker bridges `/api/*` and `/trpc/*` to the
-API Worker over its service binding. With `SITE_DOMAIN`, zone Routes send those
-paths straight to the API Worker. After the first deploy, open the site right away:
-it redirects to the setup wizard, and whoever finishes setup first becomes the
-admin.
+- `bun run check-types` - Check TypeScript in strict mode.
+- `bun run lint` - Lint with Biome.
+- `bun run format:check` - Check formatting with Biome.
+- `bun run test` - Run the Vitest suite. `bun test` starts a different
+  runner.
+- `bun run test:coverage` - Run Vitest with coverage thresholds.
+- `bun run test:e2e` - Run the Playwright suite. The signed-in editor
+  tests need `PW_ADMIN_REVIEW=1`; see
+  [`docs/dev-tunnel-testing.md`](./docs/dev-tunnel-testing.md).
 
-In opt-in split mode, the approved admin origin handles auth and the API bridge
-while a separate target owns the public profile. The API has no public
-routes unless one exact contact action is explicitly configured. Protect and
-verify admin access and all alternate URLs before cutover.
+GitHub Actions is set up to run the type check, coverage, lint, format
+check and build on every pull request. Read [`AGENTS.md`](./AGENTS.md)
+and [`DESIGN.md`](./DESIGN.md) before changing code or UI. Changes are
+recorded in [`CHANGELOG.md`](./CHANGELOG.md).
 
-The public publisher is separately gated by target environment approvals, an
-exact trusted `main` renderer commit, successful CI and provider/HTTP checks.
-Automation is currently pinned to `MrDemonWolf/linkden`; forks need a reviewed
-adaptation. `bun run build:public` creates local artifacts and does not deploy.
-
-A successfully deployed assets-only target can serve ordinary public HTML,
-bundled media and static 404s without application Worker, D1 or R2 work
-on that delivery path. Admin/auth, publishing, scheduled maintenance, backups,
-contact delivery and external content still consume resources. The
-[resource model](./apps/docs/content/docs/self-hosting/cloudflare.mdx#resource-use)
-is source-derived, not a verified account plan, CPU measurement or savings claim.
-
-## Development commands
-
-| Command | Purpose |
-|---------|---------|
-| `bun run check-types` | Workspace TypeScript checks |
-| `bun run lint` | Biome lint |
-| `bun run format:check` | Formatting check |
-| `bun run test` | Vitest; `bun test` invokes a different runner |
-| `bun run test:coverage` | Vitest coverage and thresholds |
-| `bun run test:e2e` | Playwright against the configured local stack |
-| `bun run build` | Build apps/packages |
-| `bun run build:public <input.json> <out>` | Local frozen public artifacts |
-| `bun run db:generate` | Generate source migrations; no database connection needed |
-
-`PW_BASE_URL` and `PW_API_URL` select Playwright targets. Validation scripts do not
-prove third-party delivery, deployed access protection or physical Wallet behavior.
-
-Owner recovery commands and destructive operations are documented in
-[troubleshooting](./apps/docs/content/docs/self-hosting/troubleshooting.mdx).
-There is no `db:push` script; bypassing the migration ledger can lose constraints
-such as the single-admin trigger. JSON reset/import and a public site's takedown
-are separate operations.
-
-## Tech stack and structure
-
-| Layer | Technology |
-|-------|------------|
-| Frontend | Next.js 16, React 19, Tailwind CSS v4, Base UI |
-| API/auth | Hono, tRPC, Better Auth |
-| Data | Drizzle, Cloudflare D1 and R2 |
-| Tooling | Repository-pinned Bun, Turborepo, Biome, Vitest, Playwright |
-| Deployment | Cloudflare Workers through Alchemy; separately gated native publication |
+## Project Structure
 
 ```text
-apps/web/           Next.js editor and legacy public renderer
-apps/server/        Hono API and security/maintenance handlers
-apps/public/        Frozen static build, publisher and recovery
-apps/docs/          Fumadocs site
-packages/api/       Protected/public tRPC procedures
-packages/auth/      Shared authentication options
-packages/db/        Schemas, named migrations and test database helpers
-packages/infra/     Alchemy configuration and deployment guards
-packages/ui/        Shared UI utilities/components
-packages/validators/ Shared runtime contracts and validation
-packages/email/     Email templates
-packages/env/       Environment handling
-packages/config/    Shared TypeScript configuration
-scripts/            Local build and owner recovery utilities
+linkden/
+├── apps/
+│   ├── web/          # Next.js public page and editor
+│   ├── server/       # Hono API Worker
+│   ├── public/       # Static public build and publisher
+│   └── docs/         # Landing page and Fumadocs documentation
+├── packages/
+│   ├── api/          # tRPC routers
+│   ├── auth/         # Better Auth configuration
+│   ├── config/       # Shared TypeScript configuration
+│   ├── db/           # Drizzle schema and migrations
+│   ├── email/        # React Email templates
+│   ├── env/          # Environment variable validation
+│   ├── infra/        # Alchemy deployment
+│   ├── ui/           # Shared UI components, themes and logo files
+│   └── validators/   # Zod schemas and the settings registry
+├── docs/             # Contributor and compliance notes
+├── e2e/              # Playwright tests
+├── scripts/          # Recovery, build, icon and screenshot scripts
+└── version.json      # Current version
 ```
-
-Reuse shared contracts, components and helpers; keep business rules outside UI
-packages. See [`AGENTS.md`](./AGENTS.md) and [`CLAUDE.md`](./CLAUDE.md) before
-changing code. Preserve existing work and run checks proportional to the change.
-
-## Change notes
-
-[`CHANGELOG.md`](./CHANGELOG.md) records repository changes; its Unreleased
-section describes work awaiting release. [`version.json`](./version.json) is the
-canonical version source. A versioned note is not proof of a published GitHub
-release or a deployed site.
 
 ## License
 
-![GitHub license](https://img.shields.io/github/license/mrdemonwolf/linkden.svg?style=for-the-badge&logo=github)
+![GitHub license](https://img.shields.io/github/license/MrDemonWolf/linkden.svg?style=for-the-badge&logo=github)
 
-[MIT](./LICENSE). Public product branding can be replaced; distributed copies
-must retain the license's copyright and permission notice.
+LinkDen is available under the [MIT License](./LICENSE).
 
 ## Contact
 
-- [Join my Discord server](https://mrdwolf.net/discord)
-- [Report an issue](https://github.com/MrDemonWolf/linkden/issues)
+Questions or feedback?
+
+- Discord: [Join my server](https://mrdwolf.net/discord)
+- Bugs: [Open an issue](https://github.com/MrDemonWolf/linkden/issues)
 
 Made with love by [MrDemonWolf, Inc.](https://www.mrdemonwolf.com)

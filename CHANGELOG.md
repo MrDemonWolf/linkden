@@ -1,8 +1,7 @@
 # Changelog
 
-Repository change notes. The Unreleased section describes work awaiting release;
-versioned sections preserve earlier repository notes and do not prove a published
-GitHub release or deployed site.
+Repository change notes. The Unreleased section lists changes that are not in a
+release yet. Each versioned section lists the changes in that version.
 
 - **What's new** describes behavior for site owners.
 - **Technical** records implementation details for developers and self-hosters.
@@ -11,144 +10,257 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Canonical version: [`version.json`](./version.json).
 
-## [Unreleased]
-
-This section describes the current worktree, including changes not committed,
-released or deployed. Local implementation/checks do not establish staging,
-production routing, provider delivery, account plan or CPU compatibility.
-
-### Current worktree
-
-- Documentation now includes the implemented design system, a neutral Notebook
-  layout, current setup/feature guides and a static search index that respects
-  the GitHub Pages base path. Standalone migrations use the shared SQL history.
-- Opt-in static publication reuses public components, fonts and OG templates,
-  bundles approved media, and emits security artifacts.
-  Publishing is serialized and frozen-source based, with last-good rollback and
-  explicit interrupted-job recovery. Cloud integration remains gated.
-- Legacy serving remains the default. Split mode adds the approved private
-  admin/service-binding boundary and optional exact public contact action.
-  Access policies, alternate-URL closure and production cutover are not claimed.
-- Wallet and account forms preserve drafts, expose usable labels/keyboard
-  controls, distinguish unavailable status and report failed requests.
-  Unused historical dashboard components and duplicate validation helpers
-  were removed or consolidated without deleting historical records.
-- Migration `0011_relative_image_paths` (data only) rewrites absolute upload
-  URLs to origin-relative paths; additive migrations `0012`–`0015` add the
-  contact quota and publication tables. Released `0000`–`0010` filenames and
-  snapshots are unchanged. Upgrade tests run the installed migration runner
-  on a fresh database and on stores migrated through `0010`, `0011` and a
-  frozen-publication `0014`.
-- Native public delivery is designed to avoid application Worker/D1/R2 work
-  per ordinary HTML/bundled-asset request. Publishing, cron, admin,
-  contact, backups and external content still consume resources. No billing
-  savings or Free-plan CPU result is asserted.
-
+## Unreleased
 
 ### ✨ What's new
 
-- **Safer sign-in and tidier data.** Five wrong two-factor codes now lock
-  sign-in for an hour. Uploaded images are saved in a way that survives
-  moving your site to a new address (existing ones are converted). Visitors
-  who chose cookie settings under an older banner are asked again before
-  any embedded media loads.
-- **Admin works on workers.dev, no domain needed.** Deploy and your whole
-  site, admin included, runs on `linkden.<you>.workers.dev`. Then open
-  your site: like a fresh WordPress install it sends you straight to the
-  setup wizard to claim it (whoever finishes setup first becomes the
-  admin, so do it right away). A custom domain is still supported and a
-  little faster.
-- **Two-factor sign-in works.** Turn on an authenticator app under
-  Settings → Account and save your backup codes. After your password,
-  the login page now asks for the 6-digit code (or a backup code), with
-  an optional "trust this device for 30 days". Before, turning 2FA on
-  could lock you out of your own admin. Lost your phone and your codes?
+#### Before you upgrade
+
+- **Export your database first.** The upgrade changes saved data and removes old
+  social-icons blocks. If an image is hosted on another LinkDen site, add its
+  link again afterwards. See the
+  [migration history](https://mrdemonwolf.github.io/linkden/docs/self-hosting/cloudflare#migration-history).
+- **On `workers.dev`, check your URLs.** Set `BETTER_AUTH_URL`,
+  `NEXT_PUBLIC_SERVER_URL` and `CORS_ORIGIN` to your web address, the same as
+  `NEXT_PUBLIC_SITE_URL`. Deploys that use the `linkden-api` address are refused.
+- **Consent asks everyone once more.** The banner now offers Embedded media by
+  default, and visitors who answered an older banner see it again. If you turn
+  off Embedded media under Design → Branding → Visitor choices, the banner and
+  the "Cookie settings" link are hidden and each embed waits for its own Load
+  button. If you saved it as off before, turn it on to bring the banner back.
+  Pages without a visible embed show neither the banner nor the link.
+- **Dark mode looks different.** Eleven presets now share one gray dark palette
+  and keep their own primary and accent colors. A custom background color
+  brings a tint back.
+- **Shared links have a preview image.** Sites that never chose one use the
+  generated Minimal card. Change it under Design → SEO.
+- **LinkDen has a new look and a new mark.** The admin and sign-in pages use
+  navy and blue, and the browser tab and app icons show a new wolf. The "Page not
+  found", error and offline pages match the sign-in page. Your public
+  page keeps its theme, colors and fonts, and a logo or favicon you
+  uploaded still replaces ours. Browsers and installed apps can show the old icon
+  for a while.
+- **Generated share images look different.** They redraw by themselves. Social
+  networks keep their own copy, so links you already posted can show the old
+  image until the network fetches your page again.
+- **Image blocks show the whole picture.** Images with a fixed ratio used to be
+  cropped. Choose "Crop to fill" on a block to crop it again.
+- **Contact forms accept 100 messages per UTC day** across the whole site. Later
+  messages that day are refused and logged, and the form asks visitors to try
+  again tomorrow. See the
+  [contact form guide](https://mrdemonwolf.github.io/linkden/docs/guide/contact-form#daily-limit).
+- **Profile analytics are gone.** Your page no longer records views or clicks,
+  and the dashboard is removed. Old records are deleted at 365 days.
+- **Wallet passes are yours to share.** The public "Add to Wallet" button and
+  `/api/wallet-pass` are removed. Download the signed pass from
+  Settings → Wallet.
+
+#### Public page
+
+- Choose a sticky profile beside your blocks, or one vertical page. Phones
+  always show one column.
+- The page follows the visitor's light or dark setting when you choose "system",
+  including after they follow a link back from another page such as the 404.
+- Browser tabs, search results and shared links use your profile name and bio
+  until you set an SEO title and description. With no name saved the title is
+  "Profile page", and with no bio the description says whose page it is. Both used
+  to be LinkDen's own text.
+- Share images use the same fonts as your page. Vietnamese and Cyrillic names
+  draw in one even bold weight. Long names and bios fit inside the image, and
+  text stays readable on every theme. A very long bio can end with "…".
+- Search engines and link previews get one canonical address for your page, even
+  when a link to it has extra parameters.
+- CAPTCHA now appears on the contact form, and contact forms that disappeared
+  after an upgrade are back. Tapping a field no longer zooms the page on iPhones.
+- Long messages in the contact form no longer scroll under the field's label.
+- Link descriptions can wrap to two lines instead of being cut off after one.
+- Dark social icons, such as LinkedIn in dark mode, switch to the text color when
+  their brand color is too dim to see.
+
+#### Editor
+
+- The admin has four areas: Profile page, Design, Inbox and Settings. Old links
+  still redirect.
+- Save stays visible while you edit a block, and phones and tablets can preview
+  an unsaved edit.
+- Add block is a normal button beside the filters on tablets and computers. On
+  phones it still fills the row.
+- If a block can't be saved, the editor takes you to the first field to fix.
+- On touch screens, admin text areas fit at least three lines and grow as you
+  type, up to a limit, then scroll.
+- Edits survive uploads and slow saves. A saved block shows its new text in the
+  list right away, and reopening it during a save opens that text. LinkDen asks before you lose unsaved
+  changes, including when you sign out.
+- Text expanders no longer lose a character in Profile and Social fields.
+- Paste a full profile URL or an `@handle` into a social row. A network is
+  removed only by its trash button.
+- Crops upload on Safari and iOS, and undoing a delete restores the block's
+  position.
+- Reordering blocks by dragging or with the keyboard works again.
+- Holding Enter on Delete no longer leaves the confirm dialog open for a block
+  that is already gone.
+
+#### Design
+
+- Light mode has a pale blue background with white cards, and dark mode is navy.
+  The sidebar is navy in both. Section titles and help text are slightly larger.
+- LinkDen's new mark is a wolf's head around a lit doorway, drawn for LinkDen. It
+  replaces a public-domain wolf silhouette.
+- A fifth share image template, Doorway, puts your photo or initials in an arch on
+  your primary color. Choose it under Design → SEO. Minimal is still used until
+  you pick one. See the
+  [design guide](https://mrdemonwolf.github.io/linkden/docs/guide/appearance#title-description-and-share-image).
+- Custom theme colors apply in dark mode too. An empty color uses the preset,
+  and picking a preset clears your overrides. Saved colors stay until you clear
+  them.
+- The custom CSS editor starts collapsed when empty. It is readable in light
+  mode, and comments, property names and at-rules stand out more.
+- Design → Banner tells you when the banner is on but has nothing to show, and
+  how to fix it. Its preview opens in your default color mode.
+- Default Color Mode shows System until you choose one, which is what your page
+  already uses. It used to show Light, so choosing Light saved nothing.
+- The favicon preview is square, so its corners are no longer cut off.
+
+#### Settings and inbox
+
+- One save bar saves everything on Design → Branding, including the vCard.
+- Wallet signing keys are checked when you upload them. "Ready" means they can
+  sign a pass.
+- The Wallet preview fills an empty Primary or Secondary section with your
+  account name or sign-in email, as the signed pass does, and outlines the whole
+  section you are editing.
+- Inbox loads older messages page by page, has a Select mode for bulk actions,
+  and keeps your filters after a reload. Dates use your timezone.
+- Messages stay in your Inbox when the email notification fails. Choose Inbox,
+  email or both under Settings → Email.
+- The email about a new message has the new colors and darker small text. Long
+  addresses and links wrap.
+
+#### Sign-in and setup
+
+- The whole site runs on `workers.dev`, so a custom domain is optional. A new
+  site opens the setup wizard, and the first person to finish it becomes the
+  admin. Do it right after you deploy.
+- Two-factor sign-in works, with backup codes and trusted devices. Five wrong
+  codes lock sign-in for an hour. If you lose your phone and your codes, run
   `bun reset:password -- --email you@example.com --disable-2fa`.
-- **CAPTCHA actually shows up.** Cloudflare Turnstile, Google reCAPTCHA
-  (v2 checkbox) or hCaptcha now renders on the public contact form and
-  is checked on the server. Site and secret keys are both required once
-  a provider is picked.
-- **A simpler admin console.** Profile page, Design, Inbox and
-  Settings share consistent controls, neutral
-  gray/charcoal surfaces, restrained blue accents and a global footer.
-  The public preview is a document viewport; Wallet shows a pass card,
-  with no simulated phone chrome. Legacy admin links still redirect.
-- **Two public layouts.** Desktop can show a sticky profile beside
-  full-width stacked blocks, or a single vertical page. Narrow pages
-  always stack one block per row. Live rendering, editor preview and
-  static builds reuse the same layout; old grid/carousel configuration
-  remains compatible without retaining the cramped presentation.
-- **Saved and Published are separate.** Draft-block visibility remains
-  separate from saving. The opt-in native publisher freezes approved
-  source and requires activation plus HTTP verification before reporting
-  Published. Legacy dynamic pages continue to render saved public data.
-- **Explicit editing and data actions.** Block deletion and backup import
-  keep their confirmations; Undo restores a deleted block's position.
-  Wallet presets explain that they replace draft fields, with changes
-  still requiring Save. Data confirmations explain that an already
-  published static site is separate from editor data.
-- **Apple Wallet passes are now downloaded by you, not your visitors.**
-  The public "Add to Wallet" button and `/api/wallet-pass` are gone.
-  Download the signed pass from Settings → Wallet ("Downloads enabled")
-  and share it however you like.
-- **Wallet signing keys are easier to get right.** Upload your `.pem`
-  or `.cer` files (or paste PEM) and they are checked before saving.
-  "Ready" now means the keys can really sign a pass, and each saved key
-  can be cleared to fall back to the environment value.
-- **The footer "Save vCard" button works without a vCard block.** It
-  downloads the contact card from Design → Branding.
-- **Contact forms that disappeared after an upgrade are back.** Old
-  `form` / `contact_form` blocks are converted to Connect blocks.
-- **Your visitors are never told a saved message failed.** If the email
-  notification fails (or email isn't set up), the message is kept in
-  your Inbox and the failure is logged. Contact-form delivery
-  (Inbox, email or both) can now be chosen under Settings → Email.
-- **Embedded-media consent.** A footer "Cookie settings" link reopens
-  preferences. With the banner enabled, embeds wait for a load action or
-  permission for Embedded media; disabling it permits direct loading.
-  These choices do not enable retired profile analytics.
-- **Profile collection is retired.** The public page and buttons send
-  no profile tracking events. Historical records/read APIs remain
-  compatible. Contact forms ask "Where did we meet?" only when enabled.
-- **Inbox upgrades.** Older messages load page by page ("Showing n of
-  total"), a Select mode marks read or deletes in bulk, opening a
-  message marks it read once (Mark unread sticks), timestamps follow the
-  timezone in Settings → Account, and reply links can't be hijacked by a
-  crafted email address.
-- **Privacy controls.** Profile analytics collection remains retired. Public pages
-  do not collect events; the historical profile dashboard is removed.
-- **Paste a social profile link.** Social rows accept a full profile URL
-  or an `@handle` and store a clean link (no more
-  `https://x.com/https://x.com/ada`).
-- **Custom theme colours work in dark mode too.** Leaving a colour empty
-  now means "use the preset" in both light and dark, and picking a
-  preset clears your overrides. Colours you saved before stay pinned
-  until you clear them.
-- **Sign-in is harder to abuse.** Resetting your password signs out
-  every device, changing your email needs a link from the old address
-  and then the new one, magic links can't be turned on without email or
-  while 2FA is on, and login sends you back to the page you came from.
-- **`bun reset:password` no longer locks you out**, works against
-  production, and never takes the password on the command line.
-  Production deploys refuse unsafe auth settings.
-- **Image fixes.** Discarding an image change no longer breaks the saved
-  image, crops upload on Safari/iOS, pinch-zoom no longer tilts a crop,
-  and Enter on the crop dialog's buttons does what the button says.
-- **Accessibility and polish.** Form fields, checkboxes and off switches
-  have visible outlines; keyboard focus shows in the account menu and
-  segmented toggles; light-mode success/warning badges pass AA; the
-  Grain Dark banner shows its grain; Corporate Classic dark mode uses a
-  readable lighter blue; shader banners freeze under reduced motion and
-  have a pause button; the sidebar remembers if it was collapsed; browser
-  Back asks before discarding unsaved edits; reverted edits no longer
-  show "Unsaved"; "Show preview" keeps your block edits; the Admin panel
-  branding switch works; a "system" colour mode renders in the visitor's
-  OS theme without a flash on Chromium.
+- A short server problem shows Retry instead of signing you out.
+- Too many sign-in attempts now says to wait a minute instead of calling your
+  password wrong. If the server fails during sign-in or setup, the message gives
+  its reason and points to the logs.
+- Resetting your password signs out every device. Changing your email needs a
+  link from the old address and then the new one.
+
+#### Website and documentation
+
+- The LinkDen home page is rebuilt. You can try all 11 themes on a sample page in
+  light and dark, and see what you need to host it, four setup steps and common
+  questions.
+- A link to a documentation page now shows that page's own title, description and
+  image.
+- The website has its own "Page not found" page, and a "Skip to main content" link
+  for keyboard users.
+
+#### Publishing
+
+- Your page updates when you save, as before. New blocks stay drafts until you
+  apply them.
+- Static publishing is optional. It reports Published only after it has checked
+  the live page.
+- Publishing stops early with a clear reason when the page has custom CSS, a
+  vCard has no contact details, or a contact form has no CAPTCHA or public
+  contact address. This doesn't use one of your daily requests. The status reads
+  Needs changes until you fix it, or Publishing while an earlier request runs.
+  It also tells you if the last publication failed or never started.
+- If the social image template you picked can't draw your name, publishing tells
+  you instead of leaving the image out.
+- LinkDen keeps up to 100 publication revisions. The
+  [self-hosting guide](https://mrdemonwolf.github.io/linkden/docs/self-hosting/cloudflare#prune-publication-revisions)
+  shows how to remove old ones.
+- Static pages now send other sites your site address without the page path.
+  YouTube's player needs it.
+
+#### Accessibility
+
+- Buttons, fields, checkboxes and switches have visible borders. Keyboard focus
+  is easier to see, with one outline per control on the public page.
+- Hidden blocks in the list, and Delete and Reset buttons under the pointer, keep
+  readable text.
+- Switches and "Forgot password?" have a 44px touch target, and notifications no
+  longer cover the navigation on phones or the save bar on any screen. Beside a
+  page preview they stay in their usual corner.
+- On wide screens, notifications sit above the block editor's Save button instead
+  of covering it.
+- Closing the block editor beside the list returns keyboard focus to that block's
+  Edit button.
+- Deleting a block, or switching one on in the Hidden filter, moves keyboard
+  focus to a neighbouring block, or to Add block when none is left. Applying new
+  blocks keeps focus on that button.
+- If adding a block fails, keyboard focus goes back to Add block instead of being
+  lost.
+- The wallet pass tabs show the whole keyboard focus outline.
+- A field with an error still shows where the keyboard focus is.
+- Tabbing through the block editor scrolls each field clear of the save button.
+- Dialogs and the phone block editor fit short screens. The delete and reset
+  dialogs keep their title and buttons in view.
+- Screen readers hear where a block's "Hidden" link goes at every screen width.
+- Moving banners stop under reduced motion and have a pause button.
+- Switching between light and dark no longer fades under reduced motion.
+
+#### Security and dependencies
+
+- Asking for a sign-in link gives the same answer for every address. Magic links
+  need working email and can't be used with two-factor.
+- Framework, editor, styling and icon libraries are on newer releases. Animated
+  banners may look slightly different.
 
 ### 🔧 Technical
 
 #### Added
 
+- Opt-in static publisher (`apps/public`): reuses the public components, fonts
+  and OG templates, bundles approved media and emits security artifacts.
+  Publishing is serialized from a frozen source, rolls back to the last good
+  release and recovers interrupted jobs. Legacy serving stays the default;
+  split mode adds the private admin/service-binding boundary and an optional
+  exact public contact action.
+- Migrations `0012`–`0015` add the contact quota and publication tables.
+  Released `0000`–`0010` filenames and snapshots are unchanged. Upgrade tests
+  run the installed migration runner on a fresh database and on stores migrated
+  through `0010`, `0011` and a frozen-publication `0014`.
+- Publication preflight refuses custom CSS, an empty vCard, and a contact form
+  without CAPTCHA (or, in split mode, without a public contact address) before a
+  request is queued. It returns `PRECONDITION_FAILED` with the reason, and
+  `publication.status` sets `contentBlocked`. `content_*` codes are stored only
+  for failures found during the build.
+- `resolveOgImageSettings` and `resolvePageMetadata` give the live page, the
+  static build and the Design → SEO preview the same title, description and
+  image.
+- The live page (`/`) emits a canonical link, `og:url` and `og:type=website` from
+  the configured site URL, as the static build already did.
+- Image blocks: `fit` (`contain` by default, `cover` to crop).
+- Docs site: design-system section, Notebook layout and a static search
+  index that respects the GitHub Pages base path.
+- Brand masters in `packages/ui/brand/` (nine SVGs). `scripts/brand-icons.ts`
+  makes every web and docs icon and the paths `BrandMark` draws
+  (`packages/ui/src/brand-mark.generated.ts`). The output is committed, and
+  `brand-icons.test.ts` fails when a master changes without a new run. Both web
+  manifests list maskable and monochrome icons.
+- `doorway` in `OG_TEMPLATE_IDS`. Share images use the static TrueType files in
+  `apps/web/public/og-fonts`: `/og` reads them through the Worker's `ASSETS`
+  binding (from disk in development) and the static publisher reads them from
+  disk. If they can't load, `/og` uses the bundled Geist face and sends
+  the image uncached.
+- `BrandPage` (`apps/web/src/components/brand-page.tsx`) frames the 404, root error
+  and `/offline` pages with the admin palette and fonts.
+- `.env.example` lists `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`,
+  commented out.
+- Docs site: a canonical link, Open Graph and Twitter tags and breadcrumb data on
+  each page, `SoftwareApplication` data on the home page, and `sitemap.xml`. The
+  docs build draws a 1200x630 share image for the home page and every docs page
+  (`apps/docs/scripts/share-cards`) and fails if a page has none.
+- `scripts/design-screenshots/build-themes.ts` and `shoot-themes.ts` regenerate
+  the landing page's 22 theme images with no server and no network.
 - Better Auth `twoFactor` plugin (issuer "LinkDen") with the `two_factor`
   table (encrypted secret + backup codes, FK → `user` ON DELETE CASCADE).
   Migration `0008_two_factor` adds it and drops the unused
@@ -220,6 +332,34 @@ production routing, provider delivery, account plan or CPU compatibility.
 
 #### Changed
 
+- Admin tokens in `apps/web/src/index.css` use the brand palette. The sidebar is
+  navy in both modes and remaps the shared text, border, primary and ring roles.
+  JetBrains Mono replaces Geist Mono in the web app and the docs. The admin
+  contrast test covers more pairs, including error text, the sidebar, the switch
+  thumb, tinted buttons, focus rings and the base palette.
+- `/og` URLs carry a design version (`v=2`, `OG_DESIGN_VERSION`). A URL without it
+  gets the existing 307 to the current one, so cached images are not reused.
+- `resolvePageMetadata` falls back to "Profile page" and `{name}'s profile page
+  and links.` The root layout, the web manifest and static pages use it too. The
+  manifest name falls back to the profile name, then "Profile page".
+- The default browser color is `#0A1633` (was `#00ACED`), used only when a page has
+  no known preset or custom primary color. Both manifests use the same navy.
+- The docs palette uses the brand colors (`apps/docs/src/app/global.css`).
+- Turbo caches the docs export (`out/**`) and rebuilds it when the logo used on
+  share cards changes.
+- The contact email keeps its colors as constants in `contact-notification.tsx`,
+  and a test requires 4.5:1 for all its text.
+- Consent: `CONSENT_VERSION` is 3 and `functional` (Embedded media) defaults to
+  on. With it off, no banner renders and embeds load one at a time on request.
+  The banner and the footer link need at least one visible embed on the page.
+- Theme presets: 11 presets share one gray dark base and override only their
+  primary and accent.
+- Static pages send `Referrer-Policy: strict-origin-when-cross-origin`
+  (was `no-referrer`). Artifacts built with the old policy still verify.
+- Each contact submission refused by the daily quota writes a log line with path
+  `public.submitContact` and stage `quota`.
+- The admin shell retries a failed session check before it redirects, so an API
+  outage no longer looks like a signed-out session.
 - **Rate limits apply per tRPC call.** A Hono `/trpc/*` middleware parses
   the batch like tRPC does and spends one token per `submitContact`
   (RL_AUTH) / `trackView` / `trackClick` (RL_PUBLIC) call; batches are
@@ -227,8 +367,7 @@ production routing, provider delivery, account plan or CPU compatibility.
   400. Limiter keys are the client IP with IPv6 collapsed to its /64.
   `/api/auth/two-factor/*` is limited (RL_AUTH + RL_SIGNIN) and the
   magic-link send path gets RL_STRICT. The server calls
-  `RateLimit.limit()` directly (`@hono-rate-limiter/cloudflare` is no
-  longer imported).
+  `RateLimit.limit()` directly.
 - Better Auth's built-in limiter is explicitly enabled
   (`rateLimit: { enabled: true }`, in-memory per isolate; it was always
   off on Workers because `NODE_ENV` is never "production"): 3/10s for
@@ -243,7 +382,7 @@ production routing, provider delivery, account plan or CPU compatibility.
   failed step (path `scheduled`, step `prune` | `orphan-sweep`) and
   rejects with an `AggregateError`. Orphan deletes are batched per listed
   page and counted only when R2 confirms them.
-- Uploads: `replaces` is honoured only for a same-purpose key that no
+- Uploads: `replaces` is honored only for a same-purpose key that no
   saved setting or block references. `ImageUploadField` sends it only for
   an upload made during the current unsaved edit; saved-then-replaced
   objects go to the daily orphan sweep (24h grace).
@@ -284,13 +423,15 @@ production routing, provider delivery, account plan or CPU compatibility.
   compatibility date is pinned (2026-04-24); Alchemy reads app `.env`
   files only in dev mode; standalone Next also loads its own env files. `deploy.yml` deploys only `push` runs from this repo's
   `main` and never cancels a running deploy.
-- `backup-db.yml` honours `LINKDEN_DB_NAME` and refuses to upload a dump
+- `backup-db.yml` honors `LINKDEN_DB_NAME` and refuses to upload a dump
   with no `user` row. CI runs Vitest once (`test:coverage`).
 - `bun reset:password` uses Better Auth's scrypt hash, reads the password
   from a prompt / stdin / `LINKDEN_RESET_PASSWORD`, signs every session
   out, fails when no account matches, and supports `--remote`,
-  `--db` and `--disable-2fa`. `bun reset:factory` is one atomic batch over
-  every data table and asks you to type the DB name for `--remote`.
+  `--db` and `--disable-2fa`. `--password` is no longer accepted; use the
+  prompt, stdin or `LINKDEN_RESET_PASSWORD`. `bun reset:factory` is one
+  atomic batch over every data table and asks you to type the DB name for
+  `--remote`.
   `bun db:reset` wipes both local dev stores.
 - `drizzle.config.ts`: `db:generate` needs no credentials; the `db:push`
   script is gone (push bypasses the migration ledger and the 0007
@@ -319,7 +460,7 @@ production routing, provider delivery, account plan or CPU compatibility.
 - `danger.resetEverything` derives its table list from every table in
   `@linkden/db/schema`, so new tables (like `two_factor`) are wiped too.
 - `getPage` is one D1 batch reading only `PUBLIC_PAGE_SETTING_KEYS`,
-  honours privacy/terms URL vs text mode and falls the consent banner's
+  honors privacy/terms URL vs text mode and falls the consent banner's
   privacy link back to `branding_pp_url`. Insights day buckets use the
   admin timezone's current UTC offset. Timezone validation uses
   `Intl.DateTimeFormat` (UTC, Asia/Kolkata, Europe/Kyiv accepted).
@@ -340,10 +481,10 @@ production routing, provider delivery, account plan or CPU compatibility.
   edits across refetches; one module-level unsaved guard (beforeunload,
   capture click, Navigation API `traverse`); `PreviewColumn` keeps the
   block editor mounted while collapsed; every admin route has a server
-  `layout.tsx` title; login honours `?from=` via `safeAdminRedirect`.
+  `layout.tsx` title; login honors `?from=` via `safeAdminRedirect`.
 - `@linkden/env/web` no longer uses t3-env or zod (same import path and
   shape, still validates at import/build time; `SKIP_ENV_VALIDATION`
-  honoured).
+  honored).
 - Email: `ContactNotificationProps` has `whereMet` and `blockTitle` in
   place of `subject` (phone and company removed); the footer links to
   the GitHub repo; Resend sends time out after 10s and throw
@@ -352,8 +493,17 @@ production routing, provider delivery, account plan or CPU compatibility.
 - UI: `Alert` no longer defaults to `role="alert"`; the sidebar shortcut
   is Cmd+B / Ctrl+B (ignored in editable fields, disabled below md);
   `SidebarMenuButton` sets `aria-current="page"`; Switch/Checkbox disabled
-  styles key off `data-disabled`. Security upgrade: next 16.3.8,
-  OpenNext 1.20.9, hono 4.13.13.
+  styles key off `data-disabled`. Security upgrade: next 16.5.3,
+  @opennextjs/cloudflare 1.21.2, hono 4.13.28.
+- Dependency upgrade: React 19.3.1, Base UI 1.10.0, tRPC 11.37.2,
+  TanStack Query 5.108, wrangler 4.177.0, Tailwind CSS 4.3.5 and
+  lucide-react 1.96 (the docs app stays on its pinned 0.577).
+- Dependency patches: one `@codemirror/view` (6.44.3), vite 7.3.8, ws 8.23.4,
+  undici 7.30.5, drizzle-orm 0.45.4, docs zod 4.6.7, `@types/node` 24,
+  dotenv 18, Biome 2.6.11, Playwright 1.66 and
+  `@paper-design/shaders-react` 0.0.84. `bun audit` went from 51 to 39
+  advisories; 2 critical and 13 high remain. Better Auth 1.7, Hono 5 and
+  Vitest 5 are held for a separate upgrade.
 - Admin console uses four destinations and path-segment sub-tabs on the
   existing Base UI components; legacy routes 307 from `proxy.ts`.
 - First run is WordPress-style: `/` answers a 307 to `/admin/setup` while
@@ -365,7 +515,7 @@ production routing, provider delivery, account plan or CPU compatibility.
   absolute upload URL to its path, and `createPublicationSnapshot`
   resolves upload paths against the snapshot's public origin.
 - Consent: an outdated (legacy / older-version) choice grants nothing while
-  the banner is on; a decline is still honoured.
+  the banner is on; a decline is still honored.
 - `blocks.update` validates the merged row (stored + new type, config and
   embed fields; a missing stored config counts as empty).
 - `deployEnvErrors` requires bare-origin `BETTER_AUTH_URL`, `CORS_ORIGIN`
@@ -376,6 +526,11 @@ production routing, provider delivery, account plan or CPU compatibility.
 
 #### Removed
 
+- The `WolfLogo` component and the docs site's static `landing/share.jpg`.
+- The unused `--glass-tint-1` and `--glass-tint-2` tokens.
+- `recharts` and `@hono-rate-limiter/cloudflare`, which nothing imported.
+- The historical profile dashboard components and duplicate validation helpers.
+  Stored analytics rows stay until the daily cleanup removes them.
 - The `SETUP_TOKEN` first-run gate: server check
   (`apps/server/src/lib/setup-token.ts`), wizard field, `x-setup-token`
   CORS header, Alchemy binding and `turbo.json` / `deploy.yml` /
@@ -392,6 +547,15 @@ production routing, provider delivery, account plan or CPU compatibility.
 
 #### Fixed
 
+- Share images drew all text in one weight of a fallback font, and long names or
+  bios could run past the edge. Text sits in bounded boxes, steps down in size and
+  keeps 4.5:1 contrast on all 11 presets.
+- Static pages lacked the share image's width, height and alt text.
+- The maskable app icon was a rounded tile that Android could crop. It is now a
+  full square, and the docs site has a PNG Apple icon instead of an SVG.
+- Oversized API requests get a usable 413 without cancelling the unread request
+  stream. Streamed bodies still have their actual byte count checked.
+- The lazy custom CSS editor keeps text typed while it loads.
 - Contact forms missing from public pages after upgrading (legacy
   `form` / `contact_form` rows).
 - The footer vCard download 404ed when the page had no vCard block.
@@ -403,6 +567,12 @@ production routing, provider delivery, account plan or CPU compatibility.
 - Theme overrides only applied in light mode; Insights trends showed
   `+100%` for "All time" and dates shifted west of UTC.
 - Social URLs doubled their prefix when a profile URL was pasted.
+- Block reordering did nothing after the admin redesign: `restrictToParentElement`
+  measured each row's own `<li>`. The list now has its own drag limit, and
+  `e2e/block-list.spec.ts` covers keyboard and mouse reordering.
+- The wallet builder preview left empty primary and secondary sections blank; it
+  now shares `withProfileFallback` (`@linkden/validators/wallet`) with the signed
+  pass.
 - Public renderers re-check social and custom map links (`safeHttpUrl`)
   and image `src`/thumbnails (`safeImageSrc`); image-only links get an
   accessible name; segmented and toggle controls use
@@ -433,7 +603,7 @@ production routing, provider delivery, account plan or CPU compatibility.
   can't add Bcc/Subject headers.
 - tRPC error responses no longer carry stacks or internal messages.
 
-## [0.5.0] — 2026-08-21
+## 0.5.0 — 2026-08-21
 
 ### ✨ What's new
 
@@ -657,7 +827,7 @@ production routing, provider delivery, account plan or CPU compatibility.
   deletes are written to the audit log
   ([#53](https://github.com/MrDemonWolf/linkden/pull/53)).
 
-## [0.4.0] — 2026-05-10
+## 0.4.0 — 2026-05-10
 
 ### ✨ What's new
 
@@ -714,7 +884,7 @@ production routing, provider delivery, account plan or CPU compatibility.
 
 - `/admin/account` redesigned as stacked sections
   ([#28](https://github.com/MrDemonWolf/linkden/pull/28)).
-- README and `CLAUDE.md` refreshed to match the current monorepo
+- README and repository guidance refreshed to match the current monorepo
   layout ([#30](https://github.com/MrDemonWolf/linkden/pull/30)).
 - Upload validation extracted from `apps/server/src/index.ts` into
   [`apps/server/src/lib/upload-validation.ts`](apps/server/src/lib/upload-validation.ts)
@@ -745,7 +915,7 @@ production routing, provider delivery, account plan or CPU compatibility.
   `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`.
 - R2 image-serving path-traversal guard (`..` rejected).
 
-## [0.3.0] — 2026-XX-XX
+## 0.3.0 — 2026-XX-XX
 
 ### ✨ What's new
 
@@ -758,8 +928,3 @@ Apple Maps embed for Location blocks, Cloudflare Workers + D1 hosting.
 
 Documentation sync at commit `1691cc5`. Stack: Hono on Workers, tRPC
 v11, Drizzle ORM on D1, Better Auth, Alchemy IaC for deployment.
-
-[Unreleased]: https://github.com/MrDemonWolf/linkden/compare/v0.5.0...HEAD
-[0.5.0]: https://github.com/MrDemonWolf/linkden/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/MrDemonWolf/linkden/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/MrDemonWolf/linkden/releases/tag/v0.3.0

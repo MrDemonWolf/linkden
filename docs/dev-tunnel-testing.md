@@ -116,3 +116,26 @@ port 3000.
 
 Without a tunnel (plain localhost env), `bun run test:e2e` works as-is and
 will boot the dev servers itself if they're not already running.
+
+### Signed-in admin specs
+
+`e2e/admin-layout.spec.ts`, `e2e/block-editor.spec.ts` and
+`e2e/block-list.spec.ts` sign in through dev login, so they are skipped by default. Run them with:
+
+```bash
+PW_ADMIN_REVIEW=1 PW_BASE_URL=http://localhost:3001 bun run test:e2e
+```
+
+- `PW_BASE_URL` must be the same origin as `BETTER_AUTH_URL` and `CORS_ORIGIN`.
+  Playwright defaults to `http://127.0.0.1:3001`, which the README's `localhost`
+  setup rejects with 403 `Invalid origin`.
+- The stack must be on a loopback host with `DEV_LOGIN=true` in
+  `apps/server/.dev.vars`. They cannot run through a tunnel.
+- Use a stack that already has an admin. Dev login creates a session for that
+  admin; on an empty database it creates the "Dev Admin" account, which claims
+  the single admin slot.
+- The specs save no settings or blocks.
+- Every local client shares one Better Auth rate-limit bucket: 100 session
+  checks, reset after 10 seconds with no admin traffic. Two runs back to back
+  can reach it. The admin shell then retries for up to 11 seconds, which the
+  layout spec waits for, so expect a slower run, not a failure.
