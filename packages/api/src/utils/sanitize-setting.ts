@@ -1,4 +1,5 @@
-import { UPLOADED_IMAGE_PATH } from "@linkden/validators/primitives";
+import { hexColorSchema } from "@linkden/validators/blocks";
+import { imageUrlSchema } from "@linkden/validators/primitives";
 import {
 	getSettingMeta,
 	MAX_SETTING_VALUE_LENGTH,
@@ -6,33 +7,53 @@ import {
 	type SettingMeta,
 } from "@linkden/validators/settings-registry";
 import { TRPCError } from "@trpc/server";
-import { sanitizeUrl, stripHtml } from "./sanitize";
+import { z } from "zod";
+import { stripHtml } from "./sanitize";
 
-// Empty values are allowed; non-empty values must be http(s) URLs or an
-// uploaded image's origin-relative path (what POST /api/upload returns).
+// Empty values are allowed; anything else follows the same rule as block
+// images: an http(s) URL or an uploaded image's path.
 function isValidUrl(url: string): boolean {
-	if (!url) return true;
-	return UPLOADED_IMAGE_PATH.test(url) || sanitizeUrl(url) !== "";
+	return !url || imageUrlSchema.safeParse(url).success;
 }
 
-function isValidHexColor(color: string): boolean {
-	return /^#[0-9A-Fa-f]{6}$/.test(color);
+/** `address` or `Name <address>`, the two forms Resend accepts and the settings form allows. */
+function isValidSender(value: string): boolean {
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: a header value must not hold any
+	if (/[\x00-\x1f\x7f]/.test(value)) return false;
+	const address = value.match(/<([^>]*)>\s*$/)?.[1] ?? value;
+	return z.email().safeParse(address.trim()).success;
 }
 
 function sanitizeCss(css: string): string {
 	// Strip known CSS injection vectors.
 	// Note: regex-based CSS sanitization has inherent limitations.
 	// Consider a proper CSS parser (e.g. csstree) for stricter validation in the future.
-	return css
-		.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
-		.replace(/<[^>]*>/g, "")
-		.replace(/expression\s*\(/gi, "")
-		.replace(/url\s*\(\s*['"]?\s*javascript:/gi, "url(")
-		.replace(/@import\b/gi, "/* @import blocked */")
-		.replace(/url\s*\(\s*['"]?\s*data:/gi, "url(/* data: blocked */")
-		.replace(/\\[0-9a-fA-F]{1,6}/g, "") // strip backslash escape sequences
-		.replace(/behavior\s*:/gi, "")
-		.replace(/-moz-binding\s*:/gi, "");
+	// Escapes go first so they can't hide a keyword from the rules after them.
+	// Repeats until stable, like stripHtml, so removing one part can't build another.
+	let out = css;
+	let prev: string;
+	do {
+		prev = out;
+		out = out
+			// An escaped ASCII character could hide a keyword, so it goes, but the space
+			// that ends it stays to keep words apart. Any other is stored as itself.
+			.replace(/\\([0-9a-f]{1,6})(\r\n|[ \t\r\n\f])?/gi, (_, hex: string, end = "") => {
+				const code = Number.parseInt(hex, 16);
+				const isText = code >= 0x80 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+				return isText ? String.fromCodePoint(code) : end;
+			})
+			.replace(/\\([g-z])/gi, "$1") // `\m` means `m`; `\:` in class names stays
+			.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
+			// Only the tags that end or start code. `<` is also CSS: `@media (width < 600px)`.
+			.replace(/<\/?(?:style|script)\b[^>]*>/gi, "")
+			.replace(/expression\s*\(/gi, "")
+			.replace(/url\s*\(\s*['"]?\s*javascript:/gi, "url(")
+			.replace(/@import\b/gi, "/* import blocked */")
+			.replace(/url\s*\(\s*['"]?\s*data:/gi, "url(/* data: blocked */")
+			.replace(/behavior\s*:/gi, "")
+			.replace(/-moz-binding\s*:/gi, "");
+	} while (out !== prev);
+	return out;
 }
 
 const bad = (message: string) => new TRPCError({ code: "BAD_REQUEST", message });
@@ -47,13 +68,17 @@ export function sanitizeSetting(key: string, value: string): string {
 		throw bad(`${key} exceeds ${meta.maxLength} characters`);
 	}
 	switch (meta.kind) {
-		case "text":
-			return stripHtml(value).slice(0, meta.maxLength ?? MAX_SETTING_VALUE_LENGTH);
+		case "text": {
+			const text = stripHtml(value).slice(0, meta.maxLength ?? MAX_SETTING_VALUE_LENGTH);
+			// Only spaces is empty, so the page's fallback shows instead of a blank.
+			return text.trim() ? text : "";
+		}
 		case "url":
 			if (value && (value.length > 2048 || !isValidUrl(value))) throw bad(`Invalid URL for ${key}`);
 			return value;
 		case "color":
-			if (value && !isValidHexColor(value)) throw bad(`Invalid color for ${key}: must be #RRGGBB`);
+			if (value && !hexColorSchema.safeParse(value).success)
+				throw bad(`Invalid color for ${key}: must be #RRGGBB`);
 			return value;
 		case "css":
 			return sanitizeCss(value);
@@ -69,7 +94,7 @@ export function sanitizeSetting(key: string, value: string): string {
 			}
 			return value;
 		case "emailFrom":
-			if (value && !value.includes("@")) throw bad("Invalid email address for email_from");
+			if (value && !isValidSender(value)) throw bad("Invalid email address for email_from");
 			return value;
 		case "apiKey":
 			// No real key contains the mask character: a mask glued to a pasted

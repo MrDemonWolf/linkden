@@ -1,7 +1,15 @@
 import alchemy from "alchemy";
-import { D1Database, Nextjs, R2Bucket, RateLimit, Worker } from "alchemy/cloudflare";
+import {
+	D1Database,
+	Nextjs,
+	R2Bucket,
+	RateLimit,
+	VersionMetadata,
+	Worker,
+} from "alchemy/cloudflare";
 import { CloudflareStateStore } from "alchemy/state";
 import { config } from "dotenv";
+import { DAILY_JOB_HOUR_UTC, NIGHTLY_COPY_DAYS } from "../validators/src/retention.ts";
 import {
 	deployEnvErrors,
 	resolveResourceNames,
@@ -138,9 +146,10 @@ const imagesBucket = await R2Bucket("images", {
 	delete: !isProd,
 });
 
-// Nightly D1 dumps land here (see .github/workflows/backup-db.yml); R2 expires
-// them after 30 days so the bucket never grows unbounded.
-await R2Bucket("backups", {
+// The API Worker writes a database copy here every night
+// (apps/server/src/lib/nightly-copy.ts); R2 deletes each one about 30 days
+// later. Private: never add a public domain.
+const backupsBucket = await R2Bucket("backups", {
 	name: names.backups,
 	adopt: true,
 	delete: !isProd,
@@ -148,7 +157,11 @@ await R2Bucket("backups", {
 		{
 			id: "expire-after-30-days",
 			conditions: { prefix: "" },
-			deleteObjectsTransition: { condition: { type: "Age", maxAge: 30 * 24 * 60 * 60 } },
+			deleteObjectsTransition: {
+				condition: { type: "Age", maxAge: NIGHTLY_COPY_DAYS * 24 * 60 * 60 },
+			},
+			// Clears the parts of an upload that was cut off.
+			abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 24 * 60 * 60 } },
 		},
 	],
 });
@@ -220,8 +233,9 @@ export const server = await Worker("server", {
 	entrypoint: "src/index.ts",
 	compatibility: "node",
 	compatibilityDate: COMPATIBILITY_DATE,
-	// Daily retention sweep (prune analytics/sessions/contacts/audit + orphan R2).
-	crons: ["0 3 * * *", ...(publicationScheduler ? ["*/5 * * * *"] : [])],
+	// Daily retention sweep (prune analytics/sessions/contacts/audit + orphan R2),
+	// then the nightly database copy.
+	crons: [`0 ${DAILY_JOB_HOUR_UTC} * * *`, ...(publicationScheduler ? ["*/5 * * * *"] : [])],
 	// Invocation logs record each request's full URL, query string included,
 	// which would put magic-link / email-verification tokens in Workers Logs.
 	// The app's own request line (apps/server/src/index.ts) logs the path only.
@@ -245,6 +259,10 @@ export const server = await Worker("server", {
 		...(serving.publicContactUrl && { PUBLIC_CONTACT_URL: serving.publicContactUrl }),
 		DB: db,
 		IMAGES_BUCKET: imagesBucket,
+		BACKUPS_BUCKET: backupsBucket,
+		// When this version was deployed. It only tells when nightly copies began, and counts until
+		// a run or that start (keepNightlyStart) is on record.
+		CF_VERSION_METADATA: VersionMetadata(),
 		RL_AUTH: rlAuth,
 		RL_STRICT: rlStrict,
 		RL_UPLOAD: rlUpload,

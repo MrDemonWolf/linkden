@@ -1,4 +1,5 @@
 import { db } from "@linkden/db";
+import { publicationContentFailure } from "@linkden/db/publication";
 import {
 	block,
 	publicationRevision,
@@ -7,8 +8,13 @@ import {
 	user,
 } from "@linkden/db/schema/index";
 import { MAX_BLOCKS } from "@linkden/validators/blocks";
-import { PUBLIC_PAGE_SETTING_KEYS } from "@linkden/validators/public-settings";
+import { isCaptchaProvider } from "@linkden/validators/captcha-origins";
 import {
+	PUBLIC_PAGE_SETTING_KEYS,
+	resolvePublicProfile,
+} from "@linkden/validators/public-settings";
+import {
+	type ApprovedPublicationSource,
 	approvedPublicationSourceDigest,
 	approvedPublicationSourceSchema,
 	createApprovedPublicationSource,
@@ -18,17 +24,24 @@ import {
 	PUBLICATION_MIN_INTERVAL_MS,
 	PUBLICATION_QUEUE_TIMEOUT_MS,
 	PUBLICATION_SCHEDULE_INTERVAL_MS,
-	PublicationArtifactError,
 	type PublicationConfiguration,
 	type PublicationJobReference,
 	publicationIdentitySchema,
+	publicationMode,
 	publicationSourceDigest,
 	snapshotFromApprovedSource,
 } from "@linkden/validators/publication";
+import {
+	PUBLISHING_INCOMPLETE,
+	PUBLISHING_NOT_SET_UP,
+} from "@linkden/validators/publication-config";
+import { withoutSettingLogins } from "@linkden/validators/settings-registry";
+import { hasVcardContent, safeParseVcardData } from "@linkden/validators/vcard";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
 import { z } from "zod";
 import { protectedProcedure, router } from "../index";
+import { logAudit } from "../utils/audit";
 import { settingsQuery, toSettingsMap } from "../utils/settings";
 
 export type {
@@ -36,19 +49,33 @@ export type {
 	PublicationJobReference,
 } from "@linkden/validators/publication";
 export type PublicationDispatch = (job: PublicationJobReference) => Promise<void>;
+/** `contactActionMissing`: this deployment has no public endpoint a contact form could post to. */
+type RequestConfiguration = PublicationConfiguration & { contactActionMissing?: boolean };
 export interface PublicationDependencies {
-	configuration: () => PublicationConfiguration;
+	configuration: () => RequestConfiguration;
 	dispatch?: PublicationDispatch;
 }
 
 const disabled: PublicationConfiguration = {
 	enabled: false,
-	unavailableReason: "An approved publication target and runner have not been enabled",
+	mode: "static",
+	unavailableReason: PUBLISHING_NOT_SET_UP,
 };
+// Owner-facing text used by both `status` and `request`.
+const STORAGE_UNAVAILABLE =
+	"LinkDen can't read its publishing records. Check the database migrations on the server, then try again.";
+const RECOVERY_REQUIRED =
+	"LinkDen can't tell which version is live, so publishing is paused. The Cloudflare guide explains how to recover it.";
+const PAGE_CHANGED = "Your page changed since you opened this. Check it, then publish again.";
+const PAGE_TOO_LARGE =
+	"Your page is over the 1 MB limit for publishing. Remove or shorten some blocks, then publish again.";
+const STATUS_CHANGED = "The publishing status changed. Check it, then try again.";
 const enabledConfigurationSchema = publicationIdentitySchema.extend({
 	enabled: z.literal(true),
 	schedulerEnabled: z.boolean().optional().default(false),
-	publicOrigin: z.url({ protocol: /^https?$/ }).refine((value) => {
+	contactActionMissing: z.boolean().optional().default(false),
+	// `abort`: without it zod runs the refinement on an unparseable value, and `new URL` throws.
+	publicOrigin: z.url({ protocol: /^https?$/, abort: true }).refine((value) => {
 		const url = new URL(value);
 		return !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
 	}),
@@ -103,9 +130,45 @@ async function head() {
 	};
 }
 
+/**
+ * Content the static publisher refuses (e.g. apps/web/src/lib/static-public-page.ts), reported before a
+ * request is spent. Covers approved future blocks too: they would fail at their scheduled start.
+ */
+function assertPublishable(
+	source: ApprovedPublicationSource,
+	contactActionMissing: boolean,
+	now: Date,
+) {
+	const reject = (message: string): never => {
+		throw new TRPCError({ code: "PRECONDITION_FAILED", message });
+	};
+	// Always a pending gate in the publisher (apps/public/publication-preflight.ts).
+	if (source.settings.custom_css?.trim())
+		reject("Custom CSS can't be published yet. Remove it under Design, Theme, then publish again.");
+	const blocks = source.blocks.filter(
+		(row) => !row.scheduledEnd || new Date(row.scheduledEnd) >= now,
+	);
+	const emptyCard = blocks.find(
+		(row) => row.type === "vcard" && !hasVcardContent(safeParseVcardData(row.config)),
+	);
+	if (emptyCard)
+		reject(
+			`The contact card${emptyCard.title ? ` "${emptyCard.title}"` : ""} has no contact details. Add a name, organization, email or phone number, or hide the block.`,
+		);
+	if (!blocks.some((row) => row.type === "connect")) return;
+	if (!isCaptchaProvider(source.settings.captcha_provider) || !source.settings.captcha_site_key)
+		reject(
+			"Your contact form needs a spam check before it can be published. Choose a service and enter both keys under Settings, Spam protection, or hide the form.",
+		);
+	if (contactActionMissing)
+		reject(
+			"Your contact form has no public address to send messages to. Set PUBLIC_CONTACT_URL on the server and the matching PUBLICATION_CONTACT_ACTION on the publisher, or hide the form.",
+		);
+}
+
 async function freezeSource(config: z.infer<typeof enabledConfigurationSchema>, now: Date) {
 	const [profiles, blocks, socials, settings] = await db.batch([
-		db.select({ name: user.name, image: user.image }).from(user).limit(1),
+		db.select({ name: user.name }).from(user).limit(1),
 		db
 			.select()
 			.from(block)
@@ -124,24 +187,20 @@ async function freezeSource(config: z.infer<typeof enabledConfigurationSchema>, 
 	if (!profile)
 		throw new TRPCError({
 			code: "PRECONDITION_FAILED",
-			message: "Create the profile before publishing",
+			message: "Finish setting up your profile, then publish.",
 		});
-	const values = toSettingsMap(settings);
+	const values = withoutSettingLogins(toSettingsMap(settings));
 	try {
 		const approvedSource = createApprovedPublicationSource({
 			revision: crypto.randomUUID(),
 			publicOrigin: config.publicOrigin,
 			builtAt: now.toISOString(),
-			profile: {
-				name: values.profile_name || profile.name,
-				image: values.avatar_url || profile.image,
-				bio: values.bio || null,
-				isVerified: values.verified_badge === "true",
-			},
+			profile: resolvePublicProfile(values, profile),
 			settings: values,
 			blocks,
 			socialNetworks: socials,
 		});
+		assertPublishable(approvedSource, config.contactActionMissing, now);
 		const snapshot = snapshotFromApprovedSource(
 			approvedSource,
 			crypto.randomUUID(),
@@ -149,10 +208,7 @@ async function freezeSource(config: z.infer<typeof enabledConfigurationSchema>, 
 		);
 		const snapshotJson = JSON.stringify(snapshot);
 		if (new TextEncoder().encode(snapshotJson).byteLength > MAX_PUBLIC_SNAPSHOT_BYTES)
-			throw new TRPCError({
-				code: "BAD_REQUEST",
-				message: "The public snapshot exceeds 1 MB. Reduce public content before publishing.",
-			});
+			throw new TRPCError({ code: "BAD_REQUEST", message: PAGE_TOO_LARGE });
 		return {
 			snapshot,
 			snapshotJson,
@@ -168,20 +224,14 @@ async function freezeSource(config: z.infer<typeof enabledConfigurationSchema>, 
 		};
 	} catch (error) {
 		if (error instanceof TRPCError) throw error;
-		if (error instanceof PublicationArtifactError)
-			throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
 		if (
 			error instanceof z.ZodError &&
 			error.issues.some((issue) => issue.message === "Approved publication source exceeds 1 MB")
 		)
-			throw new TRPCError({
-				code: "BAD_REQUEST",
-				message:
-					"The approved publication source exceeds 1 MB. Reduce public content before publishing.",
-			});
+			throw new TRPCError({ code: "BAD_REQUEST", message: PAGE_TOO_LARGE });
 		throw new TRPCError({
 			code: "PRECONDITION_FAILED",
-			message: "Public content failed publication validation. Review the profile and blocks.",
+			message: "Something on your page can't be published. Check your profile and blocks.",
 		});
 	}
 }
@@ -191,10 +241,7 @@ function configured(value: PublicationConfiguration) {
 		throw new TRPCError({ code: "PRECONDITION_FAILED", message: value.unavailableReason });
 	const parsed = enabledConfigurationSchema.safeParse(value);
 	if (!parsed.success)
-		throw new TRPCError({
-			code: "PRECONDITION_FAILED",
-			message: "Publication configuration is invalid",
-		});
+		throw new TRPCError({ code: "PRECONDITION_FAILED", message: PUBLISHING_INCOMPLETE });
 	return parsed.data;
 }
 
@@ -221,47 +268,86 @@ function sameSource(
 	);
 }
 
+/**
+ * Store the copy only if the site is still at the generation read before the copy was made.
+ * Deleting content raises the generation. A reset removes the state row, and the next one starts
+ * at a random generation. So a slow request can't put deleted content back. Returns false when
+ * nothing was stored. `ownerId` must still exist: a request that was signed in before a reset may
+ * read the state only after it.
+ */
+async function insertRevision(
+	values: typeof publicationRevision.$inferInsert,
+	generation: number,
+	ownerId?: string,
+): Promise<boolean> {
+	// INSERT ... SELECT needs every column, in table order.
+	const row = Object.fromEntries(
+		Object.entries(getTableColumns(publicationRevision)).map(([key, column]) => {
+			const value = values[key as keyof typeof values];
+			return [key, (value == null ? sql`NULL` : sql`${sql.param(value, column)}`).as(column.name)];
+		}),
+	);
+	const inserted = await db
+		.insert(publicationRevision)
+		.select(
+			db
+				.select(row as never)
+				.from(publicationState)
+				.where(
+					and(
+						eq(publicationState.id, "site"),
+						eq(publicationState.generation, generation),
+						ownerId ? sql`EXISTS (SELECT 1 FROM ${user} WHERE ${user.id} = ${ownerId})` : undefined,
+					),
+				) as never,
+		)
+		.returning({ revision: publicationRevision.revision });
+	return inserted.length === 1;
+}
+
 /** Internal caller is also reusable by a later controlled scheduler; no unauthenticated HTTP endpoint. */
 export async function requestPublication(
-	configuration: PublicationConfiguration,
+	configuration: RequestConfiguration,
 	dispatch: PublicationDispatch | undefined,
 	now = new Date(),
 	expectedSourceDigest?: string,
 	expectedApprovalDigest?: string,
+	ownerId?: string,
 ) {
 	const config = configured(configuration);
 	if (!dispatch)
-		throw new TRPCError({
-			code: "PRECONDITION_FAILED",
-			message: "Publication runner is unavailable",
-		});
+		throw new TRPCError({ code: "PRECONDITION_FAILED", message: PUBLISHING_INCOMPLETE });
 	let before: Awaited<ReturnType<typeof head>>;
 	try {
 		before = await head();
+		if (!before.state) {
+			// First use: a delete can only raise a generation that exists. The start is random because a
+			// reset deletes this row: from a fixed start, a request from before it would match the new row.
+			// The old day makes the insert trigger start a fresh daily count.
+			await db
+				.insert(publicationState)
+				.values({
+					id: "site",
+					requestDay: "1970-01-01",
+					generation: sql`random() & 2147483647`,
+				})
+				.onConflictDoNothing();
+			before = await head();
+		}
 	} catch {
-		throw new TRPCError({
-			code: "PRECONDITION_FAILED",
-			message:
-				"Publication storage is unavailable. Check publication migrations and database health before enabling the target.",
-		});
+		throw new TRPCError({ code: "PRECONDITION_FAILED", message: STORAGE_UNAVAILABLE });
 	}
+	// Read once, before the page is copied, and never again in this request.
+	const generation = before.state?.generation;
+	if (generation === undefined) throw new TRPCError({ code: "CONFLICT", message: STATUS_CHANGED });
 	if (before.state?.recoveryRequired)
-		throw new TRPCError({
-			code: "PRECONDITION_FAILED",
-			message:
-				"Publication recovery is required. Verify the remote live version before publishing again.",
-		});
+		throw new TRPCError({ code: "PRECONDITION_FAILED", message: RECOVERY_REQUIRED });
 	const source = await freezeSource(config, now);
-	if (expectedSourceDigest && expectedSourceDigest !== source.sourceDigest)
-		throw new TRPCError({
-			code: "CONFLICT",
-			message: "Public content changed. Review it before publishing.",
-		});
-	if (expectedApprovalDigest && expectedApprovalDigest !== source.approvedSourceDigest)
-		throw new TRPCError({
-			code: "CONFLICT",
-			message: "Approved content changed. Review it before publishing.",
-		});
+	if (
+		(expectedSourceDigest && expectedSourceDigest !== source.sourceDigest) ||
+		(expectedApprovalDigest && expectedApprovalDigest !== source.approvedSourceDigest)
+	)
+		throw new TRPCError({ code: "CONFLICT", message: PAGE_CHANGED });
 	if (
 		sameSource(before.current, source.sourceDigest, now) &&
 		before.current.approvedSourceDigest === source.approvedSourceDigest
@@ -281,31 +367,38 @@ export async function requestPublication(
 				),
 			)
 			.returning({ revision: publicationState.currentRevision });
-		if (!updated)
-			throw new TRPCError({
-				code: "CONFLICT",
-				message: "Publication state changed. Review it before retrying.",
-			});
+		if (!updated) throw new TRPCError({ code: "CONFLICT", message: STATUS_CHANGED });
 		return { ...before.current, deduplicated: true, dispatched: false };
 	}
+	let stored = false;
+	let failure: unknown;
 	try {
-		await db.insert(publicationRevision).values({
-			revision: source.snapshot.revision,
-			sourceDigest: source.sourceDigest,
-			targetId: config.targetId,
-			rendererSourceId: config.rendererSourceId,
-			publicOrigin: source.snapshot.publicOrigin,
-			snapshotJson: source.snapshotJson,
-			approvedSourceJson: source.approvedSourceJson,
-			approvedSourceDigest: source.approvedSourceDigest,
-			approvalRevision: source.snapshot.revision,
-			requestKind: "manual",
-			nextVisibilityBoundary: source.snapshot.nextVisibilityBoundary
-				? new Date(source.snapshot.nextVisibilityBoundary)
-				: null,
-			createdAt: now,
-		});
+		stored = await insertRevision(
+			{
+				revision: source.snapshot.revision,
+				sourceDigest: source.sourceDigest,
+				targetId: config.targetId,
+				rendererSourceId: config.rendererSourceId,
+				publicOrigin: source.snapshot.publicOrigin,
+				snapshotJson: source.snapshotJson,
+				approvedSourceJson: source.approvedSourceJson,
+				approvedSourceDigest: source.approvedSourceDigest,
+				approvalRevision: source.snapshot.revision,
+				requestKind: "manual",
+				status: "draft",
+				nextVisibilityBoundary: source.snapshot.nextVisibilityBoundary
+					? new Date(source.snapshot.nextVisibilityBoundary)
+					: null,
+				createdAt: now,
+			},
+			generation,
+			ownerId,
+		);
 	} catch (error) {
+		failure = error;
+	}
+	if (!stored) {
+		// An equal request at the same moment may have stored this version already.
 		const latest = await head();
 		if (
 			!latest.state?.recoveryRequired &&
@@ -313,23 +406,24 @@ export async function requestPublication(
 			latest.current.approvedSourceDigest === source.approvedSourceDigest
 		)
 			return { ...latest.current, deduplicated: true, dispatched: false };
-		if (isGuardError(error, "publication_recovery_required"))
+		// No error: the content was deleted, LinkDen was reset or another version was stored.
+		if (!failure)
+			throw latest.state?.recoveryRequired
+				? new TRPCError({ code: "PRECONDITION_FAILED", message: RECOVERY_REQUIRED })
+				: new TRPCError({ code: "CONFLICT", message: STATUS_CHANGED });
+		if (isGuardError(failure, "publication_recovery_required"))
+			throw new TRPCError({ code: "PRECONDITION_FAILED", message: RECOVERY_REQUIRED });
+		if (isGuardError(failure, "publication_revision_limit"))
 			throw new TRPCError({
 				code: "PRECONDITION_FAILED",
-				message: "Publication recovery is required before another request",
+				message: `LinkDen keeps up to ${MAX_PUBLICATION_REVISIONS} versions, and you've reached that limit. Follow "Delete old versions" in the Cloudflare guide, then publish again.`,
 			});
-		if (isGuardError(error, "publication_revision_limit"))
-			throw new TRPCError({
-				code: "PRECONDITION_FAILED",
-				message:
-					"100 publication revisions are retained. Review and archive them before requesting more; none were deleted.",
-			});
-		if (isGuardError(error, "publication_request_limit"))
+		if (isGuardError(failure, "publication_request_limit"))
 			throw new TRPCError({
 				code: "TOO_MANY_REQUESTS",
-				message: "Wait one minute between new publications; at most 20 are accepted per UTC day.",
+				message: `LinkDen can publish once a minute, up to ${PUBLICATION_DAILY_LIMIT} times a day. Wait a minute, then try again. If it still can't publish, try again after midnight UTC.`,
 			});
-		throw error;
+		throw failure;
 	}
 	const job: PublicationJobReference = {
 		revision: source.snapshot.revision,
@@ -350,21 +444,26 @@ export async function requestPublication(
 					eq(publicationRevision.status, "draft"),
 				),
 			);
+		// The caught error is never logged: it can carry the provider's text.
+		console.error(
+			JSON.stringify({
+				level: "error",
+				path: "publication.request",
+				stage: "dispatch",
+				reason: "Publishing could not be started",
+			}),
+		);
+		// A 4xx on purpose: the editor and the error formatter hide the words of a 5xx.
 		throw new TRPCError({
-			code: "INTERNAL_SERVER_ERROR",
-			message:
-				"Publication dispatch could not be confirmed. Check publication status before retrying.",
+			code: "CONFLICT",
+			message: "Publishing may not have started. Check the status, then try again.",
 		});
 	}
 	const [row] = await db
 		.select(metadataFields)
 		.from(publicationRevision)
 		.where(eq(publicationRevision.revision, job.revision));
-	if (!row)
-		throw new TRPCError({
-			code: "CONFLICT",
-			message: "Publication state changed before dispatch completed",
-		});
+	if (!row) throw new TRPCError({ code: "CONFLICT", message: STATUS_CHANGED });
 	return { ...row, deduplicated: false, dispatched: true };
 }
 
@@ -374,10 +473,17 @@ export function createPublicationRouter(
 	return router({
 		status: protectedProcedure.query(async () => {
 			const configuration = dependencies.configuration();
+			// Whether a save is already live ("direct") or waits for Publish ("static").
+			const mode = publicationMode(configuration);
+			// Set only when saved content is the cause: `failureMessage` for the last build,
+			// `contentBlocked` when the content can't be published as it is now.
+			const contentFailure: { failureMessage?: string; contentBlocked?: boolean } = {};
 			const unavailable = (reason: string) => ({
+				mode,
 				status: "draft" as const,
 				available: false,
 				unavailableReason: reason,
+				...contentFailure,
 				sourceDigest: null,
 				approvalDigest: null,
 				hasUnpublishedChanges: null,
@@ -404,16 +510,13 @@ export function createPublicationRouter(
 			// Optional publication tables are not required just to run the editor.
 			if (!configuration.enabled) return unavailable(configuration.unavailableReason);
 			const validatedConfiguration = enabledConfigurationSchema.safeParse(configuration);
-			if (!validatedConfiguration.success)
-				return unavailable("Publication configuration is invalid");
-			if (!dependencies.dispatch) return unavailable("Publication runner is unavailable");
+			if (!validatedConfiguration.success || !dependencies.dispatch)
+				return unavailable(PUBLISHING_INCOMPLETE);
 			let current: Awaited<ReturnType<typeof head>>;
 			try {
 				current = await head();
 			} catch {
-				return unavailable(
-					"Publication storage is unavailable. Check publication migrations and database health before enabling the target.",
-				);
+				return unavailable(STORAGE_UNAVAILABLE);
 			}
 			let sourceDigest: string | null = null;
 			let approvalDigest: string | null = null;
@@ -424,24 +527,33 @@ export function createPublicationRouter(
 					sourceDigest = source.sourceDigest;
 					approvalDigest = source.approvedSourceDigest;
 				} catch (error) {
-					unavailableReason =
-						error instanceof TRPCError ? error.message : "Publication source is unavailable";
+					if (error instanceof TRPCError) {
+						unavailableReason = error.message;
+						if (!current.state?.recoveryRequired) contentFailure.contentBlocked = true;
+					} else unavailableReason = "LinkDen can't read your saved page. Try again.";
 				}
 			}
-			if (current.state?.recoveryRequired)
-				unavailableReason = "Publication recovery is required; live state has not been verified";
+			if (current.state?.recoveryRequired) unavailableReason = RECOVERY_REQUIRED;
+			// The same approval gives another page once a scheduled time has passed.
 			const hasUnpublishedChanges = sourceDigest
-				? current.current?.approvedSourceDigest
-					? approvalDigest !== current.current.approvedSourceDigest
-					: sourceDigest !== current.current?.sourceDigest
+				? sourceDigest !== current.current?.sourceDigest ||
+					(!!current.current?.approvedSourceDigest &&
+						approvalDigest !== current.current?.approvedSourceDigest)
 				: null;
 			const now = Date.now();
 			const overdue =
 				(!!current.state?.nextVisibilityBoundary &&
 					current.state.nextVisibilityBoundary.getTime() <= now) ||
-				(!!current.lastGood?.nextVisibilityBoundary &&
+				// Only a version from the same approval: a new publish or a delete replaces the old schedule.
+				(!!current.current &&
+					current.current.approvalRevision === current.lastGood?.approvalRevision &&
+					!!current.lastGood?.nextVisibilityBoundary &&
 					current.lastGood.nextVisibilityBoundary.getTime() <= now &&
-					current.lastGood.sourceDigest !== current.current?.sourceDigest);
+					current.lastGood.sourceDigest !== current.current.sourceDigest);
+			if (current.current?.status === "failed" && !current.state?.recoveryRequired) {
+				const message = publicationContentFailure(current.current.failureCode);
+				if (message) contentFailure.failureMessage = message;
+			}
 			const target = enabledConfigurationSchema.safeParse(configuration);
 			const lastGoodMatchesTarget =
 				target.success &&
@@ -451,6 +563,7 @@ export function createPublicationRouter(
 				current.current?.status === "publishing" &&
 				current.current.revision !== current.lastGood?.revision;
 			return {
+				mode,
 				status:
 					current.state?.recoveryRequired || current.current?.status === "failed"
 						? ("failed" as const)
@@ -459,6 +572,7 @@ export function createPublicationRouter(
 							: (current.current?.status ?? "draft"),
 				available: configuration.enabled && !!dependencies.dispatch && !unavailableReason,
 				unavailableReason,
+				...contentFailure,
 				sourceDigest,
 				approvalDigest,
 				hasUnpublishedChanges,
@@ -488,15 +602,22 @@ export function createPublicationRouter(
 		}),
 		request: protectedProcedure
 			.input(requestInputSchema.optional())
-			.mutation(({ input }) =>
-				requestPublication(
+			.mutation(async ({ ctx, input }) => {
+				const result = await requestPublication(
 					dependencies.configuration(),
 					dependencies.dispatch,
 					new Date(),
 					input?.expectedSourceDigest,
 					input?.expectedApprovalDigest,
-				),
-			),
+					ctx.session.user.id,
+				);
+				// Here, not in requestPublication: only the owner's own requests are admin actions.
+				if (!result.deduplicated)
+					await logAudit("publication.request", "publication", result.revision, {
+						targetId: result.targetId,
+					});
+				return result;
+			}),
 	});
 }
 

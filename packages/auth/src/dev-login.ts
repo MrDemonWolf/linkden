@@ -1,22 +1,9 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint, formCsrfMiddleware } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
+import { LOOPBACK_AUTHORITY, localHttpURL } from "./local-url";
 
-const LOOPBACK_AUTHORITY = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i;
 const LOOPBACK_IPS = new Set(["127.0.0.1", "::1", "[::1]", "::ffff:127.0.0.1"]);
-
-/** Reject URL parser conveniences such as userinfo, encoded and numeric host aliases. */
-function localHttpURL(value: string | undefined | null): URL | null {
-	if (!value || /[\s\p{Cc}\\]/u.test(value)) return null;
-	const authority = /^http:\/\/([^/?#]+)/i.exec(value)?.[1];
-	if (!authority || !LOOPBACK_AUTHORITY.test(authority)) return null;
-	try {
-		const url = new URL(value);
-		return url.protocol === "http:" ? url : null;
-	} catch {
-		return null;
-	}
-}
 
 function localRequest(request: Request | undefined): boolean {
 	if (!request) return false;

@@ -35,6 +35,7 @@ vi.mock("alchemy/cloudflare", () => ({
 	Worker: resource,
 	Nextjs: resource,
 	RateLimit: vi.fn(() => ({})),
+	VersionMetadata: vi.fn(() => ({ type: "version_metadata" })),
 }));
 vi.mock("alchemy/state", () => ({ CloudflareStateStore: vi.fn() }));
 vi.mock("dotenv", () => ({ config: vi.fn() }));

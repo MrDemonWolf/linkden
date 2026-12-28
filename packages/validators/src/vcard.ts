@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { blankable, httpUrlSchema } from "./primitives";
+import { blankable, httpUrlSchema, withoutLogin } from "./primitives";
 
 // ─── vCard data ──────────────────────────────────────────────────────────────
 // Single schema for the global vCard (settings → vcard_data) shared by the
@@ -61,11 +61,29 @@ function structuredName(fullName: string | undefined): string {
 	return `N:${escapeVcardText(family)};${escapeVcardText(given)};;;`;
 }
 
+/** `FN:` is required by vCard 3.0: a card without a name shows its best other detail. */
+function displayName(data: VcardData): string {
+	const candidates = [
+		data.fullName,
+		data.nickname,
+		data.org,
+		data.email,
+		data.workEmail,
+		data.phone,
+		data.workPhone,
+	];
+	return candidates.map((v) => v?.trim()).find(Boolean) ?? "Contact";
+}
+
 export function generateVCardString(data: VcardData): string {
 	const t = escapeVcardText;
-	const lines: string[] = ["BEGIN:VCARD", "VERSION:3.0", structuredName(data.fullName)];
+	const lines: string[] = [
+		"BEGIN:VCARD",
+		"VERSION:3.0",
+		structuredName(data.fullName),
+		`FN:${t(displayName(data))}`,
+	];
 
-	if (data.fullName) lines.push(`FN:${t(data.fullName)}`);
 	if (data.nickname) lines.push(`NICKNAME:${t(data.nickname)}`);
 	if (data.birthday) lines.push(`BDAY:${t(data.birthday)}`);
 	if (data.org || data.department) {
@@ -77,12 +95,12 @@ export function generateVCardString(data: VcardData): string {
 	if (data.phone) lines.push(`TEL;TYPE=HOME:${t(data.phone)}`);
 	if (data.workPhone) lines.push(`TEL;TYPE=WORK:${t(data.workPhone)}`);
 	if (data.address) lines.push(`ADR;TYPE=HOME:;;${t(data.address)};;;;`);
-	if (data.photo) lines.push(`PHOTO;VALUE=uri:${oneLine(data.photo)}`);
+	if (data.photo) lines.push(`PHOTO;VALUE=uri:${oneLine(withoutLogin(data.photo))}`);
 	if (data.urls) {
 		for (const u of data.urls) {
 			if (!u.url) continue;
 			const type = typeToken(u.label);
-			lines.push(`URL${type ? `;TYPE=${type}` : ""}:${oneLine(u.url)}`);
+			lines.push(`URL${type ? `;TYPE=${type}` : ""}:${oneLine(withoutLogin(u.url))}`);
 		}
 	}
 

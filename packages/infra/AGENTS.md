@@ -1,0 +1,74 @@
+# packages/infra agent instructions
+
+Read the [root guidance](../../AGENTS.md) first. This file applies to `packages/infra/` and its descendants.
+
+Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [database guidance](../db/AGENTS.md) for schema invariants, and [publication guidance](../../apps/public/AGENTS.md) for the separate public asset publisher. All cloud changes remain approval-gated.
+
+- **Deployment is Cloudflare-only, through Alchemy** (Docker/Coolify/Railway removed).
+  - Legacy: the browser only ever talks to the site origin. With `SITE_DOMAIN`, zone Routes send
+    `/api/*` + `/trpc/*` to the API worker; without it (workers.dev, admin included) the web
+    worker's filesystem bridge (`app/api/[[...path]]`, `app/trpc/[[...path]]` →
+    `lib/api-proxy.ts`) forwards them over the `API` service binding to the fixed
+    `https://api.internal` origin. There is no custom web Worker entrypoint: in split mode,
+    split ingress (`apps/server/src/lib/split-ingress.ts`) admits only binding traffic addressed
+    to `https://api.internal` plus the optional exact `PUBLIC_CONTACT_URL` action, so a
+    passthrough entry would 404. Keep the bridge prefixes in step with the Routes.
+  - `deploy.yml` deploys only `workflow_run.event == 'push'` from this repo's `main` (fork PRs
+    named `main` can't deploy), never cancels a running deploy, runs a preflight that names
+    missing secrets/vars, records a D1 Time Travel bookmark before deploying, and smoke-tests web.
+    A failed bookmark read stops the deploy; only a database that does not exist yet skips it.
+  - `release.yml` and `deploy-docs.yml` use the same `workflow_run` guards and act on the commit CI
+    tested. Both also allow a manual run from `main`; a manual release needs a green CI run for
+    that commit. Only the highest version is marked latest, so a late CI run for an older version
+    cannot move `releases/latest` back. `scripts/__tests__/workflows.test.ts` checks these workflow rules.
+  - `alchemy.run.ts` validates the deploy env before touching state (`deployEnvErrors` in
+    `packages/infra/deploy-config.ts`: non-empty values, `BETTER_AUTH_SECRET` ≥ 32 chars and not
+    Better Auth's default, https URLs, bare-origin `BETTER_AUTH_URL`/`CORS_ORIGIN`/
+    `NEXT_PUBLIC_SERVER_URL` (the error never echoes the value), a bare-origin
+    `NEXT_PUBLIC_SITE_URL` (one trailing slash allowed), and in legacy mode a bare-hostname
+    `SITE_DOMAIN` and all four URLs equal to the site origin: `https://SITE_DOMAIN`, else
+    `NEXT_PUBLIC_SITE_URL`'s).
+  - `LINKDEN_DB_NAME` / `LINKDEN_IMAGES_BUCKET` overrides apply to the `prod` stage only.
+  - `LINKDEN_SERVING_MODE` defaults to `legacy`. Opt-in `split` is an owner-approved routing
+    cutover: require separate bare HTTPS `ADMIN_SITE_URL` and `PUBLIC_SITE_URL`, unset
+    `SITE_DOMAIN`, point auth/CORS/browser API URLs at admin and `NEXT_PUBLIC_SITE_URL` at public.
+    Existing resource identities are preserved; Alchemy owns the admin custom hostname,
+    requests disabled workers.dev/preview URLs, and keeps private API access via the
+    web service binding. Public API routes stay empty unless an explicit `PUBLIC_CONTACT_URL`
+    names one exact HTTPS `/api/contact` action on a custom hostname distinct from admin
+    (for example, `https://api.example.com/api/contact`). The route never adopts an unmanaged
+    route. The server allows only POST/OPTIONS there and rejects other public ingress before
+    auth or storage access; private web transports use the fixed `https://api.internal` binding
+    origin. A bounded read-only provider guard checks both fixed workers before
+    Alchemy starts: both `enabled` and `previews_enabled` must be explicitly false; only HTTP 404
+    for absent first-setup workers is allowed. It checks again after finalization, where 404 also
+    fails. Open aliases require explicit owner closure; the guard never changes provider settings.
+    Legacy/dev/destroy do not perform these reads. The public native-assets worker remains owned
+    by the separate publisher. This is
+    source preparation, not proof of Access protection: owner-approved Access policies,
+    alternate-URL closure readback (including existing version previews), a dedicated public
+    contact ingress, and staged end-to-end proof are required before cutover. Split smoke checks
+    use admin for health/editor OG and public for home; optional paired `CF_ACCESS_CLIENT_ID` /
+    `CF_ACCESS_CLIENT_SECRET` headers go only to admin probes, never public or redirect targets.
+    The serving mode is build-hashed and baked into Next; split admin `/` redirects to
+    `/admin/links` before profile rendering. Changing a runtime binding alone cannot switch mode.
+  - Prod D1/R2 use `delete: false`; a prod destroy needs `LINKDEN_CONFIRM_DESTROY_PROD=yes`.
+  - **Nightly database copy.** The API Worker makes it (`BACKUPS_BUCKET`, daily cron; see
+    [server guidance](../../apps/server/AGENTS.md)). The bucket is bound to the API Worker only,
+    has no public address, and deletes objects about `NIGHTLY_COPY_DAYS` days after they were made.
+    Copies made by hand are named `d1/manual-<date>.sql`; keep it that way. The copy holds
+    credentials and is not encrypted by LinkDen. It is in the same account as the database, so it
+    does not help if the account is lost. `backup-db.yml` is a manual fallback for one release: do
+    not give it a schedule again.
+  - The Workers compatibility date is pinned (`COMPATIBILITY_DATE` in `alchemy.run.ts`,
+    2026-04-24); bump it together with `apps/server/wrangler.jsonc`.
+  - Migration history is `0000`–`0015` (`0011_relative_image_paths` is a data-only upload-path
+    rewrite, `0012` adds `contact_quota`, `0013`–`0015` the publication tables). New migrations
+    must be additive (expand/contract) before relying on a code-only `wrangler rollback`. Historical migrations 0002, 0008 and 0010 remove data or
+    columns, and 0011 rewrites stored upload URLs to relative paths; verify old code against the migrated schema, or restore the pre-deploy
+    D1 Time Travel bookmark (which also rewinds later data).
+  - This package has no tsconfig of its own: `packages/env` type-checks the deploy program through
+    the `@linkden/infra/alchemy.run` import in `packages/env/env.d.ts`, so keep that import.
+    `scripts/tsconfig.json` covers the root scripts.
+  - CI actions are SHA-pinned with minimal permissions; `/api/health` checks D1 (logs the error
+    when degraded) + reports version and auth state.

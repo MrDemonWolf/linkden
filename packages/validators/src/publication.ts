@@ -11,10 +11,13 @@ import {
 	validateBlockImport,
 } from "./blocks";
 import { consentCategoriesSchema } from "./consent-schema";
-import { UPLOADED_IMAGE_PATH } from "./primitives";
+import { UPLOADED_IMAGE_PATH, withoutLogin } from "./primitives";
 import { PUBLIC_PAGE_SETTING_KEYS } from "./public-settings";
+import { publicThemeSchema } from "./public-theme";
 import { getSettingMeta, MAX_SETTING_VALUE_LENGTH } from "./settings-registry";
 import { vcardDataSchema } from "./vcard";
+
+export { publicThemeSchema };
 
 export class PublicationArtifactError extends Error {}
 
@@ -35,9 +38,23 @@ export const publicationIdentitySchema = z
 	.strict();
 export type PublicationIdentity = z.infer<typeof publicationIdentitySchema>;
 
+/** `direct`: visitors see saved changes at once. `static`: they see the last published version. */
+export type PublicationMode = "direct" | "static";
+
 export type PublicationConfiguration =
-	| { enabled: false; unavailableReason: string }
-	| (PublicationIdentity & { enabled: true; publicOrigin: string; schedulerEnabled?: boolean });
+	| { enabled: false; mode: PublicationMode; unavailableReason: string }
+	// Publishing on always means a static page, so `publicationMode` needs no field to say it.
+	| (PublicationIdentity & {
+			enabled: true;
+			mode?: "static";
+			publicOrigin: string;
+			schedulerEnabled?: boolean;
+	  });
+
+/** Anything not known to be direct is static: never claim a saved change is live. */
+export function publicationMode(configuration: PublicationConfiguration): PublicationMode {
+	return !configuration.enabled && configuration.mode === "direct" ? "direct" : "static";
+}
 
 export interface PublicationJobReference extends PublicationIdentity {
 	revision: string;
@@ -61,12 +78,10 @@ export const PUBLICATION_FAILURE_CODES = [
 	"boundary_expired",
 	"runner_failed",
 ] as const;
-export type PublicationFailureCode = (typeof PUBLICATION_FAILURE_CODES)[number];
 export const publicationFailureSchema = publicationRunnerClaimSchema
 	.pick({ revision: true, runnerId: true, now: true })
 	.extend({
 		runnerId: publicationRunnerClaimSchema.shape.runnerId.nullable(),
-		code: z.enum(PUBLICATION_FAILURE_CODES),
 	});
 
 /** Compact rollback receipt, excluding diagnostics, provider payloads and remote credentials. */
@@ -148,6 +163,15 @@ const publicationUrlSchema = z
 		}
 	}, "Enter an HTTP or HTTPS URL without credentials");
 
+/** A stored address as visitors get it: one saved before the rule never stops a publish. */
+const publicAddress = (url: string) => publicationUrlSchema.parse(withoutLogin(url));
+
+/** A Contact card's addresses as visitors get them. */
+const publicCardAddresses = ({ photo, urls }: z.infer<typeof vcardDataSchema>) => ({
+	photo: photo && withoutLogin(photo),
+	urls: urls?.map((entry) => ({ ...entry, url: entry.url ? publicAddress(entry.url) : "" })),
+});
+
 /** Frozen profile fields: every image is an absolute URL. */
 const publicProfileSchema = z.object({
 	name: z.string().min(1).max(200),
@@ -178,7 +202,8 @@ export const publicationInputSchema = z.object({
 		.array(
 			z.object({
 				slug: z.string().min(1).max(100),
-				url: publicationUrlSchema,
+				// Loose: one saved before the rule is cleaned below.
+				url: httpUrlSchema,
 				isActive: z.boolean(),
 			}),
 		)
@@ -204,21 +229,6 @@ function originFrom(value: string): URL {
 	return origin;
 }
 
-const publicThemeSchema = z
-	.object({
-		preset: z.string().max(100).optional(),
-		customColors: z
-			.object({
-				primary: hexColorSchema.optional(),
-				secondary: hexColorSchema.optional(),
-				accent: hexColorSchema.optional(),
-				background: hexColorSchema.optional(),
-			})
-			.strict()
-			.optional(),
-	})
-	.strict();
-
 function publicSettingValue(key: string, value: string): string {
 	const meta = getSettingMeta(key);
 	if (
@@ -241,15 +251,19 @@ function publicSettingValue(key: string, value: string): string {
 		return JSON.stringify(consentCategoriesSchema.parse(JSON.parse(value)));
 	if (key === "vcard_data") {
 		const card = vcardDataSchema.parse(JSON.parse(value));
-		return JSON.stringify({
-			...card,
-			urls: card.urls?.map((entry) => ({
-				...entry,
-				url: entry.url ? publicationUrlSchema.parse(entry.url) : "",
-			})),
-		});
+		return JSON.stringify({ ...card, ...publicCardAddresses(card) });
 	}
 	return value;
+}
+
+/** Connect and vCard blocks show only while their feature is on (raw `site_settings` values). */
+export function isBlockFeatureEnabled(
+	type: string,
+	settings: Readonly<Record<string, string | undefined>>,
+): boolean {
+	if (type === "connect") return settings.contact_form_enabled === "true";
+	if (type === "vcard") return settings.vcard_enabled === "true";
+	return true;
 }
 
 function hiddenPublicSettingKeys(settings: Readonly<Record<string, string>>) {
@@ -330,10 +344,7 @@ export const publicSnapshotSchema = z
 			for (const row of snapshot.blocks) {
 				if (blockIds.has(row.id)) throw new PublicationArtifactError("Duplicate public block");
 				blockIds.add(row.id);
-				if (
-					(row.type === "connect" && snapshot.settings.contact_form_enabled !== "true") ||
-					(row.type === "vcard" && snapshot.settings.vcard_enabled !== "true")
-				)
+				if (!isBlockFeatureEnabled(row.type, snapshot.settings))
 					throw new PublicationArtifactError("Snapshot contains feature-hidden content");
 				if (row.url) publicationUrlSchema.parse(row.url);
 			}
@@ -423,8 +434,7 @@ export function createPublicationSnapshot(raw: unknown) {
 			if (start !== undefined && start > now) boundaries.push(start);
 			if (end !== undefined && end >= now) boundaries.push(end + 1);
 			if ((start !== undefined && start > now) || (end !== undefined && end < now)) return [];
-			if (row.type === "connect" && settings.contact_form_enabled !== "true") return [];
-			if (row.type === "vcard" && settings.vcard_enabled !== "true") return [];
+			if (!isBlockFeatureEnabled(row.type, settings)) return [];
 			const block = validateBlockImport(row);
 			if (!block)
 				throw new PublicationArtifactError(
@@ -433,35 +443,28 @@ export function createPublicationSnapshot(raw: unknown) {
 			const config = parseBlockConfig(block.type, block.config);
 			if (!config.ok)
 				throw new PublicationArtifactError("A visible block has invalid configuration.");
-			if (block.type === "vcard") {
-				const card = vcardDataSchema.parse(config.data);
-				Object.assign(config.data, {
-					urls: card.urls?.map((entry) => ({
-						...entry,
-						url: entry.url ? publicationUrlSchema.parse(entry.url) : "",
-					})),
-				});
-			}
+			if (block.type === "vcard")
+				Object.assign(config.data, publicCardAddresses(vcardDataSchema.parse(config.data)));
 			if (
 				block.type === "location" &&
 				"customLinkUrl" in config.data &&
 				config.data.customLinkUrl
 			) {
-				config.data.customLinkUrl = publicationUrlSchema.parse(config.data.customLinkUrl);
+				config.data.customLinkUrl = publicAddress(config.data.customLinkUrl);
 			}
 			if (block.type === "image" && "src" in config.data && config.data.src)
-				config.data.src = absoluteUpload(config.data.src, origin);
+				config.data.src = absoluteUpload(withoutLogin(config.data.src), origin);
 			if (block.type === "link" && "thumbnail" in config.data && config.data.thumbnail)
-				config.data.thumbnail = absoluteUpload(config.data.thumbnail, origin);
+				config.data.thumbnail = absoluteUpload(withoutLogin(config.data.thumbnail), origin);
 			return [
 				{
 					id: block.id,
 					type: block.type,
 					title: block.title,
-					url: block.url ? publicationUrlSchema.parse(block.url) : null,
+					url: block.url ? publicAddress(block.url) : null,
 					icon: block.icon,
 					embedType: block.embedType,
-					embedUrl: block.embedUrl,
+					embedUrl: block.embedUrl && withoutLogin(block.embedUrl),
 					position: block.position,
 					config: JSON.stringify(config.data),
 				},
@@ -485,7 +488,7 @@ export function createPublicationSnapshot(raw: unknown) {
 			.filter((social) => social.isActive)
 			.map((social) => ({
 				slug: social.slug,
-				url: publicationUrlSchema.parse(social.url),
+				url: publicAddress(social.url),
 			})),
 	};
 	return publicSnapshotSchema.parse(snapshot);

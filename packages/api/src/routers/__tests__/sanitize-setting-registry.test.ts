@@ -42,8 +42,19 @@ describe("sanitizeSetting: opaque keys are structurally validated", () => {
 		).toThrow();
 	});
 
-	it("unvalidated opaque keys still pass through verbatim", () => {
-		expect(sanitizeSetting("theme", '{"anything":1}')).toBe('{"anything":1}');
+	it("theme must have a shape the page can use", () => {
+		for (const ok of ["", '{"preset":"ocean-blue","customColors":{"primary":"#112233"}}']) {
+			expect(sanitizeSetting("theme", ok), ok).toBe(ok);
+		}
+		for (const bad of [
+			'{"anything":1}',
+			"null",
+			"[]",
+			"not json",
+			'{"customColors":{"primary":"red"}}',
+		]) {
+			expect(() => sanitizeSetting("theme", bad), bad).toThrow(/Invalid value/);
+		}
 	});
 });
 

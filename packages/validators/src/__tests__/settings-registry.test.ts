@@ -4,9 +4,11 @@ import { OG_TEMPLATES } from "../../../../apps/web/src/lib/og-templates";
 // because validators can't depend on ui/web at runtime.
 import { bannerPresets } from "../../../ui/src/banner-presets";
 import { themePresets } from "../../../ui/src/themes";
+import { ACTIVE_CAPTCHA_PROVIDERS, CAPTCHA_SOURCES, isCaptchaProvider } from "../captcha-origins";
 import { settingKeySchema, VALID_SETTING_KEYS } from "../settings";
 import {
 	BANNER_PRESET_IDS,
+	CAPTCHA_PROVIDERS,
 	getSettingMeta,
 	isSecretKey,
 	maskSecret,
@@ -19,6 +21,7 @@ import {
 	THEME_PRESET_NAMES,
 	themePresetFromName,
 	WALLET_SETTING_KEYS,
+	withoutSettingLogins,
 } from "../settings-registry";
 import { PASS_FIELD_LIMITS, PASS_TEMPLATE_PRESETS } from "../wallet";
 
@@ -29,6 +32,15 @@ const SELF_BOUNDED = new Set(["enum", "boolean", "color", "url"]);
 const OWNED_ELSEWHERE = new Set(["vcard_data"]);
 
 describe("settings registry", () => {
+	it("offers exactly the CAPTCHA providers the page can run, plus off", () => {
+		expect(CAPTCHA_PROVIDERS).toEqual(["none", ...ACTIVE_CAPTCHA_PROVIDERS]);
+		expect(Object.keys(CAPTCHA_SOURCES)).toEqual([...ACTIVE_CAPTCHA_PROVIDERS]);
+		expect(ACTIVE_CAPTCHA_PROVIDERS.every(isCaptchaProvider)).toBe(true);
+		for (const value of ["none", "", "toString", undefined, null]) {
+			expect(isCaptchaProvider(value)).toBe(false);
+		}
+	});
+
 	it("covers every scalar setting key (no drift with VALID_SETTING_KEYS)", () => {
 		for (const key of VALID_SETTING_KEYS) {
 			expect(getSettingMeta(key), `missing registry entry for ${key}`).toBeDefined();
@@ -140,6 +152,7 @@ describe("opaque key validators", () => {
 
 	it("every JSON/date opaque key the readers depend on declares a validator", () => {
 		for (const key of [
+			"theme",
 			"vcard_data",
 			"consent_categories",
 			"wallet_header_fields",
@@ -168,6 +181,21 @@ describe("opaque key validators", () => {
 			'{"analytics":"yes","marketing":false,"functional":false}',
 		]) {
 			expect(validate("consent_categories", bad), bad).toBe(false);
+		}
+	});
+
+	it("theme: a shape the page can use, or blank", () => {
+		for (const good of ["", "{}", '{"preset":"ocean-blue","customColors":{"primary":"#112233"}}']) {
+			expect(validate("theme", good), good).toBe(true);
+		}
+		for (const bad of [
+			'{"anything":1}',
+			"null",
+			"[]",
+			"not json",
+			'{"customColors":{"primary":"red"}}',
+		]) {
+			expect(validate("theme", bad), bad).toBe(false);
 		}
 	});
 
@@ -212,6 +240,30 @@ describe("opaque key validators", () => {
 		};
 		const json = JSON.stringify(Array.from({ length: PASS_FIELD_LIMITS.back }, () => field));
 		expect(json.length).toBeLessThanOrEqual(getSettingMeta("wallet_back_fields")?.maxLength ?? 0);
+	});
+});
+
+describe("withoutSettingLogins", () => {
+	it("takes the login out of a web address and leaves every other value as saved", () => {
+		expect(
+			withoutSettingLogins({
+				branding_pp_url: "https://ada:secret@example.com/p",
+				avatar_url: "/api/images/avatar/abc-123.png",
+				banner_custom_url: "",
+				branding_link: "https://example.com",
+				branding_text: "mail ada@example.com",
+				bio: "https://ada:secret@example.com/p",
+				not_a_setting: "https://ada:secret@example.com/p",
+			}),
+		).toEqual({
+			branding_pp_url: "https://example.com/p",
+			avatar_url: "/api/images/avatar/abc-123.png",
+			banner_custom_url: "",
+			branding_link: "https://example.com",
+			branding_text: "mail ada@example.com",
+			bio: "https://ada:secret@example.com/p",
+			not_a_setting: "https://ada:secret@example.com/p",
+		});
 	});
 });
 

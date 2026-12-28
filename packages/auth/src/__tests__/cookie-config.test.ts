@@ -8,8 +8,6 @@ import {
 	getSessionQuery,
 	MIN_AUTH_SECRET_LENGTH,
 	resolveAuthSecret,
-	SESSION_COOKIE_CACHE_MAX_AGE,
-	sessionOptions,
 } from "../auth-options";
 
 import { EMAIL, makeAuth as makeTestAuth, PASSWORD } from "./auth-test-utils";
@@ -61,7 +59,7 @@ describe("session cookie attributes", () => {
 		for (const cookie of setCookies(headers)) expectSameOriginCookie(cookie);
 	});
 
-	it("sign-in sets the session token and cookie-cache cookies with the same attributes", async () => {
+	it("sign-in sets the session token with the same attributes and no cached session", async () => {
 		await auth.api.signUpEmail({ body: { email: EMAIL, password: PASSWORD, name: "Admin" } });
 
 		const { headers } = await auth.api.signInEmail({
@@ -71,23 +69,19 @@ describe("session cookie attributes", () => {
 		const cookies = setCookies(headers);
 		for (const cookie of cookies) expectSameOriginCookie(cookie);
 
-		// https baseURL => the __Secure- prefix; cookieCache adds session_data.
+		// https baseURL => the __Secure- prefix.
 		expect(cookies.some((c) => c.startsWith("__Secure-better-auth.session_token="))).toBe(true);
-		expect(cookies.some((c) => c.startsWith("__Secure-better-auth.session_data="))).toBe(true);
+		// session_data is Better Auth's cookie cache: it would outlive a revoked session.
+		expect(cookies.filter((c) => c.includes("session_data"))).toEqual([]);
+	});
+
+	it("drops Secure for local http dev", () => {
+		expect(cookieAttributes("http://localhost:3000").secure).toBe(false);
 	});
 });
 
-describe("session cookie cache", () => {
-	it("is bounded to one minute and off for non-GET requests", () => {
-		expect(SESSION_COOKIE_CACHE_MAX_AGE).toBeLessThanOrEqual(60);
-		expect(sessionOptions.cookieCache.maxAge).toBe(SESSION_COOKIE_CACHE_MAX_AGE);
-		expect(cookieAttributes("http://localhost:3000").secure).toBe(false);
-		expect(getSessionQuery("GET")).toEqual({ disableCookieCache: false });
-		expect(getSessionQuery("POST")).toEqual({ disableCookieCache: true });
-		expect(getSessionQuery("delete")).toEqual({ disableCookieCache: true });
-	});
-
-	it("a deleted session is rejected as soon as the cache is bypassed (mutations)", async () => {
+describe("revoked session", () => {
+	it("is refused on the next read, with no cookie-cache bypass", async () => {
 		const { db } = await createTestDb();
 		const auth = makeAuth(db);
 		await auth.api.signUpEmail({ body: { email: EMAIL, password: PASSWORD, name: "Admin" } });
@@ -96,24 +90,19 @@ describe("session cookie cache", () => {
 			returnHeaders: true,
 		});
 		const cookie = cookieHeader(setCookies(headers));
+		const read = () => auth.api.getSession({ headers: new Headers({ cookie }) });
 
-		// Same wipe as danger.resetEverything.
+		expect((await read())?.user.email).toBe(EMAIL);
 		await db.delete(authSchema.session);
-		await db.delete(authSchema.account);
-		await db.delete(authSchema.user);
+		expect(await read()).toBeNull();
+	});
+});
 
-		const cached = await auth.api.getSession({
-			headers: new Headers({ cookie }),
-			query: getSessionQuery("GET"),
-		});
-		const authoritative = await auth.api.getSession({
-			headers: new Headers({ cookie }),
-			query: getSessionQuery("POST"),
-		});
-		// The GET path may still answer from the signed cookie (≤ maxAge); the
-		// POST path must not.
-		expect(cached === null || cached.user.email === EMAIL).toBe(true);
-		expect(authoritative).toBeNull();
+describe("getSessionQuery", () => {
+	it("bypasses the cookie cache for every non-GET method", () => {
+		expect(getSessionQuery("GET")).toEqual({ disableCookieCache: false });
+		expect(getSessionQuery("POST")).toEqual({ disableCookieCache: true });
+		expect(getSessionQuery("delete")).toEqual({ disableCookieCache: true });
 	});
 });
 

@@ -1,3 +1,4 @@
+import { validatePublicContactUrl } from "@linkden/validators/public-contact";
 import type { PublicationJobReference } from "@linkden/validators/publication";
 import {
 	publicationBindingValue,
@@ -8,6 +9,20 @@ export { publicationConfiguration } from "@linkden/validators/publication-config
 
 const REPOSITORY = "MrDemonWolf/linkden";
 const WORKFLOW = "publish-public.yml";
+
+/**
+ * True when no contact action can exist: split serving exposes only PUBLIC_CONTACT_URL. Legacy
+ * serving always has /api/contact, so there only the publisher knows its action.
+ */
+export function contactActionMissing(bindings: object): boolean {
+	return (
+		publicationBindingValue(bindings, "LINKDEN_SERVING_MODE") === "split" &&
+		!validatePublicContactUrl(
+			publicationBindingValue(bindings, "PUBLIC_CONTACT_URL"),
+			publicationBindingValue(bindings, "PUBLIC_SITE_URL"),
+		)
+	);
+}
 
 /** Fixed repository/workflow/ref, bounded wait, and no provider payloads in errors or logs. */
 export async function dispatchPublication(

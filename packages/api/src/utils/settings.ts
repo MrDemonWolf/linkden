@@ -1,7 +1,7 @@
 import { db } from "@linkden/db";
 import { siteSettings, user } from "@linkden/db/schema/index";
 import { EMAIL_TRANSPORT_SETTING_KEYS, resolveEmailTransport } from "@linkden/email/transport";
-import { isSecretKey, maskSecret, SECRET_MASK } from "@linkden/validators/settings-registry";
+import { maskSecret, SECRET_MASK } from "@linkden/validators/settings-registry";
 import { TRPCError } from "@trpc/server";
 import { inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -60,15 +60,18 @@ export async function buildSettingsMap(keys?: readonly string[]): Promise<Record
 	return toSettingsMap(await settingsQuery(keys));
 }
 
-/** Validate explicit enablement against the settings that will survive this write. */
+/**
+ * Validate explicit enablement against the settings that will survive this write.
+ * `surviving` lists the stored keys the write keeps; omit it when it deletes none.
+ */
 export async function assertMagicLinkAllowed(
 	entries: ReadonlyArray<{ key: string; value: string }>,
-	replace = false,
+	surviving?: readonly string[],
 ): Promise<void> {
 	const changes = toSettingsMap(entries);
 	if (changes.magic_link_enabled !== "true") return;
-	const keys = replace
-		? EMAIL_TRANSPORT_SETTING_KEYS.filter(isSecretKey)
+	const keys = surviving
+		? EMAIL_TRANSPORT_SETTING_KEYS.filter((key) => surviving.includes(key))
 		: EMAIL_TRANSPORT_SETTING_KEYS;
 	const transport = resolveEmailTransport({ ...(await buildSettingsMap(keys)), ...changes });
 	if (!transport || transport.apiKey === SECRET_MASK) {

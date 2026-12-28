@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 // Env-free module: the runtime check the Worker applies to the same secret.
 import * as runtimeAuth from "../../auth/src/auth-options";
+import { DAILY_JOB_HOUR_UTC } from "../../validators/src/retention";
 import {
 	BETTER_AUTH_DEFAULT_SECRET,
 	deployEnvErrors,
@@ -220,8 +221,8 @@ describe("deployEnvErrors", () => {
 			NEXT_PUBLIC_SERVER_URL: "not a url",
 		});
 		expect(errors).toHaveLength(3);
-		expect(errors.join("\n")).toMatch(/BETTER_AUTH_URL .* must be an https:\/\/ URL/);
-		expect(errors.join("\n")).toMatch(/NEXT_PUBLIC_SERVER_URL .* is not a valid URL/);
+		expect(errors.join("\n")).toMatch(/BETTER_AUTH_URL must be an https:\/\/ URL/);
+		expect(errors.join("\n")).toMatch(/NEXT_PUBLIC_SERVER_URL is not a valid URL/);
 		expect(errors.join("\n")).toMatch(/CORS_ORIGIN must be a bare origin/);
 	});
 
@@ -240,18 +241,21 @@ describe("deployEnvErrors", () => {
 	});
 
 	it("never echoes URL credentials into deploy errors", () => {
-		const value = "https://user:hunter2@linkden.example.workers.dev";
-		const errors = deployEnvErrors({ ...valid, BETTER_AUTH_URL: value }).join("\n");
-		expect(errors).toContain("BETTER_AUTH_URL must be a bare origin");
-		expect(errors).not.toContain("hunter2");
+		for (const [value, message] of [
+			["https://user:hunter2@linkden.example.workers.dev", "must be a bare origin"],
+			["http://user:hunter2@linkden.example.workers.dev", "must be an https:// URL"],
+			["https://user:hunter2@bad host", "is not a valid URL"],
+		]) {
+			const errors = deployEnvErrors({ ...valid, BETTER_AUTH_URL: value }).join("\n");
+			expect(errors).toContain(`BETTER_AUTH_URL ${message}`);
+			expect(errors).not.toContain("hunter2");
+		}
 	});
 
 	it("reports a malformed site URL once instead of blaming the other URLs", () => {
 		expect(
 			deployEnvErrors({ ...valid, NEXT_PUBLIC_SITE_URL: "http://linkden.example.workers.dev" }),
-		).toEqual([
-			"NEXT_PUBLIC_SITE_URL (http://linkden.example.workers.dev) must be an https:// URL.",
-		]);
+		).toEqual(["NEXT_PUBLIC_SITE_URL must be an https:// URL."]);
 	});
 
 	it("reports a site URL with a path or query once, against the site URL itself", () => {
@@ -324,6 +328,34 @@ describe("deployEnvErrors", () => {
 		]);
 	});
 
+	it.each([
+		"links.example.com ",
+		" ",
+		"links.example.com:8443",
+		"https://links.example.com",
+		"links.example.com/x",
+		"Links.example.com",
+	])("rejects SITE_DOMAIN %j once, before anything is deployed", (SITE_DOMAIN) => {
+		const site = "https://links.example.com";
+		const env = {
+			...valid,
+			SITE_DOMAIN,
+			BETTER_AUTH_URL: site,
+			CORS_ORIGIN: site,
+			NEXT_PUBLIC_SERVER_URL: site,
+			NEXT_PUBLIC_SITE_URL: site,
+		};
+		expect(deployEnvErrors(env)).toEqual([
+			"SITE_DOMAIN must be a bare hostname such as links.example.com (no scheme, port, path or spaces).",
+		]);
+		expect(() => resolveServingConfiguration(env)).toThrow("SITE_DOMAIN must be a bare hostname");
+	});
+
+	it("treats an empty SITE_DOMAIN (unset GitHub variable) as unset", () => {
+		expect(deployEnvErrors({ ...valid, SITE_DOMAIN: "" })).toEqual([]);
+		expect(resolveServingConfiguration({ SITE_DOMAIN: "" }).webDomain).toBeUndefined();
+	});
+
 	it("requires every URL to be the web worker's origin on workers.dev (API via the web bridge)", () => {
 		const api = "https://linkden-api.example.workers.dev";
 		const errors = deployEnvErrors({ ...valid, BETTER_AUTH_URL: api, NEXT_PUBLIC_SERVER_URL: api });
@@ -359,5 +391,48 @@ describe("local wrangler.jsonc matches the production runtime", () => {
 		)?.[1];
 		expect(prod).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 		expect(local).toBe(prod);
+	});
+});
+
+describe("the nightly database copy", () => {
+	const read = async (rel: string) => {
+		const { readFileSync } = await import("node:fs");
+		return readFileSync(new URL(rel, import.meta.url), "utf8");
+	};
+
+	it("binds the backup bucket to the API Worker only", async () => {
+		const src = await read("../alchemy.run.ts");
+		const server = src.indexOf('await Worker("server"');
+		const web = src.indexOf("await Nextjs(");
+		expect(server).toBeGreaterThan(-1);
+		expect(web).toBeGreaterThan(server);
+		for (const binding of [
+			"BACKUPS_BUCKET: backupsBucket",
+			"CF_VERSION_METADATA: VersionMetadata()",
+		]) {
+			expect(src.split(binding)).toHaveLength(2);
+			expect(src.slice(server, web)).toContain(binding);
+		}
+		// The handle appears where it is made and in that one binding, nowhere else.
+		expect(src.match(/\bbackupsBucket\b/g)).toHaveLength(2);
+
+		const local = await read("../../../apps/server/wrangler.jsonc");
+		expect(local).toMatch(/"binding": "BACKUPS_BUCKET",\s*"bucket_name": "linkden-backups"/);
+		expect(local).toMatch(/"version_metadata": \{ "binding": "CF_VERSION_METADATA" \}/);
+	});
+
+	// The GitHub schedule is gone, so without this argument nothing makes a copy.
+	it("hands the backup bucket to the daily job", async () => {
+		expect(await read("../../../apps/server/src/index.ts")).toMatch(
+			/runScheduledMaintenance\([^;]*\benv\.BACKUPS_BUCKET\b/,
+		);
+	});
+
+	it("runs the daily job at the hour the editor shows", async () => {
+		const cron = `0 ${DAILY_JOB_HOUR_UTC} * * *`;
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text of alchemy.run.ts
+		expect(await read("../alchemy.run.ts")).toContain("crons: [`0 ${DAILY_JOB_HOUR_UTC} * * *`");
+		expect(await read("../../../apps/server/wrangler.jsonc")).toContain(`"crons": ["${cron}"]`);
+		expect(await read("../../../apps/server/src/index.ts")).toContain(`event.cron === "${cron}"`);
 	});
 });

@@ -1,30 +1,18 @@
-// Loopback detection shared by the dev-login gate and the auth-secret check.
-// "Local" means plain http on a loopback host: what `bun dev` uses. Anything
-// else (https, a tunnel hostname, a custom domain) is treated as deployed.
+// The package's one loopback rule, used by the dev-login gate and the auth-secret
+// check. "Local" means plain http on a loopback host: what `bun dev` uses.
+// Anything else (https, a tunnel hostname, a custom domain) counts as deployed.
 
-const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+export const LOOPBACK_AUTHORITY = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i;
 
-export function isLoopbackHostname(hostname: string): boolean {
-	return LOOPBACK_HOSTNAMES.has(hostname.toLowerCase());
-}
-
-/** True only for an `http://` URL whose host is loopback. */
-export function isLocalHttpURL(url: string | undefined): boolean {
-	if (!url) return false;
+/** Reject URL parser conveniences such as userinfo, encoded and numeric host aliases. */
+export function localHttpURL(value: string | undefined | null): URL | null {
+	if (!value || /[\s\p{Cc}\\]/u.test(value)) return null;
+	const authority = /^http:\/\/([^/?#]+)/i.exec(value)?.[1];
+	if (!authority || !LOOPBACK_AUTHORITY.test(authority)) return null;
 	try {
-		const parsed = new URL(url);
-		return parsed.protocol === "http:" && isLoopbackHostname(parsed.hostname);
+		const url = new URL(value);
+		return url.protocol === "http:" ? url : null;
 	} catch {
-		return false;
-	}
-}
-
-/** True when a `Host` header value (`name[:port]`) names a loopback host. */
-export function isLoopbackHostHeader(host: string | null | undefined): boolean {
-	if (!host) return false;
-	try {
-		return isLoopbackHostname(new URL(`http://${host}`).hostname);
-	} catch {
-		return false;
+		return null;
 	}
 }

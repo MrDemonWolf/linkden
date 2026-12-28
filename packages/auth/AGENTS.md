@@ -1,0 +1,31 @@
+# packages/auth agent instructions
+
+Read the [root guidance](../../AGENTS.md) first. This file applies to `packages/auth/` and its descendants.
+
+The single-admin constraint is owned by [the database](../db/AGENTS.md). Login UI and proxy behavior follow [web guidance](../../apps/web/AGENTS.md); ingress limits follow [server guidance](../../apps/server/AGENTS.md).
+
+- **Auth options live in `createAuthOptions`** (`packages/auth/src/auth-options.ts`); never
+  configure `betterAuth` inline in `index.ts` (it only wires env, D1, Resend and secret
+  validation). Tests build instances from the same factory.
+  - `BETTER_AUTH_SECRET` fails closed: empty, or (on any non-loopback `BETTER_AUTH_URL`) under
+    32 characters / a placeholder → Better Auth is never built, `/api/auth/*`, `/trpc/*`,
+    `/api/upload`, `/api/admin/*` answer 503 and `/api/health` reports `auth: "misconfigured"`.
+  - The admin is created with `emailVerified = true` (magic-link verify would otherwise wipe the
+    password and sessions; migration 0009 backfills existing installs).
+  - 2FA (`twoFactor({ issuer: "LinkDen" })`, table `two_factor`, migration 0008): enabled only
+    after the first TOTP code verifies; password sign-in then returns `twoFactorRedirect` and the
+    login page asks for the TOTP or a backup code. Never ship a 2FA path without the login step.
+    Guessing is capped: Better Auth ends a challenge after 5 wrong codes and `accountLockout`
+    (5 consecutive failures → 1h) is set explicitly; a test fails if the lockout is turned off.
+  - Magic link: single admin only, refused while 2FA is on, `disableSignUp`, 10-minute expiry,
+    enabled-gate in a before-hook (403 before any token is stored), unknown addresses get the same
+    `{status:true}` with nothing stored or sent, and a failed send to the admin is logged and
+    still answers `{status:true}`. The hook runs the endpoint's own CSRF and body checks for every
+    address first, so a malformed request can't single out the admin's either. The server also 403s both
+    `/api/auth/sign-in/magic-link` and `/api/auth/magic-link/*` unless `magic_link_enabled` is
+    exactly `"true"`.
+  - Change email is two-step (confirm from the current address, then verify the new one) and
+    returns 400 when no Resend key is configured. With 2FA on, signed-out new-email verification
+    (and a magic link issued before 2FA) cannot create a session (`databaseHooks.session.create`);
+    the signed-in owner can still finish it. Password reset revokes every session.
+  - `DEV_LOGIN` needs `DEV_LOGIN="true"` AND a strict plain-HTTP loopback `BETTER_AUTH_URL`; an explicit non-development runtime mode disables it. Request URL and Host must agree and stay local, as must Origin/Referer and any proxy metadata. Edge/tunnel headers cannot establish trust. Better Auth's first-login CSRF middleware validates Origin/Fetch Metadata even without a session cookie. Never bound by Alchemy; keep local listeners on loopback. The login button and setup test prefill also require a local development page, even when the public feature flag is set.

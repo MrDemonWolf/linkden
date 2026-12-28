@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { dispatchPublication, publicationConfiguration } from "../utils/publication-dispatch";
+import {
+	contactActionMissing,
+	dispatchPublication,
+	publicationConfiguration,
+} from "../utils/publication-dispatch";
 
 const configured = {
 	PUBLICATION_ENABLED: "true",
@@ -54,6 +58,21 @@ describe("publication runner opt-in", () => {
 			expect(JSON.stringify(result)).not.toContain(configured.PUBLICATION_GITHUB_TOKEN);
 		},
 	);
+});
+
+describe("public contact action", () => {
+	const split = { ...configured, LINKDEN_SERVING_MODE: "split" };
+	it("is missing only when split serving has no valid PUBLIC_CONTACT_URL", () => {
+		expect(contactActionMissing(split)).toBe(true);
+		expect(contactActionMissing({ ...split, PUBLIC_CONTACT_URL: "https://evil/admin" })).toBe(true);
+		expect(
+			contactActionMissing({
+				...split,
+				PUBLIC_CONTACT_URL: "https://public.example.com/api/contact",
+			}),
+		).toBe(false);
+		expect(contactActionMissing(configured)).toBe(false);
+	});
 });
 
 describe("publication dispatch", () => {

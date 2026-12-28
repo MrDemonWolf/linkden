@@ -10,7 +10,7 @@ vi.mock("@linkden/db", async () => {
 });
 
 const { db } = await import("@linkden/db");
-const { pageView, siteSettings } = await import("@linkden/db/schema/index");
+const { block, linkClick, pageView, siteSettings } = await import("@linkden/db/schema/index");
 const { appRouter } = await import("../routers/index");
 const { getDateRange } = await import("../routers/analytics");
 
@@ -21,8 +21,18 @@ const caller = appRouter.createCaller({
 
 const NOW = new Date("2026-10-07T12:00:00Z");
 
-async function view(iso: string, referrer: string | null = null) {
-	await db.insert(pageView).values({ id: crypto.randomUUID(), referrer, createdAt: new Date(iso) });
+async function view(iso: string, referrer: string | null = null, country: string | null = null) {
+	await db
+		.insert(pageView)
+		.values({ id: crypto.randomUUID(), referrer, country, createdAt: new Date(iso) });
+}
+
+async function click(iso: string, blockId = "b0") {
+	await db
+		.insert(block)
+		.values({ id: blockId, type: "link", title: blockId, position: 0 })
+		.onConflictDoNothing();
+	await db.insert(linkClick).values({ id: crypto.randomUUID(), blockId, createdAt: new Date(iso) });
 }
 
 beforeAll(() => {
@@ -36,6 +46,8 @@ afterAll(() => {
 
 beforeEach(async () => {
 	await db.delete(pageView);
+	await db.delete(linkClick);
+	await db.delete(block);
 	await db.delete(siteSettings);
 });
 
@@ -103,6 +115,44 @@ describe("analytics.overview / referrers", () => {
 		await view("2026-10-06T14:00:00Z", null);
 		expect(await caller.analytics.referrers({ period: "7d" })).toEqual([
 			{ referrer: "l.instagram.com", count: 2 },
+		]);
+	});
+});
+
+describe("analytics clicks and countries", () => {
+	it("counts clicks in the period and the one before it", async () => {
+		await click("2026-10-06T12:00:00Z");
+		await click("2026-10-05T12:00:00Z");
+		await click("2026-09-28T12:00:00Z");
+		expect(await caller.analytics.overview({ period: "7d" })).toMatchObject({
+			totalClicks: 2,
+			previousClicks: 1,
+		});
+	});
+
+	it("buckets clicks by the admin's calendar day", async () => {
+		await db.insert(siteSettings).values({ key: "timezone", value: "America/Los_Angeles" });
+		await click("2026-10-07T03:00:00Z");
+		expect(await caller.analytics.clicksOverTime({ period: "7d" })).toEqual([
+			{ date: "2026-10-06", count: 1 },
+		]);
+	});
+
+	it("lists the ten most clicked links, most clicked first", async () => {
+		for (let i = 0; i < 11; i++)
+			for (let n = 0; n <= i; n++) await click("2026-10-06T12:00:00Z", `b${i}`);
+		const top = await caller.analytics.topLinks({ period: "7d" });
+		expect(top.map((row) => [row.id, row.clicks])).toEqual(
+			Array.from({ length: 10 }, (_, i) => [`b${10 - i}`, 11 - i]),
+		);
+	});
+
+	it("groups countries and skips unknown ones", async () => {
+		for (const country of ["US", "US", "DE", null, ""])
+			await view("2026-10-06T12:00:00Z", null, country);
+		expect(await caller.analytics.countries({ period: "7d" })).toEqual([
+			{ country: "US", count: 2 },
+			{ country: "DE", count: 1 },
 		]);
 	});
 });

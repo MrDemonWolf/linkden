@@ -11,7 +11,6 @@ vi.mock("better-auth/api", () => ({
 vi.mock("better-auth/cookies", () => ({ setSessionCookie: vi.fn() }));
 
 import { isDevLoginEnabled } from "../dev-login";
-import { isLoopbackHostHeader } from "../local-url";
 
 const LOCAL = "http://localhost:3000";
 
@@ -65,20 +64,4 @@ describe("isDevLoginEnabled", () => {
 		expect(isDevLoginEnabled("true", LOCAL, undefined)).toBe(true);
 		expect(isDevLoginEnabled(undefined, LOCAL, undefined)).toBe(false);
 	});
-});
-
-describe("isLoopbackHostHeader", () => {
-	it.each(["localhost:3000", "127.0.0.1:3000", "[::1]:3000", "localhost", "LOCALHOST:3000"])(
-		"accepts %s",
-		(host) => {
-			expect(isLoopbackHostHeader(host)).toBe(true);
-		},
-	);
-
-	it.each([null, "", "links.example.com", "localhost.evil.test", "127.0.0.2:3000"])(
-		"rejects %j",
-		(host) => {
-			expect(isLoopbackHostHeader(host)).toBe(false);
-		},
-	);
 });

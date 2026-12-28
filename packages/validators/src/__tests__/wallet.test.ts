@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	hasOneSigningItem,
 	isCertificateMaterial,
 	isPrivateKeyMaterial,
 	normalizeRelevantDate,
@@ -156,7 +157,18 @@ describe("signing material", () => {
 		"-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----";
 	const rsaKeyPem =
 		"-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----";
-	const derB64 = btoa(String.fromCharCode(0x30, 0x82, ...Array.from({ length: 80 }, () => 1)));
+	const derB64 = btoa(
+		String.fromCharCode(
+			0x30,
+			0x82,
+			0,
+			80,
+			0x30,
+			0x4c,
+			0xa0,
+			...Array.from({ length: 80 }, () => 1),
+		),
+	);
 
 	it("unwraps the admin form's base64-of-PEM and keeps raw PEM / DER as is", () => {
 		expect(normalizeSigningMaterial(btoa(keyPem))).toBe(keyPem);
@@ -172,6 +184,38 @@ describe("signing material", () => {
 		expect(isCertificateMaterial(btoa(certPem))).toBe(false); // must be normalized first
 		expect(isCertificateMaterial(keyPem)).toBe(false);
 		expect(isCertificateMaterial("not a cert")).toBe(false);
+	});
+
+	it("tells a DER certificate from a .p12 file and a DER key", () => {
+		const der = (...start: number[]) =>
+			btoa(
+				String.fromCharCode(0x30, 0x82, 0, 80, ...start, ...Array.from({ length: 80 }, () => 1)),
+			);
+		expect(isCertificateMaterial(der(0x30, 0x4c, 0xa0))).toBe(true);
+		// A .p12 file and a PKCS#8 key open with a version number, an encrypted key with an id.
+		expect(isCertificateMaterial(der(0x02, 0x01, 0x03))).toBe(false);
+		expect(isCertificateMaterial(der(0x30, 0x4c, 0x06))).toBe(false);
+	});
+
+	it("knows text with more than one item, in either order", () => {
+		expect(hasOneSigningItem(certPem)).toBe(true);
+		expect(hasOneSigningItem(derB64)).toBe(true);
+		expect(hasOneSigningItem(`Bag Attributes\n    localKeyID: 01\n${keyPem}`)).toBe(true);
+		expect(hasOneSigningItem(`${certPem}\n${keyPem}`)).toBe(false);
+		expect(hasOneSigningItem(`${keyPem}\n${certPem}`)).toBe(false);
+		expect(hasOneSigningItem(`${certPem}\n${certPem}`)).toBe(false);
+	});
+
+	it("keeps the line breaks of a Windows paste, as plain ones", () => {
+		expect(normalizeSigningMaterial(`${keyPem.replaceAll("\n", "\r\n")}\r\n`)).toBe(keyPem);
+		expect(normalizeSigningMaterial(btoa(certPem.replaceAll("\n", "\r\n")))).toBe(certPem);
+	});
+
+	it("refuses an encrypted PKCS#1 key that lost its line breaks", () => {
+		const key =
+			"-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00\n\nMIIE\n-----END RSA PRIVATE KEY-----";
+		expect(isPrivateKeyMaterial(key)).toBe(true);
+		expect(isPrivateKeyMaterial(key.replaceAll("\n", ""))).toBe(false);
 	});
 
 	it("accepts RSA PEM private keys (PKCS#1, PKCS#8, encrypted), rejects EC and certs", () => {

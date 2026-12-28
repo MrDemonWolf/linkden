@@ -55,14 +55,25 @@ function parsedOrigin(value: string): string | undefined {
 	}
 }
 
+// The deploy uses SITE_DOMAIN as is (Worker routes, custom domain), so a scheme,
+// port, path, uppercase letter or stray space must be refused, not trimmed.
+function isBareHostname(value: string): boolean {
+	try {
+		return !value.includes(":") && new URL(`https://${value}`).host === value;
+	} catch {
+		return false;
+	}
+}
+
+/** Never echoes the value, which may carry URL credentials. */
 function httpsUrlError(name: string, value: string): string | undefined {
 	let url: URL;
 	try {
 		url = new URL(value);
 	} catch {
-		return `${name} (${value}) is not a valid URL.`;
+		return `${name} is not a valid URL.`;
 	}
-	if (url.protocol !== "https:") return `${name} (${value}) must be an https:// URL.`;
+	if (url.protocol !== "https:") return `${name} must be an https:// URL.`;
 	return undefined;
 }
 
@@ -70,9 +81,15 @@ function servingEnvErrors(env: Env): string[] {
 	const mode = env.LINKDEN_SERVING_MODE || "legacy";
 	if (!["legacy", "split"].includes(mode))
 		return ["LINKDEN_SERVING_MODE must be exactly legacy or split."];
-	if (mode === "legacy")
-		return env.PUBLIC_CONTACT_URL ? ["PUBLIC_CONTACT_URL requires split serving mode."] : [];
 	const errors: string[] = [];
+	if (mode === "legacy") {
+		if (env.PUBLIC_CONTACT_URL) errors.push("PUBLIC_CONTACT_URL requires split serving mode.");
+		if (env.SITE_DOMAIN && !isBareHostname(env.SITE_DOMAIN))
+			errors.push(
+				"SITE_DOMAIN must be a bare hostname such as links.example.com (no scheme, port, path or spaces).",
+			);
+		return errors;
+	}
 	const origins: Record<string, URL> = {};
 	for (const name of ["ADMIN_SITE_URL", "PUBLIC_SITE_URL"] as const) {
 		try {
@@ -245,8 +262,9 @@ export function deployEnvErrors(env: Env): string[] {
 	}
 
 	// The web API bridge keeps browser auth same-origin, including workers.dev.
-	const siteDomain = env.SITE_DOMAIN?.trim();
-	if (env.LINKDEN_SERVING_MODE !== "split") {
+	// A malformed SITE_DOMAIN is already reported; don't blame the URLs for it.
+	const siteDomain = env.SITE_DOMAIN;
+	if (env.LINKDEN_SERVING_MODE !== "split" && (!siteDomain || isBareHostname(siteDomain))) {
 		// A malformed site URL is already reported; don't blame the others for it.
 		const site = invalidUrls.has("NEXT_PUBLIC_SITE_URL")
 			? undefined

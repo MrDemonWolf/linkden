@@ -6,6 +6,7 @@ import {
 	approvedPublicationSourceSchema,
 	createApprovedPublicationSource,
 	createPublicationSnapshot,
+	isBlockFeatureEnabled,
 	publicationArtifactManifestJson,
 	publicationCompletionSchema,
 	publicationSourceDigest,
@@ -249,6 +250,52 @@ describe("frozen public publication contract", () => {
 		expect(() => createPublicationSnapshot(badSetting)).toThrow();
 	});
 
+	it("publishes an address saved before the rule, without its sign-in part", () => {
+		const login = "https://user:secret@example.com/x";
+		const card = JSON.stringify({ photo: login, urls: [{ label: "Site", url: login }] });
+		const input = source();
+		input.socialNetworks[0]!.url = login;
+		Object.assign(input.settings, { vcard_enabled: "true", vcard_data: card });
+		input.blocks = [
+			{ id: "login", type: "link", position: 0, url: login },
+			{ id: "space", type: "link", position: 1, url: "https://example.com/a b" },
+			{
+				id: "place",
+				type: "location",
+				position: 2,
+				config: JSON.stringify({ customLinkUrl: login }),
+			},
+			{ id: "card", type: "vcard", position: 3, config: card },
+			{ id: "video", type: "embed", position: 4, embedType: "custom", embedUrl: login },
+			{ id: "image", type: "image", position: 5, config: JSON.stringify({ src: login }) },
+			{ id: "thumb", type: "link", position: 6, config: JSON.stringify({ thumbnail: login }) },
+		] as never;
+		const approved = createApprovedPublicationSource(input);
+		const { blocks, settings, socialNetworks } = approved;
+		expect(JSON.stringify(approved)).not.toContain("secret");
+		const clean = "https://example.com/x";
+		expect(blocks.map((row) => row.url ?? row.embedUrl)).toEqual([
+			clean,
+			"https://example.com/a%20b",
+			null,
+			null,
+			clean,
+			null,
+			null,
+		]);
+		expect(JSON.parse(blocks[2]!.config).customLinkUrl).toBe(clean);
+		for (const json of [blocks[3]!.config, settings.vcard_data!])
+			expect(JSON.parse(json)).toMatchObject({ photo: clean, urls: [{ url: clean }] });
+		expect(JSON.parse(blocks[5]!.config).src).toBe(clean);
+		expect(JSON.parse(blocks[6]!.config).thumbnail).toBe(clean);
+		expect(socialNetworks).toEqual([{ slug: "github", url: clean }]);
+		// The published snapshot is made from the approved source, and is as strict as before.
+		const snapshot = snapshotFromApprovedSource(approved, "revision-2", input.builtAt);
+		expect(snapshot.socialNetworks).toEqual(socialNetworks);
+		const raw = { ...snapshot, socialNetworks: [{ slug: "github", url: login }] };
+		expect(publicSnapshotSchema.safeParse(raw).success).toBe(false);
+	});
+
 	it("rejects private or raw-authoring additions to a frozen revision", () => {
 		const snapshot = createPublicationSnapshot(source());
 		for (const invalid of [
@@ -297,5 +344,15 @@ describe("frozen public publication contract", () => {
 				identity,
 			),
 		).not.toBe(digest);
+	});
+});
+
+describe("feature-gated blocks", () => {
+	it("shows Connect and vCard only while their feature is on", () => {
+		expect(isBlockFeatureEnabled("connect", {})).toBe(false);
+		expect(isBlockFeatureEnabled("vcard", { contact_form_enabled: "true" })).toBe(false);
+		expect(isBlockFeatureEnabled("connect", { contact_form_enabled: "true" })).toBe(true);
+		expect(isBlockFeatureEnabled("vcard", { vcard_enabled: "true" })).toBe(true);
+		expect(isBlockFeatureEnabled("link", {})).toBe(true);
 	});
 });

@@ -1,6 +1,6 @@
 /** Parameterized SQL shared by the authenticated API and credentialed CI runner. */
 import {
-	type PublicationFailureCode,
+	PUBLICATION_FAILURE_CODES,
 	publicationCompletionSchema,
 	publicationFailureSchema,
 	publicationRunnerClaimSchema,
@@ -11,10 +11,34 @@ export interface PublicationStatement {
 	params: (string | number | null)[];
 }
 
-export {
-	PUBLICATION_FAILURE_CODES,
-	type PublicationFailureCode,
-} from "@linkden/validators/publication";
+/**
+ * Builds that saved content (not the runner) made fail, with fixed text for the
+ * owner. The runner stores only the code; no build diagnostics reach the database.
+ */
+export const PUBLICATION_CONTENT_FAILURES = {
+	content_text_unsupported:
+		"Your share image can't draw some characters in your name. Use letters without emoji or symbols, or upload your own share image under Design, Sharing.",
+	content_media_unsupported:
+		"Your page has custom CSS or an image that can't be published. Remove the custom CSS, upload any image whose address starts with http://, and check that the publisher can read uploaded images.",
+	content_media_too_large:
+		"The images on your page are too large to publish together. Remove some images or upload smaller ones.",
+	content_media_unreadable:
+		"An uploaded image on your page is missing or can't be read. Upload it again or remove it, and check that the publisher can read uploaded images.",
+	content_vcard_empty:
+		"A contact card has no contact details. Add a name, organization, email or phone number, or hide the block.",
+	content_contact_unavailable:
+		"Your contact form needs a spam check and a public address to send messages to. Add a provider and site key under Settings, Spam protection, and set PUBLICATION_CONTACT_ACTION on the publisher, or hide the form.",
+} as const;
+export type PublicationContentFailureCode = keyof typeof PUBLICATION_CONTENT_FAILURES;
+export type PublicationFailureCode =
+	(typeof PUBLICATION_FAILURE_CODES)[number] | PublicationContentFailureCode;
+
+/** Owner-facing reason for a stored failure code, or null when content was not the cause. */
+export function publicationContentFailure(code: string | null | undefined): string | null {
+	return code && Object.hasOwn(PUBLICATION_CONTENT_FAILURES, code)
+		? PUBLICATION_CONTENT_FAILURES[code as PublicationContentFailureCode]
+		: null;
+}
 
 export interface PublicationClaim {
 	revision: string;
@@ -113,7 +137,13 @@ export function failPublicationStatement(input: {
 	code: PublicationFailureCode;
 	now: number;
 }): PublicationStatement {
-	publicationFailureSchema.parse(input);
+	const { code, ...run } = input;
+	publicationFailureSchema.parse(run);
+	if (
+		!publicationContentFailure(code) &&
+		!(PUBLICATION_FAILURE_CODES as readonly string[]).includes(code)
+	)
+		throw new Error("Unknown publication failure code");
 	return {
 		sql: `UPDATE publication_revision SET status = 'failed', finished_at = ?4, failure_code = ?3
 WHERE revision = ?1 AND runner_id IS ?2

@@ -1,5 +1,11 @@
 import type { PublicationConfiguration } from "./publication";
 
+/** Owner-facing reasons, shared with the publication router. */
+export const PUBLISHING_NOT_SET_UP =
+	"Publishing isn't set up on this server. See the hosting guide.";
+export const PUBLISHING_INCOMPLETE =
+	"Publishing is on, but some server settings are missing. See the hosting guide.";
+
 const SOURCE_ID = /^[a-f0-9]{40}$/;
 
 export function publicationBindingValue(bindings: object, key: string): string {
@@ -25,8 +31,20 @@ function publicOrigin(bindings: object): string | null {
 
 /** Opt-in server bindings only; neither a request nor saved settings choose a deployment target. */
 export function publicationConfiguration(bindings: object): PublicationConfiguration {
-	if (publicationBindingValue(bindings, "PUBLICATION_ENABLED") !== "true") {
-		return { enabled: false, unavailableReason: "Publishing has not been enabled" };
+	const enabled = publicationBindingValue(bindings, "PUBLICATION_ENABLED");
+	if (enabled !== "true") {
+		// Outside split serving the live page renders saved content directly, except draft blocks.
+		// Only the documented values count; anything else could be a mistyped split or opt-in.
+		const direct =
+			["", "legacy"].includes(publicationBindingValue(bindings, "LINKDEN_SERVING_MODE")) &&
+			["", "false"].includes(enabled);
+		return {
+			enabled: false,
+			mode: direct ? "direct" : "static",
+			unavailableReason: direct
+				? "Your page updates as soon as you save. Drafts stay off your page until you add them."
+				: PUBLISHING_NOT_SET_UP,
+		};
 	}
 	const targetId = publicationBindingValue(bindings, "PUBLICATION_TARGET");
 	const rendererSourceId = publicationBindingValue(bindings, "PUBLICATION_RENDERER_SOURCE_ID");
@@ -39,8 +57,8 @@ export function publicationConfiguration(bindings: object): PublicationConfigura
 	) {
 		return {
 			enabled: false,
-			unavailableReason:
-				"Configure an approved target, public origin, renderer revision and runner",
+			mode: "static",
+			unavailableReason: PUBLISHING_INCOMPLETE,
 		};
 	}
 	return {

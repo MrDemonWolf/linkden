@@ -1,6 +1,10 @@
 import { env } from "@linkden/env/server";
 import { router } from "../index";
-import { dispatchPublication, publicationConfiguration } from "../utils/publication-dispatch";
+import {
+	contactActionMissing,
+	dispatchPublication,
+	publicationConfiguration,
+} from "../utils/publication-dispatch";
 import { analyticsRouter } from "./analytics";
 import { backupRouter } from "./backup";
 import { blocksRouter } from "./blocks";
@@ -27,7 +31,10 @@ export const appRouter = router({
 	version: versionRouter,
 	public: publicRouter,
 	publication: createPublicationRouter({
-		configuration: () => publicationConfiguration(env),
+		configuration: () => ({
+			...publicationConfiguration(env),
+			contactActionMissing: contactActionMissing(env),
+		}),
 		dispatch: (job) => dispatchPublication(env, job),
 	}),
 	danger: dangerRouter,

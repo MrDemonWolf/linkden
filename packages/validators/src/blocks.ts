@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { EMBED_PROVIDER_MAP, validateEmbedUrl } from "./embed";
-import { blankable, httpUrlSchema, imageUrlSchema } from "./primitives";
+import {
+	blankable,
+	httpUrlSchema,
+	imageUrlSchema,
+	UPLOADED_IMAGE_PATH,
+	WEB_ADDRESS_TEXT,
+	type WebAddressProblem,
+	webAddressProblem,
+	withoutLogin,
+} from "./primitives";
 import { vcardDataSchema } from "./vcard";
 
 export { httpUrlSchema, imageUrlSchema };
@@ -43,7 +52,6 @@ const clearable = <T extends z.ZodType>(schema: T) =>
 const styleSchema = z.object({
 	customBgColor: blankable(hexColorSchema),
 	customTextColor: blankable(hexColorSchema),
-	customBorderColor: blankable(hexColorSchema),
 	borderRadius: z.enum(["none", "sm", "md", "lg", "xl", "2xl", "full"]).optional(),
 	shadow: z.enum(["none", "sm", "md", "lg"]).optional(),
 });
@@ -123,6 +131,8 @@ export const locationConfigSchema = z.object({
 		.optional(),
 });
 
+const imagePixelsSchema = z.number().int().positive().max(20_000);
+
 export const imageConfigSchema = z.object({
 	/** Blank until the user uploads — renderers skip the block when empty. */
 	src: blankable(imageUrlSchema),
@@ -130,6 +140,9 @@ export const imageConfigSchema = z.object({
 	caption: z.string().max(200).optional(),
 	aspect: z.enum(["auto", "16:9", "1:1", "4:5"]).optional(),
 	fit: z.enum(["contain", "cover"]).optional(),
+	/** The uploaded file's pixel size, so the page can reserve its box before it loads. */
+	width: imagePixelsSchema.optional(),
+	height: imagePixelsSchema.optional(),
 });
 
 export const textConfigSchema = z.object({
@@ -174,8 +187,7 @@ function configSchemaOrNull(type: string) {
 }
 
 export type ParseBlockConfigResult<T extends BlockType = BlockType> =
-	| { ok: true; data: z.infer<(typeof CONFIG_SCHEMAS)[T]> }
-	| { ok: false; issues: string[] };
+	{ ok: true; data: z.infer<(typeof CONFIG_SCHEMAS)[T]> } | { ok: false; issues: string[] };
 
 /** Parse a stored/incoming config JSON string against the schema for `type`. */
 export function parseBlockConfig<T extends BlockType>(
@@ -202,17 +214,95 @@ export function parseBlockConfig<T extends BlockType>(
 	};
 }
 
+/** `value` without the object keys `schema` doesn't know, at any depth. The values stay as stored. */
+function knownKeysOnly(schema: unknown, value: unknown): unknown {
+	const rule = schema instanceof z.ZodOptional ? schema.unwrap() : schema;
+	if (rule instanceof z.ZodArray && Array.isArray(value))
+		return value.map((entry) => knownKeysOnly(rule.element, entry));
+	if (rule instanceof z.ZodObject && value && typeof value === "object" && !Array.isArray(value)) {
+		const shape: Record<string, unknown> = rule.shape;
+		return Object.fromEntries(
+			Object.entries(value).flatMap(([key, entry]) =>
+				Object.hasOwn(shape, key) ? [[key, knownKeysOnly(shape[key], entry)]] : [],
+			),
+		);
+	}
+	return value;
+}
+
+/** The settings that hold an image address: an Image block's, a link's and a Contact card's. */
+const IMAGE_KEYS = ["src", "thumbnail", "photo"] as const;
+
+const cleanAddress = (value: unknown) => (typeof value === "string" ? withoutLogin(value) : value);
+
+/**
+ * The stored config as visitors may see it: only the keys the block's current type
+ * knows, also inside `coordinates` and `urls`, and no sign-in part in a link or an image
+ * address. No value is checked, so an older one the page still draws is not lost.
+ */
+export function publicBlockConfig(type: string, json: string | null): string | null {
+	const schema = configSchemaOrNull(type);
+	if (!schema || !json) return null;
+	try {
+		const raw: unknown = JSON.parse(json);
+		if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+		const config = knownKeysOnly(schema, raw) as Record<string, unknown>;
+		for (const key of ["customLinkUrl", ...IMAGE_KEYS])
+			if (key in config) config[key] = cleanAddress(config[key]);
+		if (Array.isArray(config.urls))
+			config.urls = config.urls.map((entry: unknown) =>
+				entry && typeof entry === "object" && "url" in entry
+					? { ...entry, url: cleanAddress(entry.url) }
+					: entry,
+			);
+		return JSON.stringify(config);
+	} catch {
+		return null;
+	}
+}
+
 export const MAX_BLOCK_CONFIG_LENGTH = 50_000;
+
+/**
+ * A stored date must survive being sent as text: outside the years 0 to 9999 an
+ * ISO date gets a longer form that no reader here accepts, a backup included.
+ */
+const survivesAsText = (d: Date) =>
+	!Number.isNaN(d.getTime()) && z.iso.datetime().safeParse(d.toISOString()).success;
 
 // ISO string over the wire (no tRPC transformer), Date when called in-process.
 const scheduleDateSchema = z
 	.union([z.iso.datetime({ offset: true }), z.date()])
-	.transform((v) => new Date(v));
+	.transform((v) => new Date(v))
+	.refine(survivesAsText, "Invalid date");
+
+const isBlank = (value: unknown) => typeof value === "string" && value.trim() === "";
+
+/** Button and thank-you words of only spaces are not stored: the page shows its own then. */
+function withoutBlankWords(json: string): string {
+	try {
+		const config: unknown = JSON.parse(json);
+		if (!config || typeof config !== "object" || Array.isArray(config)) return json;
+		const kept = Object.entries(config).filter(
+			([key, value]) => !((key === "buttonText" || key === "successMessage") && isBlank(value)),
+		);
+		// Unchanged text keeps its layout.
+		return kept.length < Object.keys(config).length
+			? JSON.stringify(Object.fromEntries(kept))
+			: json;
+	} catch {
+		return json;
+	}
+}
 
 const blockFieldsSchema = z.object({
 	id: z.string().min(1).max(64),
 	type: blockTypeSchema,
-	title: z.string().max(200).optional(),
+	title: z
+		.string()
+		.max(200)
+		.transform((title) => (isBlank(title) ? "" : title))
+		.optional(),
 	url: clearable(httpUrlSchema),
 	icon: clearable(
 		z
@@ -226,7 +316,7 @@ const blockFieldsSchema = z.object({
 	position: z.number().int().min(0),
 	scheduledStart: scheduleDateSchema.nullable().optional(),
 	scheduledEnd: scheduleDateSchema.nullable().optional(),
-	config: z.string().max(MAX_BLOCK_CONFIG_LENGTH).optional(),
+	config: z.string().max(MAX_BLOCK_CONFIG_LENGTH).transform(withoutBlankWords).optional(),
 });
 
 type BlockRefineInput = {
@@ -238,17 +328,29 @@ type BlockRefineInput = {
 	scheduledEnd?: Date | null;
 };
 
-function refineBlock(val: BlockRefineInput, ctx: z.RefinementCtx) {
+/**
+ * Save-time only: a new block (create without a status) and update. Stored rows skip it: an
+ * older embed with no player renders nothing, and must not block publication or a backup restore.
+ */
+function refineEmbed(val: BlockRefineInput, ctx: z.RefinementCtx) {
 	// Only when both are in the payload (updates are partial; the editor always
-	// sends both). Backup import stays permissive and doesn't use this.
+	// sends both).
 	if (val.embedType && val.embedUrl && !validateEmbedUrl(val.embedType, val.embedUrl)) {
 		const label = EMBED_PROVIDER_MAP[val.embedType]?.label ?? val.embedType;
 		ctx.addIssue({
 			code: "custom",
 			path: ["embedUrl"],
-			message: `This doesn't look like a ${label} URL`,
+			message:
+				webAddressProblem(val.embedUrl) === "login"
+					? WEB_ADDRESS_TEXT.login
+					: val.embedType === "custom"
+						? "Use an https:// address for a custom embed"
+						: `This doesn't look like a ${label} URL`,
 		});
 	}
+}
+
+function refineBlock(val: BlockRefineInput, ctx: z.RefinementCtx) {
 	if (val.type && val.config !== undefined) {
 		const parsed = parseBlockConfig(val.type, val.config);
 		if (!parsed.ok) {
@@ -268,18 +370,109 @@ function refineBlock(val: BlockRefineInput, ctx: z.RefinementCtx) {
 
 export const blockStatusSchema = z.enum(["published", "draft"]);
 
+/** The rules every row must meet, whether new, stored or imported. */
+const storedBlockSchema = blockFieldsSchema
+	.extend({ status: blockStatusSchema.optional() })
+	.superRefine(refineBlock);
+
 // `status` is create-only: it exists so an Undo after delete can put the row
 // back exactly as it was (a deleted live block must not return unpublished).
 // It is deliberately absent from updateBlockSchema — editing never changes
 // publication state.
-export const createBlockSchema = blockFieldsSchema
-	.extend({ status: blockStatusSchema.optional() })
-	.superRefine(refineBlock);
+export const createBlockSchema = storedBlockSchema.superRefine((block, ctx) => {
+	// Undo and Duplicate send a status. Their address was saved before.
+	if (block.status === undefined) refineEmbed(block, ctx);
+});
 
+/**
+ * What the row held when the editor opened it, as blocks.list returned it. Loose
+ * on purpose: an older row may not pass today's rules and must still be editable.
+ */
+const storedText = z.string().max(MAX_BLOCK_CONFIG_LENGTH).nullable();
+const updateBaseSchema = z
+	.object({
+		type: z.string().max(40),
+		title: storedText,
+		url: storedText,
+		icon: storedText,
+		embedType: storedText,
+		embedUrl: storedText,
+		isEnabled: z.boolean(),
+		scheduledStart: scheduleDateSchema.nullable(),
+		scheduledEnd: scheduleDateSchema.nullable(),
+		config: storedText,
+	})
+	.partial();
+
+export type UpdateBlockBase = z.output<typeof updateBaseSchema>;
+export const UPDATE_BASE_FIELDS = Object.keys(
+	updateBaseSchema.shape,
+) as (keyof typeof updateBaseSchema.shape)[];
+
+/**
+ * The web addresses inside a config: a Location's own link, those of a Contact card, and
+ * the images. An uploaded image's path is not a web address.
+ */
+function configAddresses(json: string | null | undefined): string[] {
+	try {
+		const config = JSON.parse(json || "{}") as Record<string, unknown> | null;
+		const entries: unknown[] = Array.isArray(config?.urls) ? config.urls : [];
+		return [
+			config?.customLinkUrl,
+			...IMAGE_KEYS.map((key) => config?.[key]).filter(
+				(image) => typeof image === "string" && !UPLOADED_IMAGE_PATH.test(image),
+			),
+			...entries.map((entry) => (entry as { url?: unknown } | null)?.url),
+		].filter((url): url is string => typeof url === "string");
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * Why an address in this save can't be used; null when all can. One that `base` already
+ * holds is left alone, so an address saved before the rule never stops a save. That is
+ * also why no schema has this rule: they read stored rows too.
+ */
+export function newAddressProblem(
+	input: { url?: string | null; embedUrl?: string | null; config?: string },
+	base?: UpdateBlockBase,
+): WebAddressProblem | null {
+	const saved = new Set(configAddresses(base?.config));
+	const added = [
+		input.url === base?.url ? null : input.url,
+		input.embedUrl === base?.embedUrl ? null : input.embedUrl,
+		...configAddresses(input.config).filter((url) => !saved.has(url)),
+	];
+	for (const url of added) {
+		const problem = url ? webAddressProblem(url) : null;
+		if (problem) return problem;
+	}
+	return null;
+}
+
+// `position` is dropped too: only reorder moves a block.
 export const updateBlockSchema = blockFieldsSchema
+	.omit({ position: true })
 	.partial()
 	.required({ id: true })
-	.superRefine(refineBlock);
+	.extend({ base: updateBaseSchema.optional() })
+	.superRefine(refineBlock)
+	.superRefine(refineEmbed)
+	.superRefine(({ base, ...data }, ctx) => {
+		if (!base) return;
+		// A field without its old value would be written unchecked, and one more
+		// would refuse a save over a change nobody made here.
+		const uneven = UPDATE_BASE_FIELDS.filter(
+			(field) => (data[field] === undefined) !== (base[field] === undefined),
+		);
+		if (uneven.length > 0)
+			ctx.addIssue({
+				code: "custom",
+				path: ["base"],
+				message: `base must hold exactly the fields being changed (check ${uneven.join(", ")})`,
+			});
+	});
 
 /**
  * Hard cap on blocks per page. One number for every path that can add or
@@ -290,7 +483,14 @@ export const MAX_BLOCKS = 500;
 
 export const reorderBlocksSchema = z
 	.array(z.object({ id: z.string().min(1).max(64), position: z.number().int().min(0) }))
-	.max(MAX_BLOCKS);
+	.max(MAX_BLOCKS)
+	// A partial list is fine (the editor sends only the rows that moved).
+	.refine(
+		(rows) =>
+			new Set(rows.map((r) => r.id)).size === rows.length &&
+			new Set(rows.map((r) => r.position)).size === rows.length,
+		"Each block needs its own position",
+	);
 
 export type CreateBlockInput = z.input<typeof createBlockSchema>;
 export type UpdateBlockInput = z.input<typeof updateBlockSchema>;
@@ -351,7 +551,7 @@ export type ContactSubmissionInput = z.infer<typeof contactSubmissionSchema>;
 export const importDateSchema = z
 	.union([z.iso.datetime({ offset: true }), z.number().int().nonnegative(), z.date()])
 	.transform((v) => new Date(v))
-	.refine((d) => !Number.isNaN(d.getTime()), "Invalid date");
+	.refine(survivesAsText, "Invalid date");
 
 /** Max contact messages one restore writes (newest first; the rest are counted as skipped). */
 export const MAX_IMPORT_CONTACTS = 500;
@@ -421,8 +621,9 @@ export interface ValidBlockImport {
 }
 
 /**
- * Re-check one backup row against the rules blocks.create enforces (http(s)
- * URLs, icon format, bounded title, per-type config, schedule order). The wire
+ * Re-check one stored or backup row against the rules blocks.create enforces
+ * (http(s) URLs, icon format, bounded title, per-type config, schedule order),
+ * except that an embed URL need not have a player. The wire
  * schema above stays loose so one bad row can't fail the whole restore; the
  * importer skips (and counts) rows this rejects, the same way settings are
  * handled. Returns a value built only from the parsed fields — never the raw
@@ -431,7 +632,7 @@ export interface ValidBlockImport {
 export function validateBlockImport(row: BlockImport): ValidBlockImport | null {
 	const type = normalizeBlockType(row.type);
 	if (!type) return null;
-	const result = createBlockSchema.safeParse({
+	const result = storedBlockSchema.safeParse({
 		id: row.id,
 		type,
 		title: row.title ?? undefined,

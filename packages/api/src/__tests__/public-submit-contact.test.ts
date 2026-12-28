@@ -15,7 +15,7 @@ const send = vi.fn(async () => {});
 const createResendEmailService = vi.fn(() => ({ send }));
 vi.mock("@linkden/email", () => ({
 	createResendEmailService,
-	renderContactNotification: vi.fn(async () => "<p>hi</p>"),
+	renderContactEmail: vi.fn(async () => ({ subject: "New", html: "<p>hi</p>", text: "hi" })),
 }));
 
 const { db } = await import("@linkden/db");
@@ -23,6 +23,7 @@ const { auditLog, contactSubmission, contactQuota, siteSettings, user } = await 
 	"@linkden/db/schema/index"
 );
 const { appRouter } = await import("../routers/index");
+const { CONTACT_DAILY_LIMIT } = await import("../utils/contact-quota");
 
 const caller = appRouter.createCaller({
 	session: null,
@@ -89,6 +90,7 @@ describe("public.submitContact gate", () => {
 		await setSettings({ contact_form_enabled: "false" });
 		await expect(caller.public.submitContact(validInput)).rejects.toMatchObject({
 			code: "FORBIDDEN",
+			message: "This form isn't accepting messages right now.",
 		});
 		expect(await rows()).toHaveLength(0);
 	});
@@ -187,7 +189,13 @@ describe("public.submitContact delivery", () => {
 		await setSettings({ contact_delivery: "email", ...email });
 		await caller.public.submitContact(validInput);
 		expect(createResendEmailService).toHaveBeenCalledWith("re_live", "site@example.com");
-		expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: "owner@example.com" }));
+		expect(send).toHaveBeenCalledWith({
+			to: "owner@example.com",
+			replyTo: "ada@example.com",
+			subject: "New",
+			html: "<p>hi</p>",
+			text: "hi",
+		});
 		expect(await rows()).toHaveLength(0);
 	});
 
@@ -196,6 +204,55 @@ describe("public.submitContact delivery", () => {
 		send.mockRejectedValueOnce(new Error("Resend outage"));
 		await expect(caller.public.submitContact(validInput)).resolves.toEqual({ success: true });
 		expect(await rows()).toHaveLength(1);
+	});
+
+	it.each(["both", "email"])(
+		"%s: a failed owner lookup still succeeds, keeps one row and is logged",
+		async (mode) => {
+			await setSettings({ contact_delivery: mode, ...email });
+			const select = db.select.bind(db) as (fields?: object) => unknown;
+			vi.spyOn(db, "select").mockImplementation(((fields?: object) => {
+				if (fields && "email" in fields) throw new Error("D1 is busy: ada@example.com");
+				return select(fields);
+			}) as never);
+			const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+			try {
+				await expect(caller.public.submitContact(validInput)).resolves.toEqual({ success: true });
+				expect(logged).toHaveBeenCalledTimes(1);
+				const line = String(logged.mock.calls[0]?.[0]);
+				expect(JSON.parse(line)).toMatchObject({
+					stage: "email",
+					reason: "Could not look up the notification address",
+				});
+				expect(line).not.toMatch(/Ada|Lovelace|ada@example/);
+			} finally {
+				vi.restoreAllMocks();
+			}
+			expect(send).not.toHaveBeenCalled();
+			expect(await rows()).toHaveLength(1);
+			const audits = await db.select().from(auditLog);
+			expect(audits.map((a) => a.action)).toEqual(["contact.email_failed"]);
+		},
+	);
+
+	it("tells the owner why the send failed, without the visitor's address", async () => {
+		await setSettings({ contact_delivery: "both", ...email });
+		send.mockRejectedValueOnce(
+			new Error(
+				"Resend 422: reply_to ada@example.com is not allowed (ADA@EXAMPLE.COM, owner@example.com)",
+			),
+		);
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		await caller.public.submitContact(validInput);
+		const line = String(logged.mock.calls[0]?.[0]);
+		logged.mockRestore();
+		const [audit] = await db.select().from(auditLog);
+		for (const text of [line, String(audit?.details)]) {
+			expect(text).toContain(
+				"Resend 422: reply_to [visitor] is not allowed ([address], [address])",
+			);
+			expect(text).not.toMatch(/ada@example|owner@example/i);
+		}
 	});
 
 	it("email: an unconfigured transport falls back to the Inbox", async () => {
@@ -210,5 +267,122 @@ describe("public.submitContact delivery", () => {
 		await caller.public.submitContact(validInput);
 		expect(createResendEmailService).not.toHaveBeenCalled();
 		expect(await rows()).toHaveLength(1);
+	});
+});
+
+describe("public.submitContact the same message again", () => {
+	const reserved = async () => (await db.select().from(contactQuota))[0]?.reserved;
+	beforeEach(() =>
+		setSettings({
+			contact_delivery: "both",
+			email_api_key: "re_live",
+			email_from: "site@example.com",
+		}),
+	);
+
+	it.each([
+		["from the block", { blockId: "b1", blockTitle: "Say hi" }],
+		["without a block or a place", { whereMet: "" }],
+	])("answers success and takes it once: %s", async (_, extra) => {
+		const input = { ...validInput, ...extra };
+		for (let i = 0; i < 2; i++)
+			await expect(caller.public.submitContact(input)).resolves.toEqual({ success: true });
+		expect(await rows()).toHaveLength(1);
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(await reserved()).toBe(1);
+	});
+
+	it.each([
+		["text", { message: "Hello again" }],
+		["sender", { email: "grace@example.com" }],
+		["name", { firstName: "Grace" }],
+		["place", { whereMet: "" }],
+		["block", { blockId: "b2" }],
+	])("takes a message with another %s", async (_, change) => {
+		await caller.public.submitContact(validInput);
+		await caller.public.submitContact({ ...validInput, ...change });
+		expect(await rows()).toHaveLength(2);
+		expect(send).toHaveBeenCalledTimes(2);
+	});
+
+	it("takes the same words again after 15 minutes", async () => {
+		await caller.public.submitContact(validInput);
+		await db.update(contactSubmission).set({ createdAt: new Date(Date.now() - 14 * 60_000) });
+		await caller.public.submitContact(validInput);
+		expect(await rows()).toHaveLength(1);
+		await db.update(contactSubmission).set({ createdAt: new Date(Date.now() - 16 * 60_000) });
+		await caller.public.submitContact(validInput);
+		expect(await rows()).toHaveLength(2);
+	});
+
+	it("checks for spam before it answers", async () => {
+		await caller.public.submitContact(validInput);
+		await setSettings({ captcha_provider: "turnstile", captcha_secret_key: "sekret" });
+		await expect(caller.public.submitContact(validInput)).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+		});
+	});
+
+	it("email: nothing is stored to compare with, so both are sent", async () => {
+		await setSettings({ contact_delivery: "email" });
+		await caller.public.submitContact(validInput);
+		await caller.public.submitContact(validInput);
+		expect(send).toHaveBeenCalledTimes(2);
+		expect(await rows()).toHaveLength(0);
+	});
+
+	it("email: a message whose email failed is tried again", async () => {
+		await setSettings({ contact_delivery: "email" });
+		send.mockRejectedValueOnce(new Error("Resend answered 401"));
+		await caller.public.submitContact(validInput);
+		expect(await rows()).toHaveLength(1);
+		await expect(caller.public.submitContact(validInput)).resolves.toEqual({ success: true });
+		expect(send).toHaveBeenCalledTimes(2);
+		// The first one only: the second was emailed, so it isn't kept.
+		expect(await rows()).toHaveLength(1);
+	});
+
+	it("takes the message when the lookup fails", async () => {
+		await caller.public.submitContact(validInput);
+		const select = db.select.bind(db) as (fields?: object) => unknown;
+		const failing = { from: () => failing, where: () => failing, limit: async () => fail() };
+		const fail = () => {
+			throw new Error("D1 is busy");
+		};
+		const spy = vi
+			.spyOn(db, "select")
+			.mockImplementation(((fields?: object) =>
+				fields && Object.keys(fields).join() === "id" ? failing : select(fields)) as never);
+		try {
+			await expect(caller.public.submitContact(validInput)).resolves.toEqual({ success: true });
+		} finally {
+			spy.mockRestore();
+		}
+		expect(await rows()).toHaveLength(2);
+	});
+});
+
+describe("public.submitContact daily limit", () => {
+	it("refuses the visitor and logs one line for the owner without visitor data", async () => {
+		await db.insert(contactQuota).values({
+			id: "site",
+			day: new Date().toISOString().slice(0, 10),
+			reserved: CONTACT_DAILY_LIMIT,
+		});
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			await expect(caller.public.submitContact(validInput)).rejects.toMatchObject({
+				code: "TOO_MANY_REQUESTS",
+				message: "The daily contact limit has been reached. Try again tomorrow.",
+			});
+			expect(logged).toHaveBeenCalledTimes(1);
+			const line = String(logged.mock.calls[0]?.[0]);
+			expect(JSON.parse(line)).toMatchObject({ path: "public.submitContact", stage: "quota" });
+			expect(line).not.toMatch(/Ada|Lovelace|ada@example/);
+		} finally {
+			logged.mockRestore();
+		}
+		expect(await rows()).toHaveLength(0);
+		expect(await db.select().from(auditLog)).toHaveLength(0);
 	});
 });

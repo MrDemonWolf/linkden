@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { account, verification } from "@linkden/db/schema/auth";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	EMAIL,
 	linkFrom,
@@ -19,6 +20,30 @@ function requestLink(auth: TestAuth, email: string) {
 		body: { email, callbackURL: "/admin" },
 		headers: new Headers(),
 	});
+}
+
+let lastClientIp = 0;
+
+/** The full HTTP answer: middleware and uncaught errors only show up in the router. */
+async function postLink(auth: TestAuth, body: unknown, headers: Record<string, string> = {}) {
+	const response = await auth.handler(
+		new Request("http://localhost:3000/api/auth/sign-in/magic-link", {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				origin: "http://localhost:3000",
+				// A new client each time, so Better Auth's rate limit stays out of the way.
+				"cf-connecting-ip": `192.0.2.${++lastClientIp}`,
+				...headers,
+			},
+			body: JSON.stringify(body),
+		}),
+	);
+	return {
+		status: response.status,
+		headers: Object.fromEntries(response.headers),
+		body: await response.text(),
+	};
 }
 
 /** The `?error=` code a failed verify redirects with. */
@@ -63,6 +88,61 @@ describe("magic link sign-in", () => {
 		expect(sent).toHaveLength(0);
 	});
 
+	it("answers the admin's address like a stranger's when the email can't be delivered", async () => {
+		const { db, auth } = await setupAdmin({ sendError: new Error("Failed to send email (403)") });
+		await setSetting(db, "magic_link_enabled", "true");
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const admin = await postLink(auth, { email: EMAIL, callbackURL: "/admin" });
+			expect(admin).toMatchObject({ status: 200, body: '{"status":true}' });
+			expect(logged).toHaveBeenCalledExactlyOnceWith(
+				'Auth email "Your LinkDen sign-in link" not sent: Failed to send email (403)',
+			);
+			expect(
+				await postLink(auth, { email: "victim@elsewhere.example", callbackURL: "/admin" }),
+			).toEqual(admin);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
+	it.each<[string, number, (email: string) => unknown, Record<string, string>?]>([
+		["a non-string name", 400, (email) => ({ email, name: 123 })],
+		["a non-string callbackURL", 400, (email) => ({ email, callbackURL: 123 })],
+		["a non-string newUserCallbackURL", 400, (email) => ({ email, newUserCallbackURL: 7 })],
+		["a non-string errorCallbackURL", 400, (email) => ({ email, errorCallbackURL: 5 })],
+		["an off-site callbackURL", 403, (email) => ({ email, callbackURL: "https://evil.example" })],
+		[
+			"an off-site errorCallbackURL",
+			403,
+			(email) => ({ email, errorCallbackURL: "https://evil.example" }),
+		],
+		["non-object metadata", 400, (email) => ({ email, metadata: 5 })],
+		["a leading space", 400, (email) => ({ email: ` ${email}` })],
+		["an untrusted origin", 403, (email) => ({ email }), { origin: "https://evil.example" }],
+		[
+			"a cross-site navigation",
+			403,
+			(email) => ({ email }),
+			{ "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" },
+		],
+	])(
+		"rejects %s the same way for the admin's address and a stranger's",
+		async (_label, status, body, headers) => {
+			const { db, auth, sent } = await setupAdmin();
+			await setSetting(db, "magic_link_enabled", "true");
+			// Better Auth skips its origin checks under NODE_ENV=test; production runs them.
+			const context = await auth.$context;
+			context.skipOriginCheck = false;
+
+			const admin = await postLink(auth, body(EMAIL), headers);
+			expect(admin.status).toBe(status);
+			expect(await postLink(auth, body("victim@elsewhere.example"), headers)).toEqual(admin);
+			expect(await db.select().from(verification)).toHaveLength(0);
+			expect(sent).toHaveLength(0);
+		},
+	);
+
 	it("signs the admin in and keeps their password working", async () => {
 		const { db, auth, sent } = await setupAdmin();
 		await setSetting(db, "magic_link_enabled", "true");
@@ -70,7 +150,19 @@ describe("magic link sign-in", () => {
 		await expect(requestLink(auth, "Admin@Example.com")).resolves.toEqual({ status: true });
 		expect(sent).toHaveLength(1);
 		expect(sent[0]?.to).toBe("Admin@Example.com");
-		expect(sent[0]?.html).toContain("expires in 10 minutes");
+		expect(sent[0]?.subject).toBe("Your LinkDen sign-in link");
+		for (const part of [sent[0]?.html, sent[0]?.text]) {
+			expect(part).toContain("This link works for 10 minutes.");
+			expect(part).toContain("share this link. Anyone who has it can sign in.");
+			// Password sign-in is always on, so this was never true.
+			expect(part).not.toContain("Nobody can sign in");
+		}
+		expect(sent[0]?.text).toContain(`Sign in:\n${linkFrom(sent[0]).replaceAll("&amp;", "&")}`);
+		// The words above are only true while the stored link lives that long.
+		const [stored] = await db.select().from(verification);
+		const minutesLeft = ((stored?.expiresAt.getTime() ?? 0) - Date.now()) / 60_000;
+		expect(minutesLeft).toBeGreaterThan(9);
+		expect(minutesLeft).toBeLessThanOrEqual(10);
 
 		const res = await auth.api.magicLinkVerify({
 			query: { token: tokenFrom(linkFrom(sent[0])) },
@@ -81,6 +173,20 @@ describe("magic link sign-in", () => {
 		// An unverified admin would have lost the credential account here.
 		expect(await db.select().from(account)).toHaveLength(1);
 		await expect(signInCookie(auth, PASSWORD)).resolves.toMatch(/session_token=/);
+	});
+
+	it("stores the link's token hashed, so a copy of the database can't sign in", async () => {
+		const { db, auth, sent } = await setupAdmin();
+		await setSetting(db, "magic_link_enabled", "true");
+		await requestLink(auth, EMAIL);
+		const token = tokenFrom(linkFrom(sent[0]));
+		const [stored] = await db.select().from(verification);
+		if (!stored) throw new Error("no stored token");
+
+		expect(JSON.stringify(stored)).not.toContain(token);
+		expect(await verifyError(auth, stored.identifier)).toBe("INVALID_TOKEN");
+		const res = await auth.api.magicLinkVerify({ query: { token }, headers: new Headers() });
+		expect(res.user.email).toBe(EMAIL);
 	});
 
 	it("is off while 2FA is on, including links issued before 2FA was enabled", async () => {
@@ -114,7 +220,7 @@ describe("magic link sign-in", () => {
 		// Even a token for an unknown address (minted past the send gate) is refused.
 		const ctx = await auth.$context;
 		await ctx.internalAdapter.createVerificationValue({
-			identifier: "forged-token",
+			identifier: createHash("sha256").update("forged-token").digest("base64url"),
 			value: JSON.stringify({ email: "new@elsewhere.example" }),
 			expiresAt: new Date(Date.now() + 60_000),
 		});

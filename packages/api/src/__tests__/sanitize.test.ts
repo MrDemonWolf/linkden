@@ -1,35 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeUrl, stripHtml } from "../utils/sanitize";
-
-describe("sanitizeUrl", () => {
-	it("returns empty for empty input", () => {
-		expect(sanitizeUrl("")).toBe("");
-	});
-
-	it("accepts http", () => {
-		expect(sanitizeUrl("http://example.com")).toBe("http://example.com");
-	});
-
-	it("accepts https", () => {
-		expect(sanitizeUrl("https://example.com/x")).toBe("https://example.com/x");
-	});
-
-	it("rejects javascript: scheme", () => {
-		expect(sanitizeUrl("javascript:alert(1)")).toBe("");
-	});
-
-	it("rejects data: scheme", () => {
-		expect(sanitizeUrl("data:text/html,<script>alert(1)</script>")).toBe("");
-	});
-
-	it("rejects file: scheme", () => {
-		expect(sanitizeUrl("file:///etc/passwd")).toBe("");
-	});
-
-	it("rejects unparseable input", () => {
-		expect(sanitizeUrl("not a url")).toBe("");
-	});
-});
+import { stripHtml } from "../utils/sanitize";
 
 describe("stripHtml", () => {
 	it("strips basic tags", () => {

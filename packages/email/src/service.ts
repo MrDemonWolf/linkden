@@ -1,5 +1,24 @@
 export interface EmailService {
-	send(options: { to: string; subject: string; html: string }): Promise<void>;
+	send(options: {
+		to: string;
+		subject: string;
+		html: string;
+		text: string;
+		/** Who a mail app's own Reply writes to. Without it, the sender address. */
+		replyTo?: string;
+	}): Promise<void>;
+}
+
+/**
+ * Someone else's text as one plain line, for subjects, headings and sentences: line
+ * breaks and other control characters become spaces, and the marks that reverse the
+ * reading direction go, so a name can't add a header or disguise the words after it.
+ */
+export function singleLine(value: string): string {
+	return value
+		.replace(/[\u202A-\u202E\u2066-\u2069]/g, "")
+		.replace(/[\p{Cc}\s]+/gu, " ")
+		.trim();
 }
 
 /** A stalled Resend call must not hold a visitor's request (or an auth email) open. */
@@ -32,9 +51,17 @@ async function resendErrorReason(response: Response): Promise<string> {
 	return response.statusText || "no reason given";
 }
 
+/**
+ * Callers log the reason and keep it in the audit log, and Resend may repeat the
+ * recipient's or the visitor's address in it, so every address is cut out here.
+ */
+function sendError(prefix: string, reason: string): Error {
+	return new Error(`${prefix}: ${reason.replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+/g, "[address]")}`);
+}
+
 export function createResendEmailService(apiKey: string, from: string): EmailService {
 	return {
-		async send({ to, subject, html }) {
+		async send({ to, subject, html, text, replyTo }) {
 			let response: Response;
 			try {
 				response = await fetch("https://api.resend.com/emails", {
@@ -43,7 +70,14 @@ export function createResendEmailService(apiKey: string, from: string): EmailSer
 						"Content-Type": "application/json",
 						Authorization: `Bearer ${apiKey}`,
 					},
-					body: JSON.stringify({ from, to, subject, html }),
+					body: JSON.stringify({
+						from,
+						to,
+						reply_to: replyTo,
+						subject: singleLine(subject),
+						html,
+						text,
+					}),
 					signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
 				});
 			} catch (err) {
@@ -54,12 +88,12 @@ export function createResendEmailService(apiKey: string, from: string): EmailSer
 						: err instanceof Error
 							? err.message
 							: "network error";
-				throw new Error(`Failed to send email: ${reason}`);
+				throw sendError("Failed to send email", reason);
 			}
 			if (!response.ok) {
 				// The status and Resend's own reason, never the API key.
 				const reason = await resendErrorReason(response);
-				throw new Error(`Failed to send email (${response.status}): ${reason}`);
+				throw sendError(`Failed to send email (${response.status})`, reason);
 			}
 		},
 	};

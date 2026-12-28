@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { protectedProcedure, router } from "../index";
-import { APP_VERSION, compareSemver } from "../utils/version";
+import { APP_VERSION, compareSemver, isSemver } from "../utils/version";
 
 // ─── Version Router ────────────────────────────────────────────────────────
 // Admin-only update check against the latest GitHub release. Protected (the
@@ -8,7 +8,9 @@ import { APP_VERSION, compareSemver } from "../utils/version";
 // GitHub calls, burn the shared unauthenticated quota, or fingerprint the
 // running version. Results are memoized per isolate and the fetch is bounded.
 
-const RELEASES_URL = "https://api.github.com/repos/mrdemonwolf/LinkDen/releases/latest";
+const RELEASES_URL = "https://api.github.com/repos/MrDemonWolf/linkden/releases/latest";
+/** Only a link below this page is passed on; anything else becomes the latest release. */
+const RELEASE_PAGES = "https://github.com/MrDemonWolf/linkden/releases/";
 const FETCH_TIMEOUT_MS = 5_000;
 /** Successful answers are cached for hours — releases are rare. */
 const OK_TTL_MS = 6 * 60 * 60 * 1000;
@@ -20,7 +22,7 @@ const FORCE_FLOOR_MS = 60 * 1000;
 export interface UpdateCheck {
 	/** "unavailable" = the check itself failed; it says nothing about being up to date. */
 	status: "ok" | "unavailable";
-	/** Why the check failed: the HTTP status (e.g. "404") or "network". */
+	/** Why the check failed: the HTTP status (e.g. "404"), "malformed" or "network". */
 	reason: string | null;
 	current: string;
 	latest: string;
@@ -67,7 +69,8 @@ async function fetchUpdateCheck(): Promise<UpdateCheck> {
 			html_url?: unknown;
 			body?: unknown;
 		};
-		if (typeof data.tag_name !== "string") return unavailable("malformed");
+		if (typeof data.tag_name !== "string" || !isSemver(data.tag_name))
+			return unavailable("malformed");
 		const latest = data.tag_name.replace(/^v/, "");
 		return {
 			status: "ok",
@@ -75,7 +78,10 @@ async function fetchUpdateCheck(): Promise<UpdateCheck> {
 			current: APP_VERSION,
 			latest,
 			hasUpdate: compareSemver(latest, APP_VERSION) > 0,
-			releaseUrl: typeof data.html_url === "string" ? data.html_url : null,
+			releaseUrl:
+				typeof data.html_url === "string" && data.html_url.startsWith(RELEASE_PAGES)
+					? data.html_url
+					: `${RELEASE_PAGES}latest`,
 			changelog: typeof data.body === "string" ? data.body : null,
 		};
 	} catch {

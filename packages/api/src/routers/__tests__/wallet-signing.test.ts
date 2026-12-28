@@ -9,7 +9,7 @@ vi.mock("@linkden/db", async () => {
 });
 
 const { db } = await import("@linkden/db");
-const { siteSettings } = await import("@linkden/db/schema/index");
+const { siteSettings, user } = await import("@linkden/db/schema/index");
 const { appRouter } = await import("../index");
 const { eq } = await import("drizzle-orm");
 
@@ -47,11 +47,33 @@ describe("wallet.updateSigningKeys", () => {
 	it("rejects material the signer can never load instead of reporting green", async () => {
 		await expect(
 			admin.wallet.updateSigningKeys({ signerKey: btoa("not a key at all") }),
-		).rejects.toMatchObject({ code: "BAD_REQUEST" });
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message:
+				"The signing key can't be used. Use an RSA private key in PEM format, not a .p12 file.",
+		});
 		await expect(admin.wallet.updateSigningKeys({ signerCert: btoa(KEY) })).rejects.toMatchObject({
 			code: "BAD_REQUEST",
+			message: "The signing certificate can't be used. Use a .pem, .cer or .crt certificate.",
+		});
+		await expect(admin.wallet.updateSigningKeys({ wwdrCert: btoa(KEY) })).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: "The Apple WWDR certificate can't be used. Use a .pem, .cer or .crt certificate.",
 		});
 		expect(await stored("wallet_signer_key")).toBeUndefined();
+	});
+
+	it("refuses a certificate together with its key, and stores neither", async () => {
+		for (const signerCert of [`${CERT}\n${KEY}`, btoa(`${KEY}\n${CERT}`)]) {
+			await expect(
+				admin.wallet.updateSigningKeys({ signerCert, teamId: "ABCDE12345" }),
+			).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: "That text holds more than one certificate or key. Add one to each field.",
+			});
+		}
+		expect(await stored("wallet_signer_cert")).toBeUndefined();
+		expect(await stored("wallet_team_id")).toBeUndefined();
 	});
 
 	it("allows clearing a stored value with an empty string", async () => {
@@ -83,6 +105,68 @@ describe("wallet.getSigningStatus", () => {
 		expect(status.signerCert).toBe(true);
 		expect(status.signerKey).toBe(true);
 		expect(status.wwdrCert).toBe(false);
+	});
+
+	it("reports an item the signer refuses, with its reason, as not usable", async () => {
+		env.WALLET_SIGNER_CERT = CERT;
+		env.WALLET_SIGNER_KEY = "shadowed by the saved key";
+		env.WALLET_TEAM_ID = "ABCDE12345";
+		await db.insert(siteSettings).values([
+			{ key: "wallet_signer_key", value: KEY },
+			{ key: "wallet_wwdr_cert", value: "garbage" },
+			{ key: "wallet_pass_type_id", value: "pass.com.example.card" },
+		]);
+		const checkWalletSigning = vi.fn(() => ({
+			signerKey: "otherCertificate",
+			teamId: "otherTeam",
+			passTypeId: "otherPassType",
+		}));
+		const status = await appRouter
+			.createCaller({
+				session: { user: { id: "u1" } },
+				headers: new Headers(),
+				checkWalletSigning,
+			} as never)
+			.wallet.getSigningStatus();
+
+		expect(checkWalletSigning).toHaveBeenCalledWith({
+			signerCertPem: CERT,
+			signerKeyPem: KEY,
+			wwdrCertPem: "garbage",
+			teamIdentifier: "ABCDE12345",
+			passTypeIdentifier: "pass.com.example.card",
+		});
+		expect(status).toMatchObject({
+			signerCert: true,
+			signerKey: false,
+			wwdrCert: false,
+			teamId: false,
+			passTypeId: false,
+		});
+		// The signer's reasons, plus the format check's for the item it had none for.
+		expect(status.problem).toEqual({
+			signerKey: "otherCertificate",
+			wwdrCert: "unreadable",
+			teamId: "otherTeam",
+			passTypeId: "otherPassType",
+		});
+		expect(JSON.stringify(status)).not.toMatch(/BEGIN|garbage/);
+	});
+
+	it("works without the signer check", async () => {
+		env.WALLET_SIGNER_CERT = CERT;
+		env.WALLET_SIGNER_KEY = "garbage";
+		env.WALLET_TEAM_ID = "ABCDE12345";
+		const status = await admin.wallet.getSigningStatus();
+		expect(status).toMatchObject({
+			signerCert: true,
+			signerKey: false,
+			wwdrCert: false,
+			teamId: true,
+			passTypeId: false,
+		});
+		// A missing item has no problem: its source says "missing".
+		expect(status.problem).toEqual({ signerKey: "unreadable" });
 	});
 });
 
@@ -120,5 +204,65 @@ describe("wallet.updateConfig fields", () => {
 		});
 		// Nothing from the rejected save was written.
 		expect(await stored("wallet_organization_name")).toBeUndefined();
+	});
+});
+
+describe("wallet.getSigningKeys", () => {
+	beforeEach(async () => {
+		await db.delete(siteSettings);
+	});
+
+	it("reports which files are saved and never returns them", async () => {
+		expect(await admin.wallet.getSigningKeys()).toEqual({
+			hasSignerCert: false,
+			hasSignerKey: false,
+			hasWwdrCert: false,
+			teamId: "",
+			passTypeId: "",
+		});
+		await admin.wallet.updateSigningKeys({
+			signerCert: CERT,
+			signerKey: KEY,
+			wwdrCert: CERT,
+			teamId: "ABCDE12345",
+			passTypeId: "pass.com.example.card",
+		});
+		const keys = await admin.wallet.getSigningKeys();
+		expect(keys).toEqual({
+			hasSignerCert: true,
+			hasSignerKey: true,
+			hasWwdrCert: true,
+			teamId: "ABCDE12345",
+			passTypeId: "pass.com.example.card",
+		});
+		expect(JSON.stringify(keys)).not.toMatch(/BEGIN|MIIEvQIBADANBgkqhkiG9w0B/);
+	});
+});
+
+describe("wallet.generatePreview", () => {
+	beforeEach(async () => {
+		await db.delete(siteSettings);
+		await db.delete(user);
+		await db.insert(user).values({ id: "u1", name: "Ada", email: "ada@example.com" });
+	});
+
+	it("falls back to the profile and default colors", async () => {
+		const preview = await admin.wallet.generatePreview();
+		expect(preview.primaryFields.map((f) => f.value)).toEqual(["Ada"]);
+		expect(preview.secondaryFields.map((f) => f.value)).toEqual(["ada@example.com"]);
+		expect(preview.backgroundColor).toBe("#091533");
+		expect(preview.showQrCode).toBe(true);
+	});
+
+	it("follows the saved toggles and color", async () => {
+		await db.insert(siteSettings).values([
+			{ key: "wallet_show_name", value: "false" },
+			{ key: "wallet_show_qr_code", value: "false" },
+			{ key: "wallet_background_color", value: "#112233" },
+		]);
+		const preview = await admin.wallet.generatePreview();
+		expect(preview.primaryFields).toEqual([]);
+		expect(preview.showQrCode).toBe(false);
+		expect(preview.backgroundColor).toBe("#112233");
 	});
 });

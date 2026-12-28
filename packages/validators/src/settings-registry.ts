@@ -7,7 +7,11 @@
 // own drifting copies.
 
 import type { z } from "zod";
+import { ACTIVE_CAPTCHA_PROVIDERS } from "./captcha-origins";
 import { consentCategoriesSchema } from "./consent-schema";
+import { withoutLogin } from "./primitives";
+import { SITE_LANGUAGE_PATTERN } from "./public-settings";
+import { publicThemeSchema } from "./public-theme";
 import { vcardDataSchema } from "./vcard";
 import {
 	isCertificateMaterial,
@@ -118,7 +122,7 @@ export const BANNER_PRESET_IDS = [
 ] as const;
 
 /** Mirrors `OG_TEMPLATES[].id` in apps/web/src/lib/og-templates.ts. */
-export const OG_TEMPLATE_IDS = ["minimal", "gradient", "bold", "profile"] as const;
+export const OG_TEMPLATE_IDS = ["minimal", "gradient", "bold", "profile", "doorway"] as const;
 
 export const SOCIAL_ICON_SHAPES = ["circle", "rounded-square"] as const;
 export const PAGE_LAYOUTS = ["split", "stacked"] as const;
@@ -129,7 +133,7 @@ export const BANNER_MODES = ["preset", "custom"] as const;
 export const LEGAL_DOC_MODES = ["url", "text"] as const;
 export const LOGIN_BG_MODES = ["default", "preset", "custom"] as const;
 /** Allowed CAPTCHA providers (empty string = unset). */
-export const CAPTCHA_PROVIDERS = ["none", "turnstile", "recaptcha", "hcaptcha"] as const;
+export const CAPTCHA_PROVIDERS = ["none", ...ACTIVE_CAPTCHA_PROVIDERS] as const;
 export const EMAIL_PROVIDERS = [
 	"resend",
 	"sendgrid",
@@ -140,12 +144,6 @@ export const EMAIL_PROVIDERS = [
 ] as const;
 export const CONTACT_DELIVERY_MODES = ["email", "database", "both"] as const;
 
-/**
- * BCP-47 language tag shape for `site_language` (e.g. "en", "pt-BR",
- * "zh-Hant-TW"). Mirrored by LANG_TAG in apps/web public-page.tsx, which can't
- * import this zod-bearing module into the public bundle.
- */
-export const SITE_LANGUAGE_PATTERN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
 /** True when `value` is JSON that `schema` accepts. */
 const jsonMatching =
 	(schema: z.ZodType) =>
@@ -181,8 +179,12 @@ export const SETTING_REGISTRY: Record<string, SettingMeta> = {
 	// Appearance
 	page_layout: enumOf(PAGE_LAYOUTS),
 	theme_preset: enumOf(THEME_PRESET_NAMES),
-	/** LinkStack-import theme JSON; parsed leniently by public.getProfile. */
-	theme: { kind: "opaque", maxLength: 2_000 },
+	/** An old theme value as JSON; no screen writes it. Empty = none. */
+	theme: {
+		kind: "opaque",
+		maxLength: 2_000,
+		validate: (v) => v === "" || jsonMatching(publicThemeSchema)(v),
+	},
 	custom_primary: { kind: "color" },
 	custom_secondary: { kind: "color" },
 	custom_accent: { kind: "color" },
@@ -354,6 +356,16 @@ export const SECRET_SETTING_KEYS = new Set<string>(
 export function getSettingMeta(key: string): SettingMeta | undefined {
 	// Own keys only: "constructor" / "__proto__" / "toString" are not settings.
 	return Object.hasOwn(SETTING_REGISTRY, key) ? SETTING_REGISTRY[key] : undefined;
+}
+
+/** Settings as visitors may get them: a web address saved before the rule can hold a password. */
+export function withoutSettingLogins(settings: Record<string, string>): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(settings).map(([key, value]) => [
+			key,
+			getSettingMeta(key)?.kind === "url" ? withoutLogin(value) : value,
+		]),
+	);
 }
 
 export function isSecretKey(key: string): boolean {

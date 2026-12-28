@@ -46,6 +46,14 @@ describe("verifyCaptcha", () => {
 		expect(calls).toHaveLength(0);
 	});
 
+	it("rejects an empty expected hostname as misconfigured without calling the provider", async () => {
+		const { fn, calls } = fakeFetch(turnstileOk);
+		await expect(verifyCaptcha({ ...base, expectedHostname: "", fetchImpl: fn })).rejects.toThrow(
+			/misconfigured/,
+		);
+		expect(calls).toHaveLength(0);
+	});
+
 	it("rejects a missing token", async () => {
 		const { fn } = fakeFetch(turnstileOk);
 		await expect(verifyCaptcha({ ...base, token: undefined, fetchImpl: fn })).rejects.toThrow(

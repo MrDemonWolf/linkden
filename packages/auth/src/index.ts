@@ -24,7 +24,7 @@ async function getEmailTransport() {
 // Single Resend path (via packages/email) for every auth email. With no usable
 // transport it only logs: reset and magic link must answer the same either way
 // (the change-email flow checks isEmailConfigured up front instead).
-async function sendAuthEmail({ to, subject, html }: AuthEmail): Promise<void> {
+async function sendAuthEmail({ to, subject, html, text }: AuthEmail): Promise<void> {
 	const transport = await getEmailTransport();
 	if (!transport) {
 		console.error(
@@ -32,7 +32,12 @@ async function sendAuthEmail({ to, subject, html }: AuthEmail): Promise<void> {
 		);
 		return;
 	}
-	await createResendEmailService(transport.apiKey, transport.from).send({ to, subject, html });
+	await createResendEmailService(transport.apiKey, transport.from).send({
+		to,
+		subject,
+		html,
+		text,
+	});
 }
 
 async function isEmailConfigured(): Promise<boolean> {

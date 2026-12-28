@@ -1,7 +1,6 @@
 import { socialBrandMap } from "@linkden/ui/social-brands";
 import { describe, expect, it } from "vitest";
 import {
-	isLinkStackExport,
 	mapButtonIdToIcon,
 	mapThemeToPreset,
 	transformLinkStackData,
@@ -48,6 +47,16 @@ describe("transformLinkStackData", () => {
 			["https://a.example", 5],
 			["https://b.example", 6],
 		]);
+	});
+
+	it("strips HTML from titles and names one that strips to nothing", () => {
+		const { blocks } = transformLinkStackData({
+			links: [
+				{ link: "https://a.example", title: "<b>Shop</b>" },
+				{ link: "https://b.example", title: "<b></b>" },
+			],
+		});
+		expect(blocks.map((b) => b.title)).toEqual(["Shop", "Untitled"]);
 	});
 
 	it("drops links that are not http(s) URLs", () => {
@@ -112,13 +121,5 @@ describe("mapThemeToPreset", () => {
 		expect(mapThemeToPreset("constructor")).toBeNull();
 		expect(mapThemeToPreset(undefined)).toBeNull();
 		expect(mapThemeToPreset("dark")).toBe("dark");
-	});
-});
-
-describe("isLinkStackExport", () => {
-	it("requires a littlelink field and a links array", () => {
-		expect(isLinkStackExport({ littlelink_name: "x", links: [] })).toBe(true);
-		expect(isLinkStackExport({ links: [] })).toBe(false);
-		expect(isLinkStackExport(null)).toBe(false);
 	});
 });

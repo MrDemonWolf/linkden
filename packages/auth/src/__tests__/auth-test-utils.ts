@@ -19,7 +19,8 @@ export function makeAuth(
 	{
 		baseURL = "http://localhost:3000",
 		emailConfigured = true,
-	}: { baseURL?: string; emailConfigured?: boolean } = {},
+		sendError,
+	}: { baseURL?: string; emailConfigured?: boolean; sendError?: Error } = {},
 ) {
 	const sent: AuthEmail[] = [];
 	const auth = betterAuth(
@@ -30,6 +31,7 @@ export function makeAuth(
 			trustedOrigins: [baseURL],
 			// Mirrors index.ts: with no mailer configured, sends are dropped silently.
 			sendEmail: async (email) => {
+				if (sendError) throw sendError;
 				if (emailConfigured) sent.push(email);
 			},
 			isEmailConfigured: async () => emailConfigured,

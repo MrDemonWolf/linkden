@@ -16,7 +16,9 @@ export const CONSENT_CATEGORY_KEYS = ["analytics", "marketing", "functional"] as
 export const DEFAULT_CONSENT_CATEGORIES: ConsentCategoriesConfig = {
 	analytics: true,
 	marketing: false,
-	functional: false,
+	// Embedded media, the one category the banner still asks about: off, Accept
+	// would grant nothing.
+	functional: true,
 };
 
 /**

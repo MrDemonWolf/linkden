@@ -5,9 +5,11 @@ import {
 	completePublicationStatements,
 	currentPublicationStatement,
 	failPublicationStatement,
+	PUBLICATION_CONTENT_FAILURES,
 	type PublicationStatement,
 } from "@linkden/db/publication";
 import {
+	PUBLICATION_DAILY_LIMIT,
 	PUBLICATION_MIN_INTERVAL_MS,
 	PUBLICATION_QUEUE_TIMEOUT_MS,
 	PUBLICATION_SCHEDULE_INTERVAL_MS,
@@ -30,6 +32,7 @@ vi.mock("@linkden/db", async () => {
 
 const { db } = await import("@linkden/db");
 const {
+	auditLog,
 	block,
 	contactSubmission,
 	publicationRevision,
@@ -241,6 +244,215 @@ describe("immutable approved schedule dispatch", () => {
 		}
 	});
 
+	it("offers a manual publish when a scheduled block has come due", async () => {
+		const due = new Date(instant.getTime() + 600_000);
+		await db.insert(block).values({
+			id: "future",
+			type: "text",
+			position: 1,
+			scheduledStart: due,
+			config: '{"body":"Future"}',
+		});
+		const manual = await requestPublication(config, dispatch, instant);
+		await execute(claimPublicationStatement(claim(manual.revision)));
+		await complete(manual.revision, "runner-1", instant.getTime() + 1);
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			vi.setSystemTime(due.getTime() - 60_000);
+			expect(await admin.status()).toMatchObject({
+				hasUnpublishedChanges: false,
+				scheduler: { overdue: false },
+			});
+			vi.setSystemTime(due.getTime() + 60_000);
+			const status = await admin.status();
+			expect(status).toMatchObject({
+				hasUnpublishedChanges: true,
+				available: true,
+				scheduler: { overdue: true },
+			});
+			const result = await admin.request({
+				expectedSourceDigest: status.sourceDigest!,
+				expectedApprovalDigest: status.approvalDigest!,
+			});
+			expect(result.deduplicated).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("reports nothing overdue after the content and its schedule were deleted", async () => {
+		const due = new Date(instant.getTime() + 300_000);
+		await db.insert(block).values({
+			id: "future",
+			type: "text",
+			position: 1,
+			scheduledStart: due,
+			config: '{"body":"Future"}',
+		});
+		const manual = await requestPublication(config, dispatch, instant);
+		await execute(claimPublicationStatement(claim(manual.revision)));
+		await complete(manual.revision, "runner-1", instant.getTime() + 1);
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			vi.setSystemTime(due);
+			expect((await admin.status()).scheduler.overdue).toBe(true);
+			const { dangerRouter } = await import("../danger");
+			await dangerRouter.createCaller(adminContext).deleteAllContent();
+			expect(await admin.status()).toMatchObject({
+				liveVerified: true,
+				nextVisibilityBoundary: null,
+				scheduler: { approvalAvailable: false, overdue: false },
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("does not bring a deleted schedule back as overdue when new content is published", async () => {
+		const due = new Date(instant.getTime() + 300_000);
+		await db.insert(block).values({
+			id: "future",
+			type: "text",
+			position: 1,
+			scheduledStart: due,
+			config: '{"body":"Future"}',
+		});
+		const first = await requestPublication(config, dispatch, instant);
+		await execute(claimPublicationStatement(claim(first.revision)));
+		await complete(first.revision, "runner-1", instant.getTime() + 1);
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			vi.setSystemTime(instant.getTime() + 2 * PUBLICATION_MIN_INTERVAL_MS);
+			const { dangerRouter } = await import("../danger");
+			await dangerRouter.createCaller(adminContext).deleteAllContent();
+			await db
+				.insert(block)
+				.values({ id: "new", type: "text", position: 0, config: '{"body":"New"}' });
+			const next = await admin.request();
+			vi.setSystemTime(due);
+			const expectNotOverdue = async (status: "draft" | "publishing" | "failed") => {
+				const result = await admin.status();
+				expect(result.current).toMatchObject({ revision: next.revision, status });
+				// The old version is still live and still carries the deleted schedule's time.
+				expect(result.lastGood).toMatchObject({
+					revision: first.revision,
+					nextVisibilityBoundary: due,
+				});
+				expect(result.scheduler.overdue, status).toBe(false);
+			};
+			await expectNotOverdue("draft");
+			await execute(claimPublicationStatement(claim(next.revision, "runner-2", due.getTime())));
+			await expectNotOverdue("publishing");
+			await execute(
+				failPublicationStatement({
+					revision: next.revision,
+					runnerId: "runner-2",
+					code: "verification_failed",
+					now: due.getTime() + 1,
+				}),
+			);
+			await expectNotOverdue("failed");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	for (const action of ["deleteAllContent", "resetEverything"] as const) {
+		it(`a scheduled publish that is already running stores nothing: ${action}`, async () => {
+			const due = new Date(instant.getTime() + 300_000);
+			await db.insert(block).values({
+				id: "future",
+				type: "text",
+				position: 1,
+				scheduledStart: due,
+				config: '{"body":"DELETED_FUTURE"}',
+			});
+			const manual = await requestPublication(config, dispatch, instant);
+			await execute(claimPublicationStatement(claim(manual.revision)));
+			await complete(manual.revision, "runner-1", instant.getTime() + 1);
+			dispatch.mockClear();
+			const { dangerRouter } = await import("../danger");
+			const danger = dangerRouter.createCaller(adminContext);
+			// The first digest is computed after the approval is read and before anything is stored.
+			const digest = crypto.subtle.digest.bind(crypto.subtle);
+			const paused = vi
+				.spyOn(crypto.subtle, "digest")
+				.mockImplementationOnce(async (...args: Parameters<typeof digest>) => {
+					await danger[action]();
+					return digest(...args);
+				});
+			expect(
+				await runScheduledPublication({ ...config, schedulerEnabled: true }, dispatch, due),
+			).toEqual({ status: "superseded" });
+			expect(paused).toHaveBeenCalled();
+			expect(await db.select().from(block)).toHaveLength(0);
+			expect(dispatch).not.toHaveBeenCalled();
+			const rows = await db.select().from(publicationRevision);
+			const states = await db.select().from(publicationState);
+			if (action === "resetEverything") {
+				expect(rows).toEqual([]);
+				expect(states).toEqual([]);
+				return;
+			}
+			expect(rows.map((row) => [row.revision, row.requestKind])).toEqual([
+				[manual.revision, "manual"],
+			]);
+			expect(states[0]).toMatchObject({
+				approvalRevision: null,
+				currentRevision: null,
+				scheduleFailureCode: null,
+			});
+		});
+	}
+
+	it("refuses a scheduled version whose generation is old, even with the current approval", async () => {
+		const due = new Date(instant.getTime() + 300_000);
+		await db.insert(block).values({
+			id: "future",
+			type: "text",
+			position: 1,
+			scheduledStart: due,
+			config: '{"body":"Approved future"}',
+		});
+		const manual = await requestPublication(config, dispatch, instant);
+		await execute(claimPublicationStatement(claim(manual.revision)));
+		await complete(manual.revision, "runner-1", instant.getTime() + 1);
+		const [approval] = await db.select().from(publicationRevision);
+		const [state] = await db.select().from(publicationState);
+		const snapshot = snapshotFromApprovedSource(
+			JSON.parse(approval!.approvedSourceJson!),
+			"old-generation",
+			due.toISOString(),
+		);
+		const scheduled = {
+			revision: snapshot.revision,
+			sourceDigest: await publicationSourceDigest(snapshot, {
+				targetId: config.targetId,
+				rendererSourceId: config.rendererSourceId,
+			}),
+			targetId: config.targetId,
+			rendererSourceId: config.rendererSourceId,
+			publicOrigin: config.publicOrigin,
+			snapshotJson: JSON.stringify(snapshot),
+			approvedSourceDigest: approval!.approvedSourceDigest,
+			approvalRevision: manual.revision,
+			requestKind: "scheduled" as const,
+			createdAt: due,
+		};
+		await expect(
+			db
+				.insert(publicationRevision)
+				.values({ ...scheduled, parentGeneration: state!.generation - 1 }),
+		).rejects.toMatchObject({
+			cause: { message: expect.stringContaining("publication_approval_superseded") },
+		});
+		// The same row with the right generation is stored, so only the generation was wrong.
+		await db
+			.insert(publicationRevision)
+			.values({ ...scheduled, parentGeneration: state!.generation });
+		expect((await db.select().from(publicationState))[0]?.currentRevision).toBe(snapshot.revision);
+	});
+
 	it("does not silently bypass the daily publication cap at a due boundary", async () => {
 		const due = new Date(instant.getTime() + 300_000);
 		await db.insert(block).values({
@@ -430,6 +642,7 @@ function claim(revision: string, runnerId = "runner-1", now = instant.getTime())
 
 beforeEach(async () => {
 	for (const table of [
+		auditLog,
 		publicationState,
 		publicationRevision,
 		block,
@@ -470,6 +683,42 @@ describe("protected publication requests", () => {
 		expect(dispatch).not.toHaveBeenCalled();
 	});
 
+	it("returns the mode in every branch, and direct only when that is certain", async () => {
+		const modeOf = async (configuration: object, run: typeof dispatch | undefined = dispatch) => {
+			const router = createPublicationRouter({
+				configuration: () => configuration as never,
+				dispatch: run,
+			});
+			return router.createCaller(adminContext).status();
+		};
+		const off = { enabled: false, unavailableReason: "Off" };
+		expect(await modeOf({ ...off, mode: "direct" })).toMatchObject({ mode: "direct" });
+		expect(await modeOf({ ...off, mode: "static" })).toMatchObject({ mode: "static" });
+		// Unknown configuration: no mode, a mode from the future, an invalid target, no runner.
+		expect(await modeOf(off)).toMatchObject({ mode: "static" });
+		expect(await modeOf({ ...off, mode: "later" })).toMatchObject({ mode: "static" });
+		expect(await createPublicationRouter().createCaller(adminContext).status()).toMatchObject({
+			mode: "static",
+		});
+		const incomplete = {
+			mode: "static",
+			available: false,
+			unavailableReason:
+				"Publishing is on, but some server settings are missing. See the hosting guide.",
+		};
+		expect(await modeOf({ ...config, publicOrigin: "invalid" })).toMatchObject(incomplete);
+		const noRunner = createPublicationRouter({ configuration: () => config });
+		expect(await noRunner.createCaller(adminContext).status()).toMatchObject(incomplete);
+		// Enabled: ready to publish, blocked by content, then without its tables.
+		expect(await modeOf(config)).toMatchObject({ mode: "static", available: true });
+		await db.insert(siteSettings).values({ key: "custom_css", value: "a{}" });
+		expect(await modeOf(config)).toMatchObject({ mode: "static", contentBlocked: true });
+		vi.spyOn(db, "select").mockImplementation(() => {
+			throw new Error("no such table: publication_state");
+		});
+		expect(await modeOf(config)).toMatchObject({ mode: "static", available: false });
+	});
+
 	it("reports missing enabled storage as setup unavailable and refuses to enqueue", async () => {
 		vi.spyOn(db, "select").mockImplementation(() => {
 			throw new Error("no such table: publication_state");
@@ -486,7 +735,7 @@ describe("protected publication requests", () => {
 		expect(dispatch).not.toHaveBeenCalled();
 	});
 
-	it("keeps live tied-position blocks and added-order social links in the same order", async () => {
+	it("publishes the blocks, links and photo the live page shows", async () => {
 		await db.insert(block).values([
 			{
 				id: "new-a",
@@ -506,7 +755,15 @@ describe("protected publication requests", () => {
 		await db.insert(socialNetwork).values([
 			{ slug: "github", url: "https://github.com/ada", addedAt: new Date("2026-11-02") },
 			{ slug: "youtube", url: "https://youtube.com/@ada", addedAt: new Date("2026-11-01") },
+			{
+				slug: "x",
+				url: "https://x.com/ada",
+				isActive: false,
+				addedAt: new Date("2026-11-03"),
+			},
 		]);
+		const photo = "https://example.com/ada.png";
+		await db.insert(siteSettings).values({ key: "avatar_url", value: photo });
 		const { publicRouter } = await import("../public");
 		const live = await publicRouter
 			.createCaller({ session: null, headers: new Headers() })
@@ -516,9 +773,29 @@ describe("protected publication requests", () => {
 		expect(snapshot.blocks.map((row: { id: string }) => row.id)).toEqual(
 			live.blocks.map((row) => row.id),
 		);
-		expect(snapshot.socialNetworks.map((row: { slug: string }) => row.slug)).toEqual(
-			live.socialNetworks.map((row) => row.slug),
+		// X is switched off, so neither shows it.
+		expect(live.socialNetworks.map((row) => row.slug)).toEqual(["youtube", "github"]);
+		expect(snapshot.socialNetworks.map((row: { slug: string }) => row.slug)).toEqual([
+			"youtube",
+			"github",
+		]);
+		expect(live.profile?.image).toBe(photo);
+		expect(snapshot.profile.image).toBe(photo);
+	});
+
+	it("publishes a setting's address without the password it was saved with", async () => {
+		await db.insert(siteSettings).values(
+			["avatar_url", "branding_pp_url", "branding_link", "seo_og_image"].map((key) => ({
+				key,
+				value: "https://ada:secret@example.com/x",
+			})),
 		);
+		await requestPublication(config, dispatch, instant);
+		const [stored] = await db.select().from(publicationRevision);
+		expect(JSON.stringify(stored)).not.toContain("secret");
+		const snapshot = JSON.parse(stored!.snapshotJson);
+		expect(snapshot.profile.image).toBe("https://example.com/x");
+		expect(snapshot.settings.branding_pp_url).toBe("https://example.com/x");
 	});
 
 	it("freezes public allowlisted content without auth, inbox, future blocks or saved alternatives", async () => {
@@ -591,6 +868,7 @@ describe("protected publication requests", () => {
 
 	it("deduplicates identical source and private edits without spending another request or dispatch", async () => {
 		const first = await requestPublication(config, dispatch, instant);
+		const [stored] = await db.select().from(publicationState);
 		await db.insert(siteSettings).values({ key: "email_api_key", value: "PRIVATE_CHANGED" });
 		await db.insert(block).values({
 			id: "future",
@@ -605,8 +883,225 @@ describe("protected publication requests", () => {
 		expect(dispatch).toHaveBeenCalledTimes(1);
 		expect((await db.select().from(publicationState))[0]).toMatchObject({
 			requestsToday: 1,
-			generation: 1,
+			generation: stored?.generation,
 			nextVisibilityBoundary: null,
+		});
+	});
+
+	it("stores a first request whole and counts it once", async () => {
+		const future = new Date(instant.getTime() + 600_000);
+		await db.insert(block).values({
+			id: "future",
+			type: "text",
+			position: 1,
+			scheduledStart: future,
+			config: '{"body":"Later"}',
+		});
+		const first = await requestPublication(config, dispatch, instant);
+		const [state] = await db.select().from(publicationState);
+		expect(state).toMatchObject({
+			requestsToday: 1,
+			requestDay: "2026-11-06",
+			currentRevision: first.revision,
+			approvalRevision: first.revision,
+		});
+		expect(Number.isSafeInteger(state?.generation)).toBe(true);
+		const [row] = await db.select().from(publicationRevision);
+		expect(row).toMatchObject({
+			revision: first.revision,
+			status: "draft",
+			requestKind: "manual",
+			createdAt: instant,
+			nextVisibilityBoundary: future,
+			startedAt: null,
+			finishedAt: null,
+			artifactDigest: null,
+			failureCode: null,
+		});
+		expect(JSON.parse(row!.approvedSourceJson!).blocks).toHaveLength(2);
+	});
+
+	describe("when the content goes away while a request is running", () => {
+		/** Runs `action` after the page was copied and before the copy is stored. */
+		function betweenCopyAndStore(action: () => Promise<unknown>) {
+			const batch = db.batch.bind(db);
+			vi.spyOn(db, "batch").mockImplementationOnce((async (queries: never) => {
+				const copied = await batch(queries);
+				await action();
+				return copied;
+			}) as never);
+		}
+		const danger = async () =>
+			(await import("../danger")).dangerRouter.createCaller(adminContext) as {
+				deleteAllContent: () => Promise<unknown>;
+				resetEverything: () => Promise<unknown>;
+			};
+		const later = new Date(instant.getTime() + 60_000);
+		async function publishFirst() {
+			const first = await requestPublication(config, dispatch, instant);
+			await execute(claimPublicationStatement(claim(first.revision)));
+			await complete(first.revision, "runner-1", instant.getTime());
+			await db.update(block).set({ config: '{"body":"SLOW_REQUEST"}' });
+			dispatch.mockClear();
+		}
+		/** No copy of the content, no approval to schedule from, and no run. */
+		async function expectNothingLeft() {
+			const copies = JSON.stringify(await db.select().from(publicationRevision));
+			expect(copies).not.toContain("SLOW_REQUEST");
+			const [state] = await db.select().from(publicationState);
+			expect(state?.currentRevision ?? null).toBeNull();
+			expect(state?.approvalRevision ?? null).toBeNull();
+			expect(dispatch).not.toHaveBeenCalled();
+		}
+
+		for (const published of [false, true]) {
+			for (const action of ["deleteAllContent", "resetEverything"] as const) {
+				it(`stores and starts nothing: ${action}, ${published ? "published" : "never published"}`, async () => {
+					if (published) await publishFirst();
+					else await db.update(block).set({ config: '{"body":"SLOW_REQUEST"}' });
+					const router = await danger();
+					betweenCopyAndStore(() => router[action]());
+					await expect(requestPublication(config, dispatch, later)).rejects.toMatchObject({
+						code: "CONFLICT",
+						message: "The publishing status changed. Check it, then try again.",
+					});
+					await expectNothingLeft();
+				});
+			}
+		}
+
+		it("refuses a request that was signed in before a reset and reads the new site", async () => {
+			await (await danger()).resetEverything();
+			await db.insert(user).values({ id: "new", name: "Grace", email: "new@example.com" });
+			await db
+				.insert(block)
+				.values({ id: "new", type: "text", position: 0, config: '{"body":"New site"}' });
+			await expect(admin.request()).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "The publishing status changed. Check it, then try again.",
+			});
+			expect(await db.select().from(publicationRevision)).toEqual([]);
+			expect(dispatch).not.toHaveBeenCalled();
+			const newOwner = createPublicationRouter({
+				configuration: () => config,
+				dispatch,
+			}).createCaller({ session: { user: { id: "new" } }, headers: new Headers() } as never);
+			expect(await newOwner.request()).toMatchObject({ deduplicated: false, dispatched: true });
+		});
+
+		it("refuses an old request even if the new site has the same generation", async () => {
+			await db.insert(publicationState).values({ id: "site", requestDay: "1970-01-01" });
+			const router = await danger();
+			const swapped = vi.fn(async () => {
+				const [old] = await db.select().from(publicationState);
+				await router.resetEverything();
+				await db.insert(user).values({ id: "new", name: "Grace", email: "new@example.com" });
+				await db
+					.insert(publicationState)
+					.values({ id: "site", requestDay: "1970-01-01", generation: old!.generation });
+			});
+			betweenCopyAndStore(swapped);
+			await expect(admin.request()).rejects.toMatchObject({ code: "CONFLICT" });
+			expect(swapped).toHaveBeenCalledOnce();
+			expect(await db.select().from(publicationRevision)).toEqual([]);
+			expect(dispatch).not.toHaveBeenCalled();
+		});
+
+		it("doesn't let a request from before a reset into the new site", async () => {
+			// Both sites have published once, so a fixed first generation would match here.
+			await publishFirst();
+			const router = await danger();
+			let next = "";
+			betweenCopyAndStore(async () => {
+				await router.resetEverything();
+				await db.insert(user).values({ id: "new", name: "Grace", email: "new@example.com" });
+				await db
+					.insert(block)
+					.values({ id: "new", type: "text", position: 0, config: '{"body":"New site"}' });
+				// The new site's own first request puts a fresh state row in place.
+				next = (await requestPublication(config, dispatch, instant)).revision;
+			});
+			await expect(requestPublication(config, dispatch, later)).rejects.toMatchObject({
+				code: "CONFLICT",
+			});
+			const rows = await db.select().from(publicationRevision);
+			expect(rows.map((row) => row.revision)).toEqual([next]);
+			expect(JSON.stringify(rows)).not.toContain("SLOW_REQUEST");
+			expect((await db.select().from(publicationState))[0]?.currentRevision).toBe(next);
+			expect(dispatch).toHaveBeenCalledTimes(1);
+		});
+
+		it("doesn't let a request from before a reset match a new, unpublished state row", async () => {
+			await db.update(block).set({ config: '{"body":"SLOW_REQUEST"}' });
+			const router = await danger();
+			betweenCopyAndStore(async () => {
+				await router.resetEverything();
+				await db.insert(user).values({ id: "new", name: "Grace", email: "new@example.com" });
+				// The new owner publishes, but the page can't be published yet: only the row is made.
+				await db.insert(siteSettings).values({ key: "custom_css", value: "a{}" });
+				await requestPublication(config, dispatch, instant).catch(() => {});
+			});
+			await expect(requestPublication(config, dispatch, later)).rejects.toMatchObject({
+				code: "CONFLICT",
+			});
+			expect(await db.select().from(publicationState)).toHaveLength(1);
+			await expectNothingLeft();
+		});
+
+		it("a reset doesn't let an old request into the new site", async () => {
+			await db.update(block).set({ config: '{"body":"OLD_PRIVATE"}' });
+			const router = await danger();
+			betweenCopyAndStore(async () => {
+				await router.resetEverything();
+				await db.insert(user).values({ id: "new", name: "Grace", email: "new@example.com" });
+				await db
+					.insert(block)
+					.values({ id: "new", type: "text", position: 0, config: '{"body":"New site"}' });
+				// The new page changed since it was reviewed, so this request leaves only its state row.
+				await expect(
+					requestPublication(config, dispatch, instant, "0".repeat(64)),
+				).rejects.toMatchObject({
+					code: "CONFLICT",
+					message: "Your page changed since you opened this. Check it, then publish again.",
+				});
+				expect(await db.select().from(publicationState)).toHaveLength(1);
+			});
+			await expect(requestPublication(config, dispatch, later)).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "The publishing status changed. Check it, then try again.",
+			});
+			expect(await db.select().from(publicationRevision)).toEqual([]);
+			const [waiting] = await db.select().from(publicationState);
+			expect(waiting).toMatchObject({ currentRevision: null, approvalRevision: null });
+			expect(dispatch).not.toHaveBeenCalled();
+
+			// The new site can still publish, and only its own page.
+			const normal = await requestPublication(config, dispatch, later);
+			expect(normal).toMatchObject({ deduplicated: false, dispatched: true });
+			expect(dispatch).toHaveBeenCalledTimes(1);
+			const rows = await db.select().from(publicationRevision);
+			expect(rows.map((row) => row.revision)).toEqual([normal.revision]);
+			expect(JSON.stringify(rows)).toContain("New site");
+			expect(JSON.stringify(rows)).not.toContain("OLD_PRIVATE");
+			expect((await db.select().from(publicationState))[0]).toMatchObject({
+				currentRevision: normal.revision,
+				requestsToday: 1,
+				generation: waiting!.generation + 1,
+			});
+		});
+	});
+
+	it("records the owner's request once, and not a repeat or an anonymous one", async () => {
+		await expect(anonymous.request()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+		const first = await admin.request();
+		expect(await admin.request()).toMatchObject({ deduplicated: true });
+		const audit = await db.select().from(auditLog);
+		expect(audit).toHaveLength(1);
+		expect(audit[0]).toMatchObject({
+			action: "publication.request",
+			resourceType: "publication",
+			resourceId: first.revision,
+			details: JSON.stringify({ targetId: config.targetId }),
 		});
 	});
 
@@ -623,6 +1118,12 @@ describe("protected publication requests", () => {
 	it("rejects stale review digests and bounds new-source requests to one per minute", async () => {
 		await expect(
 			requestPublication(config, dispatch, instant, "0".repeat(64)),
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "Your page changed since you opened this. Check it, then publish again.",
+		});
+		await expect(
+			requestPublication(config, dispatch, instant, undefined, "0".repeat(64)),
 		).rejects.toMatchObject({ code: "CONFLICT" });
 		expect(await db.select().from(publicationRevision)).toHaveLength(0);
 		await requestPublication(config, dispatch, instant);
@@ -633,7 +1134,10 @@ describe("protected publication requests", () => {
 				dispatch,
 				new Date(instant.getTime() + PUBLICATION_MIN_INTERVAL_MS - 1),
 			),
-		).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+		).rejects.toMatchObject({
+			code: "TOO_MANY_REQUESTS",
+			message: `LinkDen can publish once a minute, up to ${PUBLICATION_DAILY_LIMIT} times a day. Wait a minute, then try again. If it still can't publish, try again after midnight UTC.`,
+		});
 		expect(await db.select().from(publicationRevision)).toHaveLength(1);
 		await requestPublication(
 			config,
@@ -649,9 +1153,16 @@ describe("protected publication requests", () => {
 		await complete(first.revision, "runner-1", instant.getTime());
 		await db.update(block).set({ config: '{"body":"New public content"}' });
 		dispatch.mockRejectedValueOnce(new Error("PRIVATE_PROVIDER_TOKEN"));
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
 		await expect(
 			requestPublication(config, dispatch, new Date(instant.getTime() + 60_000)),
-		).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "Publishing may not have started. Check the status, then try again.",
+		});
+		expect(log).toHaveBeenCalledOnce();
+		expect(String(log.mock.calls[0]?.[0])).toContain('"stage":"dispatch"');
+		expect(JSON.stringify(log.mock.calls)).not.toContain("PRIVATE_PROVIDER_TOKEN");
 		const state = (await db.select().from(publicationState))[0];
 		expect(state?.lastGoodRevision).toBe(first.revision);
 		const failed = (
@@ -693,7 +1204,11 @@ describe("protected publication requests", () => {
 		await db.update(block).set({ config: '{"body":"Over retained limit"}' });
 		await expect(
 			requestPublication(config, dispatch, new Date(instant.getTime() + 5 * 86_400_000)),
-		).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+		).rejects.toMatchObject({
+			code: "PRECONDITION_FAILED",
+			message:
+				'LinkDen keeps up to 100 versions, and you\'ve reached that limit. Follow "Delete old versions" in the Cloudflare guide, then publish again.',
+		});
 		expect(await db.select().from(publicationRevision)).toHaveLength(100);
 		expect((await db.select().from(publicationState))[0]?.lastGoodRevision).toBe(first.revision);
 	});
@@ -712,6 +1227,138 @@ describe("protected publication requests", () => {
 		});
 		expect(await db.select().from(publicationRevision)).toHaveLength(0);
 		expect(dispatch).not.toHaveBeenCalled();
+	});
+});
+
+describe("content the static renderer refuses", () => {
+	const captcha = [
+		{ key: "contact_form_enabled", value: "true" },
+		{ key: "captcha_provider", value: "turnstile" },
+		{ key: "captcha_site_key", value: "site-key" },
+	];
+	const contactBlock = { id: "contact", type: "connect" as const, position: 1, config: "{}" };
+	async function expectRefused(message: string, configuration: typeof config = config) {
+		await expect(requestPublication(configuration, dispatch, instant)).rejects.toMatchObject({
+			code: "PRECONDITION_FAILED",
+			message: expect.stringContaining(message),
+		});
+		expect(await db.select().from(publicationRevision)).toHaveLength(0);
+		expect(dispatch).not.toHaveBeenCalled();
+	}
+
+	it("names an empty vCard block before queuing, and queues once it is filled, ended or off", async () => {
+		await db.insert(siteSettings).values({ key: "vcard_enabled", value: "true" });
+		await db.insert(block).values({
+			id: "card",
+			type: "vcard",
+			title: "Save me",
+			position: 1,
+			config: '{"nickname":"Only a nickname"}',
+		});
+		await expectRefused('The contact card "Save me" has no contact details.');
+		expect(await admin.status()).toMatchObject({
+			available: false,
+			contentBlocked: true,
+			unavailableReason: expect.stringContaining("has no contact details"),
+		});
+		// A future block would fail its own scheduled publication.
+		await db
+			.update(block)
+			.set({ scheduledStart: new Date(instant.getTime() + 86_400_000) })
+			.where(eq(block.id, "card"));
+		await expectRefused("has no contact details");
+		await db
+			.update(block)
+			.set({ scheduledStart: null, scheduledEnd: new Date(instant.getTime() - 1) })
+			.where(eq(block.id, "card"));
+		await requestPublication(config, dispatch, instant);
+		await db
+			.update(block)
+			.set({ scheduledEnd: null, config: '{"fullName":"Ada"}' })
+			.where(eq(block.id, "card"));
+		await requestPublication(config, dispatch, new Date(instant.getTime() + 60_000));
+		await db.update(block).set({ config: "{}" }).where(eq(block.id, "card"));
+		await db.update(siteSettings).set({ value: "false" });
+		await requestPublication(config, dispatch, new Date(instant.getTime() + 120_000));
+		expect(dispatch).toHaveBeenCalledTimes(3);
+	});
+
+	it("refuses custom CSS before queuing, and ignores a blank value", async () => {
+		await db.insert(siteSettings).values({ key: "custom_css", value: ".ld-page { opacity: 1; }" });
+		await expectRefused("Custom CSS can't be published yet.");
+		await db.update(siteSettings).set({ value: " \n" });
+		await requestPublication(config, dispatch, instant);
+		expect(dispatch).toHaveBeenCalledTimes(1);
+		expect(await admin.status()).not.toHaveProperty("contentBlocked");
+	});
+
+	it("gives one plain sentence for a saved value the renderer can't read", async () => {
+		await db.insert(siteSettings).values({ key: "page_layout", value: "sideways" });
+		const sentence = "Something on your page can't be published. Check your profile and blocks.";
+		await expectRefused(sentence);
+		expect(await admin.status()).toMatchObject({
+			contentBlocked: true,
+			unavailableReason: sentence,
+		});
+	});
+
+	it("keeps an active run visible when a later edit can't be published", async () => {
+		const first = await requestPublication(config, dispatch, instant);
+		await execute(claimPublicationStatement(claim(first.revision)));
+		await db.insert(siteSettings).values({ key: "custom_css", value: "a{}" });
+		expect(await admin.status()).toMatchObject({
+			available: false,
+			contentBlocked: true,
+			current: { revision: first.revision, status: "publishing" },
+		});
+		await db.update(publicationState).set({ recoveryRequired: true });
+		expect(await admin.status()).not.toHaveProperty("contentBlocked");
+	});
+
+	it.each(["captcha_provider", "captcha_site_key"])(
+		"refuses a visible contact form without %s",
+		async (missing) => {
+			await db.insert(siteSettings).values(captcha.filter((row) => row.key !== missing));
+			await db.insert(block).values(contactBlock);
+			await expectRefused(
+				"Your contact form needs a spam check before it can be published. Choose a service and enter both keys under Settings, Spam protection, or hide the form.",
+			);
+		},
+	);
+
+	it("refuses a visible contact form when the deployment has no public contact action", async () => {
+		await db.insert(siteSettings).values(captcha);
+		await db.insert(block).values(contactBlock);
+		await expectRefused("no public address", { ...config, contactActionMissing: true } as never);
+		await expect(requestPublication(config, dispatch, instant)).resolves.toMatchObject({
+			dispatched: true,
+		});
+	});
+
+	it("explains a content-caused build failure in the status, and keeps others generic", async () => {
+		const first = await requestPublication(config, dispatch, instant);
+		await execute(claimPublicationStatement(claim(first.revision)));
+		const fail = (code: Parameters<typeof failPublicationStatement>[0]["code"]) =>
+			failPublicationStatement({
+				revision: first.revision,
+				runnerId: "runner-1",
+				code,
+				now: instant.getTime() + 1,
+			});
+		expect(() => fail("PRIVATE_DIAGNOSTIC" as never)).toThrow("Unknown publication failure code");
+		await execute(fail("content_text_unsupported"));
+		expect(await admin.status()).toMatchObject({
+			status: "failed",
+			current: { failureCode: "content_text_unsupported" },
+			failureMessage: expect.stringContaining("some characters in your name"),
+		});
+		await db.update(publicationRevision).set({ failureCode: "build_failed" });
+		expect(await admin.status()).not.toHaveProperty("failureMessage");
+	});
+
+	it("uses the editor's names in every publish failure", () => {
+		for (const [code, text] of Object.entries(PUBLICATION_CONTENT_FAILURES))
+			expect(text, code).not.toMatch(/vCard|CAPTCHA|SEO|Integrations|\u203a/);
 	});
 });
 

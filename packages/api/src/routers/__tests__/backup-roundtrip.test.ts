@@ -1,3 +1,4 @@
+import { type SocialSlug, socialAddressProblem } from "@linkden/validators/social";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The backup router imports the D1 `db` singleton; point it at an in-memory
@@ -103,6 +104,37 @@ describe("backup export → import round-trip", () => {
 		expect(s?.addedAt.toISOString()).toBe(T0.toISOString());
 	});
 
+	it("restores a social address saved before the address rule", async () => {
+		const old = [
+			{ slug: "tumblr", url: "https://ada.dev.tumblr.com", isActive: false },
+			{ slug: "youtube", url: "https://youtube.com/?a=1", isActive: true },
+		];
+		for (const { slug, url } of old)
+			expect(socialAddressProblem(slug as SocialSlug, url), url).toEqual({ kind: "account" });
+		await db.insert(socialNetwork).values(old);
+		const wire = await exportOverTheWire();
+		for (const mode of ["merge", "replace"] as const) {
+			await db.delete(socialNetwork);
+			const result = await caller.backup.import({ mode, data: wire.data });
+			expect(result.skipped.socialNetworks, mode).toBe(0);
+			expect(await db.select().from(socialNetwork), mode).toEqual(
+				expect.arrayContaining(old.map((row) => expect.objectContaining(row))),
+			);
+		}
+	});
+
+	it("restores a setting's address exactly as saved, and the owner can load it", async () => {
+		const old = { key: "branding_pp_url", value: "https://ada:secret@example.com/x" };
+		await db.insert(siteSettings).values(old);
+		const wire = await exportOverTheWire();
+		for (const mode of ["merge", "replace"] as const) {
+			await db.delete(siteSettings).where(eq(siteSettings.key, old.key));
+			const result = await caller.backup.import({ mode, data: wire.data });
+			expect(result.skipped.settings, mode).toBe(0);
+			expect((await caller.settings.getAll())[old.key], mode).toBe(old.value);
+		}
+	});
+
 	it("export leaves secrets out and lists referenced images", async () => {
 		await db
 			.insert(siteSettings)
@@ -111,6 +143,7 @@ describe("backup export → import round-trip", () => {
 		expect(JSON.stringify(wire)).not.toContain("re_live_secret");
 		expect(wire.images).toEqual(["avatar/a1.png"]);
 		expect(wire.notes).toMatch(/images are not included/i);
+		expect(wire.notes).toContain("at least 24 hours old");
 	});
 
 	it("replace keeps secrets and the click history of restored blocks, drops the rest", async () => {
@@ -277,9 +310,208 @@ describe("backup export → import round-trip", () => {
 		await expect(
 			caller.backup.import({
 				mode: "merge",
-				data: { blocks: [{ id: "one-too-many", type: "divider", position: 999 }] },
+				data: {
+					blocks: [{ id: "one-too-many", type: "divider", position: 999 }],
+					settings: { profile_name: "Not written" },
+				},
 			}),
-		).rejects.toMatchObject({ code: "BAD_REQUEST" });
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			// Settings, Data calls this a restore, so the words must not name an import.
+			message: `This backup would put ${MAX_BLOCKS + 1} blocks on your page, and it can hold ${MAX_BLOCKS}. Delete some blocks, then try again.`,
+		});
+		expect(await db.$count(block)).toBe(MAX_BLOCKS);
+		const [name] = await db.select().from(siteSettings).where(eq(siteSettings.key, "profile_name"));
+		expect(name?.value).toBe("Ada");
+	});
+
+	it("refuses the second of two merges that race for the last free place", async () => {
+		await db.insert(block).values(
+			Array.from({ length: MAX_BLOCKS - 2 }, (_, i) => ({
+				id: `fill${i}`,
+				type: "divider" as const,
+				position: i + 1,
+			})),
+		);
+		const add = (id: string) =>
+			caller.backup.import({
+				mode: "merge",
+				data: { blocks: [{ id, type: "divider", position: 0 }] },
+			});
+		const results = await Promise.allSettled([add("one"), add("two")]);
+		expect(results.filter((r) => r.status === "rejected")).toEqual([
+			{ status: "rejected", reason: expect.objectContaining({ code: "BAD_REQUEST" }) },
+		]);
+		expect(await db.$count(block)).toBe(MAX_BLOCKS);
+		// At exactly the cap, restoring a block that is already there still works.
+		await expect(
+			caller.backup.import({
+				mode: "merge",
+				data: { blocks: [{ id: "b1", type: "divider", position: 0 }] },
+			}),
+		).resolves.toMatchObject({ success: true });
+	});
+
+	it("replace keeps the live copy of rows and settings it could not read", async () => {
+		await db.insert(siteSettings).values([
+			{ key: "custom_primary", value: "#0FACED" },
+			{ key: "magic_link_enabled", value: "true" },
+		]);
+		await db.insert(block).values({ id: "gone", type: "divider", position: 1 });
+		await db.insert(socialNetwork).values([
+			{ slug: "x", url: "https://x.com/ada" },
+			{ slug: "youtube", url: "https://youtube.com/@ada" },
+		]);
+		const result = await caller.backup.import({
+			mode: "replace",
+			data: {
+				blocks: [{ id: "b1", type: "link", url: "javascript:alert(1)", position: 0 }],
+				settings: { custom_primary: "red", magic_link_enabled: "maybe" },
+				socialNetworks: [
+					{ slug: "github", url: "javascript:alert(1)" },
+					{ slug: "x", url: "" },
+				],
+			},
+		});
+		expect(result.skipped).toMatchObject({ blocks: 1, socialNetworks: 1, settings: 2 });
+		expect((await db.select().from(block)).map((b) => [b.id, b.url])).toEqual([
+			["b1", "https://example.com"],
+		]);
+		expect((await db.select().from(socialNetwork)).map((s) => [s.slug, s.url])).toEqual([
+			["github", "https://github.com/ada"],
+		]);
+		expect(await db.select().from(siteSettings).orderBy(asc(siteSettings.key))).toEqual([
+			{ key: "custom_primary", value: "#0FACED" },
+			{ key: "email_api_key", value: "re_live_secret" },
+		]);
+	});
+
+	it("replace gives a skipped block the backup's place, so no position is shared", async () => {
+		await db.update(block).set({ position: 1 }).where(eq(block.id, "b1"));
+		await db.insert(block).values({ id: "b2", type: "divider", position: 0 });
+		const result = await caller.backup.import({
+			mode: "replace",
+			data: {
+				blocks: [
+					{ id: "b1", type: "link", url: "javascript:alert(1)", position: 0 },
+					{ id: "b2", type: "divider", position: 1 },
+				],
+			},
+		});
+		expect(result.skipped.blocks).toBe(1);
+		expect(
+			(await db.select().from(block).orderBy(asc(block.position))).map((b) => [
+				b.id,
+				b.position,
+				b.url,
+			]),
+		).toEqual([
+			["b1", 0, "https://example.com"],
+			["b2", 1, null],
+		]);
+	});
+
+	it("replace keeps magic links off when the kept email provider cannot send", async () => {
+		await db.insert(siteSettings).values({ key: "email_provider", value: "cloudflare" });
+		await caller.backup.import({
+			mode: "replace",
+			data: {
+				settings: {
+					email_provider: "bogus",
+					email_from: "owner@example.com",
+					magic_link_enabled: "true",
+				},
+			},
+		});
+		expect(await db.select().from(siteSettings).orderBy(asc(siteSettings.key))).toEqual([
+			{ key: "email_api_key", value: "re_live_secret" },
+			{ key: "email_from", value: "owner@example.com" },
+			{ key: "email_provider", value: "cloudflare" },
+		]);
+	});
+
+	it("replace restores magic links when the live sender is kept", async () => {
+		await db.insert(siteSettings).values({ key: "email_from", value: "owner@example.com" });
+		await caller.backup.import({
+			mode: "replace",
+			data: { settings: { email_from: "x@", magic_link_enabled: "true" } },
+		});
+		expect(await db.select().from(siteSettings).orderBy(asc(siteSettings.key))).toEqual([
+			{ key: "email_api_key", value: "re_live_secret" },
+			{ key: "email_from", value: "owner@example.com" },
+			{ key: "magic_link_enabled", value: "true" },
+		]);
+	});
+
+	it("replace refuses magic links when the live sender is not in the backup", async () => {
+		await db.insert(siteSettings).values({ key: "email_from", value: "owner@example.com" });
+		await caller.backup.import({
+			mode: "replace",
+			data: { settings: { magic_link_enabled: "true" } },
+		});
+		expect(await db.select().from(siteSettings)).toEqual([
+			{ key: "email_api_key", value: "re_live_secret" },
+		]);
+	});
+
+	it("strips HTML from restored messages but keeps plain-text angle brackets", async () => {
+		await caller.backup.import({
+			mode: "merge",
+			data: {
+				contactSubmissions: [
+					{
+						id: "c2",
+						name: "<b>Ada</b>",
+						email: "ada@example.com",
+						message: "Reply to <jane@corp.com>",
+						company: "<i>Acme</i>",
+					},
+				],
+			},
+		});
+		const [row] = await db.select().from(contactSubmission).where(eq(contactSubmission.id, "c2"));
+		expect(row).toMatchObject({
+			name: "Ada",
+			message: "Reply to <jane@corp.com>",
+			company: "Acme",
+			phone: null,
+		});
+	});
+
+	it("merge never moves a block onto a position another block holds", async () => {
+		await db.delete(block);
+		await db.insert(block).values([
+			{ id: "other", type: "divider", position: 0 },
+			{ id: "b1", type: "divider", position: 7 },
+		]);
+		await caller.backup.import({
+			mode: "merge",
+			data: { blocks: [{ id: "b1", type: "divider", position: 0 }] },
+		});
+		expect(
+			(await db.select().from(block).orderBy(asc(block.position))).map((b) => [b.id, b.position]),
+		).toEqual([
+			["other", 0],
+			["b1", 7],
+		]);
+	});
+
+	it("merge brings the backup's order back after a reorder", async () => {
+		await db.delete(block);
+		await db
+			.insert(block)
+			.values(["c", "a", "b"].map((id, position) => ({ id, type: "divider" as const, position })));
+		await caller.backup.import({
+			mode: "merge",
+			data: { blocks: ["a", "b", "c"].map((id, position) => ({ id, type: "divider", position })) },
+		});
+		expect(
+			(await db.select().from(block).orderBy(asc(block.position))).map((b) => [b.id, b.position]),
+		).toEqual([
+			["a", 0],
+			["b", 1],
+			["c", 2],
+		]);
 	});
 
 	it("merge appends new blocks after the page instead of interleaving; known ids stay put", async () => {
@@ -304,6 +536,25 @@ describe("backup export → import round-trip", () => {
 			{ id: "new-a", position: 8 },
 			{ id: "new-b", position: 9 },
 		]);
+	});
+
+	it("two merges at once give every new block its own place", async () => {
+		const add = (first: string, second: string) =>
+			caller.backup.import({
+				mode: "merge",
+				data: {
+					blocks: [
+						{ id: second, type: "divider", position: 9 },
+						{ id: first, type: "divider", position: 3 },
+					],
+				},
+			});
+		await Promise.all([add("a1", "a2"), add("c1", "c2")]);
+		const rows = await db.select().from(block).orderBy(asc(block.position));
+		expect(new Set(rows.map((row) => row.position)).size).toBe(5);
+		const ids = rows.map((row) => row.id);
+		expect(ids.indexOf("a1")).toBeLessThan(ids.indexOf("a2"));
+		expect(ids.indexOf("c1")).toBeLessThan(ids.indexOf("c2"));
 	});
 });
 
@@ -342,6 +593,23 @@ describe("backup.importLinkStack", () => {
 			.from(siteSettings)
 			.where(eq(siteSettings.key, "theme_preset"));
 		expect(preset?.value).toBe("ocean-blue");
+	});
+
+	it("two imports at once give every link its own place", async () => {
+		const add = (name: string) =>
+			caller.backup.importLinkStack({
+				data: {
+					links: [1, 2].map((order) => ({
+						link: `https://${name}${order}.example`,
+						title: `${name}${order}`,
+						order,
+					})),
+				},
+				options,
+			});
+		await Promise.all([add("a"), add("b")]);
+		const rows = await db.select().from(block);
+		expect(new Set(rows.map((row) => row.position)).size).toBe(5);
 	});
 
 	it("accepts LinkStack's raw shape (nulls, numeric ids) and skips an unknown theme", async () => {

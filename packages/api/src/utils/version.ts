@@ -3,12 +3,21 @@ import versionJson from "../../../../version.json";
 
 export const APP_VERSION = (versionJson as { version: string }).version;
 
+const SEMVER = /^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+
+export function isSemver(v: string): boolean {
+	return SEMVER.test(v);
+}
+
 type Parsed = { main: [number, number, number]; pre: string[] };
 
 function parse(v: string): Parsed {
-	const parts = v.replace(/^v/, "").split("-");
-	const nums = (parts[0] ?? "").split(".").map((n) => Number.parseInt(n, 10) || 0);
-	const pre = parts[1];
+	// Build metadata (+…) has no precedence; only the first hyphen starts a prerelease.
+	const [version = ""] = v.replace(/^v/, "").split("+");
+	const hyphen = version.indexOf("-");
+	const main = hyphen === -1 ? version : version.slice(0, hyphen);
+	const pre = hyphen === -1 ? "" : version.slice(hyphen + 1);
+	const nums = main.split(".").map((n) => Number.parseInt(n, 10) || 0);
 	return {
 		main: [nums[0] ?? 0, nums[1] ?? 0, nums[2] ?? 0],
 		pre: pre ? pre.split(".") : [],

@@ -28,9 +28,9 @@ interface CaptchaVerifyResponse {
 
 /**
  * Verify a CAPTCHA token against its provider. Throws a TRPCError on any
- * failure — unknown provider, missing secret or token, provider timeout/outage,
- * or a failed / mismatched verification (hostname must equal the expected one
- * whenever it is set; Turnstile must echo the expected action; a reCAPTCHA v3
+ * failure — unknown provider, missing secret, expected hostname or token,
+ * provider timeout/outage, or a failed / mismatched verification (hostname must
+ * equal the expected one; Turnstile must echo the expected action; a reCAPTCHA v3
  * response must carry the action and a passing score). Fails closed.
  */
 export async function verifyCaptcha(opts: {
@@ -38,12 +38,12 @@ export async function verifyCaptcha(opts: {
 	secret: string;
 	token: string | undefined;
 	remoteip?: string;
-	expectedHostname?: string | null;
+	expectedHostname: string;
 	fetchImpl?: typeof fetch;
 }): Promise<void> {
 	const { provider, secret, token, remoteip, expectedHostname, fetchImpl = fetch } = opts;
 
-	if (!Object.hasOwn(CAPTCHA_VERIFY_URLS, provider) || !secret) {
+	if (!Object.hasOwn(CAPTCHA_VERIFY_URLS, provider) || !secret || !expectedHostname) {
 		throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "CAPTCHA is misconfigured" });
 	}
 	if (!token) {
@@ -80,10 +80,10 @@ export async function verifyCaptcha(opts: {
 function responseMatches(
 	provider: CaptchaProvider,
 	data: CaptchaVerifyResponse,
-	expectedHostname: string | null | undefined,
+	expectedHostname: string,
 ): boolean {
 	// A token solved on another site that shares the key must not pass.
-	if (expectedHostname && data.hostname !== expectedHostname) return false;
+	if (data.hostname !== expectedHostname) return false;
 	if (provider === "turnstile") return data.action === EXPECTED_CAPTCHA_ACTION;
 	if (provider === "recaptcha" && typeof data.score === "number") {
 		// v3: always scores; success alone is true even for an obvious bot.

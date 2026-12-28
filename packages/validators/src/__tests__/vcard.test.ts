@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { vcardDataSchema } from "../vcard";
+import { generateVCardString, type VcardData, vcardDataSchema } from "../vcard";
 
 describe("vcardDataSchema", () => {
 	it("accepts a full record", () => {
@@ -37,5 +37,39 @@ describe("vcardDataSchema", () => {
 		expect(
 			vcardDataSchema.safeParse({ urls: Array(21).fill({ label: "a", url: "" }) }).success,
 		).toBe(false);
+	});
+});
+
+describe("generateVCardString display name", () => {
+	it.each<[string, VcardData, string]>([
+		["the full name", { fullName: "Ada Lovelace", org: "Acme" }, "FN:Ada Lovelace"],
+		["a phone number alone", { phone: "+1 555 0100" }, "FN:+1 555 0100"],
+		["an organization, escaped", { org: "Acme, Inc" }, "FN:Acme\\, Inc"],
+		["the email when the name is blank", { fullName: "  ", email: "a@b.co" }, "FN:a@b.co"],
+		["a placeholder for an empty card", {}, "FN:Contact"],
+	])("always writes one FN line: %s", (_name, data, expected) => {
+		const lines = generateVCardString(data).split("\r\n");
+		expect(lines.filter((line) => line.startsWith("FN:"))).toEqual([expected]);
+	});
+
+	it("does not split an organization into family and given names", () => {
+		expect(generateVCardString({ org: "Acme Tools" })).toContain("\r\nN:;;;;\r\n");
+	});
+});
+
+describe("generateVCardString addresses", () => {
+	it("leaves the sign-in part of a stored link and photo out of the file", () => {
+		const card = generateVCardString({
+			photo: "https://user:secret@cdn.example.com/ada.png",
+			urls: [
+				{ label: "Site", url: "https://user:secret@example.com/x" },
+				{ label: "Blog", url: "https://ada.dev" },
+			],
+		});
+		const lines = card.split("\r\n");
+		expect(lines).toContain("PHOTO;VALUE=uri:https://cdn.example.com/ada.png");
+		expect(lines).toContain("URL;TYPE=Site:https://example.com/x");
+		expect(lines).toContain("URL;TYPE=Blog:https://ada.dev");
+		expect(card).not.toContain("secret");
 	});
 });
