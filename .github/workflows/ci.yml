@@ -11,6 +11,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR replaces its running checks. Every other run gets its own
+# group, so it is never queued or cancelled: deploy.yml, deploy-docs.yml,
+# release.yml and publish-public.yml need the CI result of the exact main commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -18,6 +25,7 @@ jobs:
   ci:
     name: Lint, Type-check, Test & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -25,9 +33,16 @@ jobs:
           persist-credentials: false
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@ecf28ddc73e819eb6fa29df6b34ef8921c743461 # v2.1.3
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+
+      # Vitest, Turbo and Next run under Node. Use the same version as deploy.yml
+      # instead of whatever the runner image happens to ship.
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .node-version
 
       - name: Cache bun install
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -64,9 +79,13 @@ jobs:
           BETTER_AUTH_SECRET: ci-placeholder-secret-for-build
           CORS_ORIGIN: http://localhost:3001
 
+      - name: Check the public page's download size
+        run: bun scripts/public-page-js.ts
+
   security:
     name: Security scan & SBOM
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -78,11 +97,10 @@ jobs:
       # The action lives in a subdirectory — the repo root action.yml is a
       # branding stub with no `runs:` section and fails at resolution time.
       #
-      # Report-only on purpose (2026-08-21): ~100 open advisories are all in
-      # dev tooling transitives (jsdom, miniflare, wrangler, shadcn CLI) with no
-      # fix inside their ranges, and none of that ships to the Workers runtime.
-      # Runtime deps (next, hono) are kept current by hand. Flip this to
-      # blocking once `osv-scanner scan --lockfile=bun.lock` is clean, and use
+      # Report-only: a green job does NOT mean the lockfile is clean, so read
+      # this step's table. As of 2026-12-23 it lists advisories in runtime
+      # packages (better-auth) as well as dev tooling. Flip this to blocking once
+      # `osv-scanner scan --lockfile=bun.lock` is clean, and use
       # osv-scanner.toml dated ignores for anything triaged after that.
       - name: Dependency & advisory scan (OSV)
         uses: google/osv-scanner-action/osv-scanner-action@9a498708959aeaef5ef730655706c5a1df1edbc2 # v2.3.8

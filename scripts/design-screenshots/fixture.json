@@ -397,6 +397,7 @@
 			"wallet_show_qr_code": "true",
 			"wallet_thumbnail_url": "",
 			"wallet_header_fields": "[{\"key\":\"studio\",\"label\":\"STUDIO\",\"value\":\"Ellis Studio\"}]",
+			"wallet_primary_fields": "[{\"key\":\"name\",\"label\":\"NAME\",\"value\":\"Rowan Ellis\"}]",
 			"wallet_secondary_fields": "[{\"key\":\"role\",\"label\":\"ROLE\",\"value\":\"Product designer\"},{\"key\":\"phone\",\"label\":\"PHONE\",\"value\":\"+1 555 0100\"}]"
 		},
 		"socialNetworks": [

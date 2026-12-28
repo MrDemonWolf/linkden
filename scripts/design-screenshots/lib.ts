@@ -110,7 +110,7 @@ export function launchBrowser(): Promise<Browser> {
 
 /** Mirrors components/public/consent-banner.tsx (CONSENT_KEY / CONSENT_VERSION). */
 const CONSENT_KEY = "linkden-consent";
-const CONSENT_VERSION = 2;
+const CONSENT_VERSION = 3;
 
 export async function newContext(
 	browser: Browser,
@@ -129,6 +129,13 @@ export async function newContext(
 		timezoneId: "America/Los_Angeles",
 		// The dev service worker only retires itself; keep it out of captures.
 		serviceWorkers: "block",
+	});
+	// tsx preserves nested function names with an esbuild helper. Playwright
+	// serializes evaluate callbacks without their module scope, so provide that
+	// helper in this disposable capture context (never in the product bundle).
+	await context.addInitScript({
+		content:
+			'globalThis.__name = (fn, name) => Object.defineProperty(fn, "name", { value: name, configurable: true });',
 	});
 	// The admin uses next-themes (localStorage "theme", default "dark"), so a
 	// light capture needs an explicit choice; the public page follows the
@@ -168,6 +175,40 @@ export async function newContext(
 export async function newPage(browser: Browser, options: ContextOptions = {}): Promise<Page> {
 	const context = await newContext(browser, options);
 	return context.newPage();
+}
+
+/** Abort writes so a capture can never change saved data. */
+export async function readOnly(page: Page): Promise<void> {
+	await page.route(/\/(trpc|api)\//, (route) => {
+		const method = route.request().method();
+		if (method === "GET" || method === "HEAD" || method === "OPTIONS") return route.continue();
+		console.warn(`  blocked ${method} ${new URL(route.request().url()).pathname}`);
+		return route.abort();
+	});
+}
+
+/**
+ * A group's page in a fresh context. Retries a sign-in check that a busy stack
+ * refused, and blocks writes unless `write` is set.
+ */
+export async function openPage(
+	ctx: CaptureContext,
+	options: ContextOptions,
+	{ timeout, write = false }: { timeout?: number; write?: boolean } = {},
+): Promise<Page> {
+	let page: Page | undefined;
+	for (let attempt = 1; !page; attempt++) {
+		try {
+			page = await ctx.page(options);
+		} catch (error) {
+			if (attempt >= 4 || !String(error).includes("Sign-in failed")) throw error;
+			console.warn(`  sign-in check failed (attempt ${attempt}); retrying in 15s`);
+			await sleep(15_000);
+		}
+	}
+	if (timeout) page.setDefaultTimeout(timeout);
+	if (!write) await readOnly(page);
+	return page;
 }
 
 // ─── Auth ────────────────────────────────────────────────────────────────────

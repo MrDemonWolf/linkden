@@ -28,6 +28,8 @@ import {
 	type CaptureContext,
 	type ContextOptions,
 	env,
+	openPage,
+	readOnly,
 	type Scheme,
 	SEED_ACCOUNT,
 	scratchShot,
@@ -58,21 +60,9 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 // ─── Pages, API, settings ────────────────────────────────────────────────────
 
-/** A page in a fresh context; retries a sign-in check that a busy stack refused. */
-async function open(ctx: CaptureContext, options: ContextOptions): Promise<Page> {
-	let page: Page | undefined;
-	for (let attempt = 1; !page; attempt++) {
-		try {
-			page = await ctx.page(options);
-		} catch (error) {
-			if (attempt >= 4 || !String(error).includes("Sign-in failed")) throw error;
-			console.warn(`  sign-in check failed (attempt ${attempt}); retrying in 15s`);
-			await sleep(15_000);
-		}
-	}
-	page.setDefaultTimeout(20_000);
-	return page;
-}
+/** These sections save on purpose; the ones that only look call `readOnly` themselves. */
+const open = (ctx: CaptureContext, options: ContextOptions): Promise<Page> =>
+	openPage(ctx, options, { timeout: 20_000, write: true });
 
 /** A signed-in request context (a fresh one, so a rotated session never leaks in). */
 async function adminApi(ctx: CaptureContext): Promise<APIRequestContext> {
@@ -177,16 +167,6 @@ const card = (page: Page, text: string): Locator =>
 /** "View live": a plain anchor styled with `buttonVariants` (link role, not button). */
 const viewLive = (page: Page): Locator =>
 	page.locator("header").getByRole("link", { name: "View live" });
-
-/** Abort writes so a capture that only needs to look can never change saved data. */
-async function readOnly(page: Page): Promise<void> {
-	await page.route(/\/(trpc|api)\//, (route) => {
-		const method = route.request().method();
-		if (method === "GET" || method === "HEAD" || method === "OPTIONS") return route.continue();
-		console.warn(`  blocked ${method} ${new URL(route.request().url()).pathname}`);
-		return route.abort();
-	});
-}
 
 /** Rewrite the data of some tRPC GET queries in this browser only (batched or not). */
 async function overrideTrpc(
@@ -703,13 +683,17 @@ async function disableTwoFactor(ctx: CaptureContext): Promise<void> {
 	if (!(await twoFactorEnabled(ctx))) return;
 	const api = (await freshAdmin(ctx)).context().request;
 	await sleep(4_000);
-	const res = await api.post(`${BASE_URL}/api/auth/two-factor/disable`, {
-		headers: { origin: BASE_URL },
-		data: { password: SEED_ACCOUNT.password },
+	// This runs as cleanup, so a rate-limited call must wait and retry, not leave 2FA on.
+	await patiently("two-factor/disable", async () => {
+		const res = await api.post(`${BASE_URL}/api/auth/two-factor/disable`, {
+			headers: { origin: BASE_URL },
+			data: { password: SEED_ACCOUNT.password },
+		});
+		if (!res.ok()) {
+			const message = `Turning two-factor off failed (${res.status()}): ${await res.text()}`;
+			throw Object.assign(new Error(message), { status: res.status() });
+		}
 	});
-	if (!res.ok()) {
-		throw new Error(`Turning two-factor off failed (${res.status()}): ${await res.text()}`);
-	}
 	if (await twoFactorEnabled(ctx)) throw new Error("Two-factor is still on after disable");
 	console.log("  two-factor turned off again");
 }
@@ -772,12 +756,12 @@ async function twoFactor(ctx: CaptureContext): Promise<void> {
 			const page = await freshAdmin(ctx, { device: "element", scheme });
 			await ctx.goto(page, "/admin/settings");
 			const security = card(page, "Login & Security");
-			await security.getByText("enabled", { exact: true }).waitFor();
+			await security.getByText("Enabled", { exact: true }).waitFor();
 			await parkPointer(page);
 			await ctx.prepare(page, { settleMs: 300 });
 			await ctx.shot(security, {
 				name: `account-two-factor-on-${scheme}`,
-				description: `Login & Security with two-factor on: default "enabled" badge and an on switch (${scheme})`,
+				description: `Login & Security with two-factor on: default Enabled badge and an on switch (${scheme})`,
 			});
 		}
 
@@ -831,6 +815,8 @@ const RUNNERS: Record<Section, (ctx: CaptureContext) => Promise<void>> = {
 
 export async function capture(ctx: CaptureContext): Promise<void> {
 	for (const section of SECTIONS) {
-		if (wanted(section)) await RUNNERS[section](ctx);
+		if (!wanted(section)) continue;
+		await RUNNERS[section](ctx);
+		await Promise.all(ctx.browser.contexts().map((context) => context.close()));
 	}
 }

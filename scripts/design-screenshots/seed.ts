@@ -1,5 +1,5 @@
 // ─── Seed the screenshot stack ───────────────────────────────────────────────
-// bun scripts/design-screenshots/seed.ts
+// bunx --package=tsx tsx scripts/design-screenshots/seed.ts
 //
 // Idempotent: every run leaves the stack in the same state.
 //   1. First run only: creates the admin the way /admin/setup step 1 does
@@ -221,7 +221,8 @@ const IMAGE_RECIPES: Record<string, string[]> = {
 	],
 };
 
-function generateImage(id: string, dir: string): Buffer {
+/** Also used by build-themes.ts. */
+export function generateImage(id: string, dir: string): Buffer {
 	const recipe = IMAGE_RECIPES[id];
 	if (!recipe) throw new Error(`fixture.json names image "${id}", which has no recipe in seed.ts`);
 	const out = join(dir, `${id}.png`);
@@ -288,7 +289,8 @@ async function upload(
 	});
 }
 
-function applyImage(data: FixtureData, target: ImageTarget, url: string): void {
+/** Also used by build-themes.ts. */
+export function applyImage(data: FixtureData, target: ImageTarget, url: string): void {
 	if ("setting" in target && target.setting) {
 		(data.settings as Record<string, string>)[target.setting] = url;
 		return;
@@ -434,7 +436,10 @@ async function main(): Promise<void> {
 	}
 }
 
-main().catch((error: unknown) => {
-	console.error(error instanceof Error ? error.message : error);
-	process.exit(1);
-});
+// Only when run directly: build-themes.ts imports the image helpers above.
+if (import.meta.main) {
+	main().catch((error: unknown) => {
+		console.error(error instanceof Error ? error.message : error);
+		process.exit(1);
+	});
+}

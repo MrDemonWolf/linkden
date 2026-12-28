@@ -142,6 +142,10 @@ interface Mark {
 	dy?: number;
 	outline?: boolean;
 	leader?: boolean;
+	/** Bracket leader: from the tag's left edge across, then up or down to the text's center. */
+	bracket?: boolean;
+	/** Measure only the target's own text nodes, not its children's text. */
+	ownText?: boolean;
 	prefix?: string;
 	/** Elbow leader: up from the tag at this viewport x, then across to the text's left edge. */
 	elbowX?: number;
@@ -206,6 +210,14 @@ async function annotate(page: Page, marks: Mark[], tagSize = 13): Promise<string
 			return rect.width > 0 ? rect : el.getBoundingClientRect();
 		};
 
+		const ownTextRect = (el: Element) => {
+			const node = [...el.childNodes].find((n) => n.nodeType === 3 && n.textContent?.trim());
+			if (!node) return textRect(el);
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			return range.getBoundingClientRect();
+		};
+
 		const out: string[] = [];
 		for (const spec of specs) {
 			const el = document.querySelector(`[data-ds-mark="${spec.id}"]`);
@@ -239,7 +251,11 @@ async function annotate(page: Page, marks: Mark[], tagSize = 13): Promise<string
 			const outlineOnly = spec.kind === "text" && label === "";
 
 			const rect = el.getBoundingClientRect();
-			const text = spec.kind === "font" || spec.place === "text-right" ? textRect(el) : rect;
+			const text = spec.ownText
+				? ownTextRect(el)
+				: spec.kind === "font" || spec.place === "text-right"
+					? textRect(el)
+					: rect;
 			if (spec.outline) {
 				const outline = document.createElement("div");
 				const radius = Math.min(12, rect.height / 2);
@@ -325,6 +341,17 @@ async function annotate(page: Page, marks: Mark[], tagSize = 13): Promise<string
 				dot.setAttribute("stroke", "#fff");
 				dot.setAttribute("stroke-width", "1");
 				svg.append(path, dot);
+			}
+			if (spec.bracket) {
+				const tx = text.left + text.width / 2;
+				const cy = top + h / 2;
+				const ty = cy < text.top ? text.top : text.bottom;
+				const path = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+				path.setAttribute("points", `${left},${cy} ${tx},${cy} ${tx},${ty}`);
+				path.setAttribute("fill", "none");
+				path.setAttribute("stroke", ACCENT);
+				path.setAttribute("stroke-width", "1.5");
+				svg.append(path);
 			}
 			if (spec.leader) {
 				// From the tag edge nearest the target to the nearest point of the target.
@@ -440,7 +467,9 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 			{
 				target: apply,
 				kind: "token",
-				tokens: ["--primary"],
+				prop: "color",
+				tokens: ["--foreground"],
+				prefix: "text ",
 				place: "left",
 			},
 			{
@@ -470,7 +499,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		const bottom = row3Box.y + row3Box.height + 16;
 		await ctx.shot(page, {
 			name,
-			description: `Links at 1440px (${scheme}) with token labels resolved from the computed styles: sidebar, top bar, ground, card rows, pressed chip, primary actions and muted text`,
+			description: `Profile page → Blocks at 1440px (${scheme}) with token labels resolved from the computed styles: sidebar, top bar, ground, card rows, pressed chip, primary actions and muted text`,
 			clip: {
 				x: 0,
 				y: 0,
@@ -548,7 +577,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		await clearAnnotations(page);
 	}
 
-	// ── Numeric text: Geist Mono counts in the block filter chips ───────────
+	// ── Numeric text: JetBrains Mono counts in the block filter chips ───────────
 	for (const scheme of SCHEMES) {
 		const name = `type-mono-${scheme}`;
 		if (!wanted(name)) continue;
@@ -556,26 +585,39 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		await ctx.goto(page, "/admin/links");
 		const filters = page.getByRole("group", { name: "Filter blocks" });
 		const apply = page.getByRole("button", { name: /Apply \d+ new/ });
+		const addBlock = page.locator("main").getByRole("button", { name: "Add block", exact: true });
 		const firstChip = filters.getByRole("button").first();
 		const count = firstChip.locator("span.font-mono");
-		const clip = await regionClip(page, [filters, apply], 16);
+		const clip = await regionClip(page, [filters, apply, addBlock], 16);
 		const chipBox = await boxOf(firstChip);
+		const chipsBox = await boxOf(filters);
+		const tagX = chipsBox.x + chipsBox.width + 40;
 		const labels = await annotate(page, [
-			{ target: firstChip, kind: "font", place: "below", dy: 6, prefix: "label " },
+			// Both tags sit between the Hidden chip and Apply, clear of Add block. Their
+			// leaders run above and below the chips, so they cross no chip text.
+			{
+				target: firstChip,
+				kind: "font",
+				place: "at",
+				at: { x: tagX, y: chipBox.y - 13 },
+				bracket: true,
+				ownText: true,
+				prefix: "label ",
+			},
 			{
 				target: count,
 				kind: "font",
 				place: "at",
-				at: { x: chipBox.x + 230, y: chipBox.y + chipBox.height + 6 },
-				leader: true,
+				at: { x: tagX, y: chipBox.y + chipBox.height - 8 },
+				bracket: true,
 				prefix: "count ",
 			},
 		]);
 		log(name, labels);
 		await ctx.shot(page, {
 			name,
-			description: `Links filter chips (${scheme}): Roboto chip labels with Geist Mono tabular counts, beside the compact primary Apply button`,
-			clip: { ...clip, height: clip.height + 22 },
+			description: `Profile page → Blocks filter chips (${scheme}): Roboto chip labels with JetBrains Mono tabular counts, beside the compact outline Apply button and the primary Add block button`,
+			clip,
 		});
 		await clearAnnotations(page);
 	}
@@ -628,7 +670,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 					prefix: "name ",
 				},
 				{ target: header, kind: "font", place: "text-right", dx: 60 },
-				{ target: featuredDesc, kind: "font", place: "text-right" },
+				{ target: featuredDesc, kind: "font", place: "text-right", dx: -5 },
 				{ target: portfolioTitle, kind: "font", place: "text-right" },
 				{ target: kitDesc, kind: "font", place: "text-right" },
 			],
@@ -695,7 +737,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				kind: "height",
 				outline: true,
 				place: "above",
-				suffix: " Textarea (min-h-20)",
+				suffix: device === "phone" ? " Textarea (min-h-22.5)" : " Textarea (min-h-20)",
 			},
 			{ target: template, kind: "text", text: "", outline: true },
 			{ target: upload, kind: "height", outline: true, place: "right", dx: 4, suffix: " toggle" },
@@ -705,9 +747,10 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 			name,
 			description:
 				device === "phone"
-					? "Design → SEO at 390px with a touch pointer: 44px Input and mode toggles, 16px field text, 80px Textarea minimum (measurement outlines added)"
+					? "Design → SEO at 390px with a touch pointer: 44px Input and mode toggles, 16px field text, 90px Textarea minimum (measurement outlines added)"
 					: "Design → SEO at 1440px with a fine pointer: 36px Input, 32px mode toggles, 14px field text, 80px Textarea minimum (measurement outlines added)",
-			clip,
+			// End above the template options, which start 16px below the toggles.
+			clip: { ...clip, height: clip.height - 6 },
 		});
 		await clearAnnotations(page);
 	}
@@ -720,10 +763,6 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		await ctx.goto(page, "/admin/design/seo");
 		const main = page.locator("main");
 		const card = main.locator('[data-slot="card"]').first();
-		const iconTile = card
-			.locator('[data-slot="card-header"] div')
-			.filter({ has: page.locator("svg") })
-			.first();
 		const title = main.getByRole("textbox", { name: "Page Title" });
 		const template = main.getByRole("button", { name: "Template" });
 		const option = main.getByRole("button", { name: /Gradient/ }).first();
@@ -734,15 +773,6 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		});
 		const labels = await annotate(page, [
 			{ target: card, kind: "radius", radii: ADMIN_RADII, place: "inside-tr", prefix: "Card " },
-			{
-				target: iconTile,
-				kind: "radius",
-				radii: ADMIN_RADII,
-				outline: true,
-				place: "below",
-				dy: 6,
-				prefix: "icon tile ",
-			},
 			{ target: title, kind: "radius", radii: ADMIN_RADII, place: "inside-r", prefix: "Input " },
 			{
 				target: template,
@@ -767,7 +797,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		await ctx.shot(page, {
 			name,
 			description:
-				"Design → SEO card with computed corner radii on the admin scale: card, icon tile, Input, mode toggle and template option",
+				"Design → SEO card with computed corner radii on the admin scale: card, Input, mode toggle and template option",
 			clip: { ...clip, height: Math.min(clip.height + 24, 900 - clip.y) },
 		});
 		await clearAnnotations(page);
@@ -872,12 +902,14 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		const title = main.getByRole("textbox", { name: "Page Title" });
 		const titleLabel = main.getByText("Page Title", { exact: true });
 		const helper = main.getByText("Shown in browser tab", { exact: false });
+		// A focused text field always matches :focus-visible, so no key press is
+		// needed. (End would start an animated page scroll on macOS and move the
+		// field out of the measured clip.)
 		await title.focus();
-		await page.keyboard.press("End");
 		await ctx.prepare(page, { keepFocus: true });
 		const clip = await regionClip(page, [titleLabel, helper], 16);
-		const focused = await title.evaluate((el) => el === document.activeElement);
-		if (!focused) console.warn(`    ${name}: input lost focus`);
+		const focusVisible = await title.evaluate((el) => el.matches(":focus-visible"));
+		if (!focusVisible) console.warn(`    ${name}: input is not :focus-visible`);
 		await ctx.shot(page, {
 			name,
 			description: `Page Title Input with keyboard focus (${scheme}): --ring border plus a solid 2px --ring ring, offset 2px`,
@@ -920,7 +952,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		const page = await ctx.page({ device: "element", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/design");
 		const card = page.locator('[data-slot="card"]', {
-			has: page.getByRole("heading", { name: "Theme Presets" }),
+			has: page.getByRole("heading", { name: "Theme presets" }),
 		});
 		if (wanted(pickerName)) {
 			// Scroll by hand: the shell's scroll-padding (top bar, tab bar) would

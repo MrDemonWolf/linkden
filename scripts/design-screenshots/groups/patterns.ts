@@ -11,13 +11,14 @@
 // A few states cannot exist on the seeded stack without saving (an empty block
 // list, an empty Inbox, a first-run wizard while an admin exists, a two-factor
 // prompt with 2FA off). Those captures rewrite GET responses in the browser
-// only (`overrideTrpc`) or answer one auth POST locally (`mockTwoFactor`), so
-// the real components render the state while the database never changes.
+// only (`overrideTrpc`) or answer one auth POST locally (`mockTwoFactor`,
+// `mockSignUp`), so the real components render the state while the database
+// never changes.
 //
 // PATTERNS_ONLY=shell,preview,… limits a run to some sections (see SECTIONS).
 
 import type { Locator, Page } from "@playwright/test";
-import { type CaptureContext, type ContextOptions, env, type Scheme } from "../lib";
+import { type CaptureContext, type ContextOptions, env, openPage, type Scheme } from "../lib";
 
 const SECTIONS = [
 	"shell",
@@ -40,21 +41,8 @@ function wanted(section: Section): boolean {
 	return only.split(",").includes(section);
 }
 
-/** Abort writes so a capture can never change saved data. */
-async function readOnly(page: Page): Promise<void> {
-	await page.route(/\/(trpc|api)\//, (route) => {
-		const method = route.request().method();
-		if (method === "GET" || method === "HEAD" || method === "OPTIONS") return route.continue();
-		console.warn(`  blocked ${method} ${new URL(route.request().url()).pathname}`);
-		return route.abort();
-	});
-}
-
-async function open(ctx: CaptureContext, options: ContextOptions): Promise<Page> {
-	const page = await ctx.page(options);
-	await readOnly(page);
-	return page;
-}
+const open = (ctx: CaptureContext, options: ContextOptions): Promise<Page> =>
+	openPage(ctx, options);
 
 type Override = (data: unknown) => unknown;
 
@@ -211,7 +199,7 @@ async function shell(ctx: CaptureContext): Promise<void> {
 		await parkPointer(page);
 		await ctx.shot(page, {
 			name: `admin-shell-${scheme}`,
-			description: `Links destination at 1440px: sidebar, top bar, PageHeader, SubTabs, block list and preview rail (${scheme})`,
+			description: `Profile page destination (/admin/links) at 1440px: sidebar, top bar, PageHeader, SubTabs, block list and preview rail (${scheme})`,
 		});
 	}
 
@@ -270,7 +258,7 @@ async function shell(ctx: CaptureContext): Promise<void> {
 		await ctx.prepare(page, { settleMs: 300 });
 		await ctx.shot(page, {
 			name: `admin-shell-mobile-${scheme}`,
-			description: `Links on a 390px phone: compact top bar, page content and the 56px bottom tab bar (${scheme})`,
+			description: `Profile page on a 390px phone: compact top bar, page content and the 56px bottom tab bar (${scheme})`,
 		});
 	}
 	for (const scheme of SCHEMES) {
@@ -348,8 +336,7 @@ async function preview(ctx: CaptureContext): Promise<void> {
 // ─── Unsaved edit → save bar → discard ───────────────────────────────────────
 
 async function chooseLayout(page: Page, label: "Stacked" | "Side by side"): Promise<void> {
-	await page.getByRole("combobox", { name: "Page layout" }).click();
-	await page.getByRole("option", { name: label }).click();
+	await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
 }
 
 async function save(ctx: CaptureContext): Promise<void> {
@@ -398,7 +385,8 @@ async function save(ctx: CaptureContext): Promise<void> {
 		const popover = page.getByRole("dialog").filter({ hasText: "Publish changes" });
 		await ctx.shot(popover, {
 			name: "state-pill-popover-light",
-			description: "Publish changes popover opened from the StatePill",
+			description:
+				"Publish changes popover opened from the StatePill, explaining that static publishing is not set up",
 		});
 	}
 
@@ -428,10 +416,13 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		await page.getByRole("heading", { name: "Edit Link" }).waitFor();
 		await page.locator("#edit-title").fill("Book a 30-minute design review");
 		await parkPointer(page);
-		await ctx.prepare(page, { settleMs: 600 });
+		// The panel focuses Title on its own shortly after it opens; blurring here
+		// would race with that, so show the focused field in every run.
+		await ctx.prepare(page, { keepFocus: true, settleMs: 600 });
+		await page.locator("#edit-title").focus();
 		await ctx.shot(page, {
 			name: `block-editor-xl-${scheme}`,
-			description: `Block editor at 1440px: panel stacked above the preview, with an unsaved title (${scheme})`,
+			description: `Block editor at 1440px: the panel tops the rail with its Save Changes footer pinned, with an unsaved title; the preview follows below the fold (${scheme})`,
 		});
 	}
 
@@ -450,8 +441,8 @@ async function editor(ctx: CaptureContext): Promise<void> {
 				(b) => b.textContent?.trim() === "Save Changes",
 			);
 			if (!save) return -1;
-			const offset = save.getBoundingClientRect().top - aside.getBoundingClientRect().top;
-			aside.scrollTop += offset - 200;
+			const offset = save.getBoundingClientRect().bottom - aside.getBoundingClientRect().top;
+			aside.scrollTop += offset - 240;
 			await new Promise<void>((done) =>
 				requestAnimationFrame(() => requestAnimationFrame(() => done())),
 			);
@@ -462,7 +453,7 @@ async function editor(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			"block-editor-xl-seam-light",
-			"Preview rail scrolled to the seam: the editor's Schedule, Advanced and Save Changes above the page preview",
+			"Preview rail scrolled to the seam: the editor fields in view and the Save Changes footer above the page preview",
 		);
 	}
 
@@ -478,15 +469,16 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		await page.getByRole("button", { name: `Edit ${block}` }).click();
 		await page.getByRole("heading", { name: "Edit Link" }).waitFor();
 		await parkPointer(page);
-		await ctx.prepare(page, { settleMs: 500 });
+		await ctx.prepare(page, { keepFocus: true, settleMs: 500 });
+		await page.locator("#edit-title").focus();
 		await ctx.shot(page, {
 			name: "block-editor-lg-light",
 			description:
-				"Block editor at 1200px: the panel replaces the preview; Show preview peeks at the page",
+				"Block editor at 1200px: the panel, with its pinned footer, replaces the preview; Show preview peeks at the page",
 		});
 	}
 
-	// Phone: the editor opens in a 90vh bottom sheet.
+	// Phone: the editor opens in a 90dvh bottom sheet.
 	{
 		const page = await open(ctx, { device: "phone", scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/links");
@@ -495,7 +487,8 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		await ctx.prepare(page, { settleMs: 600 });
 		await ctx.shot(page, {
 			name: "block-editor-mobile-light",
-			description: "Block editor below 1024px: a 90vh bottom sheet over the block list",
+			description:
+				"Block editor below 1024px: a 90dvh bottom sheet over the block list, Show preview at the top and Save Changes pinned at the bottom",
 		});
 	}
 
@@ -514,7 +507,7 @@ async function editor(ctx: CaptureContext): Promise<void> {
 				page.getByRole("list", { name: "Page blocks" }),
 			],
 			"block-filters-drafts-light",
-			"Drafts filter: one draft row with its dot, beside the Apply 1 new action",
+			"Drafts filter with the outline Apply 1 new action and the Add block button at the right end of its row, above one draft row with its dot",
 		);
 		await page.getByRole("button", { name: /^Hidden/ }).click();
 		await parkPointer(page);
@@ -527,18 +520,22 @@ async function editor(ctx: CaptureContext): Promise<void> {
 				page.getByRole("list", { name: "Page blocks" }),
 			],
 			"block-filters-hidden-light",
-			"Hidden filter: the disabled block row at 60% opacity with its switch off",
+			"Hidden filter with the Add block button at the right end of its row, above the disabled block row with a faded icon, a muted title and its switch off",
 		);
 	}
 
-	// Add block: the flat type picker below the list (opening it saves nothing).
+	// Add block: the flat type picker between the button and the list (opening it saves nothing).
 	{
 		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/links");
 		await page.getByRole("button", { name: "Add block" }).click();
 		const cancel = page.getByRole("button", { name: "Cancel" });
-		await cancel.scrollIntoViewIfNeeded();
-		await page.evaluate(() => window.scrollBy(0, 220));
+		// Bring the control to just under the sticky top bar, so the grid fits below it.
+		const barBottom = await topBarBottom(page);
+		await cancel.evaluate(
+			(button, top) => window.scrollBy(0, button.getBoundingClientRect().top - top),
+			barBottom + 24,
+		);
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
 		const grid = cancel.locator("xpath=following-sibling::div[1]");
@@ -547,7 +544,7 @@ async function editor(ctx: CaptureContext): Promise<void> {
 			page,
 			[cancel, grid],
 			"add-block-picker-light",
-			"Add block opened: the dashed button turns into Cancel above the block type grid",
+			"Add block opened: the button at the right end of the filter row turns into an outline Cancel, with the block type grid below the row",
 		);
 	}
 }
@@ -623,7 +620,8 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 		await ctx.prepare(page, { settleMs: 300 });
 		await ctx.shot(page, {
 			name: "inbox-select-mode-light",
-			description: "Inbox select mode: bulk bar with Select all, count, Mark Read, Delete and Done",
+			description:
+				"Inbox select mode: bulk bar with a Select all checkbox, count, Mark Read, Delete and Done",
 		});
 	}
 	{
@@ -659,7 +657,7 @@ async function empty(ctx: CaptureContext): Promise<void> {
 		await parkPointer(page);
 		await ctx.shot(page, {
 			name: `links-empty-${scheme}`,
-			description: `Links with no blocks: EmptyState card and the preview's Sample badge and sample blocks (${scheme})`,
+			description: `Profile page → Blocks with no blocks: EmptyState card and the preview's Sample badge and sample blocks (${scheme})`,
 		});
 	}
 
@@ -745,8 +743,6 @@ async function shotWizard(
 	});
 	if (!rect) throw new Error(`${name}: wizard column not found`);
 	const pad = 16;
-	// 8px below the card: the restored-progress note sits 12px under it.
-	const below = 8;
 	await ctx.shot(page, {
 		name,
 		description,
@@ -755,18 +751,58 @@ async function shotWizard(
 			x: Math.max(0, Math.floor(rect.x - pad)),
 			y: Math.max(0, Math.floor(rect.y - pad)),
 			width: Math.ceil(rect.width + 2 * pad),
-			height: Math.ceil(rect.height + pad + below),
+			height: Math.ceil(rect.height + 2 * pad),
 		},
 	});
 }
 
+/**
+ * Answer the wizard's account creation locally: the request never reaches the
+ * server, so no user is created.
+ */
+async function mockSignUp(page: Page): Promise<void> {
+	const now = new Date().toISOString();
+	await page.route(/\/api\/auth\/sign-up\/email/, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify({
+				token: null,
+				user: {
+					id: "setup-capture",
+					name: "Rowan Ellis",
+					email: "rowan@example.com",
+					emailVerified: false,
+					image: null,
+					createdAt: now,
+					updatedAt: now,
+				},
+			}),
+		}),
+	);
+}
+
+/** The heading each wizard step opens on. */
+const WIZARD_HEADINGS = {
+	2: "Set up your profile",
+	3: "Choose a theme",
+	4: /^Your editor is ready/,
+} as const;
+
+/**
+ * Open the wizard on `step`. It always starts at step 1 (only typed fields are
+ * restored from localStorage), so later steps are reached by submitting the
+ * account form against `mockSignUp` and then skipping, which saves nothing.
+ */
 async function openWizard(
 	ctx: CaptureContext,
 	options: ContextOptions,
+	step: 1 | 2 | 3 | 4 = 1,
 	progress?: Record<string, unknown>,
 ): Promise<Page> {
 	const page = await open(ctx, options);
 	await overrideTrpc(page, { "public.hasUsers": () => ({ hasUsers: false }) });
+	await mockSignUp(page);
 	if (progress) {
 		await page.addInitScript(
 			({ key, value }) => {
@@ -780,7 +816,22 @@ async function openWizard(
 		);
 	}
 	await ctx.goto(page, "/admin/setup");
-	await page.locator("[data-step-heading]").first().waitFor({ timeout: 30_000 });
+	await page.getByRole("heading", { name: "Create your admin account" }).waitFor({
+		timeout: 30_000,
+	});
+	if (step > 1) {
+		await page.getByLabel("Full Name").fill("Rowan Ellis");
+		await page.getByLabel("Email Address").fill("rowan@example.com");
+		await page.locator("#setup-password").fill("not-a-real-password");
+		await page.locator("#setup-confirm-password").fill("not-a-real-password");
+		await page.getByRole("button", { name: "Continue" }).click();
+		await page.getByRole("heading", { name: WIZARD_HEADINGS[2] }).waitFor();
+	}
+	for (const next of [3, 4] as const) {
+		if (step < next) break;
+		await page.getByRole("button", { name: "Skip" }).click();
+		await page.getByRole("heading", { name: WIZARD_HEADINGS[next] }).waitFor();
+	}
 	await parkPointer(page);
 	await ctx.prepare(page, { settleMs: 300 });
 	return page;
@@ -788,8 +839,6 @@ async function openWizard(
 
 async function setup(ctx: CaptureContext): Promise<void> {
 	const profile = {
-		name: "Rowan Ellis",
-		displayName: "Rowan Ellis",
 		bio: "Product designer and illustrator. I make calm interfaces, field guides and the occasional zine.",
 		themePreset: "default",
 	};
@@ -803,27 +852,25 @@ async function setup(ctx: CaptureContext): Promise<void> {
 		);
 	}
 	{
-		const page = await openWizard(
+		const page = await openWizard(ctx, { device: "element", scheme: "light" }, 2, profile);
+		await shotWizard(
 			ctx,
-			{ device: "element", scheme: "light" },
-			{ ...profile, step: 2 },
+			page,
+			"setup-profile-light",
+			"Setup step 2: Set up your profile, with Skip and no Back",
 		);
-		await shotWizard(ctx, page, "setup-profile-light", "Setup step 2: Set up your profile");
 	}
 	{
-		const page = await openWizard(
+		const page = await openWizard(ctx, { device: "element", scheme: "light" }, 3, profile);
+		await shotWizard(
 			ctx,
-			{ device: "element", scheme: "light" },
-			{ ...profile, step: 3 },
+			page,
+			"setup-theme-light",
+			"Setup step 3: Choose a theme, with Back, Skip and Finish Setup",
 		);
-		await shotWizard(ctx, page, "setup-theme-light", "Setup step 3: Choose a theme");
 	}
 	{
-		const page = await openWizard(
-			ctx,
-			{ device: "element", scheme: "light" },
-			{ ...profile, step: 4 },
-		);
+		const page = await openWizard(ctx, { device: "element", scheme: "light" }, 4, profile);
 		await shotWizard(
 			ctx,
 			page,
@@ -900,6 +947,8 @@ async function login(ctx: CaptureContext): Promise<void> {
 		await page.locator("#password").fill("not-a-real-password");
 		await page.getByRole("button", { name: "Sign in", exact: true }).click();
 		await page.getByRole("heading", { name: "Two-factor check" }).waitFor();
+		// The click left the pointer over "Use a backup code instead", which underlines it.
+		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
 		await ctx.shot(page.locator("main .rounded-xl").first(), {
 			name: `login-two-factor-${scheme}`,
@@ -963,7 +1012,7 @@ async function wallet(ctx: CaptureContext): Promise<void> {
 		await ctx.shot(card, {
 			name: "wallet-zone-highlight",
 			description:
-				"Focus in the Secondary fields editor outlines the secondary row on the pass card",
+				"Focus in the Secondary fields editor outlines the secondary row on the pass card, inside the card edges",
 			padding: 12,
 		});
 	}
@@ -985,6 +1034,8 @@ const RUNNERS: Record<Section, (ctx: CaptureContext) => Promise<void>> = {
 
 export async function capture(ctx: CaptureContext): Promise<void> {
 	for (const section of SECTIONS) {
-		if (wanted(section)) await RUNNERS[section](ctx);
+		if (!wanted(section)) continue;
+		await RUNNERS[section](ctx);
+		await Promise.all(ctx.browser.contexts().map((context) => context.close()));
 	}
 }

@@ -30,7 +30,7 @@ export default defineConfig({
 			// unit suite, so including them would make the thresholds meaningless.
 			// The routers, the tRPC auth middleware (packages/api/src/index.ts), the
 			// auth options, the edge proxy and web lib helpers are in scope because
-			// that is where the CLAUDE.md invariants live.
+			// that is where the scoped AGENTS.md invariants live.
 			include: [
 				"packages/api/src/index.ts",
 				"packages/api/src/utils/**",
@@ -38,6 +38,7 @@ export default defineConfig({
 				"packages/auth/src/auth-options.ts",
 				"packages/auth/src/dev-login.ts",
 				"packages/validators/src/**",
+				"packages/db/src/database-dump.ts",
 				"packages/db/src/retention.ts",
 				"packages/db/src/testing.ts",
 				"packages/email/src/**",
@@ -81,6 +82,12 @@ export default defineConfig({
 				"packages/validators/src/**": { statements: 85, branches: 80, functions: 85, lines: 85 },
 				"apps/server/src/lib/**": { statements: 80, branches: 75, functions: 80, lines: 80 },
 				"apps/server/src/lib/upload-validation.ts": {
+					statements: 90,
+					branches: 90,
+					functions: 90,
+					lines: 90,
+				},
+				"packages/db/src/database-dump.ts": {
 					statements: 90,
 					branches: 90,
 					functions: 90,

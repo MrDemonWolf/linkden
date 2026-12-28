@@ -1,16 +1,16 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import {
+	fail,
 	findLocalD1Files,
 	getArg,
 	openSqlite,
 	parseWranglerJson,
 	readLine,
+	requireRemoteForTarget,
 	resolveDbName,
 	wranglerRemote,
+	wranglerRemoteFile,
 } from "./lib/d1";
-import { factoryResetStatements, LIST_TABLES_SQL } from "./lib/reset-sql";
+import { factoryResetQuestion, factoryResetStatements, LIST_TABLES_SQL } from "./lib/reset-sql";
 
 const USAGE = `Usage: bun reset:factory -- --confirm [--remote] [--db <name>] [--confirm-db <name>]
 
@@ -19,44 +19,41 @@ messages and the audit log. The schema and migration history are kept.
 
   (default)  the local dev databases (bun dev and bun dev:server). Stop the dev
              server first.
-  --remote   the production D1 through wrangler: --db, else LINKDEN_DB_NAME,
-             else linkden-db. You are asked to type the database name (or pass
-             --confirm-db <name> when not on a terminal). Take an export first:
-             wrangler d1 export <db> --remote --output=before-reset.sql`;
+  --remote   a Cloudflare D1 database through wrangler: --db, else
+             LINKDEN_DB_NAME, else linkden-db (the prod stage; another stage
+             uses linkden-db-<stage>). It shows the account in the database and
+             asks you to type the name (or pass --confirm-db <name> when not on
+             a terminal). Take an export first:
+             wrangler d1 export <db> --remote --output=before-reset.sql
 
-function fail(message: string): never {
-	console.error(`Error: ${message}`);
-	process.exit(1);
-}
+--db is only for --remote.`;
 
 async function resetRemote(args: string[]) {
 	const dbName = resolveDbName(args);
-	const typed = process.stdin.isTTY
-		? await readLine(
-				`This permanently deletes every row in the PRODUCTION D1 "${dbName}".\nType the database name to continue: `,
-			)
-		: getArg(args, "confirm-db");
-	if (typed?.trim() !== dbName) fail("Confirmation did not match. Nothing was changed.");
+	const mismatch = "Confirmation did not match. Nothing was changed.";
+	const isTerminal = process.stdin.isTTY;
+	if (!isTerminal && getArg(args, "confirm-db")?.trim() !== dbName) fail(mismatch);
 
-	const tables = (
-		parseWranglerJson(wranglerRemote(dbName, ["--json", "--command", LIST_TABLES_SQL], true))[0] ??
-		[]
-	).map((row) => String(row.name));
+	const read = (query: string) =>
+		parseWranglerJson(wranglerRemote(dbName, ["--json", "--command", query], true))[0] ?? [];
+	const tables = read(LIST_TABLES_SQL).map((row) => String(row.name));
 	const statements = factoryResetStatements(tables);
 	if (statements.length < 2) fail(`"${dbName}" has no data tables. Nothing was changed.`);
+	if (isTerminal) {
+		const email = tables.includes("user")
+			? read('SELECT email FROM "user" LIMIT 1')[0]?.email
+			: null;
+		const typed = await readLine(
+			factoryResetQuestion(dbName, email == null ? null : String(email)),
+		);
+		if (typed.trim() !== dbName) fail(mismatch);
+	}
 
 	// One `--file` run: wrangler imports the file as a single unit and the
 	// database returns to its original state if any statement fails — never a
 	// half-wiped database reported as reset.
-	const dir = mkdtempSync(path.join(tmpdir(), "linkden-factory-reset-"));
-	const file = path.join(dir, "reset.sql");
-	try {
-		writeFileSync(file, `${statements.join(";\n")};\n`);
-		console.log(`Factory resetting the production D1 "${dbName}"...`);
-		wranglerRemote(dbName, ["--yes", "--file", file]);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
+	console.log(`Factory resetting the Cloudflare D1 database "${dbName}"...`);
+	wranglerRemoteFile(dbName, statements);
 	console.log(`Factory reset complete: emptied ${statements.length - 1} tables in "${dbName}".`);
 }
 
@@ -96,6 +93,7 @@ async function main() {
 		console.error(USAGE);
 		process.exit(1);
 	}
+	requireRemoteForTarget(args);
 	if (args.includes("--remote")) await resetRemote(args);
 	else await resetLocal();
 }

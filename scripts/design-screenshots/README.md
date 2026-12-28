@@ -7,12 +7,14 @@ seeded with a synthetic profile, and write WebP images to
 
 | File | Purpose |
 | --- | --- |
-| `lib.ts` | Shared helpers: `BASE_URL`, browser/context factories, `signIn`, `prepare`, `goto`, `shot`, tRPC helpers |
+| `lib.ts` | Shared helpers: `BASE_URL`, browser/context factories, `signIn`, `openPage`, `readOnly`, `prepare`, `goto`, `shot`, tRPC helpers |
 | `fixture.json` | Synthetic sample profile in the backup import format, plus the images and Inbox messages the seed adds |
 | `seed.ts` | Idempotent seeding: first-run setup, images, `backup.import` (replace), Inbox messages |
 | `capture.ts` | Runner for `groups/<group>.ts` modules |
 | `groups/` | One module per image group (`overview`, `foundations`, `components`, `patterns`, `stateful`) |
+| `build-themes.ts`, `shoot-themes.ts`, `theme-page.ts` | The landing page's 22 theme images (section 4). They need no stack |
 | `tsconfig.json` | Adds the DOM lib for `page.evaluate` code: `bunx tsc -p scripts/design-screenshots` |
+| `tsconfig.themes.json` | `build-themes.ts` imports the static page builder, so it needs that app's settings: `bunx tsc --noEmit -p scripts/design-screenshots/tsconfig.themes.json` |
 
 ## 1. Start a disposable stack
 
@@ -54,10 +56,17 @@ Check `curl http://localhost:3101/api/health` reports `"auth":"ok"`. A clean sta
 
 ## 2. Seed
 
+Use the Node.js version in `.node-version` on your PATH. The commands below use
+`tsx` through Bun's tool cache so Playwright runs on Node; running these scripts
+directly with Bun can fail while parsing response cookies (`ERR_INVALID_URL`).
+No project dependency is added.
+The capture context supplies tsx's function-name helper for serialized Playwright
+callbacks. This is screenshot-runner setup only; it is not shipped with the app.
+
 From the main checkout (the scripts only need the stack's URL):
 
 ```bash
-bun scripts/design-screenshots/seed.ts
+bunx --package=tsx tsx scripts/design-screenshots/seed.ts
 ```
 
 `DESIGN_SHOTS_URL` overrides the default `http://localhost:3101`. The seed refuses
@@ -81,9 +90,9 @@ computed at seed time, so seed shortly before capturing.
 ## 3. Capture
 
 ```bash
-bun scripts/design-screenshots/capture.ts            # every groups/*.ts not starting with "_"
-bun scripts/design-screenshots/capture.ts patterns   # just one group
-bun scripts/design-screenshots/capture.ts --list
+bunx --package=tsx tsx scripts/design-screenshots/capture.ts            # every groups/*.ts not starting with "_"
+bunx --package=tsx tsx scripts/design-screenshots/capture.ts patterns   # just one group
+bunx --package=tsx tsx scripts/design-screenshots/capture.ts --list
 ```
 
 Each image is written as a PNG to a temp directory, encoded with `cwebp -q 82`, saved as
@@ -91,6 +100,15 @@ Each image is written as a PNG to a temp directory, encoded with `cwebp -q 82`, 
 (`{ group, name, width, height, bytes, description }`). The runner prints a summary and
 exits non-zero when a group fails or an image exceeds 250 KB. The whole images folder
 should stay under 8 MB.
+
+Each group writes only its own image folder and manifest, so `overview`, `foundations`,
+`components` and `patterns` can run at the same time in separate processes. Run `stateful`
+on its own: while it runs it changes saved settings, adds Inbox messages and turns
+two-factor on, which would show up in the other groups' images.
+
+To rerun part of a group, set a comma-separated list: section names (each module's
+`SECTIONS`) in `COMPONENTS_ONLY`, `PATTERNS_ONLY` or `STATEFUL_ONLY`, or image-name
+prefixes in `OVERVIEW_ONLY` or `FOUNDATIONS_ONLY`.
 
 ### Writing a group module
 
@@ -119,6 +137,9 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 - `ctx.page({ device, scheme, signedIn, consent, viewport })` opens a page in a fresh
   context that is closed when the group ends. Devices: `desktop` 1440×900 @1x, `phone`
   390×844 @2x with touch, `element` 1440×900 @2x for crops.
+- `openPage(ctx, options, { timeout?, write? })` from `lib.ts` wraps `ctx.page`: it retries
+  a failed sign-in and aborts every non-GET API request, so a capture cannot save anything.
+  Prefer it; `write: true` is for `stateful` only.
 - `ctx.goto(page, path)` navigates and calls `prepare(page)`: reduced motion, Next dev
   indicator and TanStack Query devtools hidden, lazy images loaded, network idle, fonts
   ready, focus cleared. Call `ctx.prepare(page)` again after opening a dialog or menu
@@ -147,6 +168,29 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 - Never add a design-system route to the product app; capture components where the app
   renders them.
 
+## 4. Landing page theme images
+
+`apps/docs/src/components/home/themes/` holds the sample page in all 11 themes, light and
+dark (780x1688). They need no stack, database or sign-in, only ImageMagick and `cwebp`.
+Run both commands from the repository root:
+
+```bash
+bun scripts/design-screenshots/build-themes.ts /tmp/linkden-themes
+bunx --package=tsx tsx scripts/design-screenshots/shoot-themes.ts /tmp/linkden-themes
+```
+
+1. `build-themes.ts` renders `fixture.json` with the real static page builder, once per
+   theme. It runs on Bun, like the builder, and draws the sample images with the recipes in
+   `seed.ts` (importing that file does not run the seed). Use a new folder each time: the
+   builder refuses to replace an existing page. Without a folder it makes a temporary one.
+2. `shoot-themes.ts` photographs those pages at 390x844 @2x and **replaces the committed
+   images**. Pass a second folder to write somewhere else and compare first. Requests are
+   answered from the built files or refused, and host lookups are off. It should print no
+   `Refused` line.
+
+An unchanged theme gives a byte-identical file with the same browser and `cwebp` versions.
+A new theme also needs an entry in `apps/docs/src/components/home/captures.ts`.
+
 ## Sample content
 
 `fixture.json` describes Rowan Ellis of Ellis Studio, a fictional product designer:
@@ -161,7 +205,8 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 - **Social:** Instagram, Dribbble, LinkedIn, YouTube and GitHub (active), X (inactive).
 - **Settings:** SEO title/description with the `profile` OG template, privacy and terms
   in text mode, consent banner on, vCard on, contact form on (database delivery, CAPTCHA
-  `none`), timezone `America/Los_Angeles`, and a Wallet contact-card design.
+  `none`), timezone `America/Los_Angeles`, and a Wallet contact-card design whose Primary
+  field is the name Rowan Ellis.
 - **Inbox:** four messages, two unread.
 
 All names, handles, addresses and links are fictional (`example.com`, `example.org`,

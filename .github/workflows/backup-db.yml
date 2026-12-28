@@ -1,14 +1,17 @@
-name: Backup D1
+name: Copy the database by hand (fallback)
 
+# Manual fallback for one release. The API Worker makes the nightly copy itself
+# (apps/server/src/lib/nightly-copy.ts). Running this sends the whole database,
+# with its secrets, through a GitHub machine. Delete this file in the first
+# release after a copy the API Worker made on a real site has been restored once.
 on:
-  schedule:
-    # Daily at 04:00 UTC, an hour after the server's 03:00 retention sweep so
-    # the dump reflects the pruned state.
-    - cron: "0 4 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 concurrency:
   group: backup-db
@@ -20,6 +23,7 @@ jobs:
     name: Export D1 to R2
     environment: production
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       # Installs deployed before 0.5.0 keep their generated database name
       # (e.g. linkden-database-runner) via the LINKDEN_DB_NAME variable — the
@@ -49,9 +53,16 @@ jobs:
           persist-credentials: false
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@ecf28ddc73e819eb6fa29df6b34ef8921c743461 # v2.1.3
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+
+      # wrangler runs under Node. Use the same version as deploy.yml instead of
+      # whatever the runner image happens to ship.
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .node-version
 
       - name: Cache bun install
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -68,8 +79,8 @@ jobs:
       # wrangler.jsonc pins linkden-db to database_id "local" for `wrangler dev`,
       # which would make `d1 export` look up a database that only exists on
       # disk. With no config in cwd wrangler resolves the name via the API.
-      # The bucket (linkden-backups) is created by the Alchemy deploy and
-      # expires objects after 30 days.
+      # The bucket (linkden-backups) is created by the Alchemy deploy. R2 deletes
+      # each object about 30 days later.
       - name: Export D1 and upload to R2
         run: |
           WRANGLER=./apps/server/node_modules/.bin/wrangler
@@ -84,7 +95,7 @@ jobs:
             echo "::error title=Empty backup::$DB_NAME has no rows in \"user\" — refusing to upload. Is LINKDEN_DB_NAME pointing at the live database?"
             exit 1
           fi
-          "$WRANGLER" r2 object put "linkden-backups/d1/$(date -u +%F).sql" --file=backup.sql --remote
+          "$WRANGLER" r2 object put "linkden-backups/d1/manual-$(date -u +%F).sql" --file=backup.sql --remote
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

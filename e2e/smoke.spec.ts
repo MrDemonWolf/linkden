@@ -2,9 +2,6 @@ import { expect, test } from "@playwright/test";
 
 // State-agnostic smoke checks: they pass on a fresh DB (no admin yet) and on a
 // configured instance, so the suite is safe to run at any point in a dev cycle.
-//
-// NOTE: / and /admin/setup currently render no <main> landmark (a11y gap, see
-// design review), so these assertions key on network + content signals instead.
 
 test("public page renders with live data", async ({ page }) => {
 	// The public page is server-rendered (app/page.tsx -> getPublicPageResult),
@@ -18,6 +15,7 @@ test("public page renders with live data", async ({ page }) => {
 	// Fresh DB: "/" redirects to the setup wizard. Configured: the profile
 	// page. Either renders real content, never a blank body.
 	await expect(page.locator("body")).not.toBeEmpty();
+	await expect(page.getByRole("main")).toBeVisible();
 });
 
 test("public.getPage answers through the API", async ({ request }) => {

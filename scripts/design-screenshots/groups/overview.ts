@@ -48,6 +48,8 @@ interface Marker {
 	 * the left edge, `bl` just below the left edge. Default `tl`.
 	 */
 	at?: "tl" | "tr" | "te" | "rc" | "ol" | "bl";
+	/** Draw the outline this many px outside the box, for regions whose text or controls touch its edge. */
+	outset?: number;
 }
 
 /**
@@ -83,13 +85,16 @@ async function annotate(page: Page, markers: Marker[]): Promise<void> {
 			const box = el.getBoundingClientRect();
 			const x = box.left + window.scrollX;
 			const y = box.top + window.scrollY;
+			const inset = marker.outset ? -marker.outset : 2;
+			// Never above the page, or the top edge would be cut off.
+			const top = Math.max(2, y + inset);
 			const outline = document.createElement("div");
 			Object.assign(outline.style, {
 				position: "absolute",
-				left: `${x + 2}px`,
-				top: `${y + 2}px`,
-				width: `${Math.max(0, box.width - 4)}px`,
-				height: `${Math.max(0, box.height - 4)}px`,
+				left: `${x + inset}px`,
+				top: `${top}px`,
+				width: `${Math.max(0, box.width - inset * 2)}px`,
+				height: `${Math.max(0, y + box.height - inset - top)}px`,
 				border: "2px dashed #E11D48",
 				borderRadius: "6px",
 				boxSizing: "border-box",
@@ -137,12 +142,12 @@ const ADMIN_MARKERS: Marker[] = [
 	{ n: 1, selector: '[data-slot="sidebar-header"]', at: "rc" },
 	{ n: 2, selector: '[data-slot="sidebar-content"]', at: "tr" },
 	{ n: 3, selector: '[data-slot="sidebar-footer"]', at: "te" },
-	{ n: 4, selector: 'header.sticky nav[aria-label="breadcrumb"]', at: "rc" },
-	{ n: 5, selector: "header.sticky > div:last-child", at: "bl" },
-	{ n: 6, selector: "main header", at: "rc" },
-	{ n: 7, selector: 'nav[aria-label="Links sections"]', at: "rc" },
+	{ n: 4, selector: 'header.sticky nav[aria-label="breadcrumb"]', at: "rc", outset: 4 },
+	{ n: 5, selector: "header.sticky > div:last-child", at: "bl", outset: 4 },
+	{ n: 6, selector: "main header", at: "rc", outset: 4 },
+	{ n: 7, selector: 'nav[aria-label="Profile page sections"]', at: "rc", outset: 4 },
 	{ n: 8, selector: 'main [data-slot="card"]', at: "tr" },
-	{ n: 9, selector: 'aside[aria-label="Preview"]', at: "ol" },
+	{ n: 9, selector: 'aside[aria-label="Preview"]', at: "ol", outset: 4 },
 	{
 		n: 10,
 		selector: '[role="img"][aria-label="Live preview of your page"]',
@@ -153,14 +158,14 @@ const ADMIN_MARKERS: Marker[] = [
 
 /** Public page regions at 1440px (split layout). */
 const PUBLIC_MARKERS: Marker[] = [
-	{ n: 1, selector: "div.fixed.right-4.top-4", at: "ol" },
+	{ n: 1, selector: "div.min-h-dvh > header", at: "tl", outset: 4 },
 	{ n: 2, selector: ".ld-hero", at: "ol" },
 	{ n: 3, selector: ".ld-hero-cover" },
-	{ n: 4, selector: ".ld-hero h1", at: "ol" },
-	{ n: 5, selector: ".ld-bio", at: "ol" },
-	{ n: 6, selector: ".ld-social-icons", at: "ol" },
-	{ n: 7, selector: "section > .ld-blocks", at: "ol" },
-	{ n: 8, selector: "ul.ld-blocks > li", index: 0, at: "ol" },
+	{ n: 4, selector: ".ld-hero h1", at: "ol", outset: 4 },
+	{ n: 5, selector: ".ld-bio", at: "ol", outset: 4 },
+	{ n: 6, selector: ".ld-social-icons", at: "ol", outset: 4 },
+	{ n: 7, selector: "section > .ld-blocks", at: "ol", outset: 4 },
+	{ n: 8, selector: "ul.ld-blocks > li", index: 0, at: "ol", outset: 4 },
 	{ n: 9, selector: "ul.ld-blocks > li", index: 1, at: "ol" },
 	{ n: 10, selector: "ul.ld-blocks > li", index: 2, at: "ol" },
 	{ n: 11, selector: "ul.ld-blocks > li", index: 3, at: "ol" },
@@ -197,7 +202,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		}
 
 		// 2. Admin scope close-up: the Profile Info card (Montserrat title, Roboto fields,
-		//    8px control radius, neutral surfaces, blue icon chip).
+		//    8px control radius, neutral surfaces, muted heading icon).
 		// A taller viewport keeps the whole shell on screen, so the sticky preview rail is
 		// cropped where it rests instead of sliding under the top bar.
 		if (
@@ -217,7 +222,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 						.filter({ has: adminCrop.getByRole("heading", { name: "Profile Info" }) }),
 					{
 						name: `scope-admin-${scheme}`,
-						description: `Admin scope: the Profile Info form card, ${scheme} mode`,
+						description: `Admin scope: the Profile Info form card with a muted heading icon, avatar actions, Display Name and Bio, ${scheme} mode`,
 					},
 				);
 			}
@@ -227,7 +232,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				await previewReady(adminCrop);
 				await ctx.shot(adminCrop.locator('aside[aria-label="Preview"]'), {
 					name: `surface-preview-${scheme}`,
-					description: `Preview rail: admin toolbar and status line above the inert public page, ${scheme} mode`,
+					description: `Preview rail: admin toolbar (selected color mode tinted blue) and status line above the inert public page, ${scheme} mode`,
 				});
 			}
 
@@ -257,7 +262,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				await annotate(publicDesktop, PUBLIC_MARKERS);
 				await ctx.shot(publicDesktop, {
 					name: `public-anatomy-${scheme}`,
-					description: `Public profile at 1440px with numbered regions: floating controls, profile card, banner, name, bio, social icons, section header and five link styles, ${scheme} mode`,
+					description: `Public profile at 1440px with numbered regions: page toolbar, profile card, banner, name, bio, social icons, section header and five link styles, ${scheme} mode`,
 				});
 			}
 		}
@@ -272,7 +277,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				await ctx.shot(publicCrop.locator(".ld-connect-block").first(), {
 					padding: 10,
 					name: `scope-public-${scheme}`,
-					description: `Public scope: the inline Connect form block, ${scheme} mode`,
+					description: `Public scope: the inline Connect form block with pill fields, consent checkbox and theme-colored Connect button, ${scheme} mode`,
 				});
 			}
 

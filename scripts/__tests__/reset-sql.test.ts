@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createTestDb } from "../../packages/db/src/testing";
 import { loadBetterAuthCrypto } from "../lib/d1";
 import {
+	factoryResetQuestion,
 	factoryResetStatements,
 	isResettableTable,
 	LIST_TABLES_SQL,
@@ -98,6 +99,23 @@ describe("passwordResetSql", () => {
 		expect(Number(flag.rows[0]?.two_factor_enabled)).toBe(0);
 	});
 
+	it("precheck counts only credential accounts", async () => {
+		const accounts = async (email: string) =>
+			Number(
+				(await client.execute(passwordResetSql(email, "s:k", NOW).precheck)).rows[0]?.accounts,
+			);
+		expect(await accounts("admin@example.com")).toBe(1);
+		expect(await accounts("someone@else.com")).toBe(0);
+		await client.execute("UPDATE account SET provider_id = 'github' WHERE id = 'a1'");
+		expect(await accounts("admin@example.com")).toBe(0);
+	});
+
+	it("keeps the hash out of the statements that go on the command line", () => {
+		const sql = passwordResetSql("admin@example.com", "new-salt:new-key", NOW);
+		expect(sql.mutations[0]).toContain("new-salt:new-key");
+		expect(sql.precheck + sql.verify).not.toContain("new-salt:new-key");
+	});
+
 	it("matches the stored email case-insensitively and escapes quotes", () => {
 		const sql = passwordResetSql("o'brien@example.com", "s:k", NOW);
 		expect(sql.mutations[0]).toContain("lower(email) = 'o''brien@example.com'");
@@ -157,5 +175,21 @@ describe("factoryResetStatements", () => {
 			`INSERT INTO "user" (id, name, email, updated_at) VALUES ('u2', 'New', 'new@example.com', ${NOW})`,
 		);
 		expect(await count(client, "user")).toBe(1);
+	});
+});
+
+describe("factoryResetQuestion", () => {
+	it("names the database and its account", () => {
+		const question = factoryResetQuestion("linkden-db-test", "a@example.com");
+		expect(question).toContain('"linkden-db-test"');
+		expect(question).toContain('"a@example.com"');
+		expect(question).not.toContain("PRODUCTION");
+		expect(factoryResetQuestion("linkden-db-test", null)).toContain("It has no account yet.");
+	});
+
+	it("escapes control characters in the stored email", () => {
+		const question = factoryResetQuestion("linkden-db-test", "a\u001b[2K@example.com");
+		expect(question).not.toContain("\u001b");
+		expect(question).toContain("\\u001b[2K@example.com");
 	});
 });

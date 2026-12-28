@@ -1,13 +1,16 @@
 name: Release
 
-# version.json is the single source of the app version. When it changes on
-# main, tag that commit vX.Y.Z and publish a GitHub release, so
+# version.json is the single source of the app version. After CI passes on a
+# main commit whose version has no release yet, tag that commit vX.Y.Z and
+# publish a GitHub release, so
 # /repos/mrdemonwolf/LinkDen/releases/latest resolves and the admin's
 # "Check for updates" (version.checkUpdate) can report a newer version.
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
     branches: [main]
-    paths: [version.json]
+    types:
+      - completed
   workflow_dispatch:
 
 # Least-privilege default; the release job alone may write.
@@ -23,14 +26,31 @@ concurrency:
 
 jobs:
   release:
+    # A manual run from another branch would tag an unmerged commit. An automatic
+    # run needs a green CI run for a push to THIS repository's main branch (a fork
+    # PR's head branch can be called `main` too; see deploy.yml).
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     name: Tag & publish release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
+      # Lets a manual run look up the CI result of its commit.
+      actions: read
+    env:
+      # On workflow_run GITHUB_SHA is the current tip of main, which may be newer
+      # than the commit CI tested.
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
 
       - name: Read version.json
@@ -45,6 +65,17 @@ jobs:
           # A pre-release is published but never becomes releases/latest.
           case "$VERSION" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
 
+      - name: Require successful CI for this exact main commit
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --commit "$RELEASE_SHA" --status success --json headSha --jq 'length')
+          if [ "$passed" -eq 0 ]; then
+            echo "::error title=CI has not passed::No successful CI run for $RELEASE_SHA on main."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Create the release (idempotent)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,7 +86,15 @@ jobs:
             echo "Release $TAG already exists; nothing to do."
             exit 0
           fi
-          FLAGS=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes)
-          if [ "$PRERELEASE" = "true" ]; then FLAGS+=(--prerelease); else FLAGS+=(--latest); fi
+          FLAGS=(--repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "$TAG" --generate-notes)
+          if [ "$PRERELEASE" = "true" ]; then
+            FLAGS+=(--prerelease)
+          else
+            # Releases run in the order CI finishes, so a late CI run can publish an
+            # older version. Only the highest version may become releases/latest.
+            PUBLISHED=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
+            HIGHEST=$(printf '%s\n' "$PUBLISHED" "$TAG" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+            if [ "$HIGHEST" = "$TAG" ]; then FLAGS+=(--latest); else FLAGS+=(--latest=false); fi
+          fi
           gh release create "$TAG" "${FLAGS[@]}"
-          echo "Published $TAG at $GITHUB_SHA."
+          echo "Published $TAG at $RELEASE_SHA."

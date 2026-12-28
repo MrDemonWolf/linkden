@@ -16,7 +16,7 @@
 // COMPONENTS_ONLY=buttons,fields,… limits a run to some sections (see SECTIONS).
 
 import type { Locator, Page } from "@playwright/test";
-import { type CaptureContext, type ContextOptions, env, type Scheme } from "../lib";
+import { type CaptureContext, type ContextOptions, env, openPage, type Scheme } from "../lib";
 
 const SECTIONS = [
 	"buttons",
@@ -44,34 +44,9 @@ function wanted(section: Section): boolean {
 
 const SCHEMES: readonly Scheme[] = ["light", "dark"];
 
-/** Abort writes so a capture can never change saved data. */
-async function readOnly(page: Page): Promise<void> {
-	await page.route(/\/(trpc|api)\//, (route) => {
-		const method = route.request().method();
-		if (method === "GET" || method === "HEAD" || method === "OPTIONS") return route.continue();
-		console.warn(`  blocked ${method} ${new URL(route.request().url()).pathname}`);
-		return route.abort();
-	});
-}
-
-async function open(ctx: CaptureContext, options: ContextOptions): Promise<Page> {
-	// A long run opens many signed-in contexts; the session probe can be briefly
-	// rate-limited and report "Sign-in failed". Back off and retry a few times.
-	let page: Page | undefined;
-	for (let attempt = 1; !page; attempt++) {
-		try {
-			page = await ctx.page(options);
-		} catch (error) {
-			if (attempt >= 4 || !String(error).includes("Sign-in failed")) throw error;
-			console.warn(`  sign-in check failed (attempt ${attempt}); retrying in 15s`);
-			await new Promise((resolve) => setTimeout(resolve, 15_000));
-		}
-	}
-	// Fail fast on a wrong selector instead of Playwright's 30s default.
-	page.setDefaultTimeout(12_000);
-	await readOnly(page);
-	return page;
-}
+// Fail fast on a wrong selector instead of Playwright's 30s default.
+const open = (ctx: CaptureContext, options: ContextOptions): Promise<Page> =>
+	openPage(ctx, options, { timeout: 12_000 });
 
 /** An element-scale (2x) signed-in admin page at `path`. */
 async function admin(
@@ -130,7 +105,7 @@ async function buttons(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const page = await admin(ctx, scheme, "/admin/settings/data");
 	await ctx.shot(card(page, "Danger zone"), {
 		name: `danger-zone-${scheme}`,
-		description: `Settings → Data danger zone: outline sm "Delete" and destructive sm "Reset…" buttons on the destructive-tinted card, ${scheme}`,
+		description: `Settings → Data danger zone: outline sm "Delete…" and destructive sm "Reset…" buttons on the destructive-tinted card, ${scheme}`,
 	});
 
 	const pill = page.getByRole("button", { name: /^Publishing:/ });
@@ -150,7 +125,7 @@ async function fields(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const profile = await admin(ctx, scheme, "/admin/links/profile");
 	await ctx.shot(card(profile, "Profile Info"), {
 		name: `profile-card-${scheme}`,
-		description: `Links → Profile card: SectionHeader, round ImageUploadField with Replace/Re-crop/Remove, Input and Textarea with CharCount, ${scheme}`,
+		description: `Profile page → Profile card: SectionHeader, round ImageUploadField with Replace/Re-crop/Remove, Input and Textarea with CharCount, ${scheme}`,
 	});
 	const name = profile.getByLabel("Display Name");
 	await name.focus();
@@ -276,7 +251,7 @@ async function color(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await primary.blur();
 	await accent.fill("teal");
 	await accent.blur();
-	await page.getByText("Enter a valid hex colour").waitFor();
+	await page.getByText("Enter a valid hex color").waitFor();
 	await ctx.prepare(page);
 	await parkMouse(page);
 	await ctx.shot(grid, {
@@ -294,13 +269,14 @@ async function uploads(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(branding);
 	await ctx.shot(logo.locator("xpath=ancestor::fieldset[1]/.."), {
 		name: `image-upload-empty-${scheme}`,
-		description: `Empty ImageUploadField dropzones inside fieldsets: logo (aspectRatio "logo", rounded square) and favicon ("square", circle), ${scheme}`,
+		description: `Empty ImageUploadField dropzones inside fieldsets: logo and favicon (both aspectRatio "logo", rounded square), ${scheme}`,
 	});
 
 	const banner = await admin(ctx, scheme, "/admin/design/banner");
 	await ctx.shot(banner.getByRole("button", { name: "Change Banner Image" }).locator("xpath=.."), {
 		name: `image-upload-banner-${scheme}`,
-		description: `Banner ImageUploadField with an uploaded image and its Replace/Re-crop/Remove actions, ${scheme}`,
+		description: `Banner ImageUploadField with an uploaded image in a dashed input-border frame and its Replace/Re-crop/Remove actions, ${scheme}`,
+		padding: 12, // 16 would include the bottom edge of the control above.
 	});
 
 	// Choosing a file opens the crop dialog; nothing uploads until Use image.
@@ -356,12 +332,12 @@ async function cards(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	if (!cardBox || !hintBox) throw new Error("SEO card not visible");
 	await ctx.shot(seo, {
 		name: `section-label-${scheme}`,
-		description: `SectionCard header (icon tile, title, description, hairline) with a SectionLabel ("Meta Tags") and a field, ${scheme}`,
+		description: `SectionCard header (16px muted icon, title, description) with a SectionLabel ("Meta Tags") and a field, ${scheme}`,
 		clip: {
 			x: Math.floor(cardBox.x - 16),
 			y: Math.floor(cardBox.y - 16),
 			width: Math.ceil(cardBox.width + 32),
-			height: Math.ceil(hintBox.y + hintBox.height + 20 - (cardBox.y - 16)),
+			height: Math.ceil(hintBox.y + hintBox.height + 12 - (cardBox.y - 16)),
 		},
 	});
 
@@ -385,10 +361,10 @@ async function headers(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(links);
 	await ctx.shot(links, {
 		name: `page-header-links-${scheme}`,
-		description: `PageHeader h1, SubTabs (Blocks active), block filter ToggleGroup and the primary "Apply 1 new" button, ${scheme}`,
+		description: `PageHeader h1, SubTabs (Blocks active), block filter ToggleGroup and the outline "Apply 1 new" button, ${scheme}`,
 		clip: await unionClip(links, [
-			links.getByRole("heading", { level: 1, name: "Links" }),
-			links.getByRole("navigation", { name: "Links sections" }),
+			links.getByRole("heading", { level: 1, name: "Profile page" }),
+			links.getByRole("navigation", { name: "Profile page sections" }),
 			links.getByRole("button", { name: /Apply/ }),
 		]),
 	});
@@ -405,7 +381,7 @@ async function headers(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const nav = settings.getByRole("navigation", { name: "Settings sections" }).last();
 	await ctx.shot(settings, {
 		name: `settings-nav-${scheme}`,
-		description: `Settings section nav at xl: Next Links styled as ghost lg buttons (buttonVariants), active item with primary/10 fill, ${scheme}`,
+		description: `Settings section nav at 1440px (content area at least 760px wide): Next Links styled as ghost lg buttons (buttonVariants), active item with primary/10 fill, ${scheme}`,
 		clip: await unionClip(settings, [nav], 12),
 	});
 }
@@ -458,25 +434,36 @@ async function nav(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 // ─── Phone: bottom tab bar, More menu, save bar above the tab bar ────────────
 
 async function mobile(ctx: CaptureContext, scheme: Scheme): Promise<void> {
+	const moreTabBar = (target: Page): Locator =>
+		target
+			.locator("nav.fixed")
+			.filter({ has: target.getByRole("button", { name: "More navigation" }) });
+
 	const page = await admin(ctx, scheme, "/admin/links", "phone");
-	const bar = page
-		.locator("nav.fixed")
-		.filter({ has: page.getByRole("button", { name: "More navigation" }) });
+	const bar = moreTabBar(page);
 	await ctx.shot(bar, {
 		name: `bottom-tab-bar-${scheme}-mobile`,
 		description: `Bottom tab bar below lg: Profile active, Inbox with unread badge, More, ${scheme}`,
 		padding: 0,
 	});
-	await page.getByRole("button", { name: "More navigation" }).click();
-	const menu = page.getByRole("menu");
-	await menu.waitFor();
-	await ctx.prepare(page, { keepFocus: true, settleMs: 150 });
-	await ctx.shot(page, {
+
+	// Opened from Design, so the menu shows how it marks the current section.
+	const design = await admin(ctx, scheme, "/admin/design", "phone");
+	await design.getByRole("button", { name: "More navigation" }).click();
+	const menu = design.getByRole("menu");
+	await menu.locator('[aria-current="page"]', { hasText: "Design" }).waitFor();
+	await ctx.prepare(design, { keepFocus: true, settleMs: 150 });
+	await ctx.shot(design, {
 		name: `bottom-tab-more-${scheme}-mobile`,
-		description: `More menu above the tab bar: Design and Settings, ${scheme}`,
-		clip: await unionClip(page, [bar, menu], 0),
+		description: `More menu above the tab bar: Design (the current section, semibold with a primary icon) and Settings, ${scheme}`,
+		// 8px of page above the menu keeps its top border in the picture.
+		clip: await unionClip(design, [moreTabBar(design), menu], 0).then((clip) => ({
+			...clip,
+			y: clip.y - 8,
+			height: clip.height + 8,
+		})),
 	});
-	await page.keyboard.press("Escape");
+	await design.keyboard.press("Escape");
 
 	// A long form, so the sticky save bar rests above the fixed tab bar.
 	const branding = await admin(ctx, scheme, "/admin/design/branding", "phone");
@@ -485,11 +472,56 @@ async function mobile(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await site.blur();
 	const saveBar = branding.getByText("You have unsaved changes").locator("xpath=..");
 	await saveBar.waitFor();
-	await branding.evaluate(() => window.scrollTo(0, 900));
+	// Rest the bar just under this card description, so nothing half-covered peeks out
+	// below it whatever the height of the fields above.
+	const anchor = branding.getByText("Visitor choices for embedded media", { exact: false });
+	await anchor.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	const anchorBox = await anchor.boundingBox();
+	const barBox = await saveBar.boundingBox();
+	const tabBar = moreTabBar(branding);
+	const tabBox = await tabBar.boundingBox();
+	if (!anchorBox || !barBox || !tabBox) throw new Error("save bar anchor not visible");
+	await branding.evaluate((dy) => window.scrollBy(0, dy), anchorBox.y - (barBox.y - 17));
+	// A line of text cut by the picture's top edge, the bar's top edge or the 8px gap
+	// under the bar looks broken. Scroll on until no line of the form crosses one.
+	const nudge = await saveBar.evaluate(
+		(bar, edges) => {
+			const lines: [number, number][] = [];
+			const walker = document.createTreeWalker(bar.closest("main") ?? document.body, 4);
+			const range = document.createRange();
+			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+				if (!node.textContent?.trim() || bar.contains(node)) continue;
+				range.selectNodeContents(node);
+				for (const rect of range.getClientRects()) {
+					if (rect.width > 4 && rect.height > 4) lines.push([rect.top, rect.bottom]);
+				}
+			}
+			// 1px: a line box is about that much taller than its ink at each end.
+			const cut = (top: number, bottom: number, from: number, to: number) =>
+				top + 1 < to && bottom - 1 > from;
+			for (let dy = 0; dy <= 80; dy++) {
+				const tidy = lines.every(([top, bottom]) => {
+					const t = top - dy;
+					const b = bottom - dy;
+					return (
+						!cut(t, b, edges.clipTop, edges.clipTop) &&
+						!cut(t, b, edges.barTop, edges.barTop) &&
+						!cut(t, b, edges.barBottom, edges.tabTop)
+					);
+				});
+				if (tidy) return dy;
+			}
+			return 0;
+		},
+		{
+			clipTop: Math.max(0, barBox.y - 24),
+			barTop: barBox.y,
+			barBottom: barBox.y + barBox.height,
+			tabTop: tabBox.y,
+		},
+	);
+	await branding.evaluate((dy) => window.scrollBy(0, dy), nudge);
 	await ctx.prepare(branding);
-	const tabBar = branding
-		.locator("nav.fixed")
-		.filter({ has: branding.getByRole("button", { name: "More navigation" }) });
 	await ctx.shot(branding, {
 		name: `sticky-save-bar-${scheme}-mobile`,
 		description: `StickySaveBar on a phone: stacked message and actions, resting 8px above the 56px bottom tab bar, ${scheme}`,
@@ -536,7 +568,7 @@ async function pill(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(page);
 	await ctx.shot(page, {
 		name: `state-pill-menu-${scheme}`,
-		description: `StatePill popover: Publish changes title, unavailable reason, Review block drafts link, Refresh status (ghost) and disabled Publish, ${scheme}`,
+		description: `StatePill popover: Publish changes title, the static-publishing-not-set-up explanation, Review block drafts link, Refresh status (ghost) and disabled Publish, ${scheme}`,
 		clip: await unionClip(page, [trigger, popover]),
 	});
 	await page.keyboard.press("Escape");
@@ -762,6 +794,8 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		for (const scheme of SCHEMES) {
 			console.log(`  · ${section} (${scheme})`);
 			await RUNNERS[section](ctx, scheme);
+			// Each section is independent; retire its pages before the next one.
+			await Promise.all(ctx.browser.contexts().map((context) => context.close()));
 		}
 	}
 }

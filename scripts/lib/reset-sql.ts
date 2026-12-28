@@ -36,9 +36,11 @@ export function passwordProblem(password: string): string | null {
 }
 
 export interface PasswordResetSql {
+	/** Returns one row `{ accounts }`: how many credential accounts the reset would change. */
+	precheck: string;
 	/** Run together: set the credential hash, revoke every session (and maybe turn 2FA off). */
 	mutations: string[];
-	/** Returns one row `{ updated }` — how many credential accounts now carry the new hash. */
+	/** Returns one row `{ updated }` — how many credential accounts this reset wrote. */
 	verify: string;
 }
 
@@ -57,8 +59,9 @@ export interface PasswordResetOptions {
  * `hash` must come from Better Auth's own `hashPassword` (scrypt `salt:key`) —
  * the server verifies with that format, so any other hash (e.g. bcrypt) locks
  * the admin out. Existing sessions are deleted so a stolen session cookie does
- * not survive the reset. `verify` lets the caller fail loudly when no
- * credential account matched (wrong email) instead of reporting success.
+ * not survive the reset. `precheck` lets the caller stop before any change when
+ * no credential account matches (wrong email); `verify` confirms the write. Both
+ * go on wrangler's command line, so neither contains the hash.
  */
 export function passwordResetSql(
 	email: string,
@@ -68,9 +71,12 @@ export function passwordResetSql(
 ): PasswordResetSql {
 	const byEmail = `lower(email) = ${sqlString(email)}`;
 	const userId = `(SELECT id FROM "user" WHERE ${byEmail})`;
+	const credential = `provider_id = 'credential' AND user_id = ${userId}`;
+	const updatedAt = Math.trunc(nowMs);
 	return {
+		precheck: `SELECT count(*) AS accounts FROM account WHERE ${credential}`,
 		mutations: [
-			`UPDATE account SET password = ${sqlString(hash)}, updated_at = ${Math.trunc(nowMs)} WHERE provider_id = 'credential' AND user_id = ${userId}`,
+			`UPDATE account SET password = ${sqlString(hash)}, updated_at = ${updatedAt} WHERE ${credential}`,
 			`DELETE FROM session WHERE user_id = ${userId}`,
 			...(disableTwoFactor
 				? [
@@ -79,7 +85,7 @@ export function passwordResetSql(
 					]
 				: []),
 		],
-		verify: `SELECT count(*) AS updated FROM account WHERE provider_id = 'credential' AND password = ${sqlString(hash)} AND user_id = ${userId}`,
+		verify: `SELECT count(*) AS updated FROM account WHERE ${credential} AND updated_at = ${updatedAt}`,
 	};
 }
 
@@ -115,4 +121,13 @@ export function factoryResetStatements(tables: string[]): string[] {
 		"PRAGMA defer_foreign_keys = ON",
 		...[...children, ...parents].map((t) => `DELETE FROM ${sqlIdent(t)}`),
 	];
+}
+
+/** The question before a remote factory reset. The account tells two sites apart; the name alone does not. */
+export function factoryResetQuestion(dbName: string, accountEmail: string | null): string {
+	const account =
+		accountEmail === null
+			? "It has no account yet."
+			: `Its account is ${JSON.stringify(accountEmail)}.`;
+	return `This permanently deletes every row in the Cloudflare D1 database "${dbName}".\n${account} Check that this is the site you mean.\nType the database name to continue: `;
 }

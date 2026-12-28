@@ -1,6 +1,7 @@
 {
 	"$schema": "https://turbo.build/schema.json",
 	"ui": "tui",
+	"globalDependencies": ["version.json"],
 	"tasks": {
 		"build": {
 			"env": ["LINKDEN_SERVING_MODE"],

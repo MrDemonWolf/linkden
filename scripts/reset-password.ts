@@ -1,12 +1,15 @@
 import {
+	fail,
 	findLocalD1Files,
 	getArg,
 	loadBetterAuthCrypto,
 	openSqlite,
 	parseWranglerJson,
 	readSecretLine,
+	requireRemoteForTarget,
 	resolveDbName,
 	wranglerRemote,
+	wranglerRemoteFile,
 } from "./lib/d1";
 import { normalizeEmail, passwordProblem, passwordResetSql } from "./lib/reset-sql";
 
@@ -17,30 +20,19 @@ The new password is read from a hidden prompt, from the first line of stdin
 
   (default)  the local dev databases (bun dev and bun dev:server). Stop the dev
              server first.
-  --remote   the production D1 through wrangler: --db, else LINKDEN_DB_NAME,
-             else linkden-db. Needs CLOUDFLARE_API_TOKEN or \`wrangler login\`.
+  --remote   a Cloudflare D1 database through wrangler: --db, else
+             LINKDEN_DB_NAME, else linkden-db. Needs CLOUDFLARE_API_TOKEN or \`wrangler login\`.
+             --db is only for --remote.
 
   --disable-2fa  also turn two-factor off (lost authenticator and backup codes);
                  turn it back on under Settings › Account afterwards.
 
 Every session of the account is signed out.`;
 
-function fail(message: string): never {
-	console.error(`Error: ${message}`);
-	process.exit(1);
-}
-
-async function readPassword(args: string[]): Promise<string> {
+async function readPassword(): Promise<string> {
 	// biome-ignore lint/suspicious/noUndeclaredEnvVars: read by a bun script, not a turbo task
 	const fromEnv = process.env.LINKDEN_RESET_PASSWORD;
 	if (fromEnv) return fromEnv;
-	const fromArg = getArg(args, "password");
-	if (fromArg !== undefined) {
-		console.warn(
-			"Warning: --password leaves the password in your shell history and the process list. Prefer the prompt, stdin or LINKDEN_RESET_PASSWORD.",
-		);
-		return fromArg;
-	}
 	const password = await readSecretLine("New password: ");
 	if (process.stdin.isTTY && (await readSecretLine("Repeat password: ")) !== password) {
 		fail("Passwords do not match. Nothing was changed.");
@@ -50,7 +42,14 @@ async function readPassword(args: string[]): Promise<string> {
 
 async function main() {
 	const args = process.argv.slice(2);
-	const remote = args.includes("--remote");
+	if (args.some((arg) => arg === "--password" || arg.startsWith("--password="))) {
+		fail(
+			"--password is not supported: it would leave the password in your shell history and the process list. Use the prompt, stdin or LINKDEN_RESET_PASSWORD.",
+		);
+	}
+	requireRemoteForTarget(args);
+	// Resolved before the prompt, so a mistyped --db shows first.
+	const remoteDb = args.includes("--remote") ? resolveDbName(args) : null;
 	const disableTwoFactor = args.includes("--disable-2fa");
 	const rawEmail = getArg(args, "email");
 	if (!rawEmail) {
@@ -60,7 +59,7 @@ async function main() {
 	const email = normalizeEmail(rawEmail);
 	if (!email) fail("Invalid email address format.");
 
-	const password = await readPassword(args);
+	const password = await readPassword();
 	const problem = passwordProblem(password);
 	if (problem) fail(problem);
 
@@ -74,17 +73,16 @@ async function main() {
 		disableTwoFactor ? " Two-factor authentication is now off." : ""
 	}`;
 
-	if (remote) {
-		const dbName = resolveDbName(args);
-		console.log(`Resetting password for ${email} in the production D1 "${dbName}"...`);
-		const out = wranglerRemote(
-			dbName,
-			["--json", "--command", [...sql.mutations, sql.verify].join(";\n")],
-			true,
-		);
-		const verifyRows = parseWranglerJson(out).at(-1);
-		if (Number(verifyRows?.[0]?.updated ?? 0) < 1) {
-			fail(`No credential account for ${email} in "${dbName}". Nothing was changed.`);
+	if (remoteDb) {
+		const readRow = (query: string) =>
+			parseWranglerJson(wranglerRemote(remoteDb, ["--json", "--command", query], true))[0]?.[0];
+		console.log(`Resetting password for ${email} in the Cloudflare D1 database "${remoteDb}"...`);
+		if (Number(readRow(sql.precheck)?.accounts ?? 0) < 1) {
+			fail(`No credential account for ${email} in "${remoteDb}". Nothing was changed.`);
+		}
+		wranglerRemoteFile(remoteDb, sql.mutations);
+		if (Number(readRow(sql.verify)?.updated ?? 0) < 1) {
+			fail("The reset ran but could not be confirmed. Run the command again.");
 		}
 		console.log(done);
 		return;
@@ -106,6 +104,7 @@ async function main() {
 				.get();
 			if (!hasSchema) continue;
 			const updated = db.transaction(() => {
+				if (Number(db.query(sql.precheck).get()?.accounts ?? 0) < 1) return 0;
 				for (const statement of sql.mutations) db.run(statement);
 				return Number(db.query(sql.verify).get()?.updated ?? 0);
 			})();

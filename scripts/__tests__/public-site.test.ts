@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { createPublicationSnapshot } from "../../packages/validators/src/publication";
+import { LATE_MARKERS, staticImports } from "../public-page-js";
 
 it("builds immutable public HTML/assets with verified hashes and no application runtime", async () => {
 	const directory = await mkdtemp(path.join(os.tmpdir(), "linkden-public-site-"));
@@ -54,6 +55,11 @@ it("builds immutable public HTML/assets with verified hashes and no application 
 		expect(html).not.toContain("PRIVATE_TEST_KEY");
 		expect(html).not.toContain("/api/vcard");
 		expect(html.match(/<!doctype html>/gi) ?? []).toHaveLength(1);
+		// No SEO settings saved: the profile names the page and the default card ships.
+		expect(html).toContain("<title>Public Name</title>");
+		expect(html).toMatch(
+			/property="og:image" content="https:\/\/profile\.example\.test\/assets\/og-/,
+		);
 		const manifest = JSON.parse(await readFile(path.join(revision, "manifest.json"), "utf8")) as {
 			deployable: boolean;
 			pending: string[];
@@ -82,7 +88,24 @@ it("builds immutable public HTML/assets with verified hashes and no application 
 			).toBe(file.sha256);
 		const entry = manifest.files.find((file) => /^assets\/profile-.*\.js$/.test(file.path));
 		expect(entry).toBeDefined();
-		expect(manifest.files.filter((file) => file.path.endsWith(".js")).length).toBeLessThan(10);
+		// A first visit asks for few files; the parts that load on demand are in none of them.
+		const loads = [...html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="\/([^"]+\.js)"/g)];
+		expect(loads.map(([, file]) => file)).toEqual([entry!.path]);
+		const firstVisit = staticImports(revision, entry!.path);
+		expect(firstVisit.length).toBeLessThan(10);
+		const scripts = await Promise.all(
+			manifest.files
+				.filter((file) => /^assets\/.*\.js$/.test(file.path))
+				.map(async ({ path: file }) => ({
+					file,
+					source: await readFile(path.join(revision, file), "utf8"),
+				})),
+		);
+		for (const [part, marker] of Object.entries(LATE_MARKERS)) {
+			const holders = scripts.filter(({ source }) => source.includes(marker));
+			expect(holders.length, `${part} is published`).toBeGreaterThan(0);
+			for (const { file } of holders) expect(firstVisit, part).not.toContain(file);
+		}
 		const script = await readFile(path.join(revision, entry!.path), "utf8");
 		for (const forbidden of [
 			"/trpc",
@@ -93,11 +116,29 @@ it("builds immutable public HTML/assets with verified hashes and no application 
 		])
 			expect(script).not.toContain(forbidden);
 		expect(await readdir(revision)).not.toContain("_worker.js");
-		expect(await readFile(path.join(revision, "404.html"), "utf8")).toContain("Page not found");
+		const notFound = await readFile(path.join(revision, "404.html"), "utf8");
+		expect(notFound).toContain("<title>Page not found</title>");
+		expect(notFound).toContain('<a href="/">Go to the home page</a>');
+		expect(notFound.match(/<h1>/g)).toHaveLength(1);
+		// It is the owner's page: no LinkDen name or look, and nothing to download.
+		expect(notFound).not.toMatch(/linkden|wolf|den-scene|<svg|<img|<script|url\(|<link/i);
+		expect(Buffer.byteLength(notFound)).toBeLessThan(3_000);
+		// The app manifest carries the owner's name, and every icon it names is published.
+		const webManifest = JSON.parse(
+			await readFile(path.join(revision, "manifest.webmanifest"), "utf8"),
+		) as { name: string; start_url: string; icons: { src: string }[] };
+		expect(webManifest).toMatchObject({ name: "Public Name", start_url: "/" });
+		expect(webManifest.icons).toHaveLength(4);
+		const published = manifest.files.map((file) => `/${file.path}`);
+		expect(published).toEqual(
+			expect.arrayContaining(["/manifest.webmanifest", ...webManifest.icons.map(({ src }) => src)]),
+		);
 		const headers = await readFile(path.join(revision, "_headers"), "utf8");
 		expect(headers).toContain("Content-Security-Policy:");
 		expect(headers).toContain("script-src 'self' 'sha256-");
 		expect(headers).not.toContain("unsafe-eval");
+		// This page has no embed and no spam check.
+		expect(headers).toContain("frame-src 'none';");
 		expect(headers).toContain("/sw.js\n  Cache-Control: no-store");
 		expect(manifest.files.some((file) => file.path === "sw.js")).toBe(true);
 		const worker = await readFile(path.join(revision, "sw.js"), "utf8");
@@ -188,6 +229,50 @@ catch (error) { console.error(error.message); process.exitCode = 1; }
 		expect(await readdir(output)).toEqual([snapshot.revision]);
 		expect(await readFile(path.join(destination, "index.html"), "utf8")).toBe(html);
 		expect(await readFile(path.join(destination, manifest.og.path))).toEqual(bytes);
+		// With no template chosen the card shows what its fonts can draw.
+		await writeFile(
+			input,
+			JSON.stringify({
+				...snapshot,
+				revision: "default-og",
+				settings: {},
+				profile: { ...snapshot.profile, name: "דוד לוי" },
+			}),
+		);
+		const defaulted = run();
+		expect(defaulted.status, defaulted.stderr).toBe(0);
+		const read = (file: string) => readFile(path.join(output, file), "utf8");
+		const card = JSON.parse(await read("default-og/manifest.json")).og;
+		expect(card).toMatchObject({ template: "minimal", width: 1200, height: 630 });
+		const defaultedHtml = await read("default-og/index.html");
+		expect(defaultedHtml).toContain("<title>דוד לוי</title>");
+		expect(defaultedHtml).toContain(
+			`property="og:image" content="${snapshot.publicOrigin}/${card.path}"`,
+		);
+		// "Upload image" with nothing uploaded still shares a card, and never blocks a name either.
+		for (const [revision, name] of [
+			["empty-upload", "Static Wolf"],
+			["empty-upload-emoji", "Wolf 🐺"],
+		]) {
+			await writeFile(
+				input,
+				JSON.stringify({
+					...snapshot,
+					revision,
+					settings: { seo_og_mode: "custom", seo_og_template: "profile" },
+					profile: { ...snapshot.profile, name },
+				}),
+			);
+			const built = run();
+			expect(built.status, built.stderr).toBe(0);
+		}
+		const { og } = JSON.parse(await read("empty-upload/manifest.json"));
+		expect(await read("empty-upload/index.html")).toContain(
+			`property="og:image" content="${snapshot.publicOrigin}/${og.path}"`,
+		);
+		expect(JSON.parse(await read("empty-upload-emoji/manifest.json")).og).toMatchObject({
+			template: "profile",
+		});
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

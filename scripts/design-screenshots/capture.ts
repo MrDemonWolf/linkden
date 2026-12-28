@@ -1,12 +1,13 @@
 // ─── Screenshot runner ───────────────────────────────────────────────────────
-// bun scripts/design-screenshots/capture.ts [group...]
-// bun scripts/design-screenshots/capture.ts --list
+// bunx --package=tsx tsx scripts/design-screenshots/capture.ts [group...]
+// bunx --package=tsx tsx scripts/design-screenshots/capture.ts --list
 //
 // Runs groups/<group>.ts modules (each exports `capture(ctx)`) against the
 // seeded stack at DESIGN_SHOTS_URL (default http://localhost:3101). With no
 // arguments it runs every module in groups/ whose name does not start with "_".
-// Each group writes only images/<group>/ and its own manifest.json, so
-// different groups can run in parallel processes.
+// Each group writes only images/<group>/ and its own manifest.json, so the
+// read-only groups can run in parallel processes. Run `stateful` on its own: it
+// changes saved data while it runs.
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
