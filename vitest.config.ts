@@ -6,7 +6,8 @@ import { BaseSequencer, type TestSpecification } from "vitest/node";
 // Every file that took over 20 s in CI run 52469845098, in seconds. Only used to
 // balance --shard: a stale number makes a shard slower, it cannot drop a test.
 const SLOW: Record<string, number> = {
-	"apps/web/src/app/admin/links/page.test.tsx": 167,
+	"apps/web/src/app/admin/links/page.test.tsx": 84,
+	"apps/web/src/app/admin/links/page-answers.test.tsx": 83,
 	"apps/web/src/components/admin/builder/__tests__/social-tab.test.tsx": 133,
 	"apps/public/__tests__/og.test.ts": 132,
 	"apps/web/src/app/admin/design/branding/__tests__/page.test.tsx": 95,

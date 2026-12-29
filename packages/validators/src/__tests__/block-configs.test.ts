@@ -605,6 +605,15 @@ describe("newAddressProblem", () => {
 			expect(newAddressProblem(image(good)), good).toBeNull();
 	});
 
+	it("lets a stored address be only in its own place", () => {
+		const photo = { config: JSON.stringify({ photo: login }) };
+		expect(newAddressProblem({ config: place(login) }, photo)).toBe("login");
+		expect(newAddressProblem(photo, { config: place(login) })).toBe("login");
+		expect(newAddressProblem(photo, { config: card(login) })).toBe("login");
+		expect(newAddressProblem({ config: card(login) }, photo)).toBe("login");
+		expect(newAddressProblem({ embedUrl: login }, { url: login, ...photo })).toBe("login");
+	});
+
 	it("skips what is empty, stored already or can't be read", () => {
 		expect(newAddressProblem({ url: null, embedUrl: "", config: card("") })).toBeNull();
 		expect(

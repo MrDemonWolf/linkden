@@ -388,7 +388,10 @@ function SignInLinksRow({
 		// A change that is running gives its own answer, and needs its own read.
 		if (wanted.current !== null) return;
 		const mine = ++turn.current;
-		const stored = await readStored();
+		// Sonner removes the pressed toast after 200ms and two animation frames, and a new one with
+		// the same id along with it.
+		const isGone = new Promise((done) => setTimeout(done, 400));
+		const [stored] = await Promise.all([readStored(), isGone]);
 		// So does a press made meanwhile, also one that is done by now: this read is older.
 		if (turn.current !== mine) return;
 		if (stored === null) {

@@ -299,8 +299,8 @@ export function TypeScale() {
 
 const CONTROL_TOKENS = [
 	["--control-height", "Button default, icon"],
-	["--control-height-compact", "Button sm, xs, icon-sm, icon-xs"],
-	["--control-height-large", "Button lg, icon-lg"],
+	["--control-height-compact", "Button sm, icon-sm"],
+	["--control-height-large", "Button lg"],
 	["--control-font-size", "Button text from md"],
 ] as const;
 

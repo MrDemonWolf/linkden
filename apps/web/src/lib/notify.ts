@@ -125,28 +125,31 @@ export const notify = {
 	/**
 	 * Stays until Undo, Dismiss, or the returned function. Call that function when
 	 * the thing Undo would restore has changed. `onUndo` runs once at most.
+	 * `onDismiss` runs when the person closes the offer without Undo.
 	 */
-	undo(text: string, onUndo: () => void): () => void {
-		// Sonner keeps every toast it has shown, so what Undo holds is let go when it is over.
-		// It can hold a signing key.
-		let run: (() => void) | null = onUndo;
+	undo(text: string, onUndo: () => void, onDismiss?: () => void): () => void {
+		// Sonner keeps every toast it has shown, so both callbacks are let go when the offer is over.
+		// They can hold a signing key. The functions below must not use the parameters themselves.
+		let offer: { onUndo: () => void; onDismiss?: () => void } | null = { onUndo, onDismiss };
 		const id = show("success", text, {
 			time: null,
 			action: {
 				label: "Undo",
 				onClick: () => {
-					const undo = run;
-					run = null;
-					undo?.();
+					const ended = offer;
+					offer = null;
+					ended?.onUndo();
 				},
 			},
 			onDismiss: () => {
-				run = null;
+				const ended = offer;
+				offer = null;
+				ended?.onDismiss?.();
 			},
 		});
 		return () => {
-			if (!run) return;
-			run = null;
+			if (!offer) return;
+			offer = null;
 			toast.dismiss(id);
 		};
 	},

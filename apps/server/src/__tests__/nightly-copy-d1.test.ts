@@ -2,12 +2,12 @@
 // Makes a copy on Cloudflare's own local engine and restores it the way the
 // guide says. The other tests use libsql, which allows things D1 refuses.
 // Everything lives in a new temporary folder; no network, no account.
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { promisify } from "node:util";
 import { readNightlyCopyStatus } from "@linkden/api/utils/nightly-copy";
 import { DatabaseTooLargeError } from "@linkden/db/database-dump";
 import * as schema from "@linkden/db/schema/index";
@@ -204,9 +204,9 @@ describe("nightly copy on Cloudflare's local engine", () => {
 		}
 	}
 
-	async function restore(file: string) {
+	async function restore(file: string, signal: AbortSignal) {
 		// A person's command. It gets no credentials, and its home is the temporary folder.
-		await promisify(execFile)(
+		const child = spawn(
 			process.execPath,
 			[
 				WRANGLER,
@@ -215,7 +215,10 @@ describe("nightly copy on Cloudflare's local engine", () => {
 			],
 			{
 				cwd: folder,
-				maxBuffer: 64 * 1024 * 1024,
+				// A group of its own: wrangler, the command under it and workerd all outlive the
+				// signal Node sends. A test that gives up ends the group, or they stay for hours.
+				detached: true,
+				stdio: ["ignore", "pipe", "pipe"],
 				env: {
 					PATH: process.env.PATH,
 					HOME: folder,
@@ -229,11 +232,23 @@ describe("nightly copy on Cloudflare's local engine", () => {
 				},
 			},
 		);
+		const end = () => child.pid && process.kill(-child.pid, "SIGKILL");
+		signal.addEventListener("abort", end, { once: true });
+		let said = "";
+		for (const stream of [child.stdout, child.stderr]) {
+			stream.on("data", (text) => {
+				said = `${said}${text}`.slice(-4_000);
+			});
+		}
+		const [code] = await once(child, "close");
+		signal.removeEventListener("abort", end);
+		if (code !== 0) throw new Error(`wrangler d1 execute ended with ${code}:\n${said}`);
 	}
 
-	it.each(["text", "autoincrement"] as const)(
+	it.for(["text", "autoincrement"] as const)(
 		"restores the whole database (%s ledger)",
-		async (ledger) => {
+		{ timeout: 60_000 },
+		async (ledger, { signal }) => {
 			const file = join(folder, "copy.sql");
 			const run = await withEngine(async ({ SOURCE, BACKUPS_BUCKET }) => {
 				await fill(SOURCE, ledger);
@@ -253,7 +268,7 @@ describe("nightly copy on Cloudflare's local engine", () => {
 				return String(row?.id);
 			});
 
-			await restore(file);
+			await restore(file, signal);
 
 			await withEngine(async ({ SOURCE, RESTORED }) => {
 				const schemaObjects = await schemaOf(SOURCE);
@@ -325,10 +340,9 @@ describe("nightly copy on Cloudflare's local engine", () => {
 				]);
 			});
 		},
-		60_000,
 	);
 
-	it("copies and restores a database near the size limit", async () => {
+	it("copies and restores a database near the size limit", async ({ signal }) => {
 		const file = join(folder, "near.sql");
 		const etag = await withEngine(async ({ SOURCE, BACKUPS_BUCKET }) => {
 			await fill(SOURCE, "text");
@@ -344,7 +358,7 @@ describe("nightly copy on Cloudflare's local engine", () => {
 		});
 
 		// Wrangler must not open the folder while the engine holds it.
-		await restore(file);
+		await restore(file, signal);
 
 		await withEngine(async ({ SOURCE, RESTORED, BACKUPS_BUCKET }) => {
 			source.db = drizzle(SOURCE, { schema });

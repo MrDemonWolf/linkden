@@ -148,14 +148,11 @@ export function BlockPicker({
 					)}
 				</FormField>
 				{isFull && (
-					<p id={`${id}-full`} className="mt-1.5 text-helper text-muted-foreground">
+					<p id={`${id}-full`} className="mt-2 text-helper text-muted-foreground">
 						{FULL_PAGE}
 					</p>
 				)}
-				<p
-					role="status"
-					className={isSlow ? "mt-1.5 text-helper text-muted-foreground" : "sr-only"}
-				>
+				<p role="status" className={isSlow ? "mt-2 text-helper text-muted-foreground" : "sr-only"}>
 					{status}
 				</p>
 			</form>

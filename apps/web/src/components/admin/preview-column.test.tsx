@@ -87,6 +87,9 @@ describe("PreviewColumn", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Hide preview" }));
 		const show = screen.getByRole("button", { name: "Show preview" });
 		await waitFor(() => expect(document.activeElement).toBe(show));
+		// One action, one icon.
+		expect(show.querySelectorAll("svg")).toHaveLength(1);
+		expect(show.className).toContain("pointer-coarse:h-11");
 		expect(localStorage.getItem("admin.preview.collapsed")).toBe("1");
 		fireEvent.click(show);
 		await waitFor(() =>

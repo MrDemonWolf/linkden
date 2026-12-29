@@ -172,7 +172,7 @@ export function WalletBuilderSection({
 			</TabsContent>
 
 			<TabsContent value="background" keepMounted className="mt-6 space-y-6">
-				<div className="space-y-1.5">
+				<div className="space-y-2">
 					<ColorField
 						id="backgroundColor"
 						label="Background color"

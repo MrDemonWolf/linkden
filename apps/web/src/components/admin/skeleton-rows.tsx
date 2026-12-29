@@ -95,7 +95,7 @@ export function SettingsSkeleton({ cards = 2 }: { cards?: number }) {
 						</CardHeader>
 						<CardContent className="space-y-4">
 							{["first", "second"].map((field) => (
-								<div key={field} className="space-y-1.5">
+								<div key={field} className="space-y-2">
 									<Skeleton className="h-4 w-28" />
 									<Skeleton className="h-(--control-height) w-full" />
 								</div>

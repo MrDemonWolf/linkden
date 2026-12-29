@@ -26,15 +26,17 @@ import surfaceWalletDark from "./images/overview/surface-wallet-dark.webp";
 import themeIsolationLight from "./images/stateful/theme-isolation-light.webp";
 import themeIsolationDark from "./images/stateful/theme-isolation-dark.webp";
 
-LinkDen has two visual layers. The admin is a compact workspace with a navy sidebar and blue actions: white cards on Ice in light, navy layers in dark. Public pages keep the owner's theme, colors, imagery, and softer shapes. The editor preview renders that same public page inside the admin, so both layers often share one screen.
+LinkDen has two visual layers. The admin is a compact workspace with a navy sidebar and blue actions: white cards on Ice in light, navy layers in dark. Public pages keep the owner's theme, colors, imagery, and softer shapes. The page preview renders that same public page inside the editor, so both layers often share one screen.
+
+LinkDen is a navy den with the light on. The frame is dark, the work sits on calm Ice or Navy, and one thing is lit. On Page and Design the owner's page is the richest thing on screen, and the controls beside it stay flat and quiet.
 
 These pages describe the implemented app. Every value comes from the source files listed in the [source map](#source-map), and every screenshot is a capture of the running app with synthetic sample content. Change the source first, then update the page and recapture its images.
 
 <Screenshot
   light={adminEditorLight}
   dark={adminEditorDark}
-  alt="The LinkDen admin on the Profile sub-tab: a sidebar with Profile page, Design, Inbox and Settings, a top bar with breadcrumb, Publishing off status and View live, a Profile Info form card, a Preview rail showing the public profile, and a footer with version and theme controls."
-  caption="The admin shell at 1440px on /admin/links/profile. Admin chrome is navy and Ice with blue selection; the Preview rail on the right is the real public page in its own theme and fonts."
+  alt="The LinkDen editor on the Profile section: a navy sidebar with Page, Design, Inbox and Settings, a top bar with a breadcrumb, the publishing status, Share and View page, a Your profile card with a photo, name and bio, the page preview beside it, and a footer with the version."
+  caption="The editor at 1440px on /admin/links/profile. The editor is navy and Ice with blue selection. The preview on the right is the real public page in its own theme and fonts."
 />
 
 ## Start here
@@ -49,12 +51,12 @@ Each page follows the same order: a short explanation, screenshots of the real a
 
 ## Two visual layers
 
-Both layers load one stylesheet, `apps/web/src/index.css`. Admin chrome and the shared primitives use semantic utilities such as `bg-card`, `text-muted-foreground`, and `border-input-border`; the scope class around them decides which values those utilities resolve to. Public blocks paint with the owner's resolved theme instead: `getThemeColors` (`apps/web/src/lib/theme-colors.ts`) combines the preset with saved overrides, and the page content projects the result onto `.ld-page` as `--ld-*` variables and inline styles.
+Both layers load one stylesheet, `apps/web/src/index.css`. Admin chrome and the shared primitives use semantic utilities such as `bg-card`, `text-muted-foreground`, and `border-input-border`; the scope class around them decides which values those utilities resolve to. Public blocks paint with the owner's resolved theme instead: `getThemeColors` (`apps/web/src/lib/theme-colors.ts`) combines the preset with saved overrides, and `pagePalette` (`components/public/page-palette.ts`) turns the light and the dark result into the page's named colors. Both modes are in the page at once and CSS shows one of them.
 
 <Screenshot
   light={publicSplitLight}
   dark={publicSplitDark}
-  alt="The public profile at desktop width: round Share and color-mode buttons at the top right, a profile card with banner, avatar, name, verified badge, bio and social icons on the left, and on the right a Latest work section with a featured image link, a thumbnail link, a highlighted link, an icon link and the top of an outlined link."
+  alt="The public profile at desktop width: round Share and color-mode buttons at the top right, a profile card with banner, picture, name, check mark, bio and social icons on the left, and on the right a Latest work section with a featured image link, a thumbnail link, a highlighted link, an icon link and the top of an outlined link."
   caption="The same profile as a visitor sees it at 1440px, in the Classic preset. Compare the softer 28–32px corners, Sora headings, and navy (light) or cyan (dark) primary with the admin above."
 />
 
@@ -64,20 +66,20 @@ The closest comparison is a form in each layer:
   <Screenshot
     light={scopeAdminLight}
     dark={scopeAdminDark}
-    alt="The admin Profile Info card: Montserrat title beside a muted icon, a circular avatar with Replace, Re-crop and Remove actions, and Display Name and Bio fields with 8px corners and character counters."
-    caption="Admin scope: Montserrat title, Roboto labels and values, 8px control corners, a 12px card on the admin ground."
+    alt="The Your profile card in the editor: a Montserrat title, a circular photo with Replace, Crop and Remove buttons, and Name and Bio fields with 8px corners."
+    caption="Admin scope: Montserrat title, Roboto labels and values, 8px control corners, a 16px card on the admin ground."
   />
   <Screenshot
     light={scopePublicLight}
     dark={scopePublicDark}
-    alt="The public Connect form titled Work with me: pill-shaped name and email fields, a Where did we meet? select with its small label floated above the Select… value, a message field, a consent checkbox with a Privacy Policy link, and a full-width Connect button in the theme's primary color."
-    caption="Public scope: Sora heading, DM Sans fields, pill-shaped controls, and a Connect button in the theme primary (navy in light, cyan in dark for Classic)."
+    alt="The public contact form titled Work with me: name and email fields with 12px corners, a Where did we meet? select with its small label above the Select… value, a message field, a consent checkbox with a Privacy Policy link, and a full-width Send message button in the theme's primary color."
+    caption="Public scope: Sora heading, DM Sans fields, controls with 12px corners, and a Send message button in the theme primary (navy in light, cyan in dark for Classic)."
   />
 </ScreenshotGrid>
 
 | Attribute | Admin (`.admin-scope`) | Public (`:root` / `.public-scope`, `.ld-page`) |
 | --- | --- | --- |
-| Headings | Montserrat (`--font-admin-display`) at 18px and up; smaller headings use Roboto | Sora (`--font-public-display`) |
+| Headings | Montserrat (`--font-admin-display`) where `font-display` is written; other headings use Roboto | Sora (`--font-public-display`) |
 | Body | Roboto (`--font-admin-sans`) | DM Sans (`--font-public-sans`) |
 | Font loading | `next/font/google` in `apps/web/src/app/admin/layout.tsx` | Local WOFF2 files in `apps/web/public/fonts/`, declared in `apps/web/src/public-fonts.css` |
 | Color source | Fixed admin palette in `index.css` | Theme preset from `packages/ui/src/themes.ts` (11 presets) plus saved `custom_*` overrides, resolved by `getThemeColors` |
@@ -85,19 +87,19 @@ The closest comparison is a form in each layer:
 | Primary action | Deep Blue `#0D4D8C` light, Sky Blue `#3AAEE3` dark | Per preset; Classic is navy `#091533` light, cyan `#0FACED` dark |
 | Signal line (`--signal`) | 90° gradient `#0D4D8C` → `#3AAEE3` light, `#3AAEE3` → `#90DDFC` dark | 90° gradient `--ld-primary` → `--ld-secondary` on `.ld-page` (the line under the name); header blocks reset it to `--ld-primary` → `--ld-accent` |
 | Radius `sm` / `md` / `lg` / `xl` / `2xl` | 6 / 8 / 12 / 16 / 20px | 8 / 12 / 18 / 24 / 28px |
-| Surfaces | Matte `bg-card` with a `border-border` hairline and `shadow-surface` (a 1px whisper in light, none in dark); no blur | Link cards use the theme card at 85% with `backdrop-blur-xl` and `shadow-card`; the profile card is solid with a primary-tinted shadow |
-| Control height | 36px standard, 32px compact, 44px large from `md` with a fine pointer; 44px for every size otherwise | `--control-height*` reset to `initial`, so shared Buttons fall back to their built-in sizes; public blocks style their own controls |
+| Surfaces | Matte `bg-card` with a `border-border` hairline and `shadow-surface` (barely visible in light, none in dark); no blur | Link cards use the theme card at 85% with `backdrop-blur-xl` and `shadow-card`; the profile card is solid with the same `shadow-card` |
+| Control height | 36px standard, 32px compact, 44px large from `md` with a fine pointer; 44px for every size otherwise | 32px, 28px and 36px from `md` with a fine pointer; 44px otherwise. Public blocks style their own controls |
 | Color mode | next-themes `dark` class on `<html>`: `theme` in local storage, default `dark`, `system` allowed | The visitor's toggle (`linkden-color-mode` cookie), else `default_color_mode` (`light`, `dark` or `system`) |
-| Motion | No decorative entrance animation; real loading indicators only | `ld-rise` entrance, 480ms with a 45ms stagger capped at index 12; off under reduced motion |
+| Motion | Only to explain a change: 120, 180 and 260ms. No entrance animation | `ld-rise` entrance, 480ms with a 45ms stagger capped at index 12; off under reduced motion |
 
-Counts, codes, and digests in the admin use JetBrains Mono with tabular figures (`font-mono tabular-nums`); the root layout loads it as `--font-mono`. The public renderer sets no mono text. The Wallet pass preview is a third, self-contained surface: it uses the system/SF font stack (`-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif`) and the pass colors saved under Settings → Wallet.
+Exact values in the editor, such as codes, keys, hex colors and version numbers, use JetBrains Mono. The root layout loads it as `--font-mono`. The public renderer sets no mono text. The Wallet pass preview is a third, self-contained surface: it uses the system/SF font stack (`-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif`) and the pass colors chosen in Settings → Wallet pass.
 
-A saved theme changes only the public layer. With the Sunset preset saved, the editor below keeps its fixed admin palette, while the page inside the preview rail (and the live page) switches to Sunset's colors: in light mode a `#FFFBF5` ground, `#431407` text and a `#C2410C` primary; in dark mode the same `#101012` / `#18181B` grounds as Classic with a `#FB923C` primary. Preset values live in `packages/ui/src/themes.ts`; the full table is in [Foundations](/docs/design-system/foundations#preset-palette).
+A saved theme changes only the public layer. With the Sunset preset saved, the editor below keeps its fixed admin palette, while the page inside the preview (and the live page) switches to Sunset's colors: in light mode a `#FFFBF5` ground, `#431407` text and a `#C2410C` primary; in dark mode the same `#101012` / `#18181B` grounds as Classic with a `#FB923C` primary. Preset values live in `packages/ui/src/themes.ts`; the full table is in [Foundations](/docs/design-system/foundations#preset-palette).
 
 <Screenshot
   light={themeIsolationLight}
   dark={themeIsolationDark}
-  alt="The admin Profile page with the Sunset preset saved: the sidebar, top bar, Profile Info card and footer keep the same navy and blue as before, while the Preview rail shows the public profile in Sunset, with an orange verified badge and an orange dash before Latest work. In light mode the page has a warm cream ground, a dark brown name and brown bio text; in dark mode it has a near-black ground, a white name and gray bio text."
+  alt="The Profile section with the Sunset preset saved: the sidebar, top bar, Your profile card and footer keep the same navy and blue as before, while the page preview shows the public profile in Sunset, with an orange check mark beside the name and an orange dash before Latest work. In light mode the page has a warm cream ground, a dark brown name and brown bio text; in dark mode it has a near-black ground, a white name and gray bio text."
   caption="Sunset saved. Compare with the editor capture at the top of this page: the admin chrome and blue actions are unchanged; only the preview's public page recolors. The capture saved the preset on the disposable screenshot stack, then restored Classic."
 />
 
@@ -108,45 +110,44 @@ Every signed-in admin page is the same shell around different content. The numbe
 <Screenshot
   light={adminAnatomyLight}
   dark={adminAnatomyDark}
-  alt="The admin Profile page with eleven numbered dashed regions: 1 the sidebar brand row, 2 the sidebar navigation, 3 the account button, 4 the breadcrumb, 5 the top-bar actions, 6 the page heading, 7 the sub-tabs, 8 the Profile Info card, 9 the Preview rail, 10 the page preview viewport, and 11 the footer."
-  caption="Regions of the admin shell at 1440px. Desktop shows the sidebar and preview rail; below 1024px the same page uses a bottom tab bar and a preview sheet instead."
+  alt="The Profile section with eleven numbered dashed regions: 1 the sidebar brand row, 2 the sidebar navigation, 3 the account button, 4 the breadcrumb, 5 the top-bar actions, 6 the page heading, 7 the section tabs, 8 the Your profile card, 9 the preview column, 10 the page preview, and 11 the footer."
+  caption="Regions of the editor at 1440px. Below 1024px the preview opens in a sheet, and below 768px a bottom tab bar takes the place of the sidebar."
 />
 
 | # | Region | Component | Details |
 | --- | --- | --- | --- |
 | 1 | Brand row | `SidebarHeader` | 64px tall. A 32px logo from `branding_logo_url` or the LinkDen wolf mark, then the site name (`branding_site_name`, default "LinkDen") in the display font |
-| 2 | Navigation | `NAV_ITEMS` | Create (Profile page, Design) and Manage (Inbox, Settings) groups under uppercase `text-micro` labels. Items are at least 44px; the active item gets the `--sidebar-accent` fill, semibold text in `--sidebar-accent-foreground`, and a Sky Blue icon (`--sidebar-primary`). Inbox shows the unread count (99+ cap) |
-| 3 | Account | `AccountMenu` | Avatar, name, and email in the sidebar footer; opens the account menu (identity and account actions) |
-| 4 | Breadcrumb | `Breadcrumb` | In the 64px sticky top bar: the destination, then the sub-tab label. Below 640px only the current page name shows |
-| 5 | Top-bar actions | `StatePill`, `SharePopover` | Publication status, Share, and View live (a link styled as an outline `sm` button, from `lg`). Below `lg` the account menu and the Preview sheet action move here |
-| 6 | Page heading | `PageHeader` | One `h1`, 24px and 28px from `sm`, bold (700) Montserrat; optional badge and actions |
-| 7 | Sub-tabs | `SubTabs` | Path-segment tabs set by the destination layout (here Blocks, Profile, Social) |
-| 8 | Section card | `Card` + `SectionHeader` | 12px corners (`rounded-lg` in admin), 20px vertical padding, 16px gutters (20px from `sm`); the heading has a muted 16px icon |
-| 9 | Preview rail | `PreviewColumn` | Sticky below the top bar. 300px at `lg`, 390px at `xl`, 320px at `lg` / 425px at `xl` for a `wide` registration, 40px collapsed. Light and dark preview, Copy link, Open live page, then a status line such as "Includes block drafts" |
-| 10 | Page viewport | `PagePreviewViewport` | The real public page rendered at 390px, scaled to fit, capped at 570px of scroll (less when the window is low), `inert`, exposed as one `role="img"` |
-| 11 | Footer | `AdminFooter` | "Powered by LinkDen" (when `admin_branding_enabled`), the version, a Development tag in development, and the light, dark, and system theme control |
+| 2 | Navigation | `NAV_ITEMS` | Page, Design, Inbox and Settings. Items are at least 44px. The current item has the `--sidebar-accent` fill, a Sky Blue bar and icon (`--sidebar-primary`), and semibold text. Inbox shows the unread count (99+ cap) |
+| 3 | Account | `AccountMenu`, `OwnerAvatar` | Photo or initials, name and email in the sidebar footer. Opens the account menu: account settings, the editor's theme, and sign out |
+| 4 | Breadcrumb | `Breadcrumb` | In the 64px sticky top bar: the destination, then the section. Below 768px only the destination shows |
+| 5 | Top-bar actions | `StatePill`, `SharePopover` | Publishing status, Share, and View page from 768px. Below 1024px Show preview is here too, and below 768px the account button |
+| 6 | Page heading | `DestinationHeader` | One `h1` with the section's name, 24px and 28px from `md`, bold Montserrat; a description, and actions at the right |
+| 7 | Section tabs | `SubTabs` | Links to the destination's sections (here Blocks, Profile, Social links) |
+| 8 | Section card | `Card` + `SectionHeader` | 16px corners (`rounded-xl` in admin), 16px padding (24px from `sm`); the heading has a muted 16px icon |
+| 9 | Preview column | `PreviewColumn` | Sticky below the top bar. 300px at `lg`, 390px at `xl`, 320px and 425px for a `wide` registration, 40px when hidden. A heading, a light and dark control and a Hide preview button, then a status line such as "Includes changes you haven't saved." |
+| 10 | Page preview | `PagePreviewViewport` | The real public page, drawn 390px wide and scaled down to fit. It fills the height of the window, is `inert`, and is exposed as one `role="img"` named "Page preview" |
+| 11 | Footer | `AdminFooter` | "Powered by LinkDen" (when `admin_branding_enabled`), the version, and a Development badge in development |
 
-Where they live, under `apps/web/src/`: `components/admin/admin-shell.tsx` (shell, sidebar, top bar, `crumbsFor`), `components/admin/nav-list.tsx`, `components/admin/page-header.tsx`, `components/admin/sub-tabs.tsx`, `components/ui/card.tsx`, `components/admin/section-header.tsx`, `components/admin/preview-column.tsx`, `components/admin/page-preview-viewport.tsx`, and `components/admin/admin-footer.tsx`. Destination layouts such as `app/admin/links/layout.tsx` place the `PageHeader` and `SubTabs`.
+Where they live, under `apps/web/src/`: `components/admin/admin-shell.tsx` (shell, sidebar, top bar), `components/admin/nav-list.tsx`, `components/admin/destination-header.tsx`, `components/admin/page-header.tsx`, `components/admin/sub-tabs.tsx`, `components/ui/card.tsx`, `components/admin/section-header.tsx`, `components/admin/preview-column.tsx`, `components/admin/page-preview-viewport.tsx`, and `components/admin/admin-footer.tsx`.
+The main column is capped at 760px beside a preview and in Settings, and at 1120px elsewhere. Page padding is 16px, 24px from `sm`, and 32px from `lg`. The four destinations and their sections:
 
-The main column is capped at 760px beside a preview and 1120px without one. Page padding is 16px, 24px from `sm`, and 32px from `lg`. The four destinations and their sub-tabs:
+| Destination | Path | Sections |
+| --- | --- | --- |
+| Page | `/admin/links` | Blocks, Profile, Social links |
+| Design | `/admin/design` | Theme, Banner, Branding, Sharing |
+| Inbox | `/admin/inbox` | None |
+| Settings | `/admin/settings` | Account, Email, Spam protection, Wallet pass, Data |
 
-| Destination | Group | Path | Sub-tabs |
-| --- | --- | --- | --- |
-| Profile page | Create | `/admin/links` | Blocks, Profile, Social |
-| Design | Create | `/admin/design` | Theme, Banner, Branding, SEO |
-| Inbox | Manage | `/admin/inbox` | None |
-| Settings | Manage | `/admin/settings` | Account, Email, Integrations, Wallet, Data |
-
-[Patterns](/docs/design-system/patterns) shows the same shell on a phone, with the sidebar collapsed, and with an editor open in the rail.
+[Patterns](/docs/design-system/patterns) shows the same shell on a phone, with the sidebar folded, and with a block open for editing.
 
 ## Anatomy of the public page
 
-The public page is one renderer used three ways: the live page, the admin preview, and static output. At 1440px the default `split` layout puts the profile card in a sticky column beside one full-width block stack.
+The public page is one renderer, `PublicPage`, used three ways: the live page, the preview in the editor (`PublicPagePreview`), and static output. It is plain HTML that is drawn once. Only six small parts run code in the visitor's browser, and each loads when it is needed: `share-button`, `consent-loader`, `embed-gate`, `contact-form-loader`, `privacy-button` and `shader-banner`. At 1440px the default `split` layout puts the profile card in a sticky column beside one full-width block stack.
 
 <Screenshot
   light={publicAnatomyLight}
   dark={publicAnatomyDark}
-  alt="The public profile with twelve numbered dashed regions: 1 the Share and color-mode buttons, 2 the profile card, 3 the banner, 4 the name with its verified badge, 5 the bio, 6 the social icons, 7 the Latest work section header, and 8 to 12 five link blocks: featured, thumbnail, highlighted, icon, and outlined with an emoji."
+  alt="The public profile with twelve numbered dashed regions: 1 the Share and color-mode buttons, 2 the profile card, 3 the banner, 4 the name with its check mark, 5 the bio, 6 the social icons, 7 the Latest work section header, and 8 to 12 five link blocks: featured, thumbnail, highlighted, icon, and outlined with an emoji."
   caption="Regions of the public page at 1440px in the split layout. Every color here comes from the Classic preset; another preset changes the colors but not the structure."
 />
 
@@ -155,19 +156,19 @@ Paths that start with `components/` or `lib/` are under `apps/web/src/`.
 | # | Region | Source | Details |
 | --- | --- | --- | --- |
 | 1 | Page controls | `ShareButton` and `ThemeToggle` in `PublicPage` (`components/public/public-page.tsx`) | In an in-flow toolbar at the top of `.ld-page`, at the right, so they take their own space and scroll with the page. Live page only; the preview leaves them out |
-| 2 | Profile card | `.ld-hero` in `components/public/public-page-content.tsx` | Solid theme card, 32px corners (`rounded-3xl`), a shadow tinted with the theme primary. In `split` it becomes the sticky 320px column from a 896px container width |
+| 2 | Profile card | `.ld-hero` in `components/public/public-page-content.tsx` | Solid theme card, 32px corners (`rounded-3xl`), the same `shadow-card` as the link cards. In `split` it becomes the sticky 320px column from a 896px container width |
 | 3 | Banner | `.ld-hero-cover` | 112px tall, 144px from a 640px container. A custom upload (`object-cover`) or a preset from `packages/ui/src/banner-presets.ts` |
-| 4 | Name | `h1` with the verified badge | `text-h1` bold Sora; the badge is drawn in the theme primary and labeled "Verified account". A 40×2px signal line sits below it |
+| 4 | Name | `h1` with the optional check mark | `text-h1` bold Sora; the check mark is drawn in the theme primary where that reads on the card. A 40×2px signal line sits below it |
 | 5 | Bio | `.ld-bio` | `text-body`, at most 384px wide, in the theme's muted foreground |
 | 6 | Social icons | `ProfileSocialIcons` (`components/public/profile-social-icons.tsx`) | A `nav` labeled "Social links" of 44px targets, circles or rounded squares (`social_icon_shape`). Brand colors pass through `getAccessibleIconFill` so each icon stays legible on its tinted circle |
 | 7 | Section header | Header block (`components/public/header-block.tsx`) with `SectionRule` | Starts a `<section>`; the blocks after it are a `<ul>` labeled with the header's title |
-| 8 | Featured link | `LinkBlock`, `variant: "featured"` (`components/public/link-block.tsx`) | 16:9 cover with the title as a solid pill over its lower left edge; the description sits below |
+| 8 | Featured link | `LinkBlock`, `variant: "featured"` (`components/public/link-block.tsx`) | 16:9 cover with the title on a solid 12px label over its lower left edge; the description sits below |
 | 9 | Thumbnail link | `variant: "thumbnail"` | Uploaded square tile, title, and description |
 | 10 | Highlighted link | `isHighlighted` | Filled with the theme primary; text color picked by `getReadableTextColor` |
 | 11 | Icon link | `classic` with an icon | Icons resolve on the server (`lib/block-icons.ts`), so the public bundle ships no icon map |
 | 12 | Outlined link | `isOutlined` with an emoji | Transparent fill and the page foreground for text |
 
-Link cards share one treatment: 28px corners by default (`rounded-2xl`), the theme card at 85% opacity with a hairline border, and on hover a 1px lift, a primary border and glow, and a signal accent that grows from the left edge. Embeds, images, text, dividers, Connect forms, vCard buttons, and locations follow in the later sections of the same page.
+Link cards share one treatment: 28px corners by default (`rounded-2xl`), the theme card at 85% opacity with a hairline border, and on hover a 1px lift, a primary border, and a signal accent that grows from the left edge. Buttons with words, form fields and the title on a featured picture have 12px corners (`rounded-md`). Embeds, images, text, dividers, contact forms, contact cards, and locations follow in the later sections of the same page.
 
 The page ends with the legal row and the branding line:
 
@@ -193,26 +194,26 @@ The `.ld-page` root is an inline-size container, so `split` reacts to the frame 
 
 ## Inside the admin: preview and Wallet
 
-Two admin surfaces show something other than admin chrome. Both sit in the same rail and use their own colors. The page preview starts in the page's own default color mode; the sample profile uses `system`, so it follows the browser and is dark in the dark capture. The Wallet pass looks the same in both.
+Two parts of the editor show something other than the editor. Both sit in the same column and use their own colors. The page preview starts in the page's own default color mode; the sample profile uses `system`, so it follows the browser and is dark in the dark capture. The Wallet pass looks the same in both.
 
 <ScreenshotGrid>
   <Screenshot
     light={surfacePreviewLight}
     dark={surfacePreviewDark}
-    alt="The admin Preview rail: a Preview heading with a collapse button, light and dark preview toggles, Copy link and Open live page buttons, the status line Includes block drafts, and the public profile rendered in a bordered viewport."
-    caption="The Preview rail renders the page at 390px and scales it to fit. The toolbar stays at admin size; the page inside keeps its own theme."
+    alt="The preview column: a Preview heading, a light and dark control and a Hide preview button, a status line, the public profile in a bordered frame, and a line that says links, forms and embeds don't work here."
+    caption="The page is drawn 390px wide and scaled to fit. The controls stay at editor size; the page inside keeps its own theme."
     maxWidth={340}
   />
   <Screenshot
     light={surfaceWalletLight}
     dark={surfaceWalletDark}
-    alt="The Settings → Wallet Preview rail showing a navy pass card: a logo tile, STUDIO header field, organization label, Rowan Ellis as the primary field, an avatar thumbnail, Role and Phone secondary fields, and a QR code captioned Scan to view profile."
-    caption="Settings → Wallet shows the pass card itself, without a phone frame. Its colors do not follow the admin's mode. The large name is the pass's Primary field."
+    alt="The preview column in Settings → Wallet pass showing a navy pass card: a logo tile, STUDIO header field, organization label, Rowan Ellis as the primary field, an avatar thumbnail, Role and Phone secondary fields, and a QR code captioned Scan to view profile."
+    caption="Settings → Wallet pass shows the pass card itself, without a phone frame. Its colors do not follow the admin's mode. The large name is the pass's Primary field."
     maxWidth={400}
   />
 </ScreenshotGrid>
 
-- **Page preview.** `PagePreview` (`components/admin/page-preview.tsx`) renders the real `PublicPage` with `previewMode` inside `PagePreviewViewport`. The light and dark toggles change only the preview. The status line reads "Sample content · no blocks yet", "Includes block drafts", "No visible blocks", or "Preview of enabled blocks".
+- **Page preview.** `PagePreview` (`components/admin/page-preview.tsx`) draws `PublicPagePreview`, which is the real `PublicPage` with nothing that opens, sends or starts. The light and dark control changes only the preview. The line above it says what differs from the live page, for example "Includes changes you haven't saved." or "Includes 2 drafts visitors can't see."
 - **Wallet preview.** `WalletPassPreview` (`components/admin/wallet-pass-preview.tsx`) paints the pass from the Wallet editor, including unsaved edits. Field limits and content resolution come from `packages/validators/src/wallet.ts`. A preview is not proof that a pass signs or installs.
 
 ## Where each scope applies
@@ -220,12 +221,12 @@ Two admin surfaces show something other than admin chrome. Both sit in the same 
 | Surface | How the scope is applied |
 | --- | --- |
 | Admin console | `AdminShell` puts `.admin-scope` and the admin font variables on its root, and mirrors both onto `<body>` while mounted so portalled menus, popovers, tooltips, dialogs, and sheets inherit them |
-| Login, setup, reset password | The routes in `PUBLIC_ADMIN_ROUTES` (`apps/web/src/lib/admin-routes.ts`) render inside a plain `.admin-scope` wrapper without the sidebar; see [Patterns](/docs/design-system/patterns) for captures |
+| Sign-in, setup, reset password | The routes in `PUBLIC_ADMIN_ROUTES` (`apps/web/src/lib/admin-routes.ts`) render inside a plain `.admin-scope` wrapper without the sidebar; see [Patterns](/docs/design-system/patterns) for captures |
 | 404, root error, `/offline` | `BrandPage` (`components/brand-page.tsx`) puts `.admin-scope` and the admin font variables on its `<main>` |
-| Live public page (`/`) | `:root` carries the public token defaults, `body` sets Sora and DM Sans, and `.ld-page` receives the resolved `--ld-*` theme variables as inline styles |
+| Live public page (`/`) | `:root` carries the public token defaults, `body` sets Sora and DM Sans, and `.ld-theme` around the page holds the theme's colors for light and dark |
 | Static public build | `renderStaticDocument` (`components/public/static-document.tsx`) puts `.public-scope` on `<body>` and renders `StaticPage`, which wraps the same `PublicPage` |
-| Page preview | `PagePreviewViewport` wraps the real `PublicPage` in `.public-scope`, marks it `inert`, and exposes it as one `role="img"` named "Live preview of your page" |
-| Wallet preview | `WalletPassPreview` sits in the same rail and paints the pass with its own colors and the system font stack |
+| Page preview | `PagePreviewViewport` wraps the page in `.public-scope`, marks it `inert`, and exposes it as one `role="img"` named "Page preview" |
+| Wallet preview | `WalletPassPreview` sits in the same column and paints the pass with its own colors and the system font stack |
 | Documentation | The Fumadocs Notebook layout with its own palette in `apps/docs/src/app/global.css`; it never redefines app tokens |
 
 The cascade in `apps/web/src/index.css` is ordered so a nested public scope wins inside the admin:
@@ -235,7 +236,7 @@ The cascade in `apps/web/src/index.css` is ordered so a nested public scope wins
 .dark, .dark .public-scope { /* public dark tokens */ }
 .admin-scope { /* admin fonts, light palette, control heights, tighter radii */ }
 .dark .admin-scope, .admin-scope.dark { /* admin dark palette */ }
-.public-scope { /* restores public fonts, radii and control-height fallbacks */ }
+.public-scope { /* restores public fonts and radii */ }
 ```
 
 `.admin-scope` and the second `.public-scope` rule are unlayered and declared in that order, so at equal specificity the public rule wins when the two are nested. The radius scale lives in a plain (not inline) `@theme` block, so utilities compile to `var(--radius-*)` and each scope can retune them at runtime. The coarse-pointer rules that raise admin controls to 44px exclude anything inside `.public-scope`.
@@ -246,17 +247,23 @@ The admin uses Tailwind's default viewport breakpoints. The public page uses con
 
 | Width | Admin | Public page |
 | --- | --- | --- |
-| Below 640px (`sm`) | 16px page padding; 24px page heading | Banner 112px |
-| 640px (`sm`) | 24px padding; 28px heading | Banner 144px (container width) |
-| 768px (`md`) | With a fine pointer, Buttons use the 36 / 32 / 44px control tokens and Inputs and Select triggers drop to 36px with 14px text; otherwise all stay 44px and fields keep 16px text (Button text is 14px at every width) | — |
-| 896px container | — | `split` becomes two columns: 320px sticky profile and the block stack, 40px apart, up to 1152px wide |
-| 1024px (`lg`) | Sidebar (224px, collapsible to a 48px icon rail with Cmd/Ctrl+B) and the 300px preview rail replace the 56px bottom tab bar and the preview sheet; 32px padding | — |
-| 1280px (`xl`) | Preview rail 390px; an editor panel stacks above the preview instead of replacing it | — |
-| Coarse pointer, any width | Buttons, fields, selects, color inputs, and section links are at least 44px (switches and checkboxes keep their size); fields use 16px text | — |
+| Below 640px (`sm`) | 16px page and card padding | Banner 112px |
+| 640px (`sm`) | 24px page and card padding | Banner 144px (container width) |
+| 768px (`md`) | The 80px rail replaces the 56px bottom tab bar; 28px page heading. With a fine pointer, controls are 36, 32 or 44px and fields have 14px text; otherwise all stay 44px and fields keep 16px text | No change |
+| 896px container | No change | `split` becomes two columns: 320px sticky profile and the block stack, 32px apart, up to 1152px wide |
+| 1024px (`lg`) | The preview stands beside the work, 300px wide, in place of the preview sheet, and an open block takes the place of the block list; 32px padding | No change |
+| 1280px (`xl`) | The 224px sidebar, which can fold to the rail with Cmd+B or Ctrl+B; the preview is 390px wide | No change |
+| Coarse pointer, any width | Buttons, fields, selects, color inputs, and section links are at least 44px (switches and checkboxes keep their size with a 44px target); fields use 16px text | No change |
+
+These widths are in rem, so they come later when someone has set larger text in the browser. In a window under 480px tall the top bar and the save bar scroll with the page.
 
 ## Rules that apply everywhere
 
-- **Use semantic utilities.** Write `bg-card`, `text-foreground`, and `border-input-border`, not hex values. A new color is a token in `index.css` first.
+- **One bright action per view.** One button is filled with the primary color. What is selected uses the accent fill, an edge and a second sign.
+- **Close together means together.** Parts of a group are 8 to 16px apart, groups 24px, and dividers go inside one frame rather than a card inside a card.
+- **Same part, same look.** Two parts of one kind share their size, radius, icon size and words. Use the shared component before a new one.
+- **Look before you ship.** A visual change is finished when it has been seen in a browser on a computer, a tablet and a phone, in light and dark.
+- **Use semantic utilities.** Write `bg-card`, `text-foreground`, and `border-input-border`, not hex values. A new color is a token in `index.css` first. [Pick the token by its meaning](/docs/design-system/foundations#pick-a-token-by-its-meaning).
 - **Keep the layers separate.** The public color controls edit public theme overrides only. There is no admin accent-color picker, and a saved public palette never recolors admin navigation or forms.
 - **One renderer.** Preview, live page, and static output use the same public components. Do not fork block markup for the preview.
 - **One source for limits.** Accepted settings, block configuration, and pass content come from `packages/validators/src/`. Forms and renderers read those rules instead of restating them.
@@ -275,7 +282,8 @@ Paths are relative to the repository root.
 | `apps/web/public/og-fonts/` | Fonts for the generated share images ([README](https://github.com/MrDemonWolf/linkden/blob/main/apps/web/public/og-fonts/README.md)) |
 | `packages/ui/brand/` with `scripts/brand-icons.ts` | The LinkDen mark's master files, and the script that makes every icon from them ([README](https://github.com/MrDemonWolf/linkden/blob/main/packages/ui/brand/README.md)) |
 | `apps/web/src/app/admin/layout.tsx` | Montserrat and Roboto variables and admin metadata; it renders `AdminThemeColor` |
-| `apps/web/src/components/brand-page.tsx` | `BrandPage`, the frame of the 404, root error and `/offline` pages, with the admin palette and fonts |
+| `apps/web/src/components/brand-page.tsx` | `BrandPage`, the frame of the 404, root error and `/offline` pages, with the admin palette, its fonts and a den scene |
+| `packages/ui/src/den-scene.tsx` | `DenScene`, the four pictures of the den: `trail`, `lights-out`, `line-down` and `signpost` |
 | `apps/web/src/app/layout.tsx` | JetBrains Mono (`--font-mono`), the root theme provider, and static root metadata |
 | `apps/web/src/components/ui/` | App primitives built on Base UI and Tailwind (Button, Input, Select, Card, Dialog, Sheet, Sidebar, and more) |
 | `packages/ui/src/` | Shared `Checkbox`, `Switch`, `Avatar`, and `Tabs`; `cn` class merging; public theme presets; banner presets; social brands; contrast helpers |
@@ -338,11 +346,11 @@ The numbered anatomy diagrams on this page come from the `overview` group: it in
    bunx --package=tsx tsx scripts/design-screenshots/seed.ts
    ```
 
-3. Capture every group, or only the ones you changed:
+3. Capture every group, or only the ones you changed. The first command captures all groups, the second captures one, and the last one lists them:
 
    ```bash
-   bunx --package=tsx tsx scripts/design-screenshots/capture.ts            # all groups
-   bunx --package=tsx tsx scripts/design-screenshots/capture.ts overview   # one group
+   bunx --package=tsx tsx scripts/design-screenshots/capture.ts
+   bunx --package=tsx tsx scripts/design-screenshots/capture.ts overview
    bunx --package=tsx tsx scripts/design-screenshots/capture.ts --list
    ```
 

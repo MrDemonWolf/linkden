@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pathname = vi.hoisted(() => ({ value: "/some-page" }));
 vi.mock("@linkden/env/web", () => ({ env: { NEXT_PUBLIC_SITE_URL: "https://page.example.test" } }));
@@ -20,6 +20,7 @@ import { BrandPage } from "../brand-page";
 const rootError = () => <RootError error={new Error("boom")} reset={vi.fn()} />;
 
 describe("404, root error and offline pages", () => {
+	beforeAll(() => import("../branded-error"), 60_000);
 	beforeEach(() => {
 		pathname.value = "/some-page";
 		vi.spyOn(console, "error").mockImplementation(() => {});
@@ -33,23 +34,27 @@ describe("404, root error and offline pages", () => {
 		["404", () => <NotFound />, "Page not found (404)", "The trail ends here"],
 		["root error", rootError, "Something went wrong", "The lights went out"],
 		["offline", () => <OfflinePage />, "No connection to this site", "Can't reach this page"],
-	])("the %s page has the editor's palette, fonts and a hidden scene", (_, page, label, title) => {
-		render(page());
-		const main = screen.getByRole("main");
-		expect(main.className.split(" ")).toEqual(
-			expect.arrayContaining([
-				"admin-scope",
-				"bg-background",
-				"text-foreground",
-				"heading__variable",
-				"body__variable",
-			]),
-		);
-		expect(main.querySelectorAll("svg.den-scene[aria-hidden='true']")).toHaveLength(1);
-		// A list of headings still carries the plain fact.
-		expect(screen.getByRole("heading").textContent).toBe(`${label} ${title}`);
-		expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
-	});
+	])(
+		"the %s page has the editor's palette, fonts and a hidden scene",
+		async (_, page, label, title) => {
+			render(page());
+			// The root error page loads its message on demand.
+			const main = await screen.findByRole("main");
+			expect(main.className.split(" ")).toEqual(
+				expect.arrayContaining([
+					"admin-scope",
+					"bg-background",
+					"text-foreground",
+					"heading__variable",
+					"body__variable",
+				]),
+			);
+			expect(main.querySelectorAll("svg.den-scene[aria-hidden='true']")).toHaveLength(1);
+			// A list of headings still carries the plain fact.
+			expect(screen.getByRole("heading").textContent).toBe(`${label} ${title}`);
+			expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+		},
+	);
 
 	it("keeps the tab titles plain", () => {
 		expect(notFoundMetadata.title).toBe("Page not found");
@@ -85,7 +90,7 @@ describe("404, root error and offline pages", () => {
 		expect(classes).not.toContain("h-11");
 	});
 
-	it("only pages that appear without a page load are read out at once", () => {
+	it("only pages that appear without a page load are read out at once", async () => {
 		render(<NotFound />);
 		expect(screen.queryByRole("alert")).toBeNull();
 		cleanup();
@@ -93,7 +98,9 @@ describe("404, root error and offline pages", () => {
 		expect(screen.queryByRole("alert")).toBeNull();
 		cleanup();
 		render(rootError());
-		expect(within(screen.getByRole("alert")).getByRole("heading", { level: 1 })).toBeTruthy();
+		expect(
+			within(await screen.findByRole("alert")).getByRole("heading", { level: 1 }),
+		).toBeTruthy();
 	});
 
 	it("gives way to the message at 400% zoom, and lets a long button wrap", () => {

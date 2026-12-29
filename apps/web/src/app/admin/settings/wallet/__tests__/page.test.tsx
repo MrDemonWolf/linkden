@@ -387,6 +387,31 @@ describe("Allow downloads, pressed again or refused", () => {
 		expect(await isOn()).toBe("true");
 	});
 
+	it("lets the pressed toast leave before one with the same id takes its place", async () => {
+		const { answer } = serve(false, "lost");
+		renderPage();
+		fireEvent.click(await downloads());
+		await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
+		api.config.mockRejectedValue(new TypeError("Failed to fetch"));
+		await answer(0);
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+		const [, options] = toast.error.mock.calls[0] ?? [];
+		const { action } = options as { action: { onClick: () => void } };
+		const reads = api.config.mock.calls.length;
+		let saidAt = 0;
+		toast.error.mockImplementationOnce(() => {
+			saidAt = performance.now();
+		});
+		const pressedAt = performance.now();
+		await act(async () => action.onClick());
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+		expect(api.config.mock.calls.length).toBeGreaterThan(reads);
+		// Sonner takes 200ms and two animation frames (33ms each on a slow screen) to remove a
+		// pressed toast, and everything with its id.
+		expect(saidAt - pressedAt).toBeGreaterThan(300);
+		expect(toast.error.mock.calls[1]?.[0]).toBe("Couldn't check whether downloads are on.");
+	});
+
 	/** Holds the next read of the design; the ones after it answer at once. */
 	const slowConfig = () => {
 		let finish!: (answer: object) => void;

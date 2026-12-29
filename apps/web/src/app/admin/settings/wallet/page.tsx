@@ -371,6 +371,9 @@ export default function WalletSettingsPage() {
 
 const DOWNLOADS_TOAST = "wallet-downloads";
 const DOWNLOADS_UNKNOWN = "Couldn't check whether downloads are on.";
+/** Sonner removes a pressed toast after 200ms and two animation frames, and a new one with the
+ * same id along with it. */
+const TOAST_LEAVES_MS = 400;
 
 /** Outside the form: its switch takes effect right away and never counts as an unsaved change. */
 function DownloadsCard({
@@ -418,7 +421,9 @@ function DownloadsCard({
 		// A change that is running gives its own answer, and needs its own read.
 		if (wanted.current !== null) return;
 		const mine = ++turn.current;
-		const stored = await readStored();
+		// The pressed toast fades out, and would take a new one with the same id along.
+		const isGone = new Promise((done) => setTimeout(done, TOAST_LEAVES_MS));
+		const [stored] = await Promise.all([readStored(), isGone]);
 		// So does a press made meanwhile, also one that is done by now: this read is older.
 		if (turn.current !== mine) return;
 		if (stored === null) {

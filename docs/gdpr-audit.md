@@ -18,10 +18,10 @@ This update records what changed for the current release, checked against the so
 |-------|---------------|----------|
 | Profile analytics (findings 2, 15) | Collection is retired. The public page sends no view or click events, and the old `public.trackView` and `public.trackClick` calls return `NOT_FOUND` without writing. Rows collected earlier stay readable by the signed-in admin until the daily job deletes them at 365 days. They hold a referrer and a country; the table also has a user-agent column that older rows may have filled. | `packages/api/src/routers/public.ts`, `packages/api/src/routers/analytics.ts`, `packages/db/src/schema/analytics.ts`, `packages/db/src/retention.ts` |
 | Consent banner (finding 16) | The banner now gates embedded media only, and that category is on by default, so Accept allows embeds to load. The banner and the "Cookie settings" link appear only when the page has at least one visible embed; without one, nothing on the page waits for consent. If the owner disables every category, the banner is not shown and each embed stays click-to-load. `CONSENT_VERSION` is 3 because what the banner gates changed; choices saved under version 2 are asked again. 🟡 If the owner turns the whole banner off, embeds load without asking. | `packages/validators/src/consent.ts`, `apps/web/src/components/public/consent-banner.tsx`, `apps/web/src/components/public/embed-block.tsx` |
-| GitHub as a processor (finding 7) | The 2026-10-08 register listed only the update check. The nightly backup passes a full D1 export through a GitHub-hosted runner, and the opt-in publication workflow builds on one and keeps the public files as an artifact for 30 days. See §5. | `.github/workflows/backup-db.yml`, `.github/workflows/publish-public.yml` |
-| Secrets in backups (finding 10) | 🔴 Open. The JSON export leaves stored secrets out. The nightly D1 dump does not: it is an unfiltered export and contains the email and CAPTCHA keys and the Wallet signing material saved in settings, plus the password hash, session tokens and two-factor records. The workflow does not encrypt the dump before upload. | `packages/api/src/routers/backup.ts`, `packages/validators/src/settings-registry.ts`, `.github/workflows/backup-db.yml` |
+| GitHub as a processor (finding 7) | Revised 2026-12-24: GitHub is out of the nightly backup. The API Worker makes the copy and writes it to the owner's private R2 bucket. The API Worker can now read the copies in that bucket as well as write them; no route serves them. GitHub sees a full database copy only when someone starts the manual fallback workflow, which is kept for one release. The opt-in publication workflow still builds on GitHub and keeps the public files as an artifact for 30 days. See §5. | `apps/server/src/lib/nightly-copy.ts`, `.github/workflows/backup-db.yml`, `.github/workflows/publish-public.yml` |
+| Secrets in backups (finding 10) | 🔴 Open. The JSON export leaves stored secrets out. Revised 2026-12-24: the nightly copy is a full SQL copy: password hash, session tokens, two-factor records, saved email and CAPTCHA keys, saved Wallet signing keys and all messages. LinkDen does not encrypt it. It relies on Cloudflare's storage encryption and on who can open the bucket. The owner decided on 2026-12-24 against a separate key, because losing it would make every copy unreadable. | `packages/api/src/routers/backup.ts`, `packages/validators/src/settings-registry.ts`, `packages/db/src/database-dump.ts` |
 | Static publication (new) | Adds frozen copies of the profile in D1, public files outside the database and an optional public contact endpoint. See "Publication data" below. | `packages/db/src/schema/publication.ts`, `apps/web/src/lib/static-public-page.ts`, `apps/server/src/index.ts` |
-| "Delete profile content" (finding 5) | Deletes blocks, legacy analytics rows and contact submissions. 🟡 It keeps the frozen copies in `publication_revision`; only "Reset everything" removes them. Neither action withdraws files already published. | `packages/api/src/routers/danger.ts` |
+| "Delete page content" (finding 5) | Revised 2026-12-24: "Delete page content" deletes blocks, legacy analytics rows, contact submissions and the `publication_revision` rows publishing no longer needs, in one batch. A publish request that copied the page before the delete, or before a reset, is refused. 🟡 It keeps the copy of the last version LinkDen checked and found live, a copy being recovered, and an unfinished copy whose publishing started no more than a day ago. If the delete interrupts a publish and that last version has another target or address, or there is none, recovery can't finish and that copy stays until a reset. The first kept copy can hold scheduled content that was never public. Apart from a manual prune, only "Reset LinkDen" removes every copy. Neither action withdraws files already published. | `packages/api/src/routers/danger.ts`, `packages/api/src/routers/publication.ts` |
 | Rectification (Art. 16) | 🔴 Not implemented. The 2026-03-31 table said the admin can edit contact submissions. The admin can only mark them read or unread and delete them. | `packages/api/src/routers/contacts.ts` |
 | Contact cap | Contact submissions share one site-wide limit of 100 per UTC day, and reaching it is logged for the operator. The counter is a single row with a day and a number, with no visitor data. | `packages/api/src/utils/contact-quota.ts`, `packages/db/src/schema/contact-quota.ts` |
 
@@ -41,10 +41,10 @@ These flows exist only when the owner enables static publication.
 
 | Copy | Personal data | Removed by |
 |------|---------------|------------|
-| `publication_revision` in D1 (`packages/db/src/schema/publication.ts`) | A frozen public snapshot and a private approved source: name, bio, image URL, social links, legal text, blocks and vCard contact details. The approved source also holds scheduled content that is not public yet. | "Reset everything", or a manual prune by the operator. No automatic expiry. New requests stop at 100 stored revisions (`packages/db/src/migrations/0015_publication_approvals.sql`). |
+| `publication_revision` in D1 (`packages/db/src/schema/publication.ts`) | A frozen public snapshot and a private approved source: name, bio, image URL, social links, legal text, blocks and vCard contact details. The approved source also holds scheduled content that is not public yet. | Revised 2026-12-24: "Delete page content" (all but the last version LinkDen checked and found live, one being recovered and an unfinished one whose publishing started no more than a day ago), "Reset LinkDen" (all), or a manual prune. No automatic expiry. New requests stop at 100 stored revisions (`packages/db/src/migrations/0015_publication_approvals.sql`). |
 | Published static files on Cloudflare (`apps/web/src/lib/static-public-page.ts`, `apps/public/build.ts`) | The public page, its images and `.vcf` contact files | The operator, by publishing a replacement or withdrawing the site. Deleting data in LinkDen does not remove them. Earlier versions can remain with the provider. |
 | GitHub Actions artifact (`.github/workflows/publish-public.yml`) | The same public files, including failed candidates | GitHub, after 30 days |
-| Nightly D1 dumps in R2 (`packages/infra/alchemy.run.ts`) | All stored publication revisions, with the rest of the database | R2 lifecycle, after 30 days |
+| Nightly copies in R2 (`packages/infra/alchemy.run.ts`, `apps/server/src/lib/nightly-copy.ts`) | All stored publication revisions, with the rest of the database | Revised 2026-12-24: R2 lifecycle, after about 30 days |
 
 `POST /api/contact` lets the static page submit the contact form. It accepts the same fields as the form above, only from the configured public origin, requires CAPTCHA and rejects requests that carry cookies or an authorization header. Without a configured public origin it accepts nothing (`apps/server/src/index.ts`).
 
@@ -54,19 +54,18 @@ This is the full first-party list found in the source. No entry is used for anal
 
 | Where | Name | Type | Purpose | Lifetime | Source |
 |-------|------|------|---------|----------|--------|
-| Public page | `linkden-color-mode` | Cookie | The visitor's light or dark choice, set when they use the toggle | 1 year | `apps/web/src/components/public/public-page.tsx` |
-| Public page | `linkden-consent` | Local storage | The embedded-media choice, its version and date | Asked again after 12 months or a version change; the entry stays until overwritten or cleared | `apps/web/src/components/public/consent-banner.tsx` |
+| Public page | `linkden-color-mode` | Cookie | The visitor's light or dark choice, set when they use the toggle | 1 year | `apps/web/src/components/public/color-mode-script.tsx` |
+| Public page | `linkden-consent` | Local storage | The embedded-media choice, its version and date | Asked again after 12 months or a version change; the entry stays until overwritten or cleared | `apps/web/src/components/public/consent-store.ts` |
 | Public page and admin | `linkden-<cache version>-<app version>`, and the same name with `-offline` | Service-worker cache | Offline copies of the home page, the offline page and static files; never admin pages or API data | Until the next release replaces it | `apps/web/public/sw.js`, `apps/web/src/components/sw-register.tsx` |
 | Admin | `session_token` | Cookie | Keeps the admin signed in | 7 days, or the browser session without "Remember me" | `packages/auth/src/auth-options.ts` (Better Auth default) |
-| Admin | `session_data` | Cookie | Signed session copy that saves a database read | 60 seconds | `packages/auth/src/auth-options.ts` |
-| Admin | `dont_remember` | Cookie | Records a sign-in without "Remember me" | Browser session | `apps/web/src/app/admin/login/page.tsx` (Better Auth default) |
+| Admin | `dont_remember` | Cookie | Records a sign-in without "Remember me" | Browser session | `apps/web/src/app/admin/login/password-view.tsx` (Better Auth default) |
 | Admin | `two_factor` | Cookie | Links the password step to the code step | 10 minutes | `packages/auth/src/auth-options.ts` (Better Auth default) |
-| Admin | `trust_device` | Cookie | Skips the code on a device the admin chose to trust | 30 days | `apps/web/src/app/admin/login/page.tsx` (Better Auth default) |
+| Admin | `trust_device` | Cookie | Skips the code on a device the admin chose to trust | 30 days | `apps/web/src/app/admin/login/code-view.tsx` (Better Auth default) |
 | Admin | `sidebar_state` | Cookie | Sidebar open or closed | 7 days | `apps/web/src/components/ui/sidebar.tsx` |
 | Admin | `admin.preview.collapsed` | Local storage | Preview column open or closed | Until cleared | `apps/web/src/components/admin/preview-column.tsx` |
 | Admin | `theme` | Local storage | Admin light, dark or system theme (next-themes default key) | Until cleared | `apps/web/src/components/theme-provider.tsx` |
 | Admin | `better-auth.message` | Local storage | Tells other open tabs that the session changed; holds an event name, a random ID and a time | Until cleared | `apps/web/src/lib/auth-client.ts` (Better Auth default) |
-| Setup wizard | `linkden_setup_progress` | Local storage | Name, display name, bio and theme; never the wizard step, email or password | Until the theme step is finished or skipped; if setup is left before that, until cleared | `apps/web/src/app/admin/setup/page.tsx` |
+| Setup wizard | `linkden_setup_progress` | Local storage | The step, name, display name, bio, the first link's title, address and ID, and theme; never the email or password | Until the last step (Look) is finished or skipped; if setup is left before that, until cleared | `apps/web/src/app/admin/setup/progress.ts` |
 
 The static public page uses the first two entries and removes LinkDen's older service worker and cache instead of installing one (`apps/web/src/components/public/static-client.tsx`, `apps/web/src/components/public/retire-service-worker.ts`). CAPTCHA and embed providers can set their own cookies or storage when their content loads; LinkDen does not control or list those.
 
@@ -75,17 +74,16 @@ The static public page uses the first two entries and removes LinkDen's older se
 These replace the matching data and retention lines of the §8 template. The lawful basis is still the controller's decision.
 
 - **Entry 2, visitor analytics:** no new collection. Legacy rows only, deleted after 365 days.
-- **Entry 3, contact form:** data as listed under "Contact form data", kept 365 days when stored in D1. With email-only delivery the message normally exists only at Resend and in the admin mailbox, where LinkDen applies no retention. Recipients: Cloudflare, Resend when email delivery is on, the CAPTCHA provider when configured, and GitHub through the nightly backup job.
+- **Entry 3, contact form:** data as listed under "Contact form data", kept 365 days when stored in D1. With email-only delivery the message normally exists only at Resend and in the admin mailbox, where LinkDen applies no retention. Recipients: Cloudflare, Resend when email delivery is on, and the CAPTCHA provider when configured. Revised 2026-12-24: GitHub only if the manual fallback is used.
 - **New entry, static publication (if enabled):** publishing the owner's profile. Data and retention as listed under "Publication data". Recipients: Cloudflare, GitHub and the public.
 
 ### Still not implemented
 
-- Visitor access, rectification, erasure and restriction requests: no self-service and no request workflow (finding 5, §4)
+- Visitor access, rectification, erasure and restriction requests: a documented manual process, no self-service (finding 5, §4). Steps: `apps/docs/content/docs/guide/connections.mdx`, "When someone asks about their data". Rectification needs a database command.
 - A mandatory privacy notice (finding 3)
-- Encryption of stored secrets, and of the nightly D1 dump (finding 10)
+- Encryption of stored secrets, and of the nightly copy (finding 10)
 - A documented breach procedure (finding 12)
 - Automatic expiry for publication revisions
-- An audit-log entry for publication requests (`packages/api/src/routers/publication.ts`)
 
 ---
 
@@ -97,22 +95,22 @@ The findings below are the original 2026-03-31 audit and are kept as written. Th
 |---|--------|----------|
 | 1 | ✅ Resolved (mechanism) | Contact form has a required consent checkbox (`contactSubmissionSchema.consent: z.literal(true)`, `packages/validators/src/blocks.ts`) linked to the privacy notice. The operator still has to state the lawful basis in their notice. |
 | 2 | ✅ Resolved (collection retired) | Revised 2026-12-23: profile analytics are no longer collected, with the banner on or off. `public.trackView` and `public.trackClick` return `NOT_FOUND` (`packages/api/src/routers/public.ts`). Legacy rows are deleted at 365 days. |
-| 3 | 🟡 Partial | The consent banner and contact form link the privacy notice (`branding_pp_url`, URL or in-app text), but configuring a notice is still optional. |
-| 4 | ✅ Resolved | `public.getPage` reads only `user.name` / `user.image` and `PUBLIC_PAGE_SETTING_KEYS`; no email. |
+| 3 | 🟡 Partial | The consent banner and contact form link the privacy notice (`branding_pp_url`, URL or in-app text), but configuring a notice is still optional. The Inbox warns while a live contact form has no privacy policy. Revised 2026-12-24: Design, Branding offers an editable privacy policy template and counts the parts the owner still has to finish, and it asks before a save that would show them. A written policy can be read without JavaScript. It is not legal advice, it does not make a notice mandatory, and it does not check that the text is right. |
+| 4 | ✅ Resolved | `public.getPage` reads only `user.name` and `PUBLIC_PAGE_SETTING_KEYS`; no email and no account image. |
 | 5 | 🔴 Open | No visitor self-service erasure; deletion is admin-only (single, bulk, or full reset). Document an out-of-band process in the notice. |
 | 6 | ✅ Resolved | Daily retention cron: analytics 365d, contacts 365d, audit log 180d, expired sessions and verification tokens deleted (`packages/db/src/retention.ts`, `packages/validators/src/retention.ts`). Values differ from §7's recommendations; see the "Implemented" column there. Revised 2026-12-23: publication revisions have no automatic expiry. |
 | 7 | 🟡 Operator task | DPAs are executed by each operator; see the updated processor register (§5). |
 | 8 | 🟡 Operator task | CAPTCHA (Turnstile, reCAPTCHA v2, hCaptcha) now renders on the contact form and the server sends `remoteip`. The shipped privacy page lists the providers; the operator's notice must too. |
 | 9 | 🟡 Partial | `backup.export` gives the admin a JSON export of their data. |
-| 10 | 🔴 Open | Revised 2026-12-23: secrets in `site_settings` are masked in API responses and left out of the JSON export (`backup.export`), but they are stored in plaintext in D1 and are therefore in the nightly D1 dumps in R2 (`.github/workflows/backup-db.yml`). |
-| 11 | ✅ Resolved | `audit_log` table + `logAudit` for settings, imports, deletes, danger resets, wallet changes and `contact.email_failed`; no IP or UA stored. |
+| 10 | 🔴 Open | Revised 2026-12-23: secrets in `site_settings` are masked in API responses and left out of the JSON export (`backup.export`), but they are stored in plaintext in D1 and are therefore in the nightly copies in R2 (`packages/db/src/database-dump.ts`). |
+| 11 | ✅ Resolved | `audit_log` table + `logAudit` for settings, imports, exports, deletes, "Delete page content", publish requests, nightly copies, wallet changes and `contact.email_failed`; no IP or UA stored. A full reset empties the log and leaves no entry. |
 | 12 | 🟡 Partial | Structured JSON error logs (PII-redacted, `apps/server/src/lib/log.ts`), `/api/health`, and failing cron runs are visible in Workers observability. No breach procedure is documented. |
 | 13 | ✅ Resolved | Birthday is optional and validated. |
 | 14 | ✅ Resolved | "Where did we meet?" is asked only when the block enables `showWhereMet` or uses the `connect` preset (`shouldAskWhereMet`). |
 | 15 | ✅ Resolved (collection retired) | Revised 2026-12-23: nothing is collected; see #2. |
-| 16 | ✅ Resolved | Footer "Cookie settings" link (shown when the page has a visible embed) reopens the consent preferences (`openConsentPreferences`); choices expire after 12 months or on a consent-version bump. |
+| 16 | ✅ Resolved | Footer "Cookie settings" link (shown when the page has a visible embed) reopens the consent preferences (`apps/web/src/components/public/consent-loader.tsx`); choices expire after 12 months or on a consent-version bump. |
 
-Data flows added since the audit: third-party embed providers (YouTube, Spotify, SoundCloud, custom; while the banner is on, loaded only after the visitor accepts embedded media or presses Load on that embed), CAPTCHA providers, Gravatar (admin panel only, email MD5 when no avatar is uploaded) and a server-side GitHub update check (no personal data). Revised 2026-12-23: GitHub also runs the nightly backup and the opt-in publication workflow, which do handle personal data (§5). Location blocks contact no map provider (outbound link only).
+Data flows added since the audit: third-party embed providers (YouTube, Spotify, SoundCloud, custom; while the banner is on, loaded only after the visitor accepts embedded media or presses Load on that embed), CAPTCHA providers and a server-side GitHub update check (no personal data). Revised 2026-12-24: GitHub also runs the opt-in publication workflow and, only when started by hand, a full database copy (§5). The Gravatar lookup (an MD5 hash of the admin email, admin panel only) is removed; the editor shows the owner's initials until a photo is uploaded. Location blocks contact no map provider (outbound link only).
 
 ---
 
@@ -174,9 +172,9 @@ Data flows added since the audit: third-party embed providers (YouTube, Spotify,
 
 | Right | Article | Status | Gap | Current state (2026-12-23) |
 |-------|---------|--------|-----|----------------------------|
-| Right of access | Art. 15 | 🔴 Not implemented | No subject access request mechanism. Admin must manually query D1. | 🔴 Not implemented. The admin can read messages in the Inbox and include them in the JSON export, but there is no request process. |
+| Right of access | Art. 15 | 🔴 Not implemented | No subject access request mechanism. Admin must manually query D1. | 🔴 Not implemented. The admin can read messages in the Inbox and include them in the JSON export, and the guide has steps for a request (`apps/docs/content/docs/guide/connections.mdx`). There is no self-service. |
 | Right to rectification | Art. 16 | 🟡 Partial | Admin can edit contact submissions; no self-service for visitors. | 🔴 Not implemented. Contact submissions cannot be edited in the app; the admin can delete one and ask the visitor to submit again. |
-| Right to erasure | Art. 17 | 🔴 Not implemented | Admin-only delete. No self-service for public visitors. | 🔴 No self-service. The admin can delete messages; copies in email and nightly dumps are not recalled. |
+| Right to erasure | Art. 17 | 🔴 Not implemented | Admin-only delete. No self-service for public visitors. | 🔴 No self-service. The admin can delete messages; copies in email are not recalled. Revised 2026-12-24: a message deleted in the editor can stay in the nightly copies until Cloudflare deletes them, about 30 days after each was made (R2 can take a day longer). Both delete dialogs say so. |
 | Right to restriction | Art. 18 | 🔴 Not implemented | No mechanism to flag or restrict processing of specific records. | 🔴 Not implemented. |
 | Right to portability | Art. 20 | 🟡 Partial | Backup export exists but not designed for data subject portability. | 🟡 Partial. `backup.export` gives the admin a JSON file covering blocks, settings, social links and messages. |
 | Right to object | Art. 21 | 🔴 Not implemented | No opt-out mechanism for analytics or any processing. | 🔴 No request process. Analytics collection, the main subject of the original gap, is retired. |
@@ -195,8 +193,7 @@ Data flows added since the audit: third-party embed providers (YouTube, Spotify,
 | **Apple** (Wallet, optional) | Wallet pass signing | Pass metadata only | US company — SCCs required | 🟡 Document if Wallet feature is enabled |
 | **hCaptcha** (optional, added 2026-10) | CAPTCHA verification | Visitor IP, browser signals | EU SCCs | 🟡 Operator must review the provider DPA |
 | **Embed providers** (YouTube, Spotify, SoundCloud, custom; optional, added 2026-10) | Media embeds on the public page | Visitor IP and browser data (loaded directly by the visitor's browser; while the consent banner is on, only after the visitor accepts embedded media or presses Load; without asking when the banner is off) | Provider-specific | 🟡 Disclose in the operator's notice |
-| **Gravatar** (Automattic; added 2026-10) | Admin avatar fallback | MD5 hash of the admin's email (admin panel only) | Provider-specific | 🟢 Admin-only; disclose or upload an avatar |
-| **GitHub** (Microsoft; added 2026-10, revised 2026-12-23) | Update check; nightly database backup (`backup-db.yml`); opt-in static publication (`publish-public.yml`) | Update check: none. Backup: the full D1 export, with all personal data and stored secrets, passes through a GitHub-hosted runner and is not kept as an artifact. Publication: the frozen public profile, images and vCard files, kept as a workflow artifact for 30 days | Provider-specific | 🟡 Operator must review the provider DPA |
+| **GitHub** (Microsoft; added 2026-10, revised 2026-12-24) | Update check; opt-in static publication (`publish-public.yml`); manual database copy (`backup-db.yml`, one release) | Update check: none. Manual copy (`d1/manual-<date>.sql`): the full database passes through a GitHub-hosted runner and is not kept as an artifact. Publication: the frozen public profile, images and vCard files, kept as a workflow artifact for 30 days | Provider-specific | 🟡 Operator must review the provider DPA |
 
 ---
 
@@ -223,8 +220,8 @@ This table is from the 2026-03-31 audit. The current cookie and storage list and
 | Contact form submissions | 2 years | 365 days in D1; emailed copies are not covered | Reasonable for business contact management |
 | Audit log | — | 180 days | Accountability (Art. 5(2)) |
 | User account data | Duration of service + 30 days after deletion request | Until a factory reset | Art. 17 compliance |
-| Backup exports | Per admin discretion, but document in privacy policy | Nightly D1 dumps kept 30 days in R2; downloaded JSON exports are not covered | Backups are controller responsibility |
-| Publication revisions (opt-in) | — | No expiry; until "Reset everything" or a manual prune, at most 100 | Rollback and recovery |
+| Backup exports | Per admin discretion, but document in privacy policy | Revised 2026-12-24: nightly copies kept about 30 days in R2, so a message deleted in the editor can stay in them that long; downloaded JSON exports are not covered | Backups are controller responsibility |
+| Publication revisions (opt-in) | — | Revised 2026-12-24: no expiry; at most 100. Older copies go with "Delete page content", all copies with "Reset LinkDen", or a manual prune | Rollback and recovery |
 | Published static files (opt-in) | — | Until the operator replaces or withdraws them | Public page delivery |
 | Publication workflow artifacts (opt-in) | — | 30 days on GitHub | Diagnosis and recovery |
 
@@ -270,7 +267,7 @@ As a self-hosted single-user application, the admin is the **data controller** u
 
 ### Priority Actions (Ordered by Severity)
 
-> **Open items as of 2026-12-23** (see the status update at the top): #3 notice reachability (make a privacy notice mandatory), #5 visitor erasure, #10 secrets at rest and in the nightly dumps, #12 breach procedure, visitor rectification (Art. 16), expiry of publication revisions, plus the operator tasks #7/#8 (DPAs, disclosure). Items struck through below are done.
+> **Open items as of 2026-12-23** (see the status update at the top): #3 notice reachability (make a privacy notice mandatory), #5 visitor erasure, #10 secrets at rest and in the nightly copies, #12 breach procedure, visitor rectification (Art. 16), expiry of publication revisions, plus the operator tasks #7/#8 (DPAs, disclosure). Items struck through below are done.
 
 **Immediate (🔴 High — address before going live with visitor data):**
 1. ~~**Remove email from `getPage` response**~~ — resolved

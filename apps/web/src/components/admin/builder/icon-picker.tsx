@@ -262,8 +262,8 @@ function IconChoices({
 	const backToSearch = () => searchField.current?.focus();
 
 	return (
-		<div ref={ref} className="flex min-h-0 flex-1 flex-col gap-2">
-			<div className="flex shrink-0 flex-col gap-1.5">
+		<div ref={ref} className="flex min-h-0 flex-1 flex-col gap-3">
+			<div className="flex shrink-0 flex-col gap-2">
 				<Label htmlFor={searchId}>Search icons</Label>
 				<InputGroup>
 					<InputGroupAddon>

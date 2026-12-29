@@ -461,7 +461,7 @@ function KeyFileField({
 				/>
 			</div>
 			{fileError && (
-				<p id={`${id}-file-error`} className="flex gap-1.5 text-helper text-destructive">
+				<p id={`${id}-file-error`} className="flex gap-2 text-helper text-destructive">
 					<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 					<span className="min-w-0">{fileError}</span>
 				</p>

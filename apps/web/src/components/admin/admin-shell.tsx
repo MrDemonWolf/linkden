@@ -597,6 +597,7 @@ export function AdminShell({
 			const tall = height > window.innerHeight / 4;
 			setIsTall(tall);
 			root.scrollPaddingTop = `${(isShort || tall ? 0 : height) + 12}px`;
+			root.setProperty("--shell-header-height", `${isShort || tall ? 0 : height}px`);
 			root.scrollPaddingBottom = `${(tabBarRef.current?.offsetHeight ?? 0) + 12}px`;
 		};
 		measure();
@@ -608,6 +609,7 @@ export function AdminShell({
 			observer?.disconnect();
 			window.removeEventListener("resize", measure);
 			root.scrollPaddingTop = "";
+			root.removeProperty("--shell-header-height");
 			root.scrollPaddingBottom = "";
 		};
 	}, [isPublicRoute, isShort, hasAccount, status]);

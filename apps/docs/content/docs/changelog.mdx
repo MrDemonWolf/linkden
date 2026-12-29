@@ -36,10 +36,10 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   and keep their own primary and accent colors. A custom background color
   brings a tint back.
 - **Shared links have a preview image.** Sites that never chose one use the
-  generated Minimal card. Change it under Design → SEO.
+  generated Minimal card. Change it under Design → Sharing.
 - **LinkDen has a new look and a new mark.** The admin and sign-in pages use
   navy and blue, and the browser tab and app icons show a new wolf. The "Page not
-  found", error and offline pages match the sign-in page. Your public
+  found", error and offline pages have their own wolf scenes. Your public
   page keeps its theme, colors and fonts, and a logo or favicon you
   uploaded still replaces ours. Browsers and installed apps can show the old icon
   for a while.
@@ -56,7 +56,7 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   and the dashboard is removed. Old records are deleted at 365 days.
 - **Wallet passes are yours to share.** The public "Add to Wallet" button and
   `/api/wallet-pass` are removed. Download the signed pass from
-  Settings → Wallet.
+  Settings → Wallet pass.
 
 #### Public page
 
@@ -65,9 +65,23 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 - The page follows the visitor's light or dark setting when you choose "system",
   including after they follow a link back from another page such as the 404.
 - Browser tabs, search results and shared links use your profile name and bio
-  until you set an SEO title and description. With no name saved the title is
-  "Profile page", and with no bio the description says whose page it is. Both used
-  to be LinkDen's own text.
+  until you set an SEO title and description. With no name saved they use your
+  account name. With no bio the description is "Links from Ada, all on one page.",
+  with your name in place of Ada. Both used to be LinkDen's own text.
+- Your page loads less code, so it is ready sooner, most of all on slow phones.
+- The light and dark switch works as soon as the page shows.
+- Visitors can read a written privacy policy without JavaScript.
+- With no photo, your initials now come from the first and last word of your name.
+- Share pictures keep the readable part of a bio that mixes scripts, such as
+  "Designer 東京". Before, the whole bio was left out.
+- Text on cards, muted panels and contact form fields stays readable when you
+  choose a mid-gray or strong custom background color. A button text color that
+  can't be read falls back to a readable one.
+- The browser's own bar follows dark mode.
+- Custom embeds saved long ago with a shortened address, such as
+  `https:player.example.com/embed/1`, load their player again.
+- A sign-in name and password saved inside a link or picture address are no
+  longer shown to visitors or put in the contact card.
 - Share images use the same fonts as your page. Vietnamese and Cyrillic names
   draw in one even bold weight. Long names and bios fit inside the image, and
   text stays readable on every theme. A very long bio can end with "…".
@@ -82,8 +96,19 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 
 #### Editor
 
-- The admin has four areas: Profile page, Design, Inbox and Settings. Old links
-  still redirect.
+- The admin has four areas: Page, Design, Inbox and Settings. Old links still
+  redirect.
+- The account button shows the photo saved in your profile. Without one, it shows
+  the initials of your account name or your profile name, or a person icon. The
+  editor no longer asks Gravatar for a photo. To use yours, open
+  **Page → Profile**, upload the photo and save.
+- With larger text set in the browser, the admin preview no longer drops below the
+  form on medium-width windows. Show preview appears in the header and opens it in
+  a sheet.
+- When a block was changed in another tab, LinkDen asks which version to keep. It
+  also says when your version replaces the whole list of links.
+- If the block order was changed in another tab, a move made from the old list is
+  refused instead of mixing the two.
 - Save stays visible while you edit a block, and phones and tablets can preview
   an unsaved edit.
 - Add block is a normal button beside the filters on tablets and computers. On
@@ -107,10 +132,12 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 
 - Light mode has a pale blue background with white cards, and dark mode is navy.
   The sidebar is navy in both. Section titles and help text are slightly larger.
-- LinkDen's new mark is a wolf's head around a lit doorway, drawn for LinkDen. It
-  replaces a public-domain wolf silhouette.
+- LinkDen's new mark is two chain links that cross to make a wolf's face, drawn for
+  LinkDen. It replaces a public-domain wolf silhouette.
+- Start your privacy policy and terms from a template you can edit. The editor
+  counts the parts you still have to finish and asks before you save them.
 - A fifth share image template, Doorway, puts your photo or initials in an arch on
-  your primary color. Choose it under Design → SEO. Minimal is still used until
+  your primary color. Choose it under Design → Sharing. Minimal is still used until
   you pick one. See the
   [design guide](https://mrdemonwolf.github.io/linkden/docs/guide/appearance#title-description-and-share-image).
 - Custom theme colors apply in dark mode too. An empty color uses the preset,
@@ -118,17 +145,35 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   them.
 - The custom CSS editor starts collapsed when empty. It is readable in light
   mode, and comments, property names and at-rules stand out more.
+- Custom CSS keeps media ranges such as `@media (width < 600px)` and escaped
+  characters such as `content: "\201C"` when you save. Before, saving could cut
+  parts of these rules out.
 - Design → Banner tells you when the banner is on but has nothing to show, and
   how to fix it. Its preview opens in your default color mode.
-- Default Color Mode shows System until you choose one, which is what your page
+- Color mode for new visitors shows System until you choose one, which is what your page
   already uses. It used to show Light, so choosing Light saved nothing.
 - The favicon preview is square, so its corners are no longer cut off.
 
 #### Settings and inbox
 
-- One save bar saves everything on Design → Branding, including the vCard.
+- **Your database is copied every day inside your own Cloudflare account.**
+  LinkDen saves it to your private backup bucket and keeps each copy for about 30
+  days. Settings → Data shows the last copy and warns you if one fails or isn't
+  made. Above about 12 MB of content no copy is made, and on Workers Free it may be
+  cut off. Settings tells you. You don't need GitHub or a key for this. The copies
+  hold your saved keys and messages, so keep the bucket private. Images aren't in
+  them.
+- **Delete page content also deletes saved copies of your page.** With static
+  publishing, the saved copies publishing no longer needs now go too. LinkDen keeps
+  the last version it checked and found live, any version being recovered, and any
+  unfinished version that started publishing no more than a day ago. The dialog
+  lists what goes and what stays.
+- **Reply to a contact alert from your mail app.** Reply now writes to the visitor.
+- A name, bio or other text setting that holds only spaces is saved as empty, so
+  your page shows its fallback instead of a blank.
+- One save bar saves everything on Design → Branding, including the contact card.
 - Wallet signing keys are checked when you upload them. "Ready" means they can
-  sign a pass.
+  sign a pass. A saved key or ID that can't be used says why at its own field.
 - The Wallet preview fills an empty Primary or Secondary section with your
   account name or sign-in email, as the signed pass does, and outlines the whole
   section you are editing.
@@ -153,6 +198,9 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   its reason and points to the logs.
 - Resetting your password signs out every device. Changing your email needs a
   link from the old address and then the new one.
+- **Signing out other devices is immediate.** A signed-out device stops working at
+  once. Before, it could still read editor pages for up to a minute. Changing your
+  password always signs out your other devices.
 
 #### Website and documentation
 
@@ -173,10 +221,13 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 - Publishing stops early with a clear reason when the page has custom CSS, a
   vCard has no contact details, or a contact form has no CAPTCHA or public
   contact address. This doesn't use one of your daily requests. The status reads
-  Needs changes until you fix it, or Publishing while an earlier request runs.
+  Can't publish yet until you fix it, or Publishing while an earlier request runs.
   It also tells you if the last publication failed or never started.
 - If the social image template you picked can't draw your name, publishing tells
-  you instead of leaving the image out.
+  you instead of leaving the image out. If you never picked one, the image shows
+  the part it can draw, or your site address.
+- Deleting page content, or resetting LinkDen, while a publish is starting no longer
+  lets the deleted page be published.
 - LinkDen keeps up to 100 publication revisions. The
   [self-hosting guide](https://mrdemonwolf.github.io/linkden/docs/self-hosting/cloudflare#prune-publication-revisions)
   shows how to remove old ones.
@@ -221,6 +272,18 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 
 #### Added
 
+- The API Worker's daily cron writes a SQL dump of D1 to R2 through the new
+  `BACKUPS_BUCKET` binding (`packages/db/src/database-dump.ts`,
+  `apps/server/src/lib/nightly-copy.ts`), read in one transaction, and
+  `backup.nightlyStatus` reports it. New `CF_VERSION_METADATA` binding.
+  `backup-db.yml` has no schedule any more, writes `d1/manual-<date>.sql` and is a
+  manual fallback for one release. No migration.
+- `OwnerAvatar` and the `--avatar-*` tokens.
+- `scripts/public-page-js.ts` counts the JavaScript a visitor downloads for `/`.
+  CI fails above 180,000 bytes gzip, or when a part that should load later is in
+  the first download.
+- `wallet.getSigningStatus` returns `problem`, the reason a configured signing item
+  can't be used.
 - Opt-in static publisher (`apps/public`): reuses the public components, fonts
   and OG templates, bundles approved media and emits security artifacts.
   Publishing is serialized from a frozen source, rolls back to the last good
@@ -237,14 +300,14 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   `publication.status` sets `contentBlocked`. `content_*` codes are stored only
   for failures found during the build.
 - `resolveOgImageSettings` and `resolvePageMetadata` give the live page, the
-  static build and the Design → SEO preview the same title, description and
+  static build and the Design → Sharing preview the same title, description and
   image.
 - The live page (`/`) emits a canonical link, `og:url` and `og:type=website` from
   the configured site URL, as the static build already did.
 - Image blocks: `fit` (`contain` by default, `cover` to crop).
 - Docs site: design-system section, Notebook layout and a static search
   index that respects the GitHub Pages base path.
-- Brand masters in `packages/ui/brand/` (nine SVGs). `scripts/brand-icons.ts`
+- Brand masters in `packages/ui/brand/` (eleven SVGs). `scripts/brand-icons.ts`
   makes every web and docs icon and the paths `BrandMark` draws
   (`packages/ui/src/brand-mark.generated.ts`). The output is committed, and
   `brand-icons.test.ts` fails when a master changes without a new run. Both web
@@ -296,7 +359,7 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   block, else `vcard_data`).
 - Settings registry: opaque keys can declare `validate` (vcard_data,
   consent_categories, wallet field/location JSON, relevant date, signing
-  material); new `site_language` key (Design → SEO) drives `<html lang>`.
+  material); new `site_language` key (Design → Sharing) drives `<html lang>`.
 - `@linkden/validators/consent`, `MAX_BLOCKS = 500`
   (`@linkden/validators/blocks`), `@linkden/db/settings-read`
   (`readSettings`, `AnySqliteDb`).
@@ -304,7 +367,7 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   referenced keys (images themselves are still not in backups).
 - Web: `lib/admin-routes.ts`, `lib/theme-colors.ts`, `lib/custom-css.ts`,
   `lib/contact-form.ts`, `lib/block-icons.ts`;
-  `components/admin/analytics/daily-series.ts` + `admin-time-zone.ts`;
+  `components/admin/analytics/admin-time-zone.ts`;
   `components/admin/social/social-url.ts`;
   `components/admin/connections/mailto.ts`; `SecretInput`;
   `mutationErrorMessage`; `--input-border` token
@@ -335,6 +398,36 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 
 #### Changed
 
+- The live page's first JavaScript download fell from 337,500 to 159,583 bytes gzip,
+  and the static page's from 192,924 to 105,720, both measured on local builds. The
+  privacy banner, share menu, contact form, animated banner and error page load when
+  needed. Block icons come from a generated table instead of `lucide-react/dynamic`.
+- `danger.deleteAllContent` removes unreferenced `publication_revision` rows in its
+  existing batch. `requestPublication` stores a version only while the publishing
+  generation it read is unchanged, and a new `publication_state` row starts at a
+  random generation. No migration.
+- `danger.deleteAllContent` and `danger.resetEverything` check in the same batch that
+  the account that sent the request still exists, so a delayed request can't wipe a
+  site set up after a reset. The delete writes its audit entry after it succeeds. The
+  reset writes none, because it empties the log.
+- `blocks.reorder` answers `CONFLICT` when a block no longer stands where the sender
+  saw it. `settings.updateBulk` does the same when the spam protection service or
+  site key changed, so a secret key is never stored beside another service.
+- Session cookies are not cached any more. Magic-link and password-reset tokens are
+  stored hashed, so a sign-in link sent just before the upgrade stops working.
+- `initials` uses the first and last word that has a letter or number, on the page,
+  share images and in the Inbox. A name with only symbols keeps its first emoji or
+  flag whole.
+- The page, its previews and the Wallet preview no longer use the account's own image
+  (`user.image`), which no screen shows or changes.
+- `public.getSetupStatus` sends only the legal text or link in use, and
+  `public.getPage` only the fields the page draws.
+- `sanitizeCss` removes only `<style>` and `<script>` tags instead of everything
+  between `<` and `>`, and stores a non-ASCII hex escape as its character. ASCII hex
+  escapes are still removed so they can't hide a blocked keyword.
+- `bun reset:factory -- --remote` reads the database first and shows the email of its
+  account before it asks for the name. A database that doesn't exist fails before
+  the question.
 - Admin tokens in `apps/web/src/index.css` use the brand palette. The sidebar is
   navy in both modes and remaps the shared text, border, primary and ring roles.
   JetBrains Mono replaces Geist Mono in the web app and the docs. The admin
@@ -342,9 +435,10 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   thumb, tinted buttons, focus rings and the base palette.
 - `/og` URLs carry a design version (`v=2`, `OG_DESIGN_VERSION`). A URL without it
   gets the existing 307 to the current one, so cached images are not reused.
-- `resolvePageMetadata` falls back to "Profile page" and `{name}'s profile page
-  and links.` The root layout, the web manifest and static pages use it too. The
-  manifest name falls back to the profile name, then "Profile page".
+- `resolvePageMetadata` falls back to "Links" and
+  `Links from {name}, all on one page.`, or `Links, all on one page.` without a
+  name. The root layout, the web manifest and static pages use it too. The
+  manifest name falls back to the profile name, then "Links".
 - The default browser color is `#0A1633` (was `#00ACED`), used only when a page has
   no known preset or custom primary color. Both manifests use the same navy.
 - The docs palette uses the brand colors (`apps/docs/src/app/global.css`).
@@ -386,9 +480,8 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   rejects with an `AggregateError`. Orphan deletes are batched per listed
   page and counted only when R2 confirms them.
 - Uploads: `replaces` is honored only for a same-purpose key that no
-  saved setting or block references. `ImageUploadField` sends it only for
-  an upload made during the current unsaved edit; saved-then-replaced
-  objects go to the daily orphan sweep (24h grace).
+  saved setting or block references. `ImageUploadField` never sends it:
+  replaced objects go to the daily orphan sweep (24h grace).
 - `GET /api/images/*` 404s key shapes the app never writes without an R2
   read, sends an `ETag`, and edge-caches via `caches.default` (cache key
   without the query string).
@@ -449,7 +542,8 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   epoch ms still accepted), maps retired block types, skips secret keys
   and counts them; the response adds `skipped.contactSubmissions`. Caps:
   500 blocks, 500 settings, 5000 contacts on the wire / 500 written.
-- Wallet: `updateSigningKeys` normalizes base64-wrapped PEM to raw PEM,
+- Wallet: `updateSigningKeys` refuses text that holds more than one certificate
+  or key, normalizes base64-wrapped PEM to raw PEM,
   keeps base64 DER certs and rejects unloadable material (EC keys,
   PKCS#12, garbage) with BAD_REQUEST; `getSigningStatus` booleans mean
   "configured and loadable"; the `.pkpass` route caps field sections with
@@ -477,7 +571,7 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   moved to `app/page.tsx`); block icons resolved server-side;
   the public admin shortcut performs no session probe; an API outage
   on legacy `/` renders `app/error.tsx` with HTTP 500. Its service worker
-  uses cache `linkden-v5-<version>` and rejects redirected/non-root
+  uses cache `linkden-v7-<version>` and rejects redirected/non-root
   navigation responses. Native public pages retire the old worker/cache; `/og` runs on Node with the Workers Cache
   API (anonymous requests always render the stored profile); the CSP
   (`contentSecurityPolicy()`) allows the CAPTCHA providers; `/` sends
@@ -531,6 +625,7 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 
 #### Removed
 
+- The Gravatar lookup in the editor, with `lib/gravatar.ts` and its MD5 helper.
 - The `WolfLogo` component and the docs site's static `landing/share.jpg`.
 - The unused `--glass-tint-1` and `--glass-tint-2` tokens.
 - `recharts` and `@hono-rate-limiter/cloudflare`, which nothing imported.
@@ -552,6 +647,13 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 
 #### Fixed
 
+- A bad link or over-long legal text in the choice not in use no longer fails or cuts
+  the Branding save, and stays in its box until you fix it or discard it.
+- An embed block stored with an unknown type, such as `constructor`, no longer stops
+  the whole page. It is treated like any other custom embed.
+- Public links and external images use the exact address the safety check read, so a
+  malformed stored link such as `https:example.com/x` can't open a page on your own
+  site.
 - Share images drew all text in one weight of a fallback font, and long names or
   bios could run past the edge. Text sits in bounded boxes, steps down in size and
   keeps 4.5:1 contrast on all 11 presets.

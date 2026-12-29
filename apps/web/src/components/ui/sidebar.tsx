@@ -22,8 +22,9 @@ const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "5rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 const MOBILE_QUERY = "(max-width: 767px)";
-/** From here up the sidebar opens and folds. Between the two it is always the rail. */
-const FOLDS_QUERY = "(min-width: 1280px)";
+/** From here up the sidebar opens and folds. Between the two it is always the rail.
+ * In rem too, so with larger text set in the browser it changes where the layout does. */
+const FOLDS_QUERY = "(min-width: 1280px) and (min-width: 80rem)";
 
 /** The open state `setOpen` persisted, or undefined when none (valid) is saved. */
 function readSidebarCookie(): boolean | undefined {

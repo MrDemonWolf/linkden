@@ -200,19 +200,54 @@ describe("notify.undo", () => {
 		expect(onUndo).not.toHaveBeenCalled();
 	});
 
-	it("lets go of what Undo held once it is over, because Sonner keeps every toast", async () => {
-		setFlagsFromString("--expose-gc");
-		const collect = runInNewContext("gc") as () => void;
-		const start = () => {
-			const dropped = { signerKey: "a private key" };
-			const remove = notify.undo("Changes discarded", () => String(dropped.signerKey));
-			return { held: new WeakRef(dropped), remove };
-		};
-		const { held, remove } = start();
-		remove();
-		vi.useRealTimers();
-		await new Promise((resolve) => setTimeout(resolve, 20));
-		collect();
-		expect(held.deref()).toBeUndefined();
+	it("tells its caller once when the person dismisses it, and only then", () => {
+		const onDismiss = vi.fn();
+		const undone = notify.undo("One", vi.fn(), onDismiss);
+		only().options.action?.onClick();
+		undone();
+		only().options.onDismiss?.();
+		fake.open.clear();
+		notify.undo("Two", vi.fn(), onDismiss)();
+		expect(shown()).toEqual([]);
+		expect(onDismiss).not.toHaveBeenCalled();
+
+		notify.undo("Three", vi.fn(), onDismiss);
+		const { options } = only();
+		options.onDismiss?.();
+		options.onDismiss?.();
+		expect(onDismiss).toHaveBeenCalledOnce();
 	});
+
+	it.each(["removed", "dismissed", "undone"])(
+		"lets go of what both callbacks held once it is %s, because Sonner keeps every toast",
+		async (ending) => {
+			setFlagsFromString("--expose-gc");
+			const collect = runInNewContext("gc") as () => void;
+			const keptBySonner: unknown[] = [];
+			// Made in their own functions, so that neither callback can keep the other's object.
+			const holder = () => {
+				const dropped = { signerKey: "a private key" };
+				return { callback: () => void String(dropped.signerKey), held: new WeakRef(dropped) };
+			};
+			const start = () => {
+				const undo = holder();
+				const dismiss = holder();
+				const remove = notify.undo("Changes discarded", undo.callback, dismiss.callback);
+				const { options } = only();
+				keptBySonner.push(options);
+				if (ending === "removed") remove();
+				if (ending === "dismissed") options.onDismiss?.();
+				if (ending === "undone") options.action?.onClick();
+				fake.open.clear();
+				return { undo: undo.held, dismiss: dismiss.held };
+			};
+			const held = start();
+			vi.useRealTimers();
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			collect();
+			expect(keptBySonner).toHaveLength(1);
+			expect(held.undo.deref()).toBeUndefined();
+			expect(held.dismiss.deref()).toBeUndefined();
+		},
+	);
 });

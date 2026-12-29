@@ -502,6 +502,27 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			expect(api.updateBulk).toHaveBeenCalledTimes(1);
 		});
 
+		it("says it again only when the pressed message is gone, or Sonner drops both", async () => {
+			const server = serve();
+			renderTab();
+			fireEvent.click(await ready());
+			api.get.mockRejectedValue(new TypeError("Failed to fetch"));
+			await server.answer("lost");
+			await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+			const options = toast.error.mock.calls[0]?.[1] as { action: { onClick: () => void } };
+			let saidAt = 0;
+			toast.error.mockImplementationOnce(() => {
+				saidAt = performance.now();
+			});
+			const pressedAt = performance.now();
+			await act(async () => options.action.onClick());
+			await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+			expect(said("error")[1]).toBe("Couldn't check whether email sign-in links are on.");
+			// Sonner takes 200ms and two animation frames (33ms each on a slow screen) to remove a
+			// pressed toast, and everything with its id.
+			expect(saidAt - pressedAt).toBeGreaterThan(300);
+		});
+
 		it.each(["ok", "lost", "refused"] as const)(
 			"takes a second press while it saves, and the last choice wins (first answer %s)",
 			async (first) => {
@@ -553,11 +574,11 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 						expect(said("success").at(-1)).toBe(`Email sign-in links are ${isOn ? "on" : "off"}`),
 					);
 				};
-				/** The slow read ends. Its answer is older than every press. */
+				/** The slow read ends. Its answer is older than every press. Try again itself waits 400ms. */
 				const late = async () => {
 					await act(async () => {
 						arrive();
-						await new Promise((resolve) => setTimeout(resolve, 20));
+						await new Promise((resolve) => setTimeout(resolve, 450));
 					});
 				};
 				return { server, toggle, press, late };

@@ -130,6 +130,9 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 			"Edit link",
 		]);
 		expect(screen.queryByRole("button", { name: "Back to blocks" })).toBeNull();
+		// With large text the buttons go under the title together, not Close alone.
+		const buttons = screen.getByRole("button", { name: "Close" }).parentElement!;
+		expect(buttons.textContent).toBe("Preview");
 		const footer = form().lastElementChild!;
 		expect(form().className).toContain("overflow-y-auto");
 		expect(footer.hasAttribute("data-save-surface")).toBe(true);

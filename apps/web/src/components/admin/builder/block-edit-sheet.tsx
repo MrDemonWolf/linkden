@@ -122,33 +122,36 @@ export function BlockEditSheet({
 					<h2
 						ref={heading}
 						tabIndex={-1}
-						className="rounded-sm font-display text-heading focus-ring"
+						className="w-fit rounded-sm font-display text-heading focus-ring"
 					>
 						{/* The longer title has no room beside the light and dark control. */}
 						{isPreview ? "Preview" : title}
 					</h2>
-					{name && <p className="truncate text-helper text-muted-foreground">{name}</p>}
+					{/* Clear of the title's focus ring. */}
+					{name && <p className="mt-1 truncate text-helper text-muted-foreground">{name}</p>}
 				</div>
-				{isPreview && <PreviewModeControl mode={mode} onModeChange={setMode} />}
-				<Button
-					variant="ghost"
-					onClick={(event) => {
-						// A press from the keyboard has no click count.
-						setFades(event.detail > 0);
-						setHasPreviewed(true);
-						setView(isPreview ? "fields" : "preview");
-					}}
-				>
-					{isPreview ? "Edit" : "Preview"}
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label="Close"
-					onClick={() => handle.current?.leave()}
-				>
-					<X aria-hidden="true" />
-				</Button>
+				<div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-1">
+					{isPreview && <PreviewModeControl mode={mode} onModeChange={setMode} />}
+					<Button
+						variant="ghost"
+						onClick={(event) => {
+							// A press from the keyboard has no click count.
+							setFades(event.detail > 0);
+							setHasPreviewed(true);
+							setView(isPreview ? "fields" : "preview");
+						}}
+					>
+						{isPreview ? "Edit" : "Preview"}
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label="Close"
+						onClick={() => handle.current?.leave()}
+					>
+						<X aria-hidden="true" />
+					</Button>
+				</div>
 			</div>
 			<BlockEditFrameContext value={frame}>{children}</BlockEditFrameContext>
 		</BottomSheet>

@@ -102,6 +102,8 @@ const TIMED_SAVES: ReadonlySet<string> = new Set([
 	"settings.update",
 	"settings.updateBulk",
 	"blocks.update",
+	"forms.setRead",
+	"forms.markAllRead",
 	"social.updateBulk",
 	"vcard.updateConfig",
 	"wallet.updateConfig",

@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FULL_PAGE } from "../block-messages";
+import { FULL_PAGE, SLOW } from "../block-messages";
 import { type AddSource, BlockPicker, type NewBlock } from "../block-picker";
 
 afterEach(cleanup);
@@ -129,6 +129,21 @@ describe("BlockPicker", { timeout: 30_000 }, () => {
 		// With large text there is no room for the whole example, and it is never cut.
 		expect(field().className).toContain("@max-[11rem]/picker:placeholder:text-transparent");
 		expect(field().placeholder).toBe("https://example.com");
+	});
+
+	it("stands its messages as far under the field as FormField does", async () => {
+		show(undefined, true);
+		expect(screen.getByText(FULL_PAGE).classList.contains("mt-2")).toBe(true);
+		cleanup();
+		vi.useFakeTimers();
+		try {
+			show(vi.fn(() => new Promise<void>(() => {})));
+			paste("example.com");
+			await act(() => vi.advanceTimersByTimeAsync(20_000));
+			expect(screen.getByText(SLOW).classList.contains("mt-2")).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("stands its groups further apart than their choices", () => {

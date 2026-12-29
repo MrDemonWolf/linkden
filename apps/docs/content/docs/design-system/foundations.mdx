@@ -8,8 +8,6 @@ import tokenMapDark from "./images/foundations/token-map-dark.webp";
 import surfacesSplit from "./images/foundations/surfaces-split.webp";
 import typeAdminLight from "./images/foundations/type-admin-light.webp";
 import typeAdminDark from "./images/foundations/type-admin-dark.webp";
-import typeMonoLight from "./images/foundations/type-mono-light.webp";
-import typeMonoDark from "./images/foundations/type-mono-dark.webp";
 import typePublicLight from "./images/foundations/type-public-light.webp";
 import typePublicDark from "./images/foundations/type-public-dark.webp";
 import controlSizesDesktop from "./images/foundations/control-sizes-desktop.webp";
@@ -43,10 +41,10 @@ The color, type, radius and control tokens live in two files: `apps/web/src/inde
 | --- | --- | --- |
 | Admin palette | `.admin-scope` and `.dark .admin-scope, .admin-scope.dark` | The admin shell root, plus `<body>` while the console is mounted, so portalled menus, popovers and dialogs get the same tokens (`components/admin/admin-shell.tsx`). Also the sign-in, setup and password reset pages, and the 404, root error and `/offline` pages (`components/brand-page.tsx`) |
 | Base palette | `:root, .public-scope` and `.dark, .dark .public-scope` | The live public page's defaults (body, dialogs and toasts, where the page theme does not set its own), the card shown when that page cannot load (`components/page-load-error.tsx`), and every `.public-scope` element: the static build's `<body>` and the admin preview viewport |
-| Public theme | `--ld-*` variables from `themes.ts`, resolved by `getThemeColors` (`apps/web/src/lib/theme-colors.ts`) | Set inline on `.ld-page` by `components/public/public-page-content.tsx` for the live page, the static build and the admin preview |
+| Public theme | `--ld-*` values from `themes.ts`, resolved by `getThemeColors` (`apps/web/src/lib/theme-colors.ts`) and turned into the page's named colors by `pagePalette` (`components/public/page-palette.ts`) | The named colors are `--pt-*` variables on the `.ld-theme` wrapper, each with its light and dark value. `--ld-*` stay on `.ld-page` for the owner's custom CSS. The live page, the static build and the editor's preview share both |
 | Tailwind mapping | `@theme inline` maps each semantic variable to a `--color-*` theme key | Utilities such as `bg-surface-2`, `text-primary`, `border-input-border` and `bg-code-surface` |
 
-The `.dark` class sits on `<html>`. In the admin it comes from next-themes (`attribute="class"`, `defaultTheme="dark"`, `enableSystem`) in `components/providers.tsx`, and the footer's theme control changes it. The public page chooses its own mode: the visitor's `linkden-color-mode` cookie, else the `default_color_mode` setting, where `system` follows the browser. That mode is passed to `getThemeColors`, and `components/providers.tsx` also forces it on `<html>` (class and `color-scheme`) for public routes, so a visitor never gets the admin theme.
+The `.dark` class sits on `<html>`. In the admin it comes from next-themes (`attribute="class"`, `defaultTheme="dark"`, `enableSystem`) in `components/providers.tsx`, and "Editor theme" in the account menu changes it. The public page chooses its own mode: the visitor's `linkden-color-mode` cookie, else the `default_color_mode` setting, where `system` follows the browser. A small script in the page's head writes that mode to `data-ld-mode` on `<html>` before the first paint (`components/public/color-mode-script.tsx`), and `.ld-theme` then shows the matching half of every color. A visitor never gets the editor's theme, and switching the mode needs no new HTML.
 
 See [Where each scope applies](/docs/design-system#where-each-scope-applies) on the overview for screenshots of each surface.
 
@@ -59,8 +57,8 @@ The den is navy, and blue light marks what is live, selected or ready to press. 
 <Screenshot
 	light={tokenMapLight}
 	dark={tokenMapDark}
-	alt="The Profile page destination with fuchsia labels on the sidebar (--sidebar), the active Profile page item (--sidebar-accent), the Inbox count (--sidebar-primary), the top bar (--card), the page ground (--background), the pressed All chip (--surface-2), the outline Apply 1 new button's label (--foreground), an on Switch (--primary), the block rows (--card with --border hairlines) and a row's muted subtitle (--muted-foreground). A blue Add block button, unlabeled, sits at the right end of the chip row."
-	caption="Profile page → Blocks at 1440px with token labels. Notice the three planes: ground, card rows, and the inset chip on --surface-2. The accent blue appears only on the logo, Add block, the on switches, the selected item and the Inbox count."
+	alt="The Blocks section with fuchsia labels that name the tokens: the sidebar (--sidebar), its current item (--sidebar-accent), the Inbox count (--sidebar-primary), the top bar and block rows (--card), the page ground (--background), the fill of a switch that is on (--accent) and a row's second line (--muted-foreground). One blue Add block button sits at the top right."
+	caption="Page → Blocks at 1440px with token labels. The bright blue appears on one button, on small marks and on what is selected."
 />
 
 <TokenTable
@@ -68,38 +66,61 @@ The den is navy, and blue light marks what is live, selected or ready to press. 
 	dark=".dark .admin-scope, .admin-scope.dark"
 	rows={[
 		["--background", "Page ground"],
-		["--card", "Cards, top bar"],
+		["--card", "Cards, top bar, fields"],
 		["--sidebar", "Sidebar surface, navy in both modes"],
 		["--sidebar-foreground", "Sidebar text"],
-		["--surface-2", "Inset tiles, pressed chips, nested panels"],
-		["--popover", "Menus, select lists, popovers"],
-		["--foreground", "Primary text"],
-		["--muted-foreground", "Supporting text, helpers, subtitles"],
-		["--primary", "Primary buttons, links, on switches, selection"],
+		["--surface-2", "Inset areas, tracks, quiet panels"],
+		["--popover", "Menus, select lists, popovers, dialogs, toasts"],
+		["--foreground", "Text"],
+		["--muted-foreground", "Second-level text, helpers, card icons"],
+		["--primary", "The one filled button, the checked checkbox, the edge and thumb of a switch that is on. Never text"],
 		["--primary-foreground", "Text and icons on primary"],
-		["--secondary", "Secondary buttons and badges"],
-		["--muted", "Muted fills and hover backgrounds"],
-		["--accent", "Selected and hover surfaces"],
-		["--accent-foreground", "Text on accent"],
-		["--sidebar-accent", "Active sidebar item"],
-		["--border", "Structural edges and dividers"],
-		["--input", "Control fill only, never a boundary"],
-		["--input-border", "Form control and outline Button boundary (3:1)"],
+		["--secondary", "Secondary buttons"],
+		["--muted", "Disabled fills, neutral badges, read-only fields"],
+		["--accent", "Fill of anything selected"],
+		["--accent-foreground", "Links, blue text and icons, and the edge of anything selected"],
+		["--sidebar-accent", "Current sidebar item"],
+		["--border", "Cards and dividers. Decoration only"],
+		["--input", "A fill kept for shared code. New code does not use it"],
+		["--input-border", "The edge of a control (3:1)"],
 		["--ring", "Keyboard focus"],
-		["--success", "Success text and fills"],
-		["--warning", "Warning text, draft dots, Unsaved control"],
-		["--destructive", "Destructive actions and errors"],
+		["--success", "Done"],
+		["--warning", "Needs attention"],
+		["--destructive", "Loss and errors"],
 		["--signal", "SectionRule dash"],
+		["--avatar-from", "Owner's picture, start of the gradient"],
+		["--avatar-to", "Owner's picture, end of the gradient"],
+		["--avatar-foreground", "The owner's initials. 7.90:1 at the lightest point"],
+		["--avatar-ring", "The ring around the owner's picture"],
 	]}
 />
 
+### Pick a token by its meaning
+
+Several names share a value on purpose, so choose by what you are drawing and not by the color.
+
+| You are drawing | Use |
+| --- | --- |
+| Hover or pressed | The `state-layer` utility. It paints `--state-hover` or `--state-pressed` over the fill that is there |
+| Something selected | `bg-accent`, an `accent-foreground` edge or bar, and a second sign such as a check mark or heavier text |
+| An inset area, a track or a quiet panel | `bg-surface-2` |
+| A disabled fill, a neutral badge or a read-only field | `bg-muted` |
+| A secondary button | `bg-secondary` |
+| The edge of a control | `border-input-border` |
+| Any other edge | `border-border` |
+| Links, blue text and blue icons | `text-accent-foreground`, never `text-primary` |
+| A neutral fact in an Alert or Badge | `text-info` on `bg-info-subtle`, always with words or an icon |
+
 Rules for the admin palette:
 
-- `--input` is a fill. Input, Select trigger, Textarea, InputGroup, Checkbox, the off Switch and the outline Button draw their boundary with `--input-border`, which clears 3:1 on the card, ground and inset planes (WCAG 1.4.11). Hand-rolled fields use `border-input-border`, never `border-input`.
-- Status text sits on its own 10–20% tint, for example `text-warning` on `bg-warning/10`. The palette regression test, `apps/web/src/components/ui/__tests__/admin-palette-contrast.test.ts`, checks, in both modes: success and warning text on their tints; destructive text on the card and the ground, and on the destructive Button's tint at rest and on hover; accent text on accent and on primary tints; sidebar text on the sidebar; primary, body and muted text on every content plane; the control boundary and focus ring at 3:1, with the ring strength of every Button variant and Textarea; and the on Switch thumb on its track. It also checks the base palette's primary and ring. It reads plain `#RRGGBB` values, so keep those tokens literal.
-- For text on a primary tint such as `bg-primary/10`, use `text-accent-foreground`: Frost in dark, the same Deep Blue as primary in light. Sky Blue text on its own 10% tint drops below 4.5:1 on inset and popover surfaces.
-- Sky Blue is only 2.52:1 on white. In light mode it is never text, a focus ring or a fill under white text.
-- The sidebar has its own values: `#0A1633` in light and `#070F23` in dark. Inside it, `.admin-scope [data-slot="sidebar"]` points the shared text, border, primary and ring roles at on-navy values, so helper text and avatars stay readable in light mode.
+- Put `state-layer` on the control itself, never on an element that contains another control, because a press on the child would tint the parent too. Filled buttons use `--primary-hover`, `--primary-pressed` and `--destructive-hover` in its place. There is no background utility for the two state tokens.
+- Only one button per view is filled with `--primary`, and one more in an open dialog. The two small marks that are also filled with it are the 16px switch thumb and the 18px checked checkbox. A switch that is on has an accent fill with a primary edge.
+- Fields, Select, Checkbox, the off Switch and the outline Button draw their edge with `--input-border`, which clears 3:1 on the card, ground and inset planes (WCAG 1.4.11).
+- Status text sits on its own subtle fill: `text-warning` on `bg-warning-subtle` with `border-warning-border`, and the same names for `info`, `success` and `destructive`. The four status borders are decoration. An error on a control uses `--destructive` at full strength.
+- The palette test, `apps/web/src/components/ui/__tests__/admin-palette-contrast.test.ts`, checks these pairs in both modes, at rest, hovered and pressed. It reads plain `#RRGGBB` values, so keep those tokens literal.
+- Sky Blue is only 2.52:1 on white. In light mode it is never text, a focus outline or a fill under white text.
+- The sidebar has its own values: `#0A1633` in light and `#070F23` in dark. Inside it, `.admin-scope [data-slot="sidebar"]` points the shared text, border, primary, focus and state roles at on-navy values, so everything stays readable in light mode.
+- The gradient of `--avatar-fill` belongs to the owner's picture. No button, selected item or message sender uses it.
 - Dark cards use `#112446`, not the guide's Wolf Smoke (`#0D2A56`). At full strength the block list outweighed the page preview beside it.
 - The PWA status-bar colors in `apps/web/src/components/admin/admin-theme-color.tsx` (`#FFFFFF` and `#112446`) mirror `--card`. Change them together.
 
@@ -117,10 +138,18 @@ Both modes use the same four planes (values in the table above). Keep a surface 
 | --- | --- | --- |
 | Ground | `--background` | Page behind cards and the preview rail |
 | Card | `--card` | Cards, top bar, block rows |
-| Inset | `--surface-2` | Block type tiles, pressed filter chip |
-| Popover | `--popover` | Select lists, dropdown menus, popovers |
+| Inset | `--surface-2` | Block type tiles, the track of a segmented control |
+| Popover | `--popover` | Select lists, menus, popovers, dialogs, toasts |
 
-Cards lift with `shadow-surface`, which is `0 1px 2px oklch(0 0 0 / 0.04)` in light and `none` in dark, where the `--border` edge does the work.
+Three shadows say how far a surface is lifted. They are soft and small, and in dark the edge does most of the work:
+
+| Utility | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `shadow-surface` | `0 1px 2px rgba(10, 22, 51, 0.06)` | `none` | Editor cards |
+| `shadow-overlay` | `0 4px 12px -2px rgba(10, 22, 51, 0.14)` | `0 4px 12px -2px rgba(0, 0, 0, 0.45)` | Menus, popovers, toasts, the save bar |
+| `shadow-modal` | `0 16px 32px -8px rgba(10, 22, 51, 0.24)` | `0 16px 32px -8px rgba(0, 0, 0, 0.6)` | Dialogs and sheets |
+
+An overlay has a `border-border` edge in light and an `input-border` edge in dark. Nothing in the editor blurs what is behind it, and nothing glows.
 
 ### Base palette
 
@@ -144,18 +173,50 @@ Outside `.admin-scope` the base palette applies. It keeps neutral surfaces and s
 	]}
 />
 
+The editor reads these from the same rule:
+
+<TokenTable
+	light=":root, .public-scope"
+	dark=".dark, .dark .public-scope"
+	rows={[
+		["--state-hover", "Hover tint of state-layer"],
+		["--state-pressed", "Pressed and open tint of state-layer"],
+		["--primary-hover", "Filled button, hover"],
+		["--primary-pressed", "Filled button, pressed"],
+		["--destructive-hover", "Solid destructive button, hover"],
+		["--info", "Neutral facts"],
+		["--info-subtle", "Fill behind info text"],
+		["--info-border", "Its edge"],
+		["--success-subtle", "Fill behind success text"],
+		["--success-border", "Its edge"],
+		["--warning-subtle", "Fill behind warning text"],
+		["--warning-border", "Its edge"],
+		["--destructive-subtle", "Fill behind error text"],
+		["--destructive-border", "Its edge"],
+		["--skeleton", "Loading shapes"],
+		["--scrim", "Behind dialogs and sheets"],
+	]}
+/>
+
 ### Other tokens
 
 | Token | Value and use |
 | --- | --- |
 | `--rule` | The hairline in `SectionRule` and the public header block divider (`bg-[color:var(--rule)]`) |
-| `--signal` | The 2px dash in `SectionRule`. On the public page `.ld-page` redefines it inline as `linear-gradient(90deg, var(--ld-primary), var(--ld-secondary))`, which draws the divider under the profile name; each header block sets its own `--ld-primary` → `--ld-accent` gradient (and `--rule` to the theme border) |
-| `--shadow-surface` | Admin card lift (see above) |
-| `--shadow-card` | `0 1px 2px oklch(0 0 0 / 0.05), 0 10px 28px -14px oklch(0 0 0 / 0.28)`, used by public link cards, the featured title pill, image blocks and the share menu, and by the admin block-list drag overlay |
+| `--signal` | The 2px dash in `SectionRule`. On the public page `.ld-page` redefines it inline as a gradient of the page's primary and secondary, which draws the divider under the profile name. Each header block sets its own from primary to accent, and `--rule` to the theme border |
+| `--shadow-card` | `0 1px 2px oklch(0 0 0 / 0.05), 0 10px 28px -14px oklch(0 0 0 / 0.28)`, used by the public profile card, link cards, the title label on a featured picture, image blocks and the share menu |
 | `--code-surface`, `--code-foreground` | The custom CSS editor (CodeMirror One Dark, with lighter comments, property names and at-rules for contrast), dark in both modes |
-| `--chart-1` … `--chart-5` | Chart series colors, mapped to `--color-chart-*`. No current screen renders a chart |
 
-`--canvas-dot`, `--shadow-glow`, `--glass-*`, `--dim` and `--data-up`/`--data-down` are still declared in `index.css`, but no component in `apps/web/src` references them. Don't build new UI on them without checking the palette test.
+The docs site has the same colors in its own file, `apps/docs/src/app/global.css`:
+
+| Docs token | Light | Dark |
+| --- | --- | --- |
+| `--color-fd-card` | `#FFFFFF` | `#112446` |
+| `--color-fd-popover` | `#FFFFFF` | `#1A315A` |
+| `--color-fd-muted`, `--color-fd-secondary` | `#E1EDF9` | `#1A3158` |
+| `--color-fd-accent` | `#D9ECFB` | `#1A416F` |
+| `--color-fd-border` | `#C6D9EC` | `#2C456C` |
+| `--ld-control-edge` | `#66809D` | `#7E9CC2` |
 
 ## Typography
 
@@ -163,39 +224,36 @@ Outside `.admin-scope` the base palette applies. It keeps neutral surfaces and s
 | --- | --- | --- | --- |
 | Admin, and the 404, root error and offline pages | Montserrat | Roboto | `next/font/google` in `apps/web/src/app/admin/layout.tsx` and `apps/web/src/components/brand-page.tsx` (`--font-admin-display`, `--font-admin-sans`) |
 | Public page | Sora | DM Sans | Checked-in, licensed WOFF2 files in `apps/web/public/fonts`, declared in `apps/web/src/public-fonts.css` for both Next and the static build |
-| Numbers and code | JetBrains Mono | JetBrains Mono | `next/font/google` in `apps/web/src/app/layout.tsx` (`--font-mono`, weights 400 and 500) |
+| Exact values | JetBrains Mono | JetBrains Mono | `next/font/google` in `apps/web/src/app/layout.tsx` (`--font-mono`, weights 400 and 500) |
 | Wallet pass card | System stack | System stack | `-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui` in `wallet-pass-preview.tsx` |
 
-`h1`–`h4` use `var(--font-display)` from the base layer, so a heading picks its family from the scope without a class: Sora outside `.admin-scope`, and inside it Montserrat at 18px and up. Admin `h3`, `h4` and `text-sm` headings resolve to Roboto, because Montserrat reads wide beside Roboto at small sizes. The 14px site name in the sidebar is the exception: it stays Montserrat.
+On the public page `h1` to `h4` are Sora without a class. In the editor a heading is Roboto unless it carries `font-display`, so Montserrat appears only where it is asked for: page, card, dialog and sheet titles, the title of a Heading block in the list, section labels, the site name in the sidebar and the owner's initials.
 
-### Admin type in context
+### Editor type
+
+The editor has six fixed sizes. The size and the place carry the rank. Second-level text is `text-muted-foreground`, and blue is for links.
+
+| Utility | Size and line | Weight | Use |
+| --- | --- | --- | --- |
+| `text-title` | 28 / 34px | 700 | Page title from 768px |
+| `text-title-sm` | 24 / 30px | 700 | Page title on phones, sign-in |
+| `text-heading` | 18 / 24px | 700 | Card, dialog and sheet titles, Heading blocks in the list |
+| `text-ui` | 14 / 20px | 400, or 500 for labels and controls | Controls, rows, labels, body |
+| `text-helper` | 13 / 18px | 400 | Hints, errors, descriptions |
+| `text-caption` | 12 / 16px | 500 | Badges, counts, tab bar labels |
+
+The three title sizes also need `font-display`. Text that is typed uses `--field-font-size`: 14px with a mouse from 768px and 16px on touch, which also stops iOS from zooming in. Nothing is smaller than 12px. Editor code uses only these sizes, and the public page uses only its own fluid ones. The pictures of a Wallet pass and of a share image keep their own small type.
 
 <Screenshot
 	light={typeAdminLight}
 	dark={typeAdminDark}
-	alt="Design, SEO page with labels: the Design page title is Montserrat 700 at 28px, the SEO and Open Graph card title Montserrat 600 at 18px, its description Roboto 400 at 13px, the Meta Tags section rule Roboto 600 at 14px, the Page Title label Roboto 500 at 14px, the field text Roboto 400 at 14px, the helper Roboto 400 at 13px and the 46/70 counter Roboto 400 at 12.2px with tabular numbers."
-	caption="Design → SEO at 1440px. Labels are read from the computed styles. Notice the page and card titles in Montserrat and everything else in Roboto, with helpers at 13px and the counter near the 12px floor."
+	alt="The Sharing page of Design with type labels: the page title in Montserrat 700 at 28px, the Search result card title in Montserrat 700 at 18px, its description in Roboto at 13px, a field label in Roboto 500 at 14px, the field text at 14px and a hint at 13px."
+	caption="Design → Sharing at 1440px. Labels are read from the computed styles. Titles are Montserrat and everything a person reads or presses is Roboto."
 />
-
-| Role | Source | Size |
-| --- | --- | --- |
-| Page title | `PageHeader` `h1`: `text-[24px] sm:text-[28px] tracking-[-0.025em]`; `.admin-scope h1` sets weight 700 | 24px, 28px from `sm` |
-| Card and section title | `CardTitle` (native `h2`, or `as="h3"`): `text-base font-semibold`, Montserrat; `.admin-scope` raises an `h2` to 18/24px. An `h3` stays 16px Roboto | 18px |
-| Section label | `SectionLabel` (a `SectionRule` with an `h3`, `text-sm font-display font-semibold`), which resolves to Roboto 600 | 14px |
-| Labels, field text, body | `text-sm` (`font-medium` for labels) | 14px |
-| Instructions and helpers | A `p` with `text-micro` or `text-xs` | 13px |
-| Counters and small labels | `text-micro` (fluid) or `text-xs` on other elements | 12–13px |
 
 ### Numbers
 
-<Screenshot
-	light={typeMonoLight}
-	dark={typeMonoDark}
-	alt="The block filter chips All 17, Drafts 1 and Hidden 1 with labels: the chip label is Roboto 500 at 12px and the count is JetBrains Mono 500, beside the outline Apply 1 new button and the primary Add block button."
-	caption="Filter chips on Profile page → Blocks. Counts use font-mono with tabular-nums so the digits stay aligned as they change."
-/>
-
-Use `font-mono tabular-nums` for counts, digests and codes (filter chips, the retention days in Settings → Data, the setup wizard's bio counter, backup codes, error references). `CharCount` counters such as `46/70` stay in Roboto with `tabular-nums`. `index.css` also defines a `.data-mono` class (JetBrains Mono plus `tnum`), but no component uses it.
+JetBrains Mono (`font-mono`) is for values a person copies or compares character by character: hex colors, keys, sign-in and backup codes, version numbers and error references. Counts and times stay in Roboto with `tabular-nums`, so the digits do not move as they change.
 
 ### Public type
 
@@ -219,42 +277,48 @@ The public roles are fluid. These sizes were measured on the seeded page:
 
 <TypeScale />
 
-The middle term of each `clamp()` uses container query units (`cqw`). The public page root, `.ld-page`, is an inline-size container, so the scale follows the page frame, which is also what keeps the admin preview at phone sizes. Admin containers such as `CardHeader` (`@container/card-header`) and `FieldGroup` (`@container/admin-fields`) do the same for `text-micro`, which is why a counter can measure 12.2px rather than exactly 12px. In the admin, `--text-micro-min` lifts the lower limit to 13px for paragraphs. Outside any container, `cqw` falls back to the viewport.
+The middle term of each `clamp()` uses container query units (`cqw`). The public page root, `.ld-page`, is an inline-size container, so the scale follows the page frame, which is also what keeps the preview in the editor at phone sizes. Outside any container, `cqw` falls back to the viewport.
 
-`text-micro` is the floor: nothing in the interface renders below 12px. The miniature Wallet pass canvas has its own smaller label scale; don't copy it into editor forms.
+`text-micro` is the floor here: nothing on the page renders below 12px.
 
-`cn` in `packages/ui/src/utils.ts` registers `h1`, `h2`, `body`, `small` and `micro` with `tailwind-merge`, so `text-micro text-muted-foreground` keeps both the size and the color.
+`cn` in `packages/ui/src/utils.ts` registers both sets of sizes, the shadows, the durations and the focus utilities with `tailwind-merge`, so `text-helper text-muted-foreground` keeps both the size and the color.
 
 ## Spacing and widths
 
-The app uses Tailwind's spacing scale rather than a separate spacing-token file. Common steps in the shared components:
+The app uses Tailwind's spacing scale rather than a separate spacing-token file. Parts that belong together sit closer than the groups around them. The steps that carry the layout are 4, 8, 12, 16, 24, 32 and 48px:
 
 | Step | Pixels | Current examples |
 | --- | --- | --- |
-| `1` | 4px | `SubTabs` gap |
-| `1.5` | 6px | Label-to-control groups (`space-y-1.5`), admin sidebar item gap |
-| `2` | 8px | Inline actions and icon-to-text gaps |
+| `1` | 4px | Between sidebar items, `SubTabs` gap, title to description in a card |
+| `1.5` | 6px | Inset of a menu's list |
+| `2` | 8px | Label to control and control to message (`FormField`), inline actions, icon-to-text gaps |
 | `3` | 12px | Public block stack (`space-y-3`), small groups |
-| `4` | 16px | `FieldGroup` grid gap, mobile page gutter, compact card padding |
-| `5` | 20px | Card vertical padding and header-to-content gap, card side padding from `sm` |
-| `6` | 24px | Page rhythm from `sm` (`PageShell`), page gutter from `sm`, editor-to-preview gap at `lg` |
-| `8` | 32px | Page padding from `lg`, settings nav gap |
-| `10` | 40px | Public split-layout column gap, editor-to-preview gap at `xl` |
+| `4` | 16px | `FieldGroup` grid gap, mobile page gutter, card padding on phones, card heading-to-content gap, compact card padding |
+| `6` | 24px | Page rhythm, page gutter and card padding from `sm`, editor-to-preview gap at `lg` |
+| `8` | 32px | Page padding from `lg`, editor-to-preview gap at `xl`, public split-layout column gap (`@4xl:gap-8`) |
+| `12` | 48px | Above and below a page's `LoadError`, the icon tile of `EmptyState` |
+
+Text never touches the edge of a card or a page, and space that is left over goes to the edge of the window and not into the middle of a form.
 
 | Element | Value | Source |
 | --- | --- | --- |
-| Admin main area | 16px / 24px (`sm`) / 32px (`lg`) sides, 24px / 32px (`lg`) top and bottom, capped at 1680px | `admin-shell.tsx` |
+| Admin main area | 16px / 24px (`sm`) / 32px (`lg`) sides, 24px / 32px (`lg`) top and bottom | `admin-shell.tsx` |
 | `PageShell` | 16px vertical rhythm, 24px from `sm` | `page-shell.tsx` |
-| `Card` | 20px vertical padding, 16px sides (20px from `sm`), 20px gap; `size="sm"` uses 16px padding and a 12px gap | `components/ui/card.tsx` |
-| Page without a preview | Max 1120px | `MainGrid` |
-| Tool column beside a preview | Max 760px, 24px gap at lg / 40px at xl | `MainGrid` |
-| Preview column | 300px at `lg`, 390px at `xl`, 320px/425px for the wide Wallet variant, 40px collapsed (44px on touch) | `preview-column.tsx` |
-| Sidebar | 224px (`14rem`), 48px icon rail; the primitive's 288px mobile sheet is never shown, because the shell renders no sidebar below `lg` | `admin-shell.tsx` |
-| Settings section nav | 176px column when the settings content area is at least 760px wide, a `SubTabs` strip below that | `settings-shell.tsx` |
+| `Card` | 16px padding (24px from `sm`), 16px gap; `size="sm"` uses 16px padding and a 12px gap | `components/ui/card.tsx` |
+| Page without a preview | Max 1120px, or 760px in Settings | `MainGrid` |
+| Tool column beside a preview | Max 760px, 24px gap at lg / 32px at xl | `MainGrid` |
+| Preview column | 300px at `lg`, 390px at `xl`, 320px/425px for the wide Wallet variant, 40px when hidden (44px on touch) | `preview-column.tsx` |
+| Sidebar | An 80px rail from 768px, 224px (`14rem`) from 1280px, which can fold to the rail. Below 768px the tab bar takes its place | `admin-shell.tsx` |
 | Top bar / bottom tab bar | 64px / 56px | `admin-shell.tsx` |
 | Public split layout | 320px profile column and a fluid block column from an 896px container (`@4xl`) | `public-page-content.tsx` |
 
 These are source constraints. Don't add more width wrappers inside the shell.
+
+Layers have fixed numbers: raised content and the save bar 10, the sidebar 20, the top bar 30, the tab bar 40, menus, popovers, dialogs and sheets 50, and the skip link 100. Toasts sit above all of them.
+
+### Icons
+
+Icons are Lucide outline icons with their own 2px stroke. Only the small check marks inside a box, a switch or a selected tile are heavier. Beside 14px words they are 16px (`size-4`) with an 8px gap (`gap-2`). The tab bar and the rail use 20px icons over their labels, and a badge uses 12px. The icon of a card heading is `text-muted-foreground` and has no colored tile behind it.
 
 ## Controls
 
@@ -263,12 +327,12 @@ These are source constraints. Don't add more width wrappers inside the shell.
 <ScreenshotGrid>
 	<Screenshot
 		light={controlSizesDesktop}
-		alt="Design, SEO card at 1440 pixels with a mouse: dashed outlines show a 36px Page Title input, an 80px Meta Description textarea and 32px Template and Upload Image toggles."
-		caption="Fine pointer from md: 36px Input, 32px compact toggles, 14px field text."
+		alt="The Search result card at 1440 pixels with a mouse: dashed outlines show a 36px Title input and an 80px Description textarea."
+		caption="Mouse from 768px: 36px fields, 32px compact buttons, 14px field text."
 	/>
 	<Screenshot
 		light={controlSizesMobile}
-		alt="The same SEO card on a 390 pixel touch phone: dashed outlines show the Page Title input and both toggles at 44px and the Meta Description textarea at 90px, and the field text is larger."
+		alt="The same card on a 390 pixel touch phone: dashed outlines show the Title input at 44px and the Description textarea at 90px, and the field text is larger."
 		caption="Touch: every control reaches 44px, field text rises to 16px, and the textarea minimum rises to 90px, so three lines still fit."
 		maxWidth={360}
 	/>
@@ -277,49 +341,51 @@ These are source constraints. Don't add more width wrappers inside the shell.
 | Control | Fine pointer from `md` | Narrow or coarse pointer |
 | --- | --- | --- |
 | Button `default`, `icon`; Input; Select trigger | 36px | 44px |
-| Button `sm`, `xs`, `icon-sm`, `icon-xs` | 32px | 44px |
-| Button `lg`, `icon-lg` | 44px | 44px |
-| Hand-rolled toggles (`min-h-11 md:min-h-8`) | 32px | 44px |
+| Button `sm`, `icon-sm` | 32px | 44px |
+| Button `lg` | 44px | 44px |
 | Textarea | Minimum 80px (`min-h-20`) | Minimum 90px (three lines at 16px); with a coarse pointer a `rows` value above 3 raises that minimum, and the field grows with its text up to 320px, then scrolls |
-| Switch | 36×20px pill, 44×40px hit area | 36×20px pill, 44×44px hit area |
+| Switch | 36×20px pill, 36×32px hit area | 36×20px pill, 44×44px hit area |
+| Checkbox | 18px box, 24px hit area | 18px box, 44px hit area |
 
-Button heights read the scoped tokens below. Outside the admin the tokens are not set (and `.public-scope` resets them to `initial` inside the preview), so with a fine pointer from `md` Button falls back to 32px `default`, 28px `sm`, 24px `xs` and 36px `lg`, which keeps the public footer buttons small.
+The heights come from tokens in `index.css`. Every scope starts at 44px, and a mouse from 768px gets the smaller values:
 
-<ControlScale />
+| Token | Editor, mouse | Public page, mouse | Read by |
+| --- | --- | --- | --- |
+| `--control-height` | 36px | 32px | Button `default` and `icon`, fields, Select |
+| `--control-height-compact` | 32px | 28px | Button `sm` and `icon-sm` |
+| `--control-height-large` | 44px | 36px | Button `lg` |
+| `--field-font-size` | 14px (16px on touch) | 12px (16px on touch) | Text in fields |
+| `--control-font-size` | 14px | 12px | Button text from `md`, with any pointer |
 
 Details that matter:
 
-- Inputs and Select triggers use 16px text below `md` or on coarse pointers and 14px with a fine pointer (`md:pointer-fine:text-sm`). The 16px size also stops iOS from zooming into a focused field.
-- `@media (pointer: coarse)` in `index.css` gives every admin button, input, input group, color input, combobox, settings-section link and footer link a 44px minimum height (buttons and color inputs also a 44px minimum width), so tablets get touch targets even above `md`.
-- The Switch keeps its 36×20px track and gets a 44×44px target from an `after:` pseudo-element (`after:-inset-x-1.5 after:-inset-y-3.5`). With a fine pointer from `md` the target is 44×40px (`md:pointer-fine:after:-inset-y-3`), so it stays clear of the button beside it. Don't enlarge the track to match a text field.
-- Buttons use `--control-font-size` (14px in the admin) from `md`.
+- `@media (pointer: coarse)` in `index.css` gives every admin button, input, input group, color input, combobox, section tab and footer link a 44px minimum height (buttons and color inputs also a 44px minimum width), so tablets get touch targets even above `md`.
+- The Switch and the Checkbox keep their drawn size and get the larger target from an `after:` pseudo-element. Don't enlarge the track to match a text field.
+- A part that can hold more than one line has a minimum height and never a fixed one, so it grows with larger text.
 
 ### Focus
 
 <Screenshot
 	light={focusInputLight}
 	dark={focusInputDark}
-	alt="The Page Title input with keyboard focus: a solid blue ring drawn 2px outside the field's blue border."
-	caption="Input focus: border-ring plus a solid 2px ring offset 2px from the card, so it reads on every plane."
+	alt="The Title input with keyboard focus: a solid blue outline drawn 2px outside the field."
+	caption="A field with focus: a solid 2px outline, 2px away from the edge, so it reads on every plane."
 />
 
 <Screenshot
 	light={focusButtonLight}
 	dark={focusButtonDark}
-	alt="The Login and Security card's right edge: the first Change button shows a blue focus ring; the second Change button, a Disabled badge and two switches are unfocused."
-	caption="Button focus: border-ring with a solid 2px ring. The filled primary button adds a 2px gap."
+	alt="The right edge of the Sign-in and security card: the first Change button shows a blue focus outline, and the button and switches below it do not."
+	caption="A button with focus has the same outline."
 	maxWidth={360}
 />
 
-| Primitive | Focus style |
-| --- | --- |
-| Input, Textarea, Select trigger | `focus-visible:border-ring ring-2 ring-ring ring-offset-2 ring-offset-background` |
-| Button | `focus-visible:border-ring ring-2 ring-ring`; the filled `default` variant adds `ring-offset-2 ring-offset-background` |
-| InputGroup (the `ColorField` hex field) | A solid `border-ring` with a softer `ring-1 ring-ring/50` around it |
-| Switch, theme preset tiles, SEO mode toggles | `ring-2 ring-ring ring-offset-2 ring-offset-background` |
-| Everything else | The base layer sets `outline-ring` on all elements, so a native outline is already in `--ring`. On the public page (`.ld-page`) the outline uses the page's text color, `--ld-foreground`, and a control that draws its own ring shows only the ring |
+| Utility | Look | Use |
+| --- | --- | --- |
+| `focus-ring` | A solid 2px outline, 2px outside the control | Every control |
+| `focus-ring-inset` | The same outline, 2px inside | Only in scrolling strips, joined rows and full-width rows, which would clip the other one |
 
-Focus is always `:focus-visible`. An invalid field keeps its red border and shows the focus ring instead of the red one. Never remove a ring without replacing it, never fade a ring that is the only focus mark (at half strength it falls below 3:1 on light surfaces), and keep `--ring` (`#0D4D8C` light, `#90DDFC` dark in the admin; Frost in the navy sidebar in both modes) as its only color in the admin.
+Focus is always `:focus-visible` and always a browser outline, not a shadow, so it survives the forced colors of Windows high contrast. The color comes from the base layer: `--ring` in the editor (`#0D4D8C` light, `#90DDFC` dark, and Frost in the navy sidebar in both modes) and the page's own text color on the public page. An invalid field keeps its red border and shows the focus outline around it. Never fade the outline: at half strength it falls below 3:1 on light surfaces.
 
 ## Shape
 
@@ -331,35 +397,44 @@ The admin is a dense tool with tighter corners; the public page is softer. Both 
 
 <Screenshot
 	light={radiusAdmin}
-	alt="The SEO and Open Graph card with radius labels: the card is rounded-lg at 12px, the Page Title input rounded-md at 8px, the Template mode toggle rounded-lg at 12px and a template option rounded-lg at 12px."
-	caption="Admin scale on Design → SEO: 12px cards, mode toggles and option tiles; 8px inputs and Buttons."
+	alt="Cards on the Sharing page with radius labels: a card is rounded-xl at 16px, the Title input rounded-md at 8px, and the choices for the share image have their own labels."
+	caption="Editor scale on Design → Sharing: 16px cards, 8px fields and buttons."
 />
+
+| Editor utility | Pixels | Use |
+| --- | --- | --- |
+| `rounded-sm` | 6px | Menu and select items, segments, chips inside a control |
+| `rounded-md` | 8px | Buttons, fields, choice tiles |
+| `rounded-lg` | 12px | Menus, popovers, dialogs, the save bar, inner panels |
+| `rounded-xl` | 16px | Cards |
+| `rounded-full` | Full | Badges, avatars, the publishing status |
 
 <Screenshot
 	light={radiusPublic}
-	alt="The public page with radius labels: the profile card is rounded-3xl at 32px, social icons and the featured title pill are fully rounded, and the featured, highlighted and plain link cards are rounded-2xl at 28px."
-	caption="Public scale: 32px profile card, 28px link cards (the default link radius), full pills and circular social icons."
+	alt="The public page with radius labels: the profile card is rounded-3xl at 32px, social icons are circles, the title label on a featured picture is rounded-md at 12px, and the featured, highlighted and plain link cards are rounded-2xl at 28px."
+	caption="Public scale: 32px profile card, 28px link cards and media (the default link radius), 12px buttons and fields, and circular social icons."
 />
 
 Rules:
 
-- Use the shared utilities; don't add one-off `rounded-[…]` values.
+- Use the shared utilities; don't add one-off `rounded-[…]` values. Two parts of the same kind have the same radius.
+- Where a child follows its parent's corner closely, its radius is the outer radius minus the gap. A 12px menu with a 6px inset has 6px items. The one exception to the scale is the 18px checkbox, with a 4px corner.
 - The preview viewport renders the real public page inside the admin. Its `.public-scope` wrapper restores the public scale, which is why the preview's cards stay soft inside the tighter console.
 - Link blocks can pick their own radius (`none`, `sm`, `md`, `lg`, `xl`, `2xl`, `full`); the default is `2xl`.
 
 ### Surfaces
 
-Admin cards are matte: `bg-card border border-border shadow-surface rounded-lg`, with no blur. Navigation uses solid state fills (`--sidebar-accent`, `--surface-2`), and the Unsaved control uses a warning outline and text with no glow. Public link cards use `shadow-card` with a `backdrop-blur-xl`, and the public hero and the Wallet card have their own treatments. Those don't establish a glass or glow style for admin forms.
+Admin cards are matte: `bg-card border border-border shadow-surface rounded-xl`, with no blur. One frame goes around a group and dividers go inside it. A card never holds another card. The public profile card and link cards share `shadow-card` and one border. That look belongs to the owner's page and not to the editor.
 
 ## Public theme presets
 
-The public page has eleven presets, picked in Design → Theme. Each tile in the picker is split diagonally into the preset's light and dark ground, card, primary and accent.
+The public page has eleven presets, called themes in the editor and picked in Design → Theme. Each tile in the picker shows the preset's light and dark side by side: ground, card, accent and primary.
 
 <Screenshot
 	light={themePresetsLight}
 	dark={themePresetsDark}
-	alt="The Theme presets card listing Classic, Graphite, Ocean Blue, Sunset, Forest, Minimal, Corporate Classic, Blood Moon, Hacker Terminal, Hellfire and Abyssal. Each tile shows a light half and a dark half; Classic is selected with a check."
-	caption="Design → Theme presets. Classic is the default (its stored name is default)."
+	alt="The Themes card listing Classic, Graphite, Ocean Blue, Sunset, Forest, Minimal, Corporate Classic, Blood Moon, Hacker Terminal, Hellfire and Abyssal. Each tile shows a light half and a dark half; Classic is selected with a check."
+	caption="The Themes card in Design. Classic is the default (its stored name is default)."
 />
 
 Here is the same page in six presets, as the Design preview renders it. Each capture picks a preset without saving and scrolls the preview to the social row, so you can compare the ground tint, the signal dash on the section header, link descriptions and the primary fill on the highlighted link. Switch the docs between light and dark to see each preset's other mode.
@@ -417,34 +492,41 @@ Each preset sets ten `--ld-*` roles per mode. Classic, in full:
 
 ### Custom colors
 
-Design → Theme also takes `custom_primary`, `custom_secondary`, `custom_accent` and `custom_background`. They are true overrides and apply in both modes; an empty field inherits the preset. Picking a preset clears them (`clearCustomColors` in `apps/web/src/app/admin/design/theme-form.ts`). `getThemeColors` keeps the result readable:
+The Colors card in Design takes `custom_primary`, `custom_secondary`, `custom_accent` and `custom_background`. They are true overrides and apply in both modes; an empty field inherits the preset. Picking a preset clears them (`clearCustomColors` in `apps/web/src/app/admin/design/theme-form.ts`). `getThemeColors` keeps the result readable:
 
 - A custom background re-derives the foreground only when the preset's foreground falls below 4.5:1 on it.
-- When the card and the custom background land on opposite sides of the light/dark line, the card, muted and border colors are rebuilt from the background (4%, 8% and 16% toward the foreground).
+- When the card and the custom background land on opposite sides of the light/dark line, the card, muted and border colors are rebuilt from the background (4%, 8% and 16% toward the foreground). On a mid-tone background, where a muted panel mixed toward the foreground would leave the text under 4.5:1, the card and muted colors go away from the foreground instead.
 - `--ld-muted-foreground` must pass 4.5:1 on the ground, the card and the muted panel. Otherwise it is eased from the foreground toward the background only as far as AA allows.
-- Single-color places (the OG card, browser chrome, the manifest) use `pagePrimaryColor`: the custom primary when set, else the preset's light primary.
+- The share image has one color and uses `pagePrimaryColor`: the custom primary when set, else the preset's light primary. The browser's bar follows the page's mode with the primary of that mode (`barColors`). The web app manifest uses the primary and background that `getThemeColors` returns for the page's default mode, and light when the page follows the system.
+- A primary color stays as it is on fills. Where it would not read as text, a mark or an outline, `pagePalette` uses the page's text color instead.
 
-`ColorField` in the editor shows a contrast guard while you pick.
+`ColorField` in the editor shows a contrast warning while you pick.
 
 ## Motion
 
-Motion is limited to feedback and real state changes. Admin pages, forms and charts have no decorative entrance animation.
+The editor moves only to explain a change. Its pages and forms have no entrance animation.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `duration-fast` | 120ms | Color and border changes, closing menus and dialogs |
+| `duration-base` | 180ms | Opening menus, popovers and dialogs, closing sheets, folding the preview |
+| `duration-slow` | 260ms | Opening sheets |
+| `ease-drawer` | `cubic-bezier(0.32, 0.72, 0, 1)` | Sheets. Everything else uses `ease-out` |
+
+The public page has its own softer curve and longer times:
 
 | Motion | Duration and easing | Source |
 | --- | --- | --- |
-| Public entrance `ld-rise` (hero, blocks, social icons) | 480ms, `--ease-out`, 8px rise; 45ms stagger per `--ld-i`, index capped at 12 | `index.css`, `public-page-content.tsx` |
-| Link card hover (lift, border, glow, accent bar) | 220ms ease-out | `components/public/link-block.tsx` |
-| Preview column collapse | 220ms width transition | `components/admin/preview-column.tsx` |
-| Theme preset tile | 200ms | `theme-presets-section.tsx` |
-| Select list open and close | 150ms fade and zoom | `components/ui/select.tsx` |
-| Easing tokens | `--ease-out: cubic-bezier(0.22, 1, 0.36, 1)`, `--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1)` | `@theme inline` |
+| Entrance `ld-rise` (profile card, blocks, social icons) | 480ms, 8px rise; 45ms stagger per `--ld-i`, index capped at 12 | `index.css`, `public-page-content.tsx` |
+| Link card hover (lift, border, accent bar) | 220ms | `components/public/link-block.tsx` |
+
+Nothing glows on hover, and the preview in the editor has no entrance.
 
 Reduced motion:
 
 - A global `@media (prefers-reduced-motion: reduce)` rule cuts every animation and transition to 0.01ms, runs animations once and sets `scroll-behavior: auto`.
 - That rule is a universal selector, so the `ld-rise` classes would outrank it. A second media rule sets `animation: none` on `.ld-hero`, `.ld-blocks > *` and `.ld-social-icons > a`. Any new class that sets an `animation` shorthand belongs in that list.
 - CSS can't reach `scrollIntoView` or `scrollBy({ behavior: "smooth" })`. Imperative scrolls pass `behavior: prefersReducedMotion() ? "auto" : "smooth"` from `apps/web/src/hooks/use-reduced-motion.ts`.
-- The public page turns transitions off briefly (50ms) when it corrects a first-visit color mode, so the palette swaps instantly instead of fading.
 
 Every capture in these docs is taken with `reducedMotion: "reduce"`, which is also how you can check that a page settles without its entrance.
 
@@ -455,6 +537,7 @@ Every capture in these docs is taken with `reducedMotion: "reduce"`, which is al
 | Semantic tokens, scopes, radii, type scale, control sizes, reduced motion | `apps/web/src/index.css` |
 | Public preset palettes | `packages/ui/src/themes.ts` |
 | Preset resolution and custom-color guards | `apps/web/src/lib/theme-colors.ts` |
+| The public page's named colors, light and dark | `apps/web/src/components/public/page-palette.ts`, `page-colors.ts` |
 | Public fonts | `apps/web/src/public-fonts.css`, `apps/web/public/fonts` |
 | Admin fonts, mono font | `apps/web/src/app/admin/layout.tsx`, `apps/web/src/app/layout.tsx` |
 | Button, Input, Textarea, Select, Card | `apps/web/src/components/ui/` |
@@ -462,4 +545,4 @@ Every capture in these docs is taken with `reducedMotion: "reduce"`, which is al
 | `cn` with the custom text sizes | `packages/ui/src/utils.ts` |
 | Palette contrast test | `apps/web/src/components/ui/__tests__/admin-palette-contrast.test.ts` |
 | These captures | `scripts/design-screenshots/groups/foundations.ts` (`bunx --package=tsx tsx scripts/design-screenshots/capture.ts foundations`) |
-| These token tables | `apps/docs/src/components/design-tokens.tsx`, rebuilt when `index.css` or `themes.ts` changes |
+| The color, radius and fluid type tables | `apps/docs/src/components/design-tokens.tsx`, rebuilt when `index.css` or `themes.ts` changes |

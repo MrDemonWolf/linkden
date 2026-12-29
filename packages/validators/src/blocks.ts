@@ -410,20 +410,24 @@ export const UPDATE_BASE_FIELDS = Object.keys(
 ) as (keyof typeof updateBaseSchema.shape)[];
 
 /**
- * The web addresses inside a config: a Location's own link, those of a Contact card, and
- * the images. An uploaded image's path is not a web address.
+ * The web addresses inside a config, by setting: a Location's own link, those of a Contact
+ * card, and the images. An uploaded image's path is not a web address. A card's links are one
+ * setting, because their order can change.
  */
-function configAddresses(json: string | null | undefined): string[] {
+function configAddresses(json: string | null | undefined): { setting: string; url: string }[] {
 	try {
 		const config = JSON.parse(json || "{}") as Record<string, unknown> | null;
 		const entries: unknown[] = Array.isArray(config?.urls) ? config.urls : [];
 		return [
-			config?.customLinkUrl,
-			...IMAGE_KEYS.map((key) => config?.[key]).filter(
-				(image) => typeof image === "string" && !UPLOADED_IMAGE_PATH.test(image),
+			{ setting: "customLinkUrl", url: config?.customLinkUrl },
+			...IMAGE_KEYS.map((key) => ({ setting: key, url: config?.[key] })).filter(
+				({ url }) => typeof url === "string" && !UPLOADED_IMAGE_PATH.test(url),
 			),
-			...entries.map((entry) => (entry as { url?: unknown } | null)?.url),
-		].filter((url): url is string => typeof url === "string");
+			...entries.map((entry) => ({
+				setting: "urls",
+				url: (entry as { url?: unknown } | null)?.url,
+			})),
+		].filter((row): row is { setting: string; url: string } => typeof row.url === "string");
 	} catch {
 		return [];
 	}
@@ -431,18 +435,21 @@ function configAddresses(json: string | null | undefined): string[] {
 
 /**
  * Why an address in this save can't be used; null when all can. One that `base` already
- * holds is left alone, so an address saved before the rule never stops a save. That is
- * also why no schema has this rule: they read stored rows too.
+ * holds in the same place is left alone, so an address saved before the rule never stops a
+ * save. That is also why no schema has this rule: they read stored rows too.
  */
 export function newAddressProblem(
 	input: { url?: string | null; embedUrl?: string | null; config?: string },
 	base?: UpdateBlockBase,
 ): WebAddressProblem | null {
-	const saved = new Set(configAddresses(base?.config));
+	const key = ({ setting, url }: { setting: string; url: string }) => `${setting} ${url}`;
+	const saved = new Set(configAddresses(base?.config).map(key));
 	const added = [
 		input.url === base?.url ? null : input.url,
 		input.embedUrl === base?.embedUrl ? null : input.embedUrl,
-		...configAddresses(input.config).filter((url) => !saved.has(url)),
+		...configAddresses(input.config)
+			.filter((row) => !saved.has(key(row)))
+			.map(({ url }) => url),
 	];
 	for (const url of added) {
 		const problem = url ? webAddressProblem(url) : null;

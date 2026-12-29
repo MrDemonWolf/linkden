@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ getConfig: vi.fn(), updateConfig: vi.fn() }));
 const toast = vi.hoisted(() => ({
-	success: vi.fn((_text: string, _options: { action?: { onClick: () => void } }) => "toast-id"),
+	success: vi.fn(
+		(_text: string, _options: { action?: { onClick: () => void }; onDismiss?: () => void }) =>
+			"toast-id",
+	),
 	error: vi.fn(),
 	dismiss: vi.fn(),
 }));
@@ -181,6 +184,20 @@ describe("WalletBuilderSection", () => {
 			expect(await screen.findByRole("radiogroup", { name: "Template" })).toHaveClass(
 				"@max-[24rem]/choices:grid-cols-1",
 			);
+		});
+
+		it("goes back to the fields at the last Dismiss, not to those before it", async () => {
+			renderBuilder(config);
+			await screen.findByRole("radio", { name: "Business card" });
+			fireEvent.click(tile("Member card"));
+			const member = texts();
+			// Sonner calls this for its Close button.
+			act(() => toast.success.mock.lastCall?.[1].onDismiss?.());
+			fireEvent.click(tile("Access pass"));
+			fireEvent.click(tile("Custom"));
+			act(() => toast.success.mock.lastCall?.[1].action?.onClick());
+			expect(tile("Member card")).toHaveAttribute("aria-checked", "true");
+			expect(texts()).toEqual(member);
 		});
 
 		it("leaves colors and names alone, with the choice and with its Undo", async () => {

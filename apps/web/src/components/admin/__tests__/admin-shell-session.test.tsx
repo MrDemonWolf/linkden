@@ -482,6 +482,32 @@ describe("the frame", () => {
 		offsetHeight.mockRestore();
 	});
 
+	it.each([
+		[65, 568, "65px"],
+		[65, 400, "0px"],
+		[200, 568, "0px"],
+	])("gives the page the height of the pinned header", async (height, viewport, expected) => {
+		const offsetHeight = vi
+			.spyOn(HTMLElement.prototype, "offsetHeight", "get")
+			.mockReturnValue(height);
+		vi.stubGlobal("innerHeight", viewport);
+		const matchMedia = window.matchMedia;
+		vi.stubGlobal("matchMedia", (query: string) =>
+			query === "(max-height: 30rem)"
+				? { ...matchMedia(query), matches: viewport <= 480 }
+				: matchMedia(query),
+		);
+		mockSession([SIGNED_IN]);
+		renderShell();
+		await settled();
+		const headerHeight = () =>
+			document.documentElement.style.getPropertyValue("--shell-header-height");
+		expect(headerHeight()).toBe(expected);
+		cleanup();
+		expect(headerHeight()).toBe("");
+		offsetHeight.mockRestore();
+	});
+
 	it.each(["/admin/login", "/admin/setup", "/admin/reset-password", "/admin/design"])(
 		"runs the keyboard hook at %s",
 		(pathname) => {

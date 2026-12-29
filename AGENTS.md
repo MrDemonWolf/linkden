@@ -118,6 +118,7 @@ and update stale documentation in the same change.
   `PW_ADMIN_REVIEW=1 PW_BASE_URL=http://localhost:3001 bun run test:e2e` against a loopback stack
   with `DEV_LOGIN=true` and an existing admin. `PW_BASE_URL` must match `BETTER_AUTH_URL` and
   `CORS_ORIGIN`; see `docs/dev-tunnel-testing.md`.
+  CI runs no Playwright, so run it yourself before a UI change is done.
 - `bun run test:all` — Vitest then Playwright
 - `bun run db:generate` — Generate Drizzle migrations (no credentials needed; contributors only).
   There is no `db:push` script: push/studio bypass the migration ledger and the 0007 trigger.
@@ -137,7 +138,13 @@ and update stale documentation in the same change.
   then `linkden-db` (run from the repo root). `--disable-2fa` also turns two-factor off.
 - `bun reset:factory -- --confirm [--remote] [--confirm-db <name>]` — Factory-reset all data in
   one atomic batch over every data table (table list read from the DB; migrations ledger kept).
-  Remote asks you to type the DB name (or pass `--confirm-db`).
+  Remote reads the database first, shows the email of its account, then asks you to type the DB
+  name (or pass `--confirm-db` when not on a terminal).
+- `bun scripts/public-page-js.ts [--report]` — After `bun run build`: measure the JavaScript a
+  first visit to the public page downloads. It fails over `LIMIT`, or when a part that loads on
+  demand came along. CI runs it. The limit only goes down.
+- `bun apps/web/src/lib/lucide-icon-nodes.generate.ts` — Write the icon drawings again after a
+  `lucide-react` update. Rules in [web guidance](apps/web/AGENTS.md).
 
 ## Dev / Testing Docs
 
@@ -152,7 +159,8 @@ and update stale documentation in the same change.
 - Router integration tests for admin routers live in `packages/api/src/routers/__tests__/`.
 - Stack drift from the Better-T-Stack template (docs app pins, `@linkden/env/web`):
   `docs/better-t-stack-drift.md`
-- Current design-system guide: `DESIGN.md`, with reader-facing foundations, shared components and patterns in `apps/docs/content/docs/design-system/` (`/docs/design-system`). Update these when changing shared UI rules.
+- Current design-system guide: `DESIGN.md`, with reader-facing foundations, shared components and patterns in `apps/docs/content/docs/design-system/` (`/docs/design-system`). Update these when changing shared UI rules. Every UI change is held to its [Craft](DESIGN.md#craft) section, which includes the real screenshots to take before delivery.
+- Den scenes (404, error, offline): `packages/ui/src/den-scene.tsx` and `den-scene.css`, shared by the app and the docs site. Which page uses which scene is in `DESIGN.md`.
 - Design-system screenshots: `scripts/design-screenshots/README.md`. Against a disposable worktree stack (API `127.0.0.1:3100` with `DEV_LOGIN=true`, web `127.0.0.1:3101`; never 3000/3001), run `bunx --package=tsx tsx scripts/design-screenshots/seed.ts` (replaces all content) then `bunx --package=tsx tsx scripts/design-screenshots/capture.ts [group...]`; WebP output + `manifest.json` per group in `apps/docs/content/docs/design-system/images/<group>/`. Modules are read-only (saved-state captures go in `stateful`); 250 KB/image, 8 MB total. The landing page's theme images come from `build-themes.ts` then `shoot-themes.ts` in the same folder, with no stack. Docs `source.config.ts` limits meta files to `**/meta.json` so those manifests are not parsed as page meta.
 - Stale local previews: development `SwRegister` reuses `retireLegacyPublicWorker` to remove only LinkDen's root worker/cache. `public/sw.js` passes loopback fetches through because development chunk URLs are mutable. Regression tests: `components/__tests__/sw-register.test.tsx`, `lib/__tests__/service-worker-policy.test.ts`, and `components/public/__tests__/retire-service-worker.test.ts` in `apps/web/src/`. See the local-preview section in the troubleshooting guide; an already controlled tab releases its controller on the next navigation.
 
@@ -165,8 +173,9 @@ and update stale documentation in the same change.
 
 - Changelog (dual-audience: ✨ user / 🔧 technical): `CHANGELOG.md` (mirrored in
   `apps/docs/content/docs/changelog.mdx`)
-- Releases: bumping `version.json` on `main` tags `vX.Y.Z` and publishes a GitHub release
-  (`.github/workflows/release.yml`), which is what `version.checkUpdate` compares against.
+- Releases: after CI passes on a `main` commit whose `version.json` has no release yet,
+  `.github/workflows/release.yml` tags that commit `vX.Y.Z` and publishes a GitHub release, which
+  is what `version.checkUpdate` compares against.
 
 ## Tech Stack
 

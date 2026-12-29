@@ -164,6 +164,21 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 		await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
 	});
 
+	it("wraps a long description and still saves with Enter", async () => {
+		const { onSave } = open();
+		expect(field(DESCRIPTION).tagName).toBe("TEXTAREA");
+		type(DESCRIPTION, "One\ntwo");
+		expect(field(DESCRIPTION).value).toBe("One two");
+		// A line break pasted before " world": the caret stays behind the pasted text.
+		fireEvent.change(field(DESCRIPTION), {
+			target: { value: "hello A\nB world", selectionEnd: 9 },
+		});
+		expect(field(DESCRIPTION).value).toBe("hello A B world");
+		expect(field(DESCRIPTION).selectionStart).toBe(9);
+		fireEvent.keyDown(field(DESCRIPTION), { key: "Enter" });
+		await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+	});
+
 	it("sends the edited fields with their old values, then closes", async () => {
 		const { onSave, onClose } = open();
 		type("Title", "Work");
@@ -1074,8 +1089,27 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		withConfig({}, { type: "vcard" });
 		fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
 		expect(document.activeElement).toBe(field("Link 1 label"));
-		fireEvent.click(screen.getByRole("button", { name: "Remove link 1" }));
+		const remove = screen.getByRole("button", { name: "Remove link 1" });
+		// The label's 20px line and the 8px under it, so the button is level with the field.
+		expect(remove.className.split(" ")).toContain("mt-7");
+		fireEvent.click(remove);
 		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a link" }));
+	});
+
+	it("leaves no empty place beside the card styles on a phone", () => {
+		open();
+		const styles = screen.getByRole("radiogroup", { name: "Card style" });
+		expect(styles.className.split(" ")).toContain("@min-[21rem]/choices:grid-cols-3");
+		const wide = within(styles)
+			.getAllByRole("radio")
+			.map((tile) => tile.className.split(" ").includes("@max-[21rem]/choices:col-span-full"));
+		expect(wide).toEqual([false, false, true]);
+	});
+
+	it("is as wide as the list it replaces", () => {
+		open();
+		expect(document.querySelector("[data-block-editor]")).toBeTruthy();
+		expect(document.querySelector('[class*="max-w-[594px]"]')).toBeNull();
 	});
 
 	it("keeps what was typed while an image upload was running", async () => {

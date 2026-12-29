@@ -11,7 +11,7 @@ Keep framework-neutral contracts here. Consumers in [API procedures](../api/AGEN
   `*_enabled` flags are `boolean` (only `"true"`/`"false"`); preset/mode keys are
   `enum` with exported value lists (`THEME_PRESET_NAMES`, `BANNER_PRESET_IDS`,
   `CAPTCHA_PROVIDERS`, …) that parity tests pin to the UI catalogues. Opaque keys may declare
-  `validate` (vcard_data, consent_categories, wallet field/location JSON, relevant date, signing
+  `validate` (theme, vcard_data, consent_categories, wallet field/location JSON, relevant date, signing
   material). `sanitizeSetting` (`packages/api/src/utils/sanitize-setting.ts`) rejects with `BAD_REQUEST`. Settings/wallet/vcard/backup routers
   all write through it — don't add drifting key lists. Public reads use
   `PUBLIC_PAGE_SETTING_KEYS` (never secret rows); packages that can't import the api utils use
@@ -22,6 +22,10 @@ Keep framework-neutral contracts here. Consumers in [API procedures](../api/AGEN
   enablement is skipped during restore, while a database failure aborts the operation.
 
 - **CAPTCHA origins.** `src/captcha-origins.ts` lists each provider's CSP origins for both the Next policy (`apps/web/next.config.ts`) and the static policy (`apps/public/security.ts`). Keep it free of zod and other imports: the Next config loads it.
+
+- **Files without imports.** `src/upload-path.ts` holds `UPLOADED_IMAGE_PATH`, the shape of a stored upload, and the public page loads it in the browser (`primitives.ts` exports it again for code that already uses zod). `src/retention.ts` holds the retention windows, `NIGHTLY_COPY_DAYS` and `DAILY_JOB_HOUR_UTC`, and `packages/infra` loads it under Node type stripping. Keep both free of imports.
+
+- **One rule for a block's web address.** `webAddressProblem` and `WEB_ADDRESS_TEXT` in `src/primitives.ts` say why an address typed now can't be a block's link; `withoutLogin` gives the address visitors may see, also in the contact card file. Never put the rule in a schema: stored rows, backups and readiness read through `httpUrlSchema`, and a stricter one would drop saved links.
 
 ## Settings Key Groups
 

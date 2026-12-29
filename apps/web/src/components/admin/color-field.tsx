@@ -114,7 +114,7 @@ export function ColorField({
 	};
 
 	return (
-		<div className="@container/color-field flex min-w-0 flex-col gap-1.5">
+		<div className="@container/color-field flex min-w-0 flex-col gap-2">
 			<FormField
 				id={id}
 				label={label}
@@ -172,11 +172,7 @@ export function ColorField({
 			{lines.map(({ text, passes }, index) => {
 				const Icon = passes ? CircleCheck : TriangleAlert;
 				return (
-					<p
-						key={text}
-						id={lineId(index)}
-						className="flex gap-1.5 text-helper text-muted-foreground"
-					>
+					<p key={text} id={lineId(index)} className="flex gap-2 text-helper text-muted-foreground">
 						<Icon
 							className={
 								passes

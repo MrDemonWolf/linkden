@@ -172,6 +172,8 @@ describe("the 30 second limit", () => {
 		"vcard.updateConfig",
 		"wallet.updateConfig",
 		"wallet.updateSigningKeys",
+		"forms.setRead",
+		"forms.markAllRead",
 	])("aborts %s", async (path) => {
 		vi.useFakeTimers();
 		const requests = hang();
@@ -195,6 +197,7 @@ describe("the 30 second limit", () => {
 		"blocks.delete",
 		"backup.import",
 		"publication.publish",
+		"forms.deleteMultiple",
 	])("never aborts %s", async (path) => {
 		vi.useFakeTimers();
 		const requests = hang();

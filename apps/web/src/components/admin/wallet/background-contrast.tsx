@@ -50,7 +50,7 @@ export function BackgroundContrast({
 		const Icon = passes ? CircleCheck : TriangleAlert;
 		return (
 			<Fragment key={field}>
-				<p className="flex gap-1.5 text-helper text-muted-foreground">
+				<p className="flex gap-2 text-helper text-muted-foreground">
 					<Icon
 						className={
 							passes

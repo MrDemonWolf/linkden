@@ -108,11 +108,19 @@ export function useWalletDesign({
 		endTemplateUndo();
 		beforeTemplate.current = before;
 		change((form) => writeTemplate(form, templateFields(preset)));
-		removeUndo.current = notify.undo("Template fields replaced yours", () => {
+		const end = () => {
 			beforeTemplate.current = null;
 			removeUndo.current = null;
-			change((form) => writeTemplate(form, before));
-		});
+		};
+		removeUndo.current = notify.undo(
+			"Template fields replaced yours",
+			() => {
+				end();
+				change((form) => writeTemplate(form, before));
+			},
+			// Dismissed: the next template starts a new row of choices.
+			end,
+		);
 	};
 
 	const changeRows = (zone: PassZone, rows: PassRow[]) => {

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const refresh = vi.hoisted(() => vi.fn());
 const nav = vi.hoisted(() => ({ path: "/some-page" }));
@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => ({ refresh }),
 }));
 
+import { lateErrorPage } from "@/components/page-load-error";
 import RootError from "../error";
 import GlobalError from "../global-error";
 
@@ -24,6 +25,24 @@ const error = Object.assign(new Error("boom"), { digest: "1234567" });
 const button = () => screen.getByRole("button");
 const alertText = () => screen.getByRole("alert").textContent;
 
+// Both pages load their message on demand. Once loaded it draws at once, as every test below expects.
+beforeAll(async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	// A slow first transform here would run into the 3 seconds after which the plain page stays.
+	await import("@/components/branded-error");
+	for (const page of [
+		<RootError key="1" error={error} reset={vi.fn()} />,
+		<GlobalError key="2" error={error} />,
+	]) {
+		render(page);
+		// Until then the page is not empty.
+		expect(document.body.textContent).toContain("Something went wrong");
+		expect(screen.queryByRole("button")).toBeNull();
+		// Only the branded page says this. The plain one has a "Try again" button too.
+		await screen.findByText("The lights went out");
+		cleanup();
+	}
+}, 60_000);
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.setSystemTime(1_700_000_000_000);
@@ -164,6 +183,52 @@ describe("root error page", () => {
 		expect(alertText()).toContain("Try again in a moment.");
 		expect(document.activeElement).toBe(document.body);
 	});
+});
+
+it("on the owner's page shows a plain card with a button that says it is working", () => {
+	nav.path = "/";
+	render(<RootError error={error} reset={vi.fn()} />);
+	expect(alertText()).toContain("This page didn't load");
+	expect(document.body.textContent).not.toContain("LinkDen");
+	button().focus();
+	fireEvent.click(button());
+	expect(button()).toHaveTextContent("Trying again…");
+	expect(button()).toHaveAttribute("aria-busy", "true");
+	expect(button()).toHaveFocus();
+});
+
+it("falls back to the plain card when the branded page can't be loaded", async () => {
+	vi.useRealTimers();
+	vi.resetModules();
+	vi.doMock("@/components/branded-error", () => {
+		throw new Error("offline");
+	});
+	const { default: Fresh } = await import("../error");
+	render(<Fresh error={error} reset={vi.fn()} />);
+	expect((await screen.findByRole("alert")).textContent).toContain("This page didn't load");
+	expect(document.title).toBe("This page didn't load");
+	vi.doUnmock("@/components/branded-error");
+	vi.useFakeTimers();
+});
+
+it("gives a stalled download the plain page, and keeps it when the branded page arrives after all", async () => {
+	let arrive = (_page: () => React.ReactNode) => {};
+	const Late = lateErrorPage(
+		() =>
+			new Promise<() => React.ReactNode>((resolve) => {
+				arrive = resolve;
+			}),
+	);
+	render(<Late />);
+	await act(() => vi.advanceTimersByTimeAsync(2_999));
+	expect(document.body.textContent).toBe("Something went wrong");
+	expect(screen.queryByRole("alert")).toBeNull();
+	await act(() => vi.advanceTimersByTimeAsync(1));
+	expect(alertText()).toContain("This page didn't load");
+	button().focus();
+	arrive(() => "The branded page");
+	await act(() => vi.advanceTimersByTimeAsync(1_000));
+	expect(button()).toHaveFocus();
 });
 
 describe("global error page", () => {

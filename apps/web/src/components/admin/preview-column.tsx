@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { PanelRightClose, PanelRightOpen } from "lucide-react";
 import { isValidElement, useEffect, useRef, useState } from "react";
 import {
 	LazyPagePreview,
@@ -94,11 +94,10 @@ function PreviewRail({ reg }: { reg: PreviewRegistration }) {
 						ref={showButton}
 						type="button"
 						onClick={toggle}
-						className="flex h-28 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-input-border bg-card text-muted-foreground transition-colors duration-fast state-layer focus-ring hover:text-foreground"
+						className="flex h-10 w-full cursor-pointer items-center justify-center rounded-md border border-input-border bg-card text-muted-foreground transition-colors duration-fast state-layer focus-ring hover:text-foreground pointer-coarse:h-11"
 						aria-label="Show preview"
 					>
 						<PanelRightOpen className="size-4" aria-hidden="true" />
-						<Eye className="size-4" aria-hidden="true" />
 					</button>
 				</TooltipHint>
 			)}

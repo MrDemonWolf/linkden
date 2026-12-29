@@ -395,7 +395,7 @@ function SaveSurface({
 
 function Problem({ children }: { children: React.ReactNode }) {
 	return (
-		<span className="inline-flex gap-1.5 text-start text-destructive">
+		<span className="inline-flex gap-2 text-start text-destructive">
 			<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 			<span className="min-w-0">{children}</span>
 		</span>

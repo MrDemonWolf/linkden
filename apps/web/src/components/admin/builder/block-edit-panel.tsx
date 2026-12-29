@@ -664,8 +664,8 @@ function BlockEditor({
 		if (
 			event.key === "Enter" &&
 			!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) &&
-			target instanceof HTMLInputElement &&
-			ONE_LINE.has(target.type) &&
+			((target instanceof HTMLInputElement && ONE_LINE.has(target.type)) ||
+				(target instanceof HTMLTextAreaElement && target.dataset.oneLine !== undefined)) &&
 			isOwnKey(event)
 		) {
 			event.preventDefault();
@@ -723,7 +723,7 @@ function BlockEditor({
 			className={cn(isInSheet && "shrink-0 pb-4", fade)}
 		>
 			{isBroken && visibleErrors["edit-config"] && (
-				<div className={cn("px-4", isInSheet ? "pt-3" : "pt-5")}>
+				<div className={cn("px-4", isInSheet ? "pt-3" : "pt-4")}>
 					<Alert variant="warning">
 						<CircleAlert aria-hidden="true" />
 						<AlertDescription className="space-y-2">
@@ -743,7 +743,7 @@ function BlockEditor({
 				</div>
 			)}
 			<fieldset disabled={isBroken} className="contents">
-				<div className={cn("space-y-4 px-4 pb-5", isInSheet ? "pt-3" : "pt-5")}>
+				<div className={cn("space-y-4 px-4 pb-4", isInSheet ? "pt-3" : "pt-4")}>
 					{saved.featureOff && <FeatureOff feature={saved.featureOff} />}
 					{!TITLE_LAST.has(block.type) &&
 						block.type !== "embed" &&
@@ -795,7 +795,7 @@ function BlockEditor({
 				)}
 
 				{block.type === "vcard" && (
-					<div className="space-y-4 border-t border-border px-4 pt-4 pb-5">
+					<div className="space-y-4 border-t border-border p-4">
 						{titleField}
 						{missing}
 					</div>
@@ -839,7 +839,7 @@ function BlockEditor({
 						</FormField>
 					))}
 				</FieldGroup>
-				<div id="edit-schedule-notes" className="space-y-1.5 text-helper text-muted-foreground">
+				<div id="edit-schedule-notes" className="space-y-2 text-helper text-muted-foreground">
 					<p>{scheduleZoneText(settings?.timezone)}</p>
 					{notes.map(({ text, tone }) =>
 						tone === "warning" ? <Warning key={text}>{text}</Warning> : <p key={text}>{text}</p>,
@@ -933,7 +933,7 @@ function BlockEditor({
 				className={
 					isInSheet
 						? "relative flex min-h-24 flex-1 flex-col overflow-y-auto overscroll-contain **:scroll-mt-[8px] **:scroll-mb-[calc(var(--save-bar-height,64px)+8px+var(--toast-room,0rem))]"
-						: "w-full max-w-[594px] min-w-0 space-y-4"
+						: "w-full min-w-0 space-y-4"
 				}
 			>
 				{isInSheet ? (
@@ -962,7 +962,8 @@ function BlockEditor({
 							>
 								{title}
 							</h2>
-							{name && <p className="-mt-2 truncate text-helper text-muted-foreground">{name}</p>}
+							{/* 4px under the title, clear of its focus ring. */}
+							{name && <p className="-mt-1 truncate text-helper text-muted-foreground">{name}</p>}
 						</div>
 						<div className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
 							<DiscardCount value={discards}>{fields}</DiscardCount>
@@ -1023,7 +1024,7 @@ function EndLeaveQuestion() {
 
 function Warning({ children }: { children: ReactNode }) {
 	return (
-		<p className="flex gap-1.5 text-warning">
+		<p className="flex gap-2 text-warning">
 			<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 			<span className="min-w-0">{children}</span>
 		</p>
@@ -1083,7 +1084,11 @@ interface TextFieldProps {
 	hint?: ReactNode;
 	max?: number;
 	optional?: boolean;
+	/** A sentence that may be longer than the field: it wraps. Still one line of text, and Enter saves. */
+	wraps?: boolean;
 }
+
+const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, " ");
 
 function TextField({
 	form,
@@ -1096,6 +1101,7 @@ function TextField({
 	placeholder,
 	hint,
 	max,
+	wraps = false,
 }: TextFieldProps) {
 	const error = form.errors[id];
 	return (
@@ -1108,16 +1114,38 @@ function TextField({
 			counter={max === undefined ? undefined : { value, max }}
 			onBlur={() => form.leave(id, label)}
 		>
-			{(control) => (
-				<Input
-					{...control}
-					type={type}
-					value={value}
-					onChange={(event) => onChange(event.target.value)}
-					placeholder={placeholder}
-					autoComplete="off"
-				/>
-			)}
+			{(control) =>
+				wraps ? (
+					<Textarea
+						{...control}
+						data-one-line=""
+						value={value}
+						onChange={(event) => {
+							const box = event.target;
+							const text = oneLine(box.value);
+							if (text !== box.value) {
+								// React would write the changed text back with the caret at the end.
+								const caret = oneLine(box.value.slice(0, box.selectionEnd)).length;
+								box.value = text;
+								box.setSelectionRange(caret, caret);
+							}
+							onChange(text);
+						}}
+						placeholder={placeholder}
+						autoComplete="off"
+						rows={2}
+					/>
+				) : (
+					<Input
+						{...control}
+						type={type}
+						value={value}
+						onChange={(event) => onChange(event.target.value)}
+						placeholder={placeholder}
+						autoComplete="off"
+					/>
+				)
+			}
 		</FormField>
 	);
 }
@@ -1239,18 +1267,29 @@ function LinkFields({ form }: { form: Form }) {
 				name="description"
 				max={200}
 				optional
+				wraps
 			/>
 			<FormField id="edit-variant" label="Card style" group>
 				{(control) => (
 					<ChoiceGroup
 						{...control}
 						columns={3}
+						className="@min-[21rem]/choices:grid-cols-3"
 						disabled={form.isLocked}
 						value={variant}
 						onValueChange={(variant) => form.setConfig({ variant })}
 					>
-						{CARD_STYLES.map((style) => (
-							<ChoiceTile key={style.value} {...style} />
+						{CARD_STYLES.map((style, index) => (
+							<ChoiceTile
+								key={style.value}
+								{...style}
+								// Alone on the last line it fills it. Not `last:`: the radio's own hidden input is last.
+								className={
+									index === CARD_STYLES.length - 1
+										? "@max-[21rem]/choices:col-span-full"
+										: undefined
+								}
+							/>
 						))}
 					</ChoiceGroup>
 				)}
@@ -1594,6 +1633,7 @@ function ConnectFields({ form, title }: { form: Form; title: ReactNode }) {
 				fallback={start?.successMessage}
 				placeholder={start?.successMessage}
 				max={200}
+				wraps
 			/>
 			<SwitchRow
 				label="Ask where you met"
@@ -1717,11 +1757,11 @@ function CardFields({ form }: { form: Form }) {
 										onChange={(url) => setLink(place, { ...link, url })}
 										placeholder="https://example.com"
 									/>
-									{/* Level with the box: the label's 20px line and the 6px under it. */}
+									{/* Level with the box: the label's 20px line and the 8px under it. */}
 									<Button
 										variant="ghost"
 										size="icon"
-										className="mt-6.5"
+										className="mt-7"
 										data-remove=""
 										aria-label={`Remove link ${index + 1}`}
 										onClick={() => removeLink(place, index)}

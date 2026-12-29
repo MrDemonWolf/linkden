@@ -1,15 +1,19 @@
 "use client";
 
 import { useEffect, useLayoutEffect } from "react";
-import { BrandPage } from "@/components/brand-page";
+import { lateErrorPage } from "@/components/page-load-error";
 import {
 	ADMIN_DEFAULT_THEME,
 	ADMIN_PATH,
 	PublicRouteModeScript,
 	readPageColorMode,
 } from "@/components/public/color-mode-script";
-import { Button } from "@/components/ui/button";
 import "../index.css";
+
+const Message = lateErrorPage(async () => {
+	const part = await import("@/components/branded-error");
+	return part.GlobalErrorMessage;
+});
 
 /** What PublicRouteModeScript paints. An inline script does not run when React adds it later. */
 function paintColorMode() {
@@ -47,26 +51,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
 			>
 				<title>Something went wrong</title>
 				<PublicRouteModeScript />
-				<BrandPage
-					scene="lights-out"
-					label="Something went wrong"
-					title="The lights went out"
-					announce
-					actions={
-						<Button size="lg" onClick={() => window.location.reload()}>
-							Try again
-						</Button>
-					}
-					footnote={
-						error.digest ? (
-							<p className="font-mono text-[0.8125rem]">
-								Error reference: <span className="select-all">{error.digest}</span>
-							</p>
-						) : null
-					}
-				>
-					<p>The site hit a problem while loading this page. Try again in a moment.</p>
-				</BrandPage>
+				<Message error={error} />
 			</body>
 		</html>
 	);

@@ -194,7 +194,7 @@ export function PassFieldEditor({
 				<p
 					id={`${id}-error`}
 					data-slot="field-error"
-					className="mt-1.5 flex gap-1.5 text-helper text-destructive"
+					className="mt-2 flex gap-2 text-helper text-destructive"
 				>
 					<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 					{groupError}
@@ -205,7 +205,7 @@ export function PassFieldEditor({
 			</p>
 
 			{total === 0 ? (
-				<p className="mt-1.5 text-helper text-muted-foreground">
+				<p className="mt-2 text-helper text-muted-foreground">
 					No fields yet. Use Add to make one.{emptyNote && ` ${emptyNote}`}
 				</p>
 			) : (
