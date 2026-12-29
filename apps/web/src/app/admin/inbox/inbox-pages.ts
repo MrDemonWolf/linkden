@@ -253,9 +253,13 @@ export function createLocalChanges() {
 			onBack: (count: number) => void,
 		): Promise<Outcome> {
 			const seq = tick();
-			// While all are being marked as read, "unread" must be saved also for a row that still says so.
+			// A row that already says so is saved too while a write to it is open: that one can
+			// fail, and Mark all as read turns an unread one to read.
+			const isOpen = (id: string) => changes.get(id)?.at === Number.POSITIVE_INFINITY;
 			const mayTurnRead = !isRead && lastAll !== undefined;
-			const wrong = messages.filter((message) => mayTurnRead || message.isRead !== isRead);
+			const wrong = messages.filter(
+				(message) => mayTurnRead || message.isRead !== isRead || isOpen(message.id),
+			);
 			const left = new Set(wrong.map((message) => message.id));
 			const done = () => messages.map((m) => m.id).filter((id) => !left.has(id));
 			if (wrong.length === 0) return { done: done() };

@@ -1424,6 +1424,14 @@ describe("an empty Inbox", () => {
 		expect(link).toHaveAttribute("href", "http://localhost:3101/");
 	});
 
+	it("shows the border of View page beside an open message", async () => {
+		renderInbox("?message=ada");
+		await heading("No messages yet");
+		const link = await screen.findByRole("link", { name: /^View page/ });
+		expect(link).toHaveClass("border-input-border");
+		expect(link).not.toHaveClass("border-transparent");
+	});
+
 	it.each(["listBlocks", "getAll"] as const)("does not guess when %s fails", async (request) => {
 		server[request].mockRejectedValue(new Error("no"));
 		renderInbox();

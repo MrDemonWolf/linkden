@@ -13,6 +13,7 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/components/ui/empty";
+import { cn } from "@/lib/utils";
 
 /** Whether visitors can find a contact form on the page. Undefined when the blocks are not known. */
 export type FormState = "none" | "hidden" | "live" | undefined;
@@ -126,7 +127,7 @@ export function InboxEmpty({
 							href={env.NEXT_PUBLIC_SITE_URL}
 							target="_blank"
 							rel="noopener noreferrer"
-							className={buttonVariants({ variant: primary ? "default" : "outline" })}
+							className={cn(buttonVariants({ variant: primary ? "default" : "outline" }))}
 						>
 							View page
 							<ArrowUpRight aria-hidden="true" />

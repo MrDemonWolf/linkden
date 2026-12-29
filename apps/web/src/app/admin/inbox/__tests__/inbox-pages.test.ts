@@ -141,6 +141,22 @@ describe("createLocalChanges", () => {
 		expect(local.isBusy()).toBe(false);
 	});
 
+	it("saves a mark again when the one before it is still open, and that one fails", async () => {
+		const local = createLocalChanges();
+		const first = held();
+		const onBack = vi.fn();
+		const failed = local.mark([row("a", false)], true, () => first.request, onBack);
+		const save = vi.fn(async () => {});
+		const second = local.mark([row("a", true)], true, save, onBack);
+		first.refuse(new Error("no"));
+		// The second press says what happened to the message, so the first one says nothing.
+		expect(await failed).toEqual({ done: [] });
+		expect(await second).toEqual({ done: ["a"] });
+		expect(save).toHaveBeenCalledOnce();
+		expect(onBack).not.toHaveBeenCalled();
+		expect(local.now(row("a", false), never)?.isRead).toBe(true);
+	});
+
 	it("holds every group of a mark back from what is asked for later", async () => {
 		const local = createLocalChanges();
 		const sent: string[] = [];
@@ -150,13 +166,15 @@ describe("createLocalChanges", () => {
 			return sent.length === 1 ? first.request : Promise.resolve();
 		});
 		const mark = local.mark(rows(250), false, save, vi.fn());
+		// In the last group, which is not sent yet.
+		const one = local.mark([row("m249", false)], true, async () => void sent.push("one"), vi.fn());
 		const all = local.markAll({}, async () => void sent.push("all"));
 		await wait();
 		expect(sent).toEqual(["mark 100"]);
 		expect(local.isBusy()).toBe(true);
 		first.answer();
-		await Promise.all([mark, all]);
-		expect(sent).toEqual(["mark 100", "mark 100", "mark 50", "all"]);
+		await Promise.all([mark, one, all]);
+		expect(sent).toEqual(["mark 100", "mark 100", "mark 50", "one", "all"]);
 		expect(local.now(row("m249", false), never)?.isRead).toBe(true);
 		expect(local.isBusy()).toBe(false);
 	});
@@ -260,6 +278,7 @@ describe("whatever the order of requests and answers", () => {
 	interface Waiting {
 		name: string;
 		run: () => unknown;
+		fails?: "refused" | "lost";
 		/** Set when the server has seen it. */
 		answer?: () => void;
 		resolve: (value: unknown) => void;
@@ -345,14 +364,17 @@ describe("whatever the order of requests and answers", () => {
 			remove,
 			arrive,
 			isWrite: (request: Waiting) => WRITES.includes(request.name),
+			onAnswer: (_request: Waiting) => {},
 			/** The server sees it now; its answer still waits. */
 			see(request: Waiting, fails?: "refused" | "lost") {
+				request.fails = fails;
 				const value = fails === "refused" ? undefined : request.run();
 				request.answer = () => (fails ? request.reject(new Error("no")) : request.resolve(value));
 			},
 			release(request: Waiting) {
 				if (!request.answer) this.see(request);
 				model.waiting.splice(model.waiting.indexOf(request), 1);
+				this.onAnswer(request);
 				request.answer?.();
 			},
 		});
@@ -445,6 +467,8 @@ describe("whatever the order of requests and answers", () => {
 		if (openId) expect(message?.id).toBe(net.messages.find((m) => m.id === openId)?.id);
 	};
 
+	/** Requests that change neither the messages nor the badge. */
+	const READS = new Set(["list", "count", "get"]);
 	type Rows = Page["inbox"] extends () => { rows: infer T } ? T : never;
 	const FILTERS: readonly Filters[] = [
 		{},
@@ -461,20 +485,47 @@ describe("whatever the order of requests and answers", () => {
 		const net = world(105 + below(30), () => random() < 0.5);
 		const page = setup(net, pick(FILTERS));
 		/** The last state asked for here, and what a delete here was answered for. */
-		const asked = new Map<string, boolean>();
+		const asked = new Map<string, { isRead: boolean; at: number }>();
 		const gone = new Set<string>();
 		let isOnlyHere = true;
+		/** After Mark all as read the badge waits for a count that nothing crosses. A refused one leaves it. */
+		let isBadgeSure = true;
+		let isCountRefused = false;
+		let presses = 0;
+		/** Mark all as read shows when it is saved, and only over what was asked for before it. */
+		const marksOfAll: { at: number; filters: Filters }[] = [];
+		net.onAnswer = ({ name, fails }) => {
+			if (name === "unreadCount" && fails) isCountRefused = true;
+			if (name !== "markAllRead") return;
+			const all = marksOfAll.shift();
+			if (!all || fails) return;
+			isBadgeSure = false;
+			for (const { id } of net.match(all.filters)) {
+				if ((asked.get(id)?.at ?? 0) < all.at) asked.set(id, { isRead: true, at: all.at });
+			}
+		};
 		await flush();
-		if (random() < 0.8) await page.answerAll();
+		const isLoaded = random() < 0.8;
+		if (isLoaded) await page.answerAll();
+		// Now and then every page is there from the start: more messages than one group.
+		if (isLoaded && random() < 0.4) {
+			while (page.inbox().list.hasNextPage) {
+				act(() => page.inbox().loadOlder());
+				await page.answerAll();
+			}
+		}
 
 		const mark = (messages: readonly { id: string; isRead: boolean }[], isRead: boolean) => {
+			presses += 1;
+			const at = presses;
 			void page
 				.inbox()
 				.mark(messages as Rows, isRead)
 				.then(({ error }) => {
-					if (error) asked.clear();
+					if (!error) return;
+					for (const { id } of messages) if (asked.get(id)?.at === at) asked.delete(id);
 				});
-			for (const m of messages) asked.set(m.id, isRead);
+			for (const m of messages) asked.set(m.id, { isRead, at });
 		};
 		const some = () => {
 			const { rows } = page.inbox();
@@ -485,7 +536,9 @@ describe("whatever the order of requests and answers", () => {
 		const steps: Record<string, () => void> = {
 			open: () => {
 				const { rows } = page.inbox();
-				const id = random() < 0.7 ? pick(rows)?.id : pick(net.messages)?.id;
+				// Often the last one, which the first group of a large mark leaves out.
+				const last = random() < 0.3 ? rows.at(-1) : undefined;
+				const id = (last ?? (random() < 0.7 ? pick(rows) : pick(net.messages)))?.id;
 				if (!id) return;
 				act(() => page.show({ openId: id }));
 				const { message } = page.inbox();
@@ -497,7 +550,9 @@ describe("whatever the order of requests and answers", () => {
 			},
 			markSome: () => mark(some(), random() < 0.5),
 			markAll: () => {
-				asked.clear();
+				presses += 1;
+				const { blockId } = page.props().filters;
+				marksOfAll.push({ at: presses, filters: { blockId } });
 				void page
 					.inbox()
 					.markAllRead()
@@ -506,7 +561,6 @@ describe("whatever the order of requests and answers", () => {
 			remove: () => {
 				const messages = some();
 				if (messages.length === 0) return;
-				for (const m of messages) asked.delete(m.id);
 				void page
 					.inbox()
 					.remove(messages)
@@ -532,18 +586,42 @@ describe("whatever the order of requests and answers", () => {
 		};
 		// The ones named twice happen twice as often.
 		const names = [...Object.keys(steps), "open", "toggle", "markSome", "older", "focus"];
+		// With nothing changed elsewhere more can be said, so most sequences leave it out.
+		if (random() < 0.7) names.splice(names.indexOf("elsewhere"), 1);
 		const check = () => {
 			for (const row of page.inbox().rows) {
 				if (gone.has(row.id)) throw new Error(`${row.id} was deleted and came back`);
-				const wanted = asked.get(row.id);
+				const wanted = asked.get(row.id)?.isRead;
 				if (isOnlyHere && wanted !== undefined && wanted !== row.isRead) {
 					throw new Error(`${row.id} should be ${wanted ? "read" : "unread"}`);
 				}
 			}
+			if (!isOnlyHere) return;
+			const isQuiet = !net.waiting.some(net.isWrite);
+			if (isQuiet) {
+				// With no write on its way the server has what was asked for last, loaded here or
+				// not, and every row says what the server has, also after a write that failed.
+				const wrong = net.messages.find((m) => (asked.get(m.id)?.isRead ?? m.isRead) !== m.isRead);
+				if (wrong) throw new Error(`${wrong.id} is saved wrong`);
+				const saved = new Map(net.messages.map((m) => [m.id, m.isRead]));
+				const old = page.inbox().rows.find((row) => saved.get(row.id) !== row.isRead);
+				if (old) throw new Error(`${old.id} is shown wrong`);
+			}
+			// The badge counts what was asked for, also while it is being saved. A delete shows in
+			// it when it is saved.
+			const isMoving = net.waiting.some(({ name }) => name !== "setRead" && !READS.has(name));
+			if (isQuiet && !isMoving) isBadgeSure = true;
+			if (!isLoaded || !isBadgeSure || isCountRefused || isMoving) return;
+			const unread = net.messages.filter((m) => !(asked.get(m.id)?.isRead ?? m.isRead)).length;
+			if (page.unread() === unread) return;
+			throw new Error(`The badge says ${page.unread()}, not ${unread}`);
 		};
-		for (let i = 0; i < 24; i += 1) {
+		/** Some networks hold reads back longer than writes, so that more happens meanwhile. */
+		const writesFirst = random();
+		for (let i = 0; i < 40; i += 1) {
 			// The network moves more often than the person, in any order.
-			const request = random() < 0.65 ? pick(net.waiting) : undefined;
+			const writes = random() < writesFirst ? net.waiting.filter(net.isWrite) : [];
+			const request = random() < 0.6 ? pick(writes.length > 0 ? writes : net.waiting) : undefined;
 			if (request) {
 				const fails =
 					!request.answer && random() < 0.08 ? pick(["refused", "lost"] as const) : undefined;
