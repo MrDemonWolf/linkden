@@ -256,7 +256,7 @@ export function SocialTab({
 								<div className="@container">
 									<ul
 										aria-label="Networks you can add"
-										className="grid max-h-100 overflow-y-auto @min-[500px]:grid-cols-2"
+										className="-mx-2 grid max-h-100 overflow-y-auto @min-[500px]:grid-cols-2"
 									>
 										{found.map((brand) => (
 											<li key={brand.slug} className="min-w-0">

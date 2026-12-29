@@ -183,7 +183,7 @@ export default function WalletSettingsPage() {
 			</p>
 		) : (
 			// Bottom padding: the preview column scrolls, so it would clip the card's shadow.
-			<div className="mx-auto w-full max-w-[349px] self-start max-sm:pt-4 lg:pb-12">
+			<div className="mx-auto w-full max-w-[349px] self-start max-sm:pt-4 lg:mx-0 lg:pb-12">
 				<WalletPassPreview
 					backgroundColor={normalizeHex(form.backgroundColor) ?? undefined}
 					foregroundColor={normalizeHex(form.foregroundColor) ?? undefined}

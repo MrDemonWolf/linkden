@@ -124,6 +124,8 @@ Canonical version: [`version.json`](./version.json).
 - Reordering blocks by dragging or with the keyboard works again.
 - Holding Enter on Delete no longer leaves the confirm dialog open for a block
   that is already gone.
+- Group labels inside a card start on the same edge as their fields, and the
+  list of networks to add lines up with its heading.
 
 #### Design
 
@@ -208,6 +210,8 @@ Canonical version: [`version.json`](./version.json).
   image.
 - The website has its own "Page not found" page, and a "Skip to main content" link
   for keyboard users.
+- In the documentation the copy button no longer covers the code, wide tables
+  stack on phones, and the previous and next cards line up with the text.
 
 #### Publishing
 
@@ -257,6 +261,12 @@ Canonical version: [`version.json`](./version.json).
 - Screen readers hear where a block's "Hidden" link goes at every screen width.
 - Moving banners stop under reduced motion and have a pause button.
 - Switching between light and dark no longer fades under reduced motion.
+- The editor's "Skip to main content" link is easy to see on the sidebar. With
+  Windows High Contrast, focus on a button inside a field has a thicker outline.
+- A press on the frame of a field with a button inside, such as a password,
+  lands in the field.
+- On phones, headings and links in the documentation have a 44px touch area.
+- The Wallet pass preview has larger labels.
 
 #### Security and dependencies
 
@@ -392,6 +402,9 @@ Canonical version: [`version.json`](./version.json).
   auth-options/dev-login, `apps/web` `proxy.ts` + `lib/**`,
   `packages/infra/deploy-config.ts` and `scripts/lib/reset-sql.ts`.
   `PW_API_URL` overrides the API origin for the e2e `getPage` check.
+- `.github/dependabot.yml`: weekly grouped update pull requests for Bun packages
+  (three-day cooldown; majors of the deliberately pinned packages are ignored)
+  and for GitHub Actions. It takes effect on the default branch.
 
 #### Changed
 

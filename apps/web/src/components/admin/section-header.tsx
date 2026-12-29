@@ -1,7 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { SectionRule } from "@/components/ui/section-rule";
 import { cn } from "@/lib/utils";
 
 interface SectionHeaderProps {
@@ -65,8 +64,9 @@ export function SectionCard({ children, className, ...header }: SectionCardProps
 }
 
 /**
- * Group label inside a section: Signal dash + title + hairline rule. Renders as
- * an `h3` because it always sits under a `SectionCard` `h2`.
+ * Group label inside a section: title + hairline rule. Renders as an `h3`
+ * because it always sits under a `SectionCard` `h2`. It has no dash: the label
+ * starts on the edge its fields share, and the editor draws no gradient.
  */
 export function SectionLabel({
 	children,
@@ -76,8 +76,9 @@ export function SectionLabel({
 	className?: string;
 }) {
 	return (
-		<SectionRule as="h3" className={cn("text-ui", className)}>
-			{children}
-		</SectionRule>
+		<div className={cn("flex items-center gap-3 text-ui", className)}>
+			<h3 className="min-w-0 font-display font-semibold tracking-tight">{children}</h3>
+			<span aria-hidden className="h-px min-w-4 flex-1 bg-[color:var(--rule)]" />
+		</div>
 	);
 }

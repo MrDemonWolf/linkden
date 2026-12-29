@@ -530,9 +530,13 @@ export function StickySaveBar({
 
 	return (
 		<>
-			<span role="status" className="sr-only">
-				<span key={spoken.count}>{spoken.text}</span>
-			</span>
+			{/* While the bar is closed, this box takes back the 24px its parent's
+			    `space-y-6` puts under the last card for it. */}
+			<div className={cn(!isShown && "-mt-6")}>
+				<span role="status" className="sr-only">
+					<span key={spoken.count}>{spoken.text}</span>
+				</span>
+			</div>
 			{isShown && (
 				<StickyFrame bar={bar} isInFlow={isInFlow}>
 					<SaveSurface

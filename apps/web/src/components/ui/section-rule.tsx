@@ -2,10 +2,9 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Section title with the Signal dash and a hairline that runs to the edge.
- * Shared structural motif for public section headers and admin group labels.
- * Colors come from CSS vars so it works inside the public `.ld-page` (which
- * sets --ld-* vars) and the admin (semantic tokens) alike via `className`.
+ * Section title with the Signal dash and a hairline that runs to the edge, for
+ * section headers on the public page. Colors come from CSS vars, which `.ld-page`
+ * sets. The editor's group label (`SectionLabel`) has the hairline and no dash.
  */
 export function SectionRule({
 	children,

@@ -598,6 +598,12 @@ body.admin-scope:has([data-sonner-toast]) {
     outline: 1px solid Highlight;
     outline-offset: -1px;
   }
+  /* Every border is drawn here, so half of a 2px inset outline would only
+     recolor the control's own edge. */
+  [class*="focus-ring-inset"]:focus-visible {
+    outline-width: 3px;
+    outline-offset: -3px;
+  }
 }
 
 /* !important: the public page sets its color fades inline. */

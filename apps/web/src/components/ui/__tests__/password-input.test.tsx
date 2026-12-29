@@ -60,3 +60,12 @@ it("must tell the password manager which password it is", () => {
 	// @ts-expect-error "off" stops password managers, so it is refused.
 	render(<PasswordInput aria-label="Password" autoComplete="off" />);
 });
+
+it("a press on the field's own frame lands in the field, a press on the toggle does not", () => {
+	const { input, toggle } = setup();
+	const frame = input.closest('[data-slot="input-group"]') as HTMLElement;
+	fireEvent.click(toggle);
+	expect(document.activeElement).not.toBe(input);
+	fireEvent.click(frame);
+	expect(document.activeElement).toBe(input);
+});

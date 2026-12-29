@@ -455,7 +455,14 @@ export function PageContent(props: PageContentProps) {
 			</Wrapper>
 
 			{(settings.brandingEnabled || showLegalRow) && (
-				<div className="mt-auto">
+				// Side by side, the footer centers under the content column, not the page.
+				<div
+					className={cn(
+						"mt-auto",
+						splitLayout &&
+							"@4xl:mx-auto @4xl:w-full @4xl:max-w-6xl @4xl:ps-[calc(1rem+320px+2rem)] @4xl:pe-4",
+					)}
+				>
 					{showLegalRow && (
 						<div
 							className={`flex flex-wrap items-center justify-center gap-x-2 ${settings.brandingEnabled ? "" : "pb-6"}`}

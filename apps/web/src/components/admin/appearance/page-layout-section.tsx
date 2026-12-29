@@ -33,7 +33,7 @@ export function PageLayoutSection({
 						media={
 							<span
 								className={cn(
-									"flex h-24 justify-center gap-2 bg-surface-2 p-3",
+									"flex h-27 justify-center gap-2 bg-surface-2 p-3 group-data-checked/tile:bg-card",
 									layout.value === "stacked" && "flex-col items-center",
 								)}
 							>

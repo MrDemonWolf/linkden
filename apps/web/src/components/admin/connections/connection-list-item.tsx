@@ -154,7 +154,7 @@ export const ConnectionListItem = memo(function ConnectionListItem({
 						<time
 							id={`${id}-time`}
 							dateTime={new Date(connection.createdAt).toISOString()}
-							className={cn("min-w-0 text-caption", quiet)}
+							className={cn("min-w-0 text-caption font-normal tabular-nums", quiet)}
 						>
 							{receivedLabel(connection.createdAt, timeZone, new Date(now))}
 						</time>

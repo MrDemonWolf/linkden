@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Clipboard } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 /** One block of commands for one terminal, with its own copy button. */
 export function Command({
@@ -39,9 +39,19 @@ export function Command({
 				<pre>
 					{/* Words such as --local and linkden-db stay whole when a line wraps. */}
 					<code>
-						{code
-							.split(/(\S*-\S*)/)
-							.map((part, index) => (index % 2 ? <span key={index}>{part}</span> : part))}
+						{code.split(/(\S*-\S*)/).map((part, index) =>
+							index % 2 ? (
+								<span key={index}>{part}</span>
+							) : (
+								// A web address may break after "//" or a later slash. A file path stays whole.
+								part.split(/(?<=:\/\/(?:\S*\/)?)(?!\/)/).map((piece, at) => (
+									<Fragment key={`${index}-${at}`}>
+										{at > 0 && <wbr />}
+										{piece}
+									</Fragment>
+								))
+							),
+						)}
 					</code>
 				</pre>
 				<button type="button" aria-label={copyLabel} title="Copy" onClick={copy}>

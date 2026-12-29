@@ -411,6 +411,10 @@ describe("how the kit draws its states", () => {
 				),
 			);
 		}
+		// There every border is drawn, and an inset outline must add more than it recolors.
+		expect(css).toMatch(
+			/@media \(forced-colors: active\) \{[^@]*\[class\*="focus-ring-inset"\]:focus-visible \{\s*outline-width: 3px;\s*outline-offset: -3px;/,
+		);
 	});
 
 	it("a filled control keeps the 2px gap, because the ring vanishes against its fill", () => {

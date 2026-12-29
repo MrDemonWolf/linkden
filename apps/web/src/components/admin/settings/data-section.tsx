@@ -125,6 +125,10 @@ export function FileButton({
 
 	return (
 		<div className="min-w-0 space-y-2">
+			{/* First, so the hint is the last child and has no space under it. */}
+			<p role="status" className="sr-only">
+				{error}
+			</p>
 			<Button
 				ref={button}
 				variant="outline"
@@ -157,9 +161,6 @@ export function FileButton({
 			)}
 			<p id={`${id}-hint`} className="text-helper text-muted-foreground">
 				{blocked ?? hint}
-			</p>
-			<p role="status" className="sr-only">
-				{error}
 			</p>
 		</div>
 	);

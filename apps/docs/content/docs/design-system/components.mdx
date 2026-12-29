@@ -442,7 +442,7 @@ Admin sections are matte cards. Pick the header that matches the section's role.
 | `CardTitle` | same | A native `h2` (`as="h3"` for a subsection), `font-display text-heading` |
 | `SectionHeader` | `components/admin/section-header.tsx` | `CardHeader` + `CardTitle` with a muted 16px icon, the same look as `SectionCard`'s heading, for cards that lay out their own content. A nonzero `count` appears in a neutral badge |
 | `SectionCard` | same | `Card` with a muted 16px heading icon, title, optional `text-helper` description, then aligned `CardContent` |
-| `SectionLabel` | same | `SectionRule as="h3"` at `text-ui`, for groups inside a `SectionCard` |
+| `SectionLabel` | same | An `h3` at `text-ui` with a `--rule` hairline to the edge, for groups inside a `SectionCard`. It has no dash, so the label starts on the edge its fields share |
 | `SectionRule` | `components/ui/section-rule.tsx` | 16×2px `--signal` dash, `font-display` heading, `--rule` hairline to the edge; `as` accepts `h1`–`h4`, `p` or `div` |
 | `FieldGroup` | `components/admin/settings/field-group.tsx` | `grid gap-4` in an `@container/admin-fields`; `columns={2}` splits at a 480px container |
 
@@ -461,7 +461,7 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
 ```
 
 - Do not wrap `CardTitle` in another heading, and do not add a second set of gutters around `CardContent`.
-- The public page reuses `SectionRule` for header blocks. There the dash runs from the theme's primary to its accent and the hairline uses the theme border:
+- The public page uses `SectionRule` for header blocks. There the dash runs from the theme's primary to its accent and the hairline uses the theme border:
 
 <Screenshot
   light={sectionRuleLight}

@@ -207,7 +207,7 @@ function PassSide({
 			highlightedZone === zone ? "outline-cyan-400/60" : "outline-transparent"
 		}`;
 
-	const microLabel = "text-[7.5px] font-semibold uppercase tracking-[0.14em]";
+	const microLabel = "text-[10px] font-semibold uppercase tracking-[0.08em]";
 
 	if (isBack) {
 		return (
@@ -224,7 +224,7 @@ function PassSide({
 					</div>
 				)}
 				<div className={`relative mx-4 mt-3 mb-4 px-1 ${zoneRing("back")}`}>
-					{backFields.length === 0 && <p className="text-[10px]">No fields yet.</p>}
+					{backFields.length === 0 && <p className="text-[12px]">No fields yet.</p>}
 					{backFields.map((f) => (
 						<div
 							key={f.key}
@@ -235,7 +235,7 @@ function PassSide({
 								{f.label}
 							</p>
 							<p
-								className="mt-1 whitespace-pre-wrap break-words text-[10.5px] leading-snug"
+								className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-snug"
 								style={{ color: fg }}
 							>
 								{textOf(f.value)}
@@ -265,7 +265,7 @@ function PassSide({
 					<p className={`${microLabel} wrap-anywhere`} style={{ color: label }}>
 						{f.label}
 					</p>
-					<p className="text-[11px] font-medium wrap-anywhere" style={{ color: fg }}>
+					<p className="text-[12px] font-medium wrap-anywhere" style={{ color: fg }}>
 						{textOf(f.value)}
 					</p>
 				</div>
@@ -327,7 +327,7 @@ function PassSide({
 							<p className={`${microLabel} wrap-anywhere`} style={{ color: label }}>
 								{f.label}
 							</p>
-							<p className="text-[10px] font-semibold wrap-anywhere" style={{ color: fg }}>
+							<p className="text-[12px] font-semibold wrap-anywhere" style={{ color: fg }}>
 								{textOf(f.value)}
 							</p>
 						</div>
@@ -417,7 +417,7 @@ function PassSide({
 							<p className={`${microLabel} wrap-anywhere`} style={{ color: label }}>
 								{field.label}
 							</p>
-							<p className="mt-0.5 text-[11.5px] font-medium wrap-anywhere" style={{ color: fg }}>
+							<p className="mt-0.5 text-[12px] font-medium wrap-anywhere" style={{ color: fg }}>
 								{textOf(field.value)}
 							</p>
 						</div>

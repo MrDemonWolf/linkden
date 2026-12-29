@@ -37,7 +37,7 @@ export function SocialIconShapeSection({
 						value={value}
 						title={label}
 						media={
-							<span className="flex h-16 items-center justify-center gap-2 bg-surface-2">
+							<span className="flex h-16 items-center justify-center gap-2 bg-surface-2 group-data-checked/tile:bg-card">
 								{[0, 1, 2].map((index) => (
 									<span
 										key={index}

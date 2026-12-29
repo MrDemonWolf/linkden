@@ -1,0 +1,59 @@
+# Weekly update pull requests. GitHub reads this file from the default branch only.
+# Each ignore below has its reason in docs/better-t-stack-drift.md or beside it here:
+# take the line out when the reason is gone.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Chicago
+    # The same wait as `--minimum-release-age=259200` on installs.
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    groups:
+      # One pull request for the small steps; a major version gets its own.
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # An earlier bump split drizzle-orm into two copies.
+      - dependency-name: "@libsql/client"
+      - dependency-name: libsql
+      # Follow the Node version in .node-version and the Bun version in package.json.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/bun"
+      # The docs app is pinned on purpose.
+      - dependency-name: fumadocs-core
+        update-types: [version-update:semver-major]
+      - dependency-name: fumadocs-ui
+        update-types: [version-update:semver-major]
+      - dependency-name: fumadocs-mdx
+        update-types: [version-update:semver-major]
+      # Alchemy 2 is still a beta and owns the production deploy; the Workers types move with it.
+      - dependency-name: alchemy
+        update-types: [version-update:semver-major]
+      - dependency-name: "@cloudflare/workers-types"
+        update-types: [version-update:semver-major]
+      # jsdom 30 needs undici 8, and TypeScript 7 is a rewrite: both by hand.
+      - dependency-name: jsdom
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+
+  # The workflows pin each action to a commit, with its version in a comment on the same line.
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/setup"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Chicago
+    groups:
+      actions:
+        patterns: ["*"]

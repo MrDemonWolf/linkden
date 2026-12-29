@@ -151,6 +151,17 @@ describe("setup commands", () => {
 		}
 	});
 
+	it("lets the repository address break after a slash only", () => {
+		const code = document.querySelector(".ld-steps .ld-command code")!;
+		expect(code.innerHTML).toContain("https://<wbr>github.com/<wbr>MrDemonWolf/<wbr>linkden.git");
+		expect(code.textContent).toContain("git clone https://github.com/MrDemonWolf/linkden.git");
+		const paths = [...document.querySelectorAll(".ld-command code")].filter(
+			(block) => !block.textContent?.includes("://"),
+		);
+		expect(paths.some((block) => block.textContent?.includes("packages/infra/.env"))).toBe(true);
+		for (const block of paths) expect(block.querySelector("wbr")).toBeNull();
+	});
+
 	it("says where to look and how to stop before step 3", () => {
 		const step = document.querySelectorAll(".ld-steps > li")[1];
 		expect(step?.textContent).toContain("You can skip this step.");

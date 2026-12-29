@@ -566,7 +566,7 @@ export default function InboxPage() {
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: Escape is a shortcut for the Done button */}
 			<div
 				ref={root}
-				className="@container space-y-3 [--inbox-pane:max(24rem,calc(100dvh-17.5rem))]"
+				className="@container space-y-3 [--inbox-pane:max(24rem,calc(100dvh-19rem))]"
 				onKeyDown={(event) => {
 					// Not from a dialog: its events come through here as well.
 					if (event.key !== "Escape" || !isSelecting || event.defaultPrevented) return;

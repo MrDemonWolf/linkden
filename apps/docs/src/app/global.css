@@ -652,6 +652,12 @@ pre code {
   max-width: 44rem;
 }
 
+/* The previous and next cards: as wide as the article, and 48px below it with the column's gap. */
+.ld-docs #nd-page > main + div {
+  max-width: 44rem;
+  margin-top: 2rem;
+}
+
 .ld-docs h1 {
   font-size: clamp(1.875rem, 3vw, 2.5rem);
   font-weight: 700;
@@ -691,6 +697,11 @@ pre code {
   line-height: 1.4;
 }
 
+.ld-docs #toc-title {
+  font-family: var(--font-sans);
+  font-weight: 500;
+}
+
 .ld-docs #nd-toc a,
 .ld-docs [data-toc-popover-content] a {
   font-size: 0.8125rem;
@@ -723,6 +734,18 @@ pre code {
 /* So does the frame around a code block. */
 .shiki > div:focus-visible {
   outline-offset: -2px;
+}
+
+/* A block without a title has its copy button in the corner. The code ends before the button, so
+   the space Fumadocs keeps for it after the longest line can go. 4px stay, so the focus outline of
+   a block scrolled to its end does not touch the last letter. */
+.shiki > .absolute + [role="region"] {
+  --padding-right: 0.25rem !important;
+  margin-inline-end: 2.5rem;
+}
+
+.shiki > .absolute {
+  backdrop-filter: none;
 }
 
 /* A doorway without a page has no page to cast a shadow. */
@@ -807,44 +830,44 @@ pre code {
   vertical-align: top;
 }
 
-/* The API tables have four columns, the last one long. In a narrow box each row becomes three lines:
-   the name, then type and access, then the description at full width. The header row does the same. */
+/* The API tables have three or four columns, the last one long. In a narrow box each row becomes three
+   lines: the name, then the short cells, then the description at full width. So does the header row. */
 @container (width < 36rem) {
-  [data-page="reference/api"] table:has(th:nth-child(4):last-child),
-  [data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(thead, tbody) {
+  [data-page="reference/api"] table:has(th:nth-child(3)),
+  [data-page="reference/api"] table:has(th:nth-child(3)) :is(thead, tbody) {
     display: block;
   }
 
-  [data-page="reference/api"] table:has(th:nth-child(4):last-child) tr {
+  [data-page="reference/api"] table:has(th:nth-child(3)) tr {
     display: flex;
     flex-wrap: wrap;
   }
 
-  [data-page="reference/api"] table:has(th:nth-child(4):last-child) tbody tr {
+  [data-page="reference/api"] table:has(th:nth-child(3)) tbody tr {
     border-top: 1px solid var(--color-fd-border);
   }
 
-  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(th, td) {
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(3)) :is(th, td) {
     min-width: 0;
     padding: 0 0.75rem 0.25rem;
     border: 0;
   }
 
-  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(th, td):first-child {
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(3)) :is(th, td):first-child {
     flex: 0 0 100%;
     padding-top: 0.75rem;
   }
 
-  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(th, td):nth-child(2) {
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(3)) :is(th, td):nth-child(2) {
     padding-inline-end: 0.25rem;
   }
 
   /* Grows, so the fill of the header row has no gap. */
-  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(th, td):nth-child(3) {
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(3)) :is(th, td):nth-last-child(2) {
     flex: 1 1 auto;
   }
 
-  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(th, td):last-child {
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(3)) :is(th, td):last-child {
     flex: 0 0 100%;
     padding-bottom: 0.75rem;
   }
@@ -1035,7 +1058,7 @@ html:not(.dark) .shiki span[style*="--shiki-light:#E36209" i] {
 /* The docs layout centers a 100rem column, so its footer lines up with that. */
 body:has(.ld-docs) .ld-footer > .ld-wrap {
   max-width: 100rem;
-  padding-inline: 1.5rem;
+  padding-inline: 1rem;
 }
 
 /* Landing page. The doorway (`.ld-door`) is the one decorative device: hero, theme picker and
@@ -1838,6 +1861,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 
 @media (min-width: 768px) {
   .ld-footer nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  body:has(.ld-docs) .ld-footer > .ld-wrap { padding-inline: 1.5rem; }
 
   /* The last two rows of the left column sit together, with the free space above and below. */
   .ld-hero > .ld-wrap {
@@ -1908,7 +1932,20 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   .ld-docs :is(#nd-subnav, #nd-sidebar) a[aria-label="GitHub"],
   .shiki button { width: 44px; height: 44px; }
 
-  .ld-home :is(.ld-hero-more, .ld-after, .ld-people, .ld-intro, .ld-faq) p a { padding-block: 0.625rem; }
+  .shiki > .absolute { top: 0.25rem; }
+  .shiki > .absolute + [role="region"] { margin-inline-end: 3.5rem; }
+  .shiki > div:has(> figcaption) { height: 2.875rem; }
+
+  /* A heading is a link to itself. The margin takes the space back, so no text moves. An h4 can stand
+     12px under an h3, so the h3 takes its room above and the h4 below. */
+  .ld-docs #nd-page .prose h2 > a { margin-block: -0.5rem; padding-block: 0.5rem; }
+  .ld-docs #nd-page .prose h3 > a { margin-block: -1rem -0.3125rem; padding-block: 1rem 0.3125rem; }
+  .ld-docs #nd-page .prose h4 > a { margin-block: -0.375rem -0.9375rem; padding-block: 0.375rem 0.9375rem; }
+
+  .ld-home :is(.ld-after, .ld-people, .ld-intro, .ld-faq) p a { padding-block: 0.625rem; }
+  /* Smaller text, and two links under each other. */
+  .ld-hero-more { gap: 1.5rem; }
+  .ld-hero-more p a { padding-block: 0.875rem; }
 
   .ld-docs #nd-toc a,
   [data-toc-popover-content] a { display: flex; align-items: center; }
@@ -1931,10 +1968,16 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 /* A filled background disappears in forced colors, so a chosen item gets an outline. */
 @media (forced-colors: active) {
   :is(.ld-picker, .ld-theme-switch) label:has(:checked):not(:has(:focus-visible)),
-  .ld-search [role="option"][aria-selected="true"],
-  :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"]:not(:focus-visible) {
+  .ld-search [role="option"][aria-selected="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+  }
+
+  /* The current page is underlined, as in the top bar: an outline would look the same as focus. */
+  :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.375em;
   }
 }
 
@@ -1977,6 +2020,10 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   .ld-docs :is(.shiki, .shiki > div, .ld-table) {
     max-height: none !important;
     overflow: visible !important;
+  }
+
+  .ld-docs .shiki > div {
+    margin-inline-end: 0 !important;
   }
 
   /* Paper can't scroll, so columns may be narrower than on screen. */

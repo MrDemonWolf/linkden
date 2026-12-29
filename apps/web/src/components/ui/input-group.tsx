@@ -14,14 +14,22 @@ import { cn } from "@/lib/utils";
 function InputGroup({
 	className,
 	size = "default",
+	onClick,
 	...props
 }: React.ComponentProps<"div"> & {
 	/** `lg` is 44px everywhere: sign-in and setup. */
 	size?: "default" | "lg";
 }) {
 	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a press on the frame lands in the field, as on a plain input's border; the keyboard reaches the field itself
 		<div
 			data-slot="input-group"
+			onClick={(e) => {
+				if (e.target === e.currentTarget) {
+					e.currentTarget.querySelector<HTMLElement>("[data-slot=input-group-control]")?.focus();
+				}
+				onClick?.(e);
+			}}
 			className={cn(
 				"group/input-group relative flex items-center",
 				fieldFrame,

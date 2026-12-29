@@ -575,7 +575,7 @@ function SigningStatus({
 									</span>
 								)}
 							</span>
-							<span className="flex shrink-0 items-center gap-2 text-helper text-muted-foreground">
+							<span className="flex min-h-5 shrink-0 items-center gap-2 text-helper text-muted-foreground">
 								<Icon className={`size-3.5 ${tone}`} aria-hidden="true" />
 								{text}
 							</span>

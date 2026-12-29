@@ -52,10 +52,7 @@ export function ConnectBlock({ block, config, level = 2, inkFor, ...rest }: Conn
 						transition: "background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease",
 					}}
 				>
-					<Heading
-						className="mb-4 text-base font-semibold text-center"
-						{...ownerWords(block.title, TITLE)}
-					/>
+					<Heading className="mb-4 text-base font-semibold" {...ownerWords(block.title, TITLE)} />
 					<ContactFormLoader mode="inline" title={title} {...form}>
 						<ContactFormPlaceholder {...form} />
 					</ContactFormLoader>
