@@ -39,7 +39,7 @@ jobs:
       queue: max
     permissions:
       contents: read
-      # Lets the check below look up the newest successful CI run on main.
+      # Lets the check below look up the CI runs on main.
       actions: read
     runs-on: ubuntu-latest
     # Only a backstop for a hung run (the GitHub default is 6 hours); keep it far
@@ -66,8 +66,13 @@ jobs:
             echo "::error title=Deploy not configured::Missing in the production environment:${missing}"
             {
               echo "### Deploy not configured"
-              echo "Set these on the \`production\` environment (secrets, except NEXT_PUBLIC_SITE_URL which is a variable):"
-              for name in $missing; do echo "- \`$name\`"; done
+              echo "Set these on the \`production\` environment as the kind named here:"
+              for name in $missing; do
+                case "$name" in
+                  NEXT_PUBLIC_SITE_URL | ADMIN_SITE_URL | PUBLIC_SITE_URL) echo "- \`$name\` (variable)" ;;
+                  *) echo "- \`$name\` (secret)" ;;
+                esac
+              done
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
@@ -89,31 +94,37 @@ jobs:
 
       # Re-running an old CI run also completes successfully, and its code would go
       # over a database that newer migrations have changed. A newer commit whose CI
-      # never passed does not count: it was never deployed. This runs after the wait
-      # for the concurrency group, so no other run deploys between it and Alchemy.
-      # shortcut: this reads each CI run's latest result. While the CI of the newest
-      # commit is being re-run, or once that re-run fails, an older commit passes even
-      # if the newer one is live. Check earlier attempts if CI is re-run routinely.
+      # never passed, in any attempt, does not count: it was never deployed. This runs
+      # after the wait for the concurrency group, so no other run deploys between it
+      # and Alchemy. Keep the script in step with deploy-docs.yml.
       - name: Refuse a superseded commit
         run: |
-          newest=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // empty') || newest=""
-          if [ -z "$newest" ]; then
-            echo "::error title=Could not check for a newer commit::Found no successful CI run on main (there is none, or the lookup failed: see the log above), so nothing was deployed. Re-run this job once CI has passed on main."
-            exit 1
-          fi
-          # Where this commit stands relative to the newest one that passed CI.
-          position=$(gh api "repos/$GITHUB_REPOSITORY/compare/$newest...$DEPLOY_SHA" --jq .status) || position=""
-          case "$position" in
-            identical | ahead) echo "No newer main commit has passed CI." ;;
-            "")
-              echo "::error title=Could not check for a newer commit::Could not compare $DEPLOY_SHA with $newest, so nothing was deployed. Re-run this job."
+          # Newest first, whatever their result: id, attempts, latest result, commit.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100" --jq '.workflow_runs[] | [.id, .run_attempt, .conclusion // "none", .head_sha] | @tsv') || runs=""
+          while read -r id attempt result sha; do
+            if [ -z "$sha" ]; then
+              echo "::error title=Could not check for a newer commit::Could not read the CI runs on main (see the log above), so nothing was deployed. Re-run this job."
               exit 1
-              ;;
-            *)
-              echo "::error title=Superseded::$newest is the newest main commit that passed CI, so $DEPLOY_SHA was not deployed. Re-run the workflow run for $newest, or push to main. To go back to older code, revert it in a new commit on main."
+            fi
+            if [ "$sha" = "$DEPLOY_SHA" ]; then
+              echo "No newer main commit has passed CI."
+              exit 0
+            fi
+            # A re-run hides an earlier pass, so look at the earlier attempts too.
+            while [ "$result" != "success" ] && [ "$attempt" -gt 1 ]; do
+              attempt=$((attempt - 1))
+              if ! result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt" --jq '.conclusion // "none"') || [ -z "$result" ]; then
+                echo "::error title=Could not check for a newer commit::Could not read attempt $attempt of CI run $id for $sha, so nothing was deployed. Re-run this job."
+                exit 1
+              fi
+            done
+            if [ "$result" = "success" ]; then
+              echo "::error title=Superseded::$sha is newer on main and has passed CI, so $DEPLOY_SHA was not deployed. Re-run the workflow run for the newest commit that passed CI, or push to main. To go back to older code, revert it in a new commit on main."
               exit 1
-              ;;
-          esac
+            fi
+          done <<< "$runs"
+          echo "::error title=Could not check for a newer commit::$DEPLOY_SHA is not among the 100 newest CI runs on main, so nothing was deployed. Push a new commit to main instead."
+          exit 1
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -287,8 +298,16 @@ jobs:
             HEALTH_URL="${SERVER_URL%/}/api/health"
           fi
           echo "Probing $HEALTH_URL"
-          RESPONSE=$(curl -fsS "${ADMIN_HEADERS[@]}" --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 "$HEALTH_URL" || echo "FAILED")
-          echo "Response: $RESPONSE"
+          # version.json is the checkout that was deployed. The previous version can
+          # answer for a moment after the upload, so give the new one about a minute.
+          EXPECTED=$(jq -r .version version.json)
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            RESPONSE=$(curl -fsS "${ADMIN_HEADERS[@]}" --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 "$HEALTH_URL") || RESPONSE="FAILED"
+            echo "Response $attempt: $RESPONSE"
+            VERSION=$(echo "$RESPONSE" | jq -r '.version // empty' 2> /dev/null) || VERSION=""
+            if [ "$VERSION" = "$EXPECTED" ] || [ "$RESPONSE" = "FAILED" ]; then break; fi
+            sleep 5
+          done
           # Readiness means more than a 200: the DB must be reachable and the
           # deployed version must be reported.
           if ! echo "$RESPONSE" | grep -q '"status":"ok"'; then
@@ -297,8 +316,8 @@ jobs:
           if ! echo "$RESPONSE" | grep -q '"database":"ok"'; then
             echo "ERROR: database is not reachable"; exit 1
           fi
-          if ! echo "$RESPONSE" | grep -q '"version":"'; then
-            echo "ERROR: version missing from health response"; exit 1
+          if [ "$VERSION" != "$EXPECTED" ]; then
+            echo "ERROR: the API reports version '$VERSION', not the deployed '$EXPECTED'"; exit 1
           fi
           if ! echo "$RESPONSE" | grep -q '"email":"'; then
             echo "ERROR: email status missing from health response"; exit 1
@@ -325,7 +344,7 @@ jobs:
           OG_URL="${OG_ORIGIN}/og?template=minimal&name=My%20Links&bio=&theme=%236366f1"
           echo "Probing $OG_URL"
           OG=$(curl -fsS "${ADMIN_HEADERS[@]}" --retry 5 --retry-delay 5 --retry-all-errors --max-time 20 \
-            -o /dev/null -w '%{http_code} %{content_type}' "$OG_URL" || echo "FAILED")
+            -o /dev/null -w '%{http_code} %{content_type}' "$OG_URL") || OG="FAILED"
           echo "Response: $OG"
           case "$OG" in
             "200 image/png"*) ;;

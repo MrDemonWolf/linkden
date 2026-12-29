@@ -31,11 +31,6 @@ permissions:
   contents: read
   actions: read
 
-# Upload, activation, HTTP checks and recovery must finish before another run touches this target.
-concurrency:
-  group: public-publication-${{ inputs.target }}
-  cancel-in-progress: false
-
 jobs:
   publish:
     if: >-
@@ -43,6 +38,14 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (inputs.target == 'staging' || inputs.target == 'production')
     environment: public-${{ inputs.target }}
+    # Upload, activation, HTTP checks and recovery must finish before another run touches
+    # this target. On the job, not the workflow: a run this `if` skips must not take the
+    # place of a waiting one. `queue: max` keeps every waiting run, so a later publish
+    # cannot replace a waiting recovery.
+    concurrency:
+      group: public-publication-${{ inputs.target }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

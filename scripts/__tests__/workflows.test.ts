@@ -1,9 +1,19 @@
 // @vitest-environment node
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub expressions, not templates
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { TestSpecification, Vitest } from "vitest/node";
 import { resolveResourceNames } from "../../packages/infra/deploy-config";
 
 // Text checks on the GitHub workflows: a YAML parser is not a root dependency.
@@ -23,13 +33,18 @@ function block(source: string, key: string): string {
 }
 
 const steps = (source: string) => source.split(/\n(?= {6}- )/).slice(1);
+const jobOf = (source: string, job: string) => block(block(source, "jobs:"), `${job}:`);
 
-/** Runs a step's script the way Actions does (`bash -e`), with stub commands and no retry delay. */
+/**
+ * Runs a step's script the way Actions does (`bash -e`), with stub commands and no retry delay.
+ * `setup` is bash that runs first in the same folder.
+ */
 function runStep(
 	workflow: string,
 	stepName: string,
 	stubs: Record<string, string>,
 	env: Record<string, string>,
+	setup = "",
 ) {
 	const step = steps(read(workflow)).find((text) => text.includes(`name: ${stepName}`))!;
 	const script = block(step, "run: |").replace(/^ {10}/gm, "");
@@ -40,7 +55,8 @@ function runStep(
 			writeFileSync(join(cwd, path), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
 		}
 		writeFileSync(join(cwd, "calls"), "");
-		const result = spawnSync("bash", ["-e", "-c", script.replace(/sleep \d+/g, "sleep 0")], {
+		const run = `${setup}\n${script.replace(/sleep \d+/g, "sleep 0")}`;
+		const result = spawnSync("bash", ["-e", "-c", run], {
 			cwd,
 			encoding: "utf8",
 			env: {
@@ -53,46 +69,204 @@ function runStep(
 			status: result.status,
 			output: result.stdout + result.stderr,
 			calls: readFileSync(join(cwd, "calls"), "utf8").trim().split("\n"),
+			summary: existsSync(join(cwd, "summary")) ? readFileSync(join(cwd, "summary"), "utf8") : "",
 		};
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
 	}
 }
 
-describe("workflows that publish from main wait for CI", () => {
+describe("the CI gate", () => {
+	const source = read("ci.yml");
+	const jobs = [...block(source, "jobs:").matchAll(/^ {2}([\w-]+):$/gm)].map((match) => match[1]!);
+	const shards = jobOf(source, "test")
+		.match(/^ {8}shard: \[(.*)\]$/m)![1]!
+		.split(", ")
+		.map(Number);
+
+	it("CI OK always runs and needs every other job", () => {
+		const gate = jobOf(source, "ci-ok");
+		expect(gate).toMatch(/^ {4}name: CI OK$/m);
+		expect(gate).toMatch(/^ {4}if: always\(\)$/m);
+		const needs = gate.match(/^ {4}needs: \[(.*)\]$/m)![1]!.split(", ");
+		expect(jobs.length).toBeGreaterThan(1);
+		expect(needs.sort()).toEqual(jobs.filter((job) => job !== "ci-ok").sort());
+	});
+
 	it.each([
-		["release.yml", "release:"],
-		["deploy-docs.yml", "build:"],
-	])("%s runs only for a commit that passed CI, or by hand from main", (name, job) => {
+		["success", 0],
+		["failure", 1],
+		["skipped", 1],
+		["cancelled", 1],
+	])("CI OK with one job that ended in %s exits %i", (result, expected) => {
+		const needs = { checks: { result: "success" }, test: { result }, build: { result: "success" } };
+		const run = runStep(
+			"ci.yml",
+			"Every job must have succeeded",
+			{},
+			{ NEEDS: JSON.stringify(needs) },
+		);
+		expect(run.status, run.output).toBe(expected);
+	});
+
+	it("runs every shard of the matrix with the floors off and a report", () => {
+		expect(shards).toEqual(shards.map((_, index) => index + 1));
+		const test = jobOf(source, "test");
+		expect(test).toMatch(/^ {6}shards: \$\{\{ strategy\.job-total \}\}$/m);
+		const step = steps(test).find((text) => text.includes("name: Test shard"))!;
+		const command = block(step, "run: >-").replace(/\s+/g, " ");
+		expect(command).toContain(
+			"bun run test:coverage --shard=${{ matrix.shard }}/${{ strategy.job-total }} ",
+		);
+		expect(command).toContain(" --coverage.thresholds=false ");
+		expect(command).toContain(" --reporter=blob ");
+		expect(command).toContain("--outputFile.blob=vitest-blobs/blob-${{ matrix.shard }}.json");
+	});
+
+	it("enforces the floors on the merged report, after checking the shards", () => {
+		const coverage = jobOf(source, "coverage");
+		expect(coverage).toContain("SHARDS: ${{ needs.test.outputs.shards }}");
+		const merge = coverage.search(/^ {8}run: bun run test:coverage --merge-reports=vitest-blobs$/m);
+		expect(merge).toBeGreaterThan(coverage.indexOf("name: Check that every shard reported"));
+		expect(coverage).not.toContain("thresholds=false");
+	});
+
+	const report = (shard: number) => `vitest-blobs/blob-${shard}.json`;
+	it.each([
+		["all reports", "", 0],
+		["a missing one", `rm ${report(2)}`, 1],
+		["a stray one in place of a missing one", `mv ${report(2)} ${report(9)}`, 1],
+		["an extra one", `echo x > ${report(9)}`, 1],
+		["an empty one", `: > ${report(2)}`, 1],
+		["a folder", `rm ${report(2)}; mkdir ${report(2)}`, 1],
+		["a link", `rm ${report(2)}; ln -s blob-1.json ${report(2)}`, 1],
+		["an unknown shard count", "SHARDS=", 1],
+	])("the report check with %s behaves", (_case, change, expected) => {
+		const all = shards.map((shard) => `echo x > ${report(shard)}`).join("\n");
+		const { status, output } = runStep(
+			"ci.yml",
+			"Check that every shard reported",
+			{},
+			{ SHARDS: String(shards.length) },
+			`mkdir vitest-blobs\n${all}\n${change}`,
+		);
+		expect(status === 0, output).toBe(expected === 0);
+	});
+
+	it("the weighted split runs every test file exactly once", async () => {
+		const files = Array.from({ length: 25 }, (_, index) => `a/${index}.test.ts`);
+		files.push("apps/web/src/app/admin/links/page.test.tsx");
+		const argv = process.argv;
+		process.argv = [...argv, "--shard=1/4"];
+		vi.resetModules();
+		const { default: config } = await import("../../vitest.config").finally(() => {
+			process.argv = argv;
+		});
+		const Sequencer = config.test!.sequence!.sequencer!;
+		const split = await Promise.all(
+			shards.map((index) => {
+				const ctx = { config: { root: "/repo", shard: { index, count: shards.length } } };
+				return new Sequencer(ctx as unknown as Vitest).shard(
+					files.map((file) => ({ moduleId: `/repo/${file}` }) as TestSpecification),
+				);
+			}),
+		);
+		const ran = split.flat().map((spec) => spec.moduleId.replace("/repo/", ""));
+		expect(ran.sort()).toEqual([...files].sort());
+		// The slow file outweighs all the others together, so it gets a shard to itself.
+		expect(Math.min(...split.map((specs) => specs.length))).toBe(1);
+	});
+});
+
+describe("workflows that publish from main wait for CI", () => {
+	const passedCi =
+		"github.event.workflow_run.conclusion == 'success' && " +
+		"github.event.workflow_run.event == 'push' && " +
+		"github.event.workflow_run.head_branch == 'main' && " +
+		"github.event.workflow_run.head_repository.full_name == github.repository";
+	const orByHand = `(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (${passedCi})`;
+	it.each([
+		["deploy.yml", "deploy", passedCi],
+		["release.yml", "release", orByHand],
+		["deploy-docs.yml", "build", orByHand],
+	])("%s runs only for a commit that passed CI, or by hand from main", (name, job, condition) => {
 		const source = read(name);
 		const triggers = block(source, "on:");
 		expect(triggers).not.toMatch(/^ {2}push:/m);
 		expect(triggers).toMatch(
 			/^ {2}workflow_run:\n {4}workflows: \["CI"\]\n {4}branches: \[main\]/m,
 		);
-		const condition = block(block(source, "jobs:"), job).split("runs-on:")[0]!.replace(/\s+/g, " ");
-		expect(condition).toContain(
-			"(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || " +
-				"(github.event.workflow_run.conclusion == 'success' && " +
-				"github.event.workflow_run.event == 'push' && " +
-				"github.event.workflow_run.head_branch == 'main' && " +
-				"github.event.workflow_run.head_repository.full_name == github.repository)",
-		);
-		expect(source).toContain("github.event.workflow_run.head_sha || github.sha");
+		expect(block(jobOf(source, job), "if: >-").trim().replace(/\s+/g, " ")).toBe(condition);
+	});
+
+	const tested = "${{ github.event.workflow_run.head_sha }}";
+	const testedOrTip = "${{ github.event.workflow_run.head_sha || github.sha }}";
+	it.each([
+		["deploy.yml", "name: Refuse a superseded commit", "DEPLOY_SHA", tested],
+		["deploy.yml", "uses: actions/checkout@", "ref", tested],
+		["deploy-docs.yml", "uses: actions/checkout@", "ref", testedOrTip],
+		["deploy-docs.yml", "name: Require successful CI", "DEPLOY_SHA", "${{ github.sha }}"],
+		["deploy-docs.yml", "name: Refuse a superseded commit", "DEPLOY_SHA", testedOrTip],
+		["release.yml", "uses: actions/checkout@", "ref", "${{ env.RELEASE_SHA }}"],
+	])("%s, %s: acts on the right commit", (name, title, key, value) => {
+		const step = steps(read(name)).find((text) => text.includes(title))!;
+		const lines = step.split("\n").map((line) => line.trim());
+		expect(lines.filter((line) => line.startsWith(`${key}: `))).toEqual([`${key}: ${value}`]);
 	});
 
 	it("tags the tested commit, not the tip of main", () => {
 		const source = read("release.yml");
-		expect(source).toMatch(/ref: \$\{\{ env\.RELEASE_SHA \}\}/);
+		expect(source.match(/^ *RELEASE_SHA: .*$/gm)).toEqual([`      RELEASE_SHA: ${testedOrTip}`]);
 		expect(source).toContain('--target "$RELEASE_SHA"');
 		expect(source).not.toContain("$GITHUB_SHA");
 	});
 
-	it("checks CI before a manual release", () => {
-		const source = read("release.yml");
-		const check = source.indexOf('--commit "$RELEASE_SHA" --status success');
-		expect(check).toBeGreaterThan(-1);
-		expect(check).toBeLessThan(source.indexOf("gh release create"));
+	it.each([
+		["release.yml", "release", "gh release create"],
+		["deploy-docs.yml", "deploy", "uses: actions/deploy-pages@"],
+	])("%s needs a green CI run for the exact commit of a manual run", (name, job, publish) => {
+		const jobText = jobOf(read(name), job);
+		const title = "Require successful CI for this exact main commit";
+		expect(jobText).toMatch(/^ {6}actions: read$/m);
+		expect(jobText.indexOf(title)).toBeGreaterThan(-1);
+		expect(jobText.indexOf(title)).toBeLessThan(jobText.indexOf(publish));
+		expect(steps(jobText).find((text) => text.includes(title))).toContain(
+			"if: github.event_name == 'workflow_dispatch'",
+		);
+		for (const [answer, expected] of [
+			["echo 1", 0],
+			["echo 0", 1],
+			["exit 0", 1],
+			["exit 1", 1],
+		] as const) {
+			const { status, output, calls } = runStep(
+				name,
+				title,
+				{ "bin/gh": `echo "$*" >> calls\n${answer}` },
+				{ RELEASE_SHA: "abc", DEPLOY_SHA: "abc", GITHUB_REPOSITORY: "owner/repo" },
+			);
+			expect(status, output).toBe(expected);
+			expect(calls).toEqual([
+				"run list --repo owner/repo --workflow ci.yml --branch main --event push --commit abc --status success --json headSha --jq length",
+			]);
+		}
+	});
+
+	it.each([
+		["1.2.0", 0],
+		["1.2.0-beta.1", 0],
+		["1.2", 1],
+		["", 1],
+		["1.2.0\ntag=other", 1],
+	])("reading version %j exits %i", (version, expected) => {
+		const { status, output } = runStep(
+			"release.yml",
+			"Read version.json",
+			{},
+			{ FILE: JSON.stringify({ version }), GITHUB_OUTPUT: "output" },
+			`echo "$FILE" > version.json`,
+		);
+		expect(status, output).toBe(expected);
 	});
 
 	it.each([
@@ -123,13 +297,42 @@ esac`,
 		const create = calls.find((call) => call.startsWith(`release create ${tag} `))!;
 		expect(create.split(" ").filter((arg) => /^--(latest|prerelease)/.test(arg))).toEqual([flag]);
 	});
+
+	it.each([
+		["on this commit", ["v1.1.0"], "abc", 0],
+		["on another commit", ["v1.1.0"], "def", 1],
+		["it cannot read", ["v1.1.0"], "", 1],
+		["that only starts the same", ["v1.1.0-beta.1"], "def", 0],
+	])("with a tag %s and no release behaves", (_case, tags, tagged, expected) => {
+		const { status, output, calls } = runStep(
+			"release.yml",
+			"Create the release (idempotent)",
+			{
+				"bin/gh": `echo "$*" >> calls
+case "$1 $2" in
+"release view") exit 1 ;;
+"api repos/owner/repo/git/matching-refs/tags/v1.1.0") echo "$REFS" | jq -r "$4" ;;
+"api repos/owner/repo/commits/refs/tags/v1.1.0") [ -n "$TAG_COMMIT" ] && echo "$TAG_COMMIT" ;;
+esac`,
+			},
+			{
+				TAG: "v1.1.0",
+				PRERELEASE: "false",
+				REFS: JSON.stringify(tags.map((tag) => ({ ref: `refs/tags/${tag}` }))),
+				TAG_COMMIT: tagged,
+				GITHUB_REPOSITORY: "owner/repo",
+				RELEASE_SHA: "abc",
+			},
+		);
+		expect(status, output).toBe(expected);
+		expect(calls.some((call) => call.startsWith("release create"))).toBe(expected === 0);
+	});
 });
 
 describe("deploy restore point", () => {
 	it("stops the deploy on a failed read and looks the database up first", () => {
 		const source = read("deploy.yml");
 		const step = steps(source).find((text) => text.includes("name: Record D1 restore point"))!;
-		expect(step).not.toContain("continue-on-error");
 		const list = step.indexOf("d1 list --json");
 		expect(list).toBeGreaterThan(-1);
 		expect(list).toBeLessThan(step.indexOf("d1 time-travel info"));
@@ -180,31 +383,92 @@ esac`,
 });
 
 describe("an older commit never replaces a newer one", () => {
-	it.each([
-		["the newest commit that passed CI", "new", "identical", 0],
-		["a commit newer than the last green one", "new", "ahead", 0],
-		["an older commit", "new", "behind", 1],
-		["a commit no longer on main", "new", "diverged", 1],
-		["an empty list of CI runs", "", "identical", 1],
-		["a failed comparison", "new", "", 1],
-	])("handles %s", (_case, newest, position, expected) => {
-		for (const workflow of ["deploy.yml", "deploy-docs.yml"]) {
-			const { status, output } = runStep(
-				workflow,
-				"Refuse a superseded commit",
-				{
-					"bin/gh": `if [ "$1" = run ]; then echo "$NEWEST"; else [ -n "$POSITION" ] && echo "$POSITION"; fi`,
-				},
-				{
-					NEWEST: newest,
-					POSITION: position,
-					DEPLOY_SHA: "abc",
-					GITHUB_REPOSITORY: "owner/repo",
-				},
-			);
-			expect(status, output).toBe(expected);
-			if (expected) expect(output).toContain("::error title=");
-		}
+	type Run = { sha: string; attempts: (string | null)[] };
+	const own: Run = { sha: "abc", attempts: ["success"] };
+	const newer = (...attempts: Run["attempts"]): Run => ({ sha: "new", attempts });
+	const guard = (workflow: string, runs: Run[], fail = "", answer = "") =>
+		runStep(
+			workflow,
+			"Refuse a superseded commit",
+			{
+				// Answers like the API, and runs the script's own --jq on it.
+				"bin/gh": `set -o pipefail
+echo "$*" >> calls
+[ "$1 $3" = "api --jq" ] || exit 9
+case "$2" in
+"$FAIL") [ "$ANSWER" != empty ] || exit 0; echo '{"message":"Not Found"}'; exit 1 ;;
+"repos/owner/repo/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100") echo "$RUNS" ;;
+repos/owner/repo/actions/runs/*/attempts/*)
+	echo "$RUNS" | jq -e --arg path "$2" '.attempts[$path]' ;;
+*) exit 9 ;;
+esac | jq -r "$4"`,
+			},
+			{
+				RUNS: JSON.stringify({
+					workflow_runs: runs.map(({ sha, attempts }, id) => ({
+						id,
+						run_attempt: attempts.length,
+						conclusion: attempts.at(-1),
+						head_sha: sha,
+					})),
+					attempts: Object.fromEntries(
+						runs.flatMap(({ attempts }, id) =>
+							attempts.map((conclusion, index) => [
+								`repos/owner/repo/actions/runs/${id}/attempts/${index + 1}`,
+								{ conclusion },
+							]),
+						),
+					),
+				}),
+				FAIL: fail,
+				ANSWER: answer,
+				DEPLOY_SHA: "abc",
+				GITHUB_REPOSITORY: "owner/repo",
+			},
+		);
+
+	const list = "repos/owner/repo/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100";
+	const superseded = "::error title=Superseded::new ";
+	const unread = "::error title=Could not check for a newer commit::Could not read";
+	it.each<[string, Run[], string, string?]>([
+		["the newest commit", [own, { sha: "older", attempts: ["success"] }], ""],
+		["a newer commit that passed", [newer("success"), own], superseded],
+		["a newer commit that failed", [newer("failure"), own], ""],
+		["a newer commit still in its first run", [newer(null), own], ""],
+		["a newer commit that passed and is being re-run", [newer("success", null), own], superseded],
+		[
+			"a newer commit that passed and then failed twice",
+			[newer("success", "failure", "failure"), own],
+			superseded,
+		],
+		["a newer commit that failed every time", [newer("failure", "failure"), own], ""],
+		[
+			"a green commit behind a newer red one",
+			[{ sha: "red", attempts: ["failure"] }, newer("success"), own],
+			superseded,
+		],
+		[
+			"a commit that is not in the list",
+			[{ sha: "red", attempts: ["failure"] }],
+			"::error title=Could not check for a newer commit::abc is not among",
+		],
+		["no CI runs at all", [], unread],
+		["a failed list", [own], unread, list],
+		[
+			"a failed look at an earlier attempt",
+			[newer("success", "failure"), own],
+			unread,
+			"repos/owner/repo/actions/runs/0/attempts/1",
+		],
+	])("handles %s", (_case, runs, error, fail) => {
+		// An empty answer that gh calls a success must stop the job like an error does.
+		for (const workflow of ["deploy.yml", "deploy-docs.yml"])
+			for (const answer of fail ? ["error", "empty"] : [""]) {
+				const { status, output, calls } = guard(workflow, runs, fail, answer);
+				expect(status, output).toBe(error ? 1 : 0);
+				expect(output).toContain(error || "No newer main commit has passed CI.");
+				expect(calls[0]).toContain(`api ${list} --jq `);
+			}
 	});
 
 	it("checks before the code is deployed or published", () => {
@@ -217,15 +481,73 @@ describe("an older commit never replaces a newer one", () => {
 		expect(docs.indexOf(guard)).toBeLessThan(docs.indexOf("uses: actions/deploy-pages@"));
 	});
 
-	it.each(["deploy.yml", "deploy-docs.yml", "release.yml"])(
-		"%s keeps every waiting run",
-		(name) => {
-			// The default queue lets a late older run cancel a waiting newer one.
-			const concurrency = block(read(name), "concurrency:");
-			expect(concurrency).toContain("queue: max");
-			expect(concurrency).toContain("cancel-in-progress: false");
-		},
-	);
+	it.each([
+		["deploy.yml", "deploy"],
+		["deploy-docs.yml", "deploy"],
+		["release.yml", "release"],
+		["publish-public.yml", "publish"],
+	])("%s keeps every waiting run", (name, job) => {
+		const source = read(name);
+		// On the job: a run its `if` skips must not take the place of a waiting one.
+		expect(source.match(/^ *concurrency:$/gm)).toEqual(["    concurrency:"]);
+		// The default queue lets a late older run cancel a waiting newer one.
+		const concurrency = block(jobOf(source, job), "concurrency:");
+		expect(concurrency).toContain("queue: max");
+		expect(concurrency).toContain("cancel-in-progress: false");
+	});
+});
+
+describe("the deploy's first and last checks", () => {
+	it("names each missing setting as the kind the workflow reads", () => {
+		const { status, summary } = runStep(
+			"deploy.yml",
+			"Preflight — required secrets and variables",
+			{},
+			{ LINKDEN_SERVING_MODE: "split" },
+		);
+		expect(status).toBe(1);
+		const listed = [...summary.matchAll(/- `(\w+)` \((secret|variable)\)/g)];
+		expect(listed).toHaveLength(11);
+		for (const [, name, kind] of listed)
+			expect(read("deploy.yml")).toContain(
+				`${name}: \${{ ${kind === "variable" ? "vars" : "secrets"}.${name} }}`,
+			);
+	});
+
+	const health = (version: string) =>
+		JSON.stringify({ status: "ok", database: "ok", auth: "ok", email: "missing", version });
+	it.each([
+		["the deployed version", health("1.2.0"), "", 0],
+		["the old version at first", health("1.1.0"), "", 0],
+		["the old version for good", health("1.1.0"), "stale", 1],
+		["no health answer", "", "health", 1],
+		["a share image cut off after its headers", health("1.2.0"), "og", 1],
+	])("the smoke test with %s behaves", (_case, first, broken, expected) => {
+		const { status, output } = runStep(
+			"deploy.yml",
+			"Smoke test production",
+			{
+				"bin/curl": `url="\${!#}"
+echo "$url" >> calls
+case "$url" in
+*/api/health)
+	[ "$BROKEN" != health ] || exit 22
+	if [ "$BROKEN" = stale ] || [ "$(grep -c health calls)" = 1 ]; then echo "$FIRST"; else echo "$NEXT"; fi ;;
+*/og*) printf '200 image/png'; [ "$BROKEN" != og ] || exit 18 ;;
+*) echo '<html></html>' > home.html ;;
+esac`,
+			},
+			{
+				FIRST: first,
+				NEXT: health("1.2.0"),
+				BROKEN: broken,
+				SITE_URL: "https://links.example",
+				SERVER_URL: "https://links.example",
+			},
+			`echo '{ "version": "1.2.0" }' > version.json`,
+		);
+		expect(status, output).toBe(expected);
+	});
 });
 
 describe("the database copy", () => {
@@ -251,6 +573,12 @@ describe.each(names)("%s", (name) => {
 
 	it("sets top-level permissions", () => {
 		expect(source).toMatch(/^permissions:$/m);
+	});
+
+	it("lets no step fail quietly, except the report-only advisory scan", () => {
+		const quiet = steps(source).filter((text) => text.includes("continue-on-error"));
+		expect(source.match(/continue-on-error/g) ?? []).toHaveLength(name === "ci.yml" ? 1 : 0);
+		for (const step of quiet) expect(step).toContain("uses: google/osv-scanner-action/");
 	});
 
 	it("never leaves the token in git config", () => {

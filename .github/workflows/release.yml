@@ -60,7 +60,8 @@ jobs:
         id: version
         run: |
           VERSION=$(jq -r '.version // empty' version.json)
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+          # Not grep, which accepts a value when any one of its lines matches.
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error file=version.json::version must be semver (X.Y.Z[-pre]), got '$VERSION'"
             exit 1
           fi
@@ -72,7 +73,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --commit "$RELEASE_SHA" --status success --json headSha --jq 'length')
-          if [ "$passed" -eq 0 ]; then
+          if ! [ "$passed" -gt 0 ]; then
             echo "::error title=CI has not passed::No successful CI run for $RELEASE_SHA on main."
             exit 1
           fi
@@ -88,6 +89,16 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG already exists; nothing to do."
             exit 0
+          fi
+          # GitHub ignores --target when the tag exists, so a tag left on another
+          # commit would release that commit. No tag at all is an empty list.
+          TAGGED=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[] | select(.ref == "refs/tags/" + env.TAG) | .ref')
+          if [ -n "$TAGGED" ]; then
+            TAGGED=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)
+            if [ "$TAGGED" != "$RELEASE_SHA" ]; then
+              echo "::error title=Tag points elsewhere::$TAG has no release and is on $TAGGED, not on $RELEASE_SHA, so nothing was released. Delete the tag and re-run this job, or set a new version in version.json."
+              exit 1
+            fi
           fi
           FLAGS=(--repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "$TAG" --generate-notes)
           if [ "$PRERELEASE" = "true" ]; then

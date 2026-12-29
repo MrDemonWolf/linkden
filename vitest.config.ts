@@ -1,12 +1,60 @@
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
+import { BaseSequencer, type TestSpecification } from "vitest/node";
+
+// Every file that took over 20 s in CI run 52469845098, in seconds. Only used to
+// balance --shard: a stale number makes a shard slower, it cannot drop a test.
+const SLOW: Record<string, number> = {
+	"apps/web/src/app/admin/links/page.test.tsx": 167,
+	"apps/web/src/components/admin/builder/__tests__/social-tab.test.tsx": 133,
+	"apps/public/__tests__/og.test.ts": 132,
+	"apps/web/src/app/admin/inbox/__tests__/page.test.tsx": 123,
+	"apps/web/src/app/admin/design/branding/__tests__/page.test.tsx": 95,
+	"apps/web/src/components/admin/builder/__tests__/block-edit-panel.test.tsx": 75,
+	"apps/web/src/app/admin/settings/wallet/__tests__/page.test.tsx": 63,
+	"apps/web/src/app/admin/settings/__tests__/settings-ui.test.tsx": 34,
+	"apps/web/src/components/admin/builder/__tests__/block-edit-sheet.test.tsx": 31,
+	"apps/web/src/app/admin/settings/data/__tests__/page.test.tsx": 28,
+	"apps/web/src/components/admin/__tests__/admin-shell-session.test.tsx": 21,
+};
+// The average of all other files: about 1 s of tests and 1 s of loading.
+const OTHER = 2;
+
+// Vitest splits by file count, which gives some shards far more work than others.
+class WeightedSequencer extends BaseSequencer {
+	async shard(files: TestSpecification[]) {
+		const { root, shard } = this.ctx.config;
+		if (!shard) return files;
+		const weighed = files
+			.map((spec) => {
+				const file = path.relative(root, spec.moduleId);
+				return { spec, file, weight: SLOW[file] ?? OTHER };
+			})
+			// By name too, so that every runner works out the same split.
+			.sort((a, b) => b.weight - a.weight || (a.file < b.file ? -1 : 1));
+		const shards = Array.from({ length: shard.count }, () => ({
+			total: 0,
+			specs: [] as TestSpecification[],
+		}));
+		for (const { spec, weight } of weighed) {
+			const lightest = shards.reduce((min, next) => (next.total < min.total ? next : min));
+			lightest.total += weight;
+			lightest.specs.push(spec);
+		}
+		return shards[shard.index - 1]!.specs;
+	}
+}
 
 export default defineConfig({
 	plugins: [react()],
 	test: {
 		environment: "jsdom",
 		setupFiles: ["./vitest.setup.ts"],
+		// Only with --shard: a custom sequencer would turn off --sequence.shuffle.
+		sequence: process.argv.some((arg) => arg.startsWith("--shard"))
+			? { sequencer: WeightedSequencer }
+			: {},
 		include: ["**/__tests__/**/*.test.{ts,tsx}", "**/*.test.{ts,tsx}"],
 		// e2e/ is Playwright's — run via `bun run test:e2e`, never by Vitest.
 		// .claude/ holds agent worktrees (stale branch copies of the whole repo);

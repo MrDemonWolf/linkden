@@ -18,16 +18,22 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
     missing secrets/vars, records a D1 Time Travel bookmark before deploying, and smoke-tests web.
     A failed bookmark read stops the deploy; only a database that does not exist yet skips it.
     It refuses a commit when a newer `main` commit has passed CI, so re-running an old CI run cannot
-    put old code over a migrated database. The check reads each CI run's latest result: do not re-run
-    older runs while the newest commit's CI is being re-run or after that re-run failed. To go back to
-    older code, revert it in a new commit on `main`. No deploying workflow restores a cache.
+    put old code over a migrated database. "Has passed" counts every attempt of a CI run, so re-running
+    the newest commit's CI does not reopen the way for an older one. The check stops the deploy when it
+    cannot read the runs or when the commit is not among the 100 newest CI runs on `main`. It cannot
+    see a deleted run, so keep the CI runs of `main`. To go back to older code, revert it in a new
+    commit on `main`. No deploying workflow restores a cache. The smoke test requires the version in
+    `version.json` from `/api/health`.
   - `release.yml` and `deploy-docs.yml` use the same `workflow_run` guards and act on the commit CI
-    tested. Both also allow a manual run from `main`; a manual release needs a green CI run for
-    that commit. Only the highest version is marked latest, so a late CI run for an older version
-    cannot move `releases/latest` back. `deploy-docs.yml` also refuses a superseded commit just before
-    it publishes. In all three workflows the concurrency group is on the job, so a run its `if` skips
-    does not take the place of a waiting one, and `queue: max` keeps every waiting run (actionlint
-    1.7.12 does not know that key yet). `scripts/__tests__/workflows.test.ts` checks these workflow rules.
+    tested. Both also allow a manual run from `main`, which needs a green CI run for that commit. A
+    release stops if its tag already exists on another commit. Only the highest version is marked
+    latest, so a late CI run for an older version cannot move `releases/latest` back.
+    `deploy-docs.yml` also refuses a superseded commit just before it publishes. In these three and
+    `publish-public.yml` the concurrency group is on the job, so a run its `if` skips does not take
+    the place of a waiting one, and `queue: max` keeps every waiting run (actionlint 1.7.12 does not
+    know that key yet). `ci.yml` splits Vitest with the sequencer in `vitest.config.ts`: update its
+    times when one shard gets much slower than the others. `scripts/__tests__/workflows.test.ts`
+    checks these workflow rules.
   - `alchemy.run.ts` validates the deploy env before touching state (`deployEnvErrors` in
     `packages/infra/deploy-config.ts`: non-empty values, `BETTER_AUTH_SECRET` ≥ 32 chars and not
     Better Auth's default, https URLs, bare-origin `BETTER_AUTH_URL`/`CORS_ORIGIN`/

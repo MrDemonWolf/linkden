@@ -46,10 +46,10 @@ jobs:
       - name: Type-check
         run: bun run check-types
 
-  # The whole suite, split over four runners. To change the count, change the
-  # matrix, both "/4" below and the count in the coverage job.
+  # The whole suite, split over four runners. To change the count, change only the
+  # matrix (1 to N, no gaps): the rest reads its length.
   test:
-    name: Test (${{ matrix.shard }}/4)
+    name: Test (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -57,6 +57,8 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+    outputs:
+      shards: ${{ strategy.job-total }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -70,7 +72,7 @@ jobs:
       # The coverage job enforces them on the merged report.
       - name: Test shard
         run: >-
-          bun run test:coverage --shard=${{ matrix.shard }}/4
+          bun run test:coverage --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           --coverage.thresholds=false --coverage.reporter=text-summary
           --reporter=default --reporter=github-actions --reporter=blob
           --outputFile.blob=vitest-blobs/blob-${{ matrix.shard }}.json
@@ -107,9 +109,23 @@ jobs:
           merge-multiple: true
 
       # Vitest does not notice a missing report, and the floors are low enough
-      # to pass without one.
+      # to pass without one. Each shard's own file must be there, and nothing else.
       - name: Check that every shard reported
-        run: test "$(find vitest-blobs -name 'blob-*.json' | wc -l)" -eq 4
+        run: |
+          [ "$SHARDS" -ge 1 ]
+          for shard in $(seq 1 "$SHARDS"); do
+            report="vitest-blobs/blob-$shard.json"
+            if [ ! -f "$report" ] || [ -L "$report" ] || [ ! -s "$report" ]; then
+              echo "::error title=Missing shard report::$report is missing, empty or not a file."
+              exit 1
+            fi
+          done
+          if [ "$(find vitest-blobs -mindepth 1 | wc -l)" -ne "$SHARDS" ]; then
+            echo "::error title=Unexpected shard report::vitest-blobs holds more than the $SHARDS shard reports."
+            exit 1
+          fi
+        env:
+          SHARDS: ${{ needs.test.outputs.shards }}
 
       # Runs no tests: it merges the reports and enforces every floor in
       # vitest.config.ts on the whole suite.
