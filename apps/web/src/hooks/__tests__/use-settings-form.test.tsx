@@ -204,6 +204,38 @@ describe("save", () => {
 		expect(await save()).toBe(true);
 	});
 
+	it("sends a set of keys whole, each with the value it just read", async () => {
+		const together = ["branding_text", "branding_link"] as const;
+		const { save } = await edited({ text: "Mine" }, { together });
+		getAll.mockResolvedValue({ ...OLD, branding_link: "https://theirs.example" });
+		await save();
+		expect(sent()).toEqual([
+			{ key: "branding_text", value: "Mine", was: "Old" },
+			{ key: "branding_link", value: "https://theirs.example", was: "https://theirs.example" },
+		]);
+	});
+
+	it("sends a secret of a set only when it was typed, without a value it read", async () => {
+		const secret: Extra = {
+			parse: (d) => ({ text: d.captcha_site_key ?? "", link: d.captcha_secret_key ?? "" }),
+			serialize: (f) => [
+				{ key: "captcha_site_key", value: f.text },
+				{ key: "captcha_secret_key", value: f.link },
+			],
+			together: ["captcha_site_key", "captcha_secret_key"],
+		};
+		getAll.mockResolvedValue({ captcha_site_key: "A", captcha_secret_key: SECRET_MASK });
+		const { result } = setup(secret);
+		await waitFor(() => expect(result.current.state?.text).toBe("A"));
+		act(() => result.current.setState((s) => s && { ...s, text: "B" }));
+		await act(() => result.current.save());
+		expect(sent()).toEqual([{ key: "captcha_site_key", value: "B", was: "A" }]);
+		act(() => result.current.setState((s) => s && { ...s, link: "TYPED" }));
+		await act(() => result.current.save());
+		expect(sent(1)?.at(-1)).toEqual({ key: "captcha_secret_key", value: "TYPED" });
+		expect(words().at(-1)).toBe("Changes saved");
+	});
+
 	it("says what the keys it sent mean for visitors, whatever the page asks for", async () => {
 		publication.mockResolvedValue({ mode: "static", available: true });
 		const { save } = await edited({ text: "Mine" }, { successMessage: "Theme saved" });

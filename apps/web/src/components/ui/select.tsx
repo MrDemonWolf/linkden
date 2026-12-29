@@ -44,11 +44,11 @@ const scrollArrow =
 
 /**
  * With text larger than normal, a value that does not fit takes more lines
- * instead of being cut. The limit is 0px at a 16px root and 1600px at 32px, so
+ * instead of being cut. The limit is 0px at a 16px root and 1000px at 17px, so
  * nothing changes at the normal size.
  */
 const wrapsWhenLarge =
-	"@max-[calc(100rem-1600px)]/select-value:line-clamp-5 @max-[calc(100rem-1600px)]/select-value:break-words @max-[calc(100rem-1600px)]/select-value:whitespace-normal";
+	"@max-[calc(1000rem-16000px)]/select-value:line-clamp-5 @max-[calc(1000rem-16000px)]/select-value:break-words @max-[calc(1000rem-16000px)]/select-value:whitespace-normal";
 
 /**
  * Single-value select built on Base UI. It wears the same `fieldControl` look as

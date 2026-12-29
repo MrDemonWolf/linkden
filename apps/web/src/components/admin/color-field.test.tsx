@@ -36,6 +36,16 @@ it("drops its error when the value is replaced from outside", async () => {
 });
 
 describe("the value", () => {
+	it("goes on a line of its own when large text leaves it no room", () => {
+		render(<Field value="#112233" />);
+		// jsdom has no layout: these classes are the rule, measured in a browser.
+		const group = hex().closest("[data-slot=input-group]");
+		expect(group?.closest(".\\@container\\/color-field")).toBeTruthy();
+		expect(group?.classList).toContain("@max-[12rem]/color-field:flex-wrap");
+		expect(hex().classList).toContain("@max-[12rem]/color-field:basis-full");
+		expect(hex().classList).toContain("@max-[12rem]/color-field:order-last");
+	});
+
 	it.each([
 		["abc", "#AABBCC"],
 		["#abc", "#AABBCC"],

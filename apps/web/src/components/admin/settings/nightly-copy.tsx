@@ -95,7 +95,9 @@ function describe(
 			};
 		case "off":
 			return {
-				text: "Nightly copies are off. Deploy LinkDen again to connect the storage.",
+				text: isOld
+					? "Nightly copies were off at the last check. If they still are, deploy LinkDen again to connect the storage."
+					: "Nightly copies are off. Deploy LinkDen again to connect the storage.",
 				link: CHECK,
 			};
 		case "failed":

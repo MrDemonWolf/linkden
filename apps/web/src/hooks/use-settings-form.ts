@@ -1,7 +1,7 @@
 "use client";
 
 import type { SettingKey } from "@linkden/validators/settings";
-import { maskSecret, SECRET_MASK } from "@linkden/validators/settings-registry";
+import { isSecretKey, maskSecret, SECRET_MASK } from "@linkden/validators/settings-registry";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	type RefObject,
@@ -40,6 +40,12 @@ interface Options<T> {
 	 * keep what is typed and stay unsaved.
 	 */
 	heldBack?: (state: T) => readonly (keyof T)[];
+	/**
+	 * Keys the server takes only as a set. When one of them is sent, the others go along, each
+	 * with the value read just before (`was`), and the server refuses the save when that is no
+	 * longer what it holds. A secret goes only when it was typed. Must be stable.
+	 */
+	together?: readonly SettingKey[];
 	/** The form. Focus never goes outside it. */
 	root?: RefObject<HTMLElement | null>;
 	/** Opens the group or tab that holds a field, before focus moves to it. */
@@ -306,7 +312,10 @@ export function useSettingsForm<T>(opts: Options<T>) {
 			// Nothing left when an earlier try did arrive: that counts as saved.
 			if (changes.length > 0) {
 				own.current = { sent: sendable, replaced: newest, isSaved: false };
-				await before(deadline, mutation.mutateAsync(changes));
+				await before(
+					deadline,
+					mutation.mutateAsync(asSet(opts.together, changes, values, serialize(newest))),
+				);
 				// A refresh that came in meanwhile may not be drawn yet. It is older than this
 				// save, so it goes under it.
 				const meanwhile = qc.getQueryData<Record<string, string>>(settingsQuery.queryKey);
@@ -474,6 +483,23 @@ const changedEntries = (entries: Entries, baseline: Entries): Entries => {
 	const old = new Map(baseline.map((entry) => [entry.key, entry.value]));
 	return entries.filter((entry) => old.get(entry.key) !== entry.value);
 };
+
+/** `changes`, with the rest of a set the server takes only whole. */
+function asSet(
+	set: readonly SettingKey[] | undefined,
+	changes: Entries,
+	values: Entries,
+	read: Entries,
+): Array<Entries[number] & { was?: string }> {
+	if (!set || !changes.some(({ key }) => set.includes(key))) return changes;
+	const old = new Map(read.map((entry) => [entry.key, entry.value]));
+	return values.flatMap((entry) => {
+		if (set.includes(entry.key) && !isSecretKey(entry.key)) {
+			return [{ ...entry, was: old.get(entry.key) ?? "" }];
+		}
+		return changes.includes(entry) ? [entry] : [];
+	});
+}
 
 const isFields = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);

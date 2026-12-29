@@ -609,6 +609,67 @@ describe("supported Settings controls", () => {
 			]);
 		});
 
+		describe("after the page emptied the secret, because both sides changed the site key", () => {
+			const THEIRS = "0x4THEIRS";
+			const emptied = async () => {
+				api.getAll.mockResolvedValue(SAVED);
+				renderPage(<SpamProtectionPage />);
+				await screen.findByLabelText("Site key");
+				fireEvent.change(site(), { target: { value: "0x4MINE" } });
+				api.getAll.mockResolvedValue({ ...SAVED, captcha_site_key: THEIRS });
+				save();
+				await waitFor(() => expect(secret()).toHaveValue(""));
+			};
+			const typeTheirs = () => fireEvent.change(site(), { target: { value: THEIRS } });
+			const isClean = () =>
+				waitFor(() => expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull());
+
+			it("bring it back once the site key is theirs again", async () => {
+				await emptied();
+				typeTheirs();
+				await waitFor(() => expect(secret()).toHaveValue(SECRET_MASK));
+				await isClean();
+				expect(api.updateBulk).not.toHaveBeenCalled();
+			});
+
+			it("bring it back after Discard and Undo too", async () => {
+				await emptied();
+				fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+				await waitFor(() => expect(secret()).toHaveValue(SECRET_MASK));
+				const undo = vi.mocked(toast.success).mock.lastCall?.[1]?.action as unknown as {
+					onClick: () => void;
+				};
+				await act(async () => undo.onClick());
+				expect(site()).toHaveValue("0x4MINE");
+				expect(secret()).toHaveValue("");
+				typeTheirs();
+				await waitFor(() => expect(secret()).toHaveValue(SECRET_MASK));
+				await isClean();
+			});
+
+			it("leave it empty when the person emptied it", async () => {
+				await emptied();
+				typeTheirs();
+				await waitFor(() => expect(secret()).toHaveValue(SECRET_MASK));
+				fireEvent.change(secret(), { target: { value: "" } });
+				fireEvent.change(site(), { target: { value: "0x4OTHER" } });
+				typeTheirs();
+				await act(async () => {});
+				expect(secret()).toHaveValue("");
+			});
+
+			it("keep a secret typed since", async () => {
+				await emptied();
+				fireEvent.change(secret(), { target: { value: "MY-SECRET" } });
+				typeTheirs();
+				await act(async () => {});
+				expect(secret()).toHaveValue("MY-SECRET");
+				fireEvent.change(secret(), { target: { value: "" } });
+				await act(async () => {});
+				expect(secret()).toHaveValue("");
+			});
+		});
+
 		it("say what they were read beside, so the server can refuse a save another tab overtook", async () => {
 			api.getAll.mockResolvedValue(SAVED);
 			renderPage(<SpamProtectionPage />);

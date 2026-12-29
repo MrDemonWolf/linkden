@@ -60,7 +60,6 @@ const serialize = (s: CaptchaState) => [
 
 /** One service, its site key and its secret: never stored apart. */
 const TOGETHER = ["captcha_provider", "captcha_site_key", "captcha_secret_key"] as const;
-const FORM = { parse, serialize, validate: captchaErrors, together: TOGETHER };
 
 const KEYS = ["captchaSiteKey", "captchaSecretKey"] as const;
 const MARKS = ["secretService", "secretSite"] as const;
@@ -92,7 +91,13 @@ function withOwnKeys(
 
 export default function SpamProtectionPage() {
 	const root = useRef<HTMLFormElement>(null);
-	const form = useSettingsForm<SpamForm>({ ...FORM, root });
+	const form = useSettingsForm<SpamForm>({
+		parse,
+		serialize,
+		validate: captchaErrors,
+		together: TOGETHER,
+		root,
+	});
 	const [isRetrying, setIsRetrying] = useState(false);
 	const retry = async () => {
 		setIsRetrying(true);
@@ -104,20 +109,36 @@ export default function SpamProtectionPage() {
 
 	/** The service at the last edit made here. Newer saved settings can move the form to another. */
 	const keysFor = useRef<string | null>(null);
+	/** The page emptied Secret key, not the person. Discard keeps it, because of its Undo. */
+	const hasEmptiedSecret = useRef(false);
 
 	const { state, saved, setState } = form;
 	const { changedElsewhere } = form;
 	useEffect(() => {
 		if (!state || !saved) return;
-		const own = withOwnKeys(state, saved, keysFor.current);
-		// The site key was edited here and in another tab: the saved secret goes with theirs.
-		const isSecretTheirs =
+		const own = { ...withOwnKeys(state, saved, keysFor.current) };
+		const isSavedService = usesCaptcha(own) && own.captchaProvider === saved.captchaProvider;
+		const isSavedSite = own.captchaSiteKey.trim() === saved.captchaSiteKey.trim();
+		if (
 			changedElsewhere &&
-			usesCaptcha(own) &&
-			own.captchaProvider === saved.captchaProvider &&
-			own.captchaSiteKey.trim() !== saved.captchaSiteKey.trim() &&
-			own.captchaSecretKey === saved.captchaSecretKey;
-		const next = withPair(isSecretTheirs ? { ...own, captchaSecretKey: "" } : own, saved);
+			isSavedService &&
+			!isSavedSite &&
+			own.captchaSecretKey === saved.captchaSecretKey
+		) {
+			// The site key was edited here and in another tab: the saved secret goes with theirs.
+			own.captchaSecretKey = "";
+			hasEmptiedSecret.current = true;
+		} else if (
+			hasEmptiedSecret.current &&
+			isSavedService &&
+			isSavedSite &&
+			own.captchaSecretKey === ""
+		) {
+			// Both sides have the same site key again, so the saved secret goes with it.
+			own.captchaSecretKey = saved.captchaSecretKey;
+			hasEmptiedSecret.current = false;
+		}
+		const next = withPair(own, saved);
 		if (KEYS.every((key) => next[key] === state[key])) {
 			if (MARKS.some((key) => next[key] !== state[key])) setState(next);
 			return;
@@ -148,6 +169,9 @@ export default function SpamProtectionPage() {
 
 	const change = (patch: Partial<CaptchaState>) => {
 		const next = { ...state, ...patch };
+		if (patch.captchaSecretKey !== undefined || next.captchaProvider !== state.captchaProvider) {
+			hasEmptiedSecret.current = false;
+		}
 		if (next.captchaProvider !== state.captchaProvider) {
 			// Keys belong to one service, so another one starts without the saved pair. Going
 			// back to the saved service brings the whole pair back: a key typed for another

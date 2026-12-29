@@ -92,8 +92,8 @@ describe("Select field feedback", () => {
 			/>,
 		);
 		const field = screen.getByRole("combobox", { name: "Time zone" });
-		// 0px at a 16px root, 1600px at 32px.
-		const large = "@max-[calc(100rem-1600px)]/select-value:";
+		// 0px at a 16px root, 1000px at 17px: wider than any select, so a small step up counts.
+		const large = "@max-[calc(1000rem-16000px)]/select-value:";
 		const value = screen.getByText("Not set (UTC)");
 		expect(value.className.split(" ")).toEqual(
 			expect.arrayContaining([

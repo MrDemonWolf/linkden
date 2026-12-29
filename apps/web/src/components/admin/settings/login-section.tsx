@@ -355,16 +355,21 @@ function SignInLinksRow({
 	const isBlocked = email !== "ready" || isTwoFactorOn;
 	/** The newest choice while a request runs. A second press waits for its turn, so the last one wins. */
 	const wanted = useRef<boolean | null>(null);
+	/** Goes up with every press, on the switch or on Try again: only the newest may answer. */
+	const turn = useRef(0);
 
 	const { queryKey } = trpc.settings.getAll.queryOptions();
 	const show = (isStored: boolean) =>
 		qc.setQueryData(queryKey, (old) => old && { ...old, magic_link_enabled: String(isStored) });
 	/** What the server has now; null when that can't be read. A read of its own: one of all the
 	 * settings may have started before the change. */
-	const readStored = () =>
-		qc
+	const readStored = async () => {
+		const one = trpc.settings.get.queryOptions({ key: "magic_link_enabled" });
+		// A read still on its way may be older than the change, and a second one would join it.
+		await qc.cancelQueries({ queryKey: one.queryKey, exact: true });
+		return qc
 			.fetchQuery({
-				...trpc.settings.get.queryOptions({ key: "magic_link_enabled" }),
+				...one,
 				staleTime: 0,
 				gcTime: 0,
 				retry: false,
@@ -372,15 +377,19 @@ function SignInLinksRow({
 			})
 			.then((row) => row?.value === "true")
 			.catch(() => null);
+	};
 	const say = (isStored: boolean) => {
 		notify.dismiss(LINKS_TOAST);
 		notify.saved(`Email sign-in links are ${isStored ? "on" : "off"}`, { canPublish: false });
 	};
 	/** Try again, when nobody knows what is stored: asks, and changes nothing. */
 	const check = async () => {
-		const stored = await readStored();
-		// A press made meanwhile has its own answer.
+		// A change that is running gives its own answer, and needs its own read.
 		if (wanted.current !== null) return;
+		const mine = ++turn.current;
+		const stored = await readStored();
+		// So does a press made meanwhile, also one that is done by now: this read is older.
+		if (turn.current !== mine) return;
 		if (stored === null) {
 			notify.error(LINKS_UNKNOWN, { id: LINKS_TOAST, retry: () => void check() });
 			return;
@@ -390,6 +399,7 @@ function SignInLinksRow({
 	};
 
 	const change = async (next: boolean) => {
+		turn.current += 1;
 		setChosen(next);
 		const isRunning = wanted.current !== null;
 		wanted.current = next;

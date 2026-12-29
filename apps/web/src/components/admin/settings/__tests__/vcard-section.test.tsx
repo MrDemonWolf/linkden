@@ -580,6 +580,26 @@ describe("VCardSection", () => {
 		expect(field("Link 4 label").value).toBe("News");
 	});
 
+	it("asks when the links added in both places are more than a card holds", async () => {
+		const many = (count: number, name: string) =>
+			Array.from({ length: count }, (_, i) => ({
+				label: `${name} ${i}`,
+				url: `https://${name}${i}.example`,
+			}));
+		const saved = many(19, "old");
+		api.getConfig.mockResolvedValue(withLinks(saved));
+		renderSection();
+		fireEvent.click(await screen.findByRole("button", { name: "Add a link" }));
+		type(field("Link 20 label"), "News");
+		type(field("Link 20 address"), NEWS.url);
+		api.getConfig.mockResolvedValue(withLinks([...saved, BLOG]));
+		expect(await save()).toBe(false);
+		expect(form.changedElsewhere).toBe(true);
+		expect(api.updateConfig).not.toHaveBeenCalled();
+		expect(await save()).toBe(true);
+		expect(sentLinks()).toEqual([...saved, NEWS]);
+	});
+
 	it("keeps a link added elsewhere and an address typed while the save reads", async () => {
 		api.getConfig.mockResolvedValue(withLinks(LINKS));
 		renderSection();

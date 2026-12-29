@@ -302,17 +302,26 @@ describe("NightlyCopy", () => {
 		["failed", "couldn't finish. The next try was due yesterday at 9:00 PM."],
 		["missed", "nothing shows that it started. The next one was due yesterday at 9:00 PM."],
 		["gone", "has changed. The next one was due yesterday at 9:00 PM."],
+		[
+			"off",
+			"Nightly copies were off at the last check. If they still are, deploy LinkDen again to connect the storage.",
+		],
 	])("says only what the last check found once checks fail (%s)", async (state, words) => {
-		const lastCopy = state === "waiting" ? null : COPY;
+		const lastCopy = state === "waiting" || state === "off" ? null : COPY;
 		const missedAt = state === "missed" ? "2026-12-22T03:00:00Z" : null;
 		api.status.mockResolvedValueOnce({ ...BASE, state, lastCopy, missedAt });
 		show();
-		await waitFor(() => expect(text()).toContain("today at 9:00 PM"));
+		const now =
+			state === "off"
+				? "Nightly copies are off. Deploy LinkDen again to connect the storage."
+				: "today at 9:00 PM";
+		await waitFor(() => expect(text()).toContain(now));
 		api.status.mockRejectedValue(new Error("bucket"));
 		vi.setSystemTime(new Date("2026-12-23T18:00:00Z"));
 		act(() => focusManager.setFocused(false));
 		act(() => focusManager.setFocused(true));
 		await waitFor(() => expect(text()).toContain(words));
+		expect(text()).not.toContain(now);
 		if (!lastCopy) return;
 		expect(text()).toContain(
 			"Your last copy was still in Cloudflare at the last check. Its details are below.",

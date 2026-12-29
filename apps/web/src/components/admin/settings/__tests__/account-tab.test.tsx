@@ -519,6 +519,85 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			},
 		);
 
+		describe("after Try again, while its read is slow", () => {
+			/** On is stored, but its answer and the read after it were lost. Try again reads "on". */
+			const slowTryAgain = async () => {
+				const server = serve();
+				renderTab();
+				const toggle = await ready();
+				fireEvent.click(toggle);
+				api.get.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+				await server.answer("lost");
+				await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+				const options = toast.error.mock.calls[0]?.[1] as { action: { onClick: () => void } };
+				toast.error.mockClear();
+				let arrive = () => {};
+				api.get.mockImplementationOnce(
+					() =>
+						new Promise((resolve) => {
+							arrive = () => resolve({ key: "magic_link_enabled", value: "true" });
+						}),
+				);
+				const reads = api.get.mock.calls.length;
+				await act(async () => options.action.onClick());
+				await waitFor(() => expect(api.get).toHaveBeenCalledTimes(reads + 1));
+				const press = async (isOn: boolean, how: "ok" | "lost") => {
+					fireEvent.click(toggle);
+					await server.answer(how);
+					await waitFor(() =>
+						expect(said("success").at(-1)).toBe(`Email sign-in links are ${isOn ? "on" : "off"}`),
+					);
+				};
+				/** The slow read ends. Its answer is older than every press. */
+				const late = async () => {
+					await act(async () => {
+						arrive();
+						await new Promise((resolve) => setTimeout(resolve, 20));
+					});
+				};
+				return { server, toggle, press, late };
+			};
+
+			it("keeps what later presses stored", async () => {
+				const { server, toggle, press, late } = await slowTryAgain();
+				await press(true, "ok");
+				await press(false, "ok");
+				await late();
+				expect(server.isStored()).toBe(false);
+				expect(toggle).not.toBeChecked();
+				expect(said("success").at(-1)).toBe("Email sign-in links are off");
+				expect(toast.error).not.toHaveBeenCalled();
+			});
+
+			it("reads again for a press whose answer is lost", async () => {
+				const { server, toggle, press, late } = await slowTryAgain();
+				await press(true, "ok");
+				await press(false, "lost");
+				await late();
+				expect(server.isStored()).toBe(false);
+				expect(toggle).not.toBeChecked();
+				expect(toast.error).not.toHaveBeenCalled();
+			});
+		});
+
+		it("leaves the answer to the running change when Try again is pressed meanwhile", async () => {
+			const server = serve();
+			renderTab();
+			const toggle = await ready();
+			fireEvent.click(toggle);
+			api.get.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+			await server.answer("lost");
+			await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+			const options = toast.error.mock.calls[0]?.[1] as { action: { onClick: () => void } };
+			const reads = api.get.mock.calls.length;
+			fireEvent.click(toggle);
+			await act(async () => options.action.onClick());
+			expect(api.get).toHaveBeenCalledTimes(reads);
+			await server.answer("ok");
+			await waitFor(() => expect(said("success")).toEqual(["Email sign-in links are on"]));
+			expect(toggle).toBeChecked();
+		});
+
 		it("won't turn on without email, and says where to set it up", async () => {
 			api.getAll.mockResolvedValue({});
 			renderTab();

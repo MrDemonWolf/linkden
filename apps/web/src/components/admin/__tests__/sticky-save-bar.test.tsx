@@ -16,10 +16,30 @@ const FAILED = {
 };
 const CHANGED = "Also changed in another tab or on another device. Saving keeps what you see here.";
 const spoken = () => screen.getByRole("status").textContent;
+const words = () => screen.getByRole("status").firstElementChild;
 const surface = () => document.querySelector("[data-save-surface]");
 const save = () => screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
 
 describe("the save bar's states", () => {
+	it.each([
+		["bar", StickySaveBar],
+		["footer", SaveStatus],
+	])("puts the same words in the %s as a new element when their count goes up", (_, Surface) => {
+		const said = (announceCount: number) => (
+			<Surface {...base} announce="Signing key: Not a key." announceCount={announceCount} />
+		);
+		const { rerender } = render(said(1));
+		const region = screen.getByRole("status");
+		expect(spoken()).toBe("Signing key: Not a key.");
+		const first = words();
+		rerender(said(1));
+		expect(words()).toBe(first);
+		rerender(said(2));
+		expect(screen.getByRole("status")).toBe(region);
+		expect(spoken()).toBe("Signing key: Not a key.");
+		expect(words()).not.toBe(first);
+	});
+
 	it("keeps its status in the page while the bar is away", () => {
 		const { rerender } = render(<StickySaveBar {...base} isDirty={false} />);
 		const status = screen.getByRole("status");

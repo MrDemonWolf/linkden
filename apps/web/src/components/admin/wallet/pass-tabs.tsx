@@ -82,7 +82,7 @@ export function PassTabs({
 							key={value}
 							value={value}
 							// Large text on a small screen: a name wraps, so the whole tab fits beside the fade.
-							className="@max-[15rem]/pass-tabs:max-w-[calc(100cqi-24px)] @max-[15rem]/pass-tabs:flex-wrap @max-[15rem]/pass-tabs:px-1.5 @max-[15rem]/pass-tabs:whitespace-normal"
+							className="@max-[15rem]/pass-tabs:max-w-[calc(100cqi-24px)] @max-[15rem]/pass-tabs:flex-wrap @max-[15rem]/pass-tabs:px-[6px] @max-[15rem]/pass-tabs:whitespace-normal"
 						>
 							{hasErrors ? (
 								<CircleAlert className="size-4 text-destructive" aria-hidden="true" />

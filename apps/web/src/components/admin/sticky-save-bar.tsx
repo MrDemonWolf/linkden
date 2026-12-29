@@ -127,6 +127,8 @@ interface SaveProps {
 	changedElsewhere?: boolean;
 	/** The hook's `blurError`: read out, not shown. */
 	announce?: string | null;
+	/** Goes up when `announce` is a new event, so the same words are read out again. */
+	announceCount?: number;
 }
 
 interface SaveStatusProps extends SaveProps {
@@ -167,9 +169,12 @@ function useSpokenStatus({
 	saveError,
 	changedElsewhere = false,
 	announce,
+	announceCount = 0,
 	noticeText,
-}: Omit<SaveProps, "onSave" | "onDiscard"> & { isSlow: boolean; noticeText?: string }): string {
-	const [spoken, setSpoken] = useState("");
+}: Omit<SaveProps, "onSave" | "onDiscard"> & { isSlow: boolean; noticeText?: string }) {
+	/** `count` is the event, so its words are put in as a new element. */
+	const [spoken, setSpoken] = useState({ text: "", count: 0 });
+	const say = (text: string) => setSpoken(({ count }) => ({ text, count: count + 1 }));
 	const facts = {
 		isDirty,
 		isSlow,
@@ -182,6 +187,7 @@ function useSpokenStatus({
 			!isSaving &&
 			(saveError ? saveError.canRetry : errorCount === 0),
 		announce: announce ?? null,
+		announceCount,
 		noticeText: noticeText ?? null,
 	};
 	const [before, setBefore] = useState<typeof facts>({
@@ -191,6 +197,7 @@ function useSpokenStatus({
 		failure: null,
 		changedElsewhere: false,
 		announce: null,
+		announceCount: 0,
 		noticeText: null,
 	});
 	const keys = Object.keys(facts) as Array<keyof typeof facts>;
@@ -203,15 +210,17 @@ function useSpokenStatus({
 		setBefore(facts);
 		if (isNew("failure")) {
 			const text = facts.failure?.text ?? "";
-			setSpoken(facts.changedElsewhere ? `${text} ${CHANGED_ELSEWHERE}` : text);
-		} else if (isNew("announce")) setSpoken(facts.announce ?? "");
+			say(facts.changedElsewhere ? `${text} ${CHANGED_ELSEWHERE}` : text);
+		} else if (facts.announce && (isNew("announce") || isNew("announceCount"))) {
+			say(facts.announce);
+		}
 		// After `announce`: that is null after a Save, so both together mean a blur, which has no count.
-		else if (isNew("hasErrors")) setSpoken(countText(errorCount));
-		else if (isNew("isSlow")) setSpoken(STILL_SAVING);
-		else if (isNew("noticeText")) setSpoken(facts.noticeText ?? "");
-		else if (isNew("changedElsewhere")) setSpoken(CHANGED_ELSEWHERE);
-		else if (isNew("isDirty")) setSpoken("Unsaved changes");
-		else if (!isDirty && before.isDirty) setSpoken("");
+		else if (isNew("hasErrors")) say(countText(errorCount));
+		else if (isNew("isSlow")) say(STILL_SAVING);
+		else if (isNew("noticeText")) say(facts.noticeText ?? "");
+		else if (isNew("changedElsewhere")) say(CHANGED_ELSEWHERE);
+		else if (isNew("isDirty")) say("Unsaved changes");
+		else if (!isDirty && before.isDirty) say("");
 		else {
 			// Empty again, so the same words are read again the next time.
 			const gone = [
@@ -219,15 +228,17 @@ function useSpokenStatus({
 				!facts.noticeText && before.noticeText,
 			].filter(Boolean);
 			const isCountGone = before.hasErrors && !facts.hasErrors;
-			setSpoken((text) =>
-				gone.includes(text) || (isCountGone && COUNT_TEXT.test(text)) ? "" : text,
+			setSpoken((now) =>
+				gone.includes(now.text) || (isCountGone && COUNT_TEXT.test(now.text))
+					? { ...now, text: "" }
+					: now,
 			);
 		}
 	});
 
 	// A new save clears the last message, so the same failure twice is read twice.
 	useEffect(() => {
-		if (isSaving) setSpoken("");
+		if (isSaving) setSpoken((now) => ({ ...now, text: "" }));
 	}, [isSaving]);
 	return spoken;
 }
@@ -253,7 +264,7 @@ function SaveSurface({
 	notice,
 	saveDisabled,
 	scrollsText = false,
-}: Omit<SaveStatusProps, "announce"> & {
+}: Omit<SaveStatusProps, "announce" | "announceCount"> & {
 	isSlow: boolean;
 	saveDisabled?: boolean;
 	/** For a bar that sticks to the screen: a long message never pushes its buttons out of view. */
@@ -406,13 +417,19 @@ export function SignInLink({ variant = "link" }: { variant?: "default" | "link" 
  * The save text, buttons and status region without a frame: the block editor's
  * footer. Put `data-save-surface` on the footer that holds it.
  */
-export function SaveStatus({ announce, ...props }: SaveStatusProps) {
+export function SaveStatus({ announce, announceCount, ...props }: SaveStatusProps) {
 	const isSlow = useIsSlow(props.isSaving);
-	const spoken = useSpokenStatus({ ...props, announce, isSlow, noticeText: props.notice?.text });
+	const spoken = useSpokenStatus({
+		...props,
+		announce,
+		announceCount,
+		isSlow,
+		noticeText: props.notice?.text,
+	});
 	return (
 		<>
 			<span role="status" className="sr-only">
-				{spoken}
+				<span key={spoken.count}>{spoken.text}</span>
 			</span>
 			<SaveSurface {...props} isSlow={isSlow} />
 		</>
@@ -426,6 +443,7 @@ export function SaveStatus({ announce, ...props }: SaveStatusProps) {
  */
 export function StickySaveBar({
 	announce,
+	announceCount,
 	message,
 	hasErrors = false,
 	...props
@@ -442,6 +460,7 @@ export function StickySaveBar({
 	const spoken = useSpokenStatus({
 		...props,
 		announce,
+		announceCount,
 		isSlow,
 		noticeText: isDirty ? oldText : undefined,
 	});
@@ -478,7 +497,7 @@ export function StickySaveBar({
 	return (
 		<>
 			<span role="status" className="sr-only">
-				{spoken}
+				<span key={spoken.count}>{spoken.text}</span>
 			</span>
 			{isShown && (
 				<StickyFrame bar={bar} isInFlow={isInFlow}>

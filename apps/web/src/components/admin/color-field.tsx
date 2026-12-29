@@ -114,7 +114,7 @@ export function ColorField({
 	};
 
 	return (
-		<div className="flex min-w-0 flex-col gap-1.5">
+		<div className="@container/color-field flex min-w-0 flex-col gap-1.5">
 			<FormField
 				id={id}
 				label={label}
@@ -123,7 +123,8 @@ export function ColorField({
 				onBlur={onBlur}
 			>
 				{(control) => (
-					<InputGroup>
+					// Large text on a small screen: the value goes under the swatch and Reset.
+					<InputGroup className="@max-[12rem]/color-field:h-auto @max-[12rem]/color-field:flex-wrap @max-[12rem]/color-field:justify-between">
 						{/* Not in an InputGroupAddon: a click there would focus the text field. */}
 						<input
 							type="color"
@@ -152,7 +153,7 @@ export function ColorField({
 							autoCapitalize="none"
 							autoCorrect="off"
 							spellCheck={false}
-							className="px-2 font-mono placeholder:font-sans"
+							className="px-2 font-mono placeholder:font-sans @max-[12rem]/color-field:order-last @max-[12rem]/color-field:h-(--control-height) @max-[12rem]/color-field:basis-full"
 						/>
 						{value !== "" && (
 							<InputGroupButton
