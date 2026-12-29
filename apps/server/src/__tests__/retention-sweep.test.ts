@@ -270,7 +270,8 @@ describe("runScheduledMaintenance and the nightly copy", () => {
 		);
 	}
 	const expectNoRowValue = (lines: string[]) =>
-		expect(lines.filter((line) => /private|secret-/i.test(line))).toEqual([]);
+		// The row's values, not the word alone: a stack names the checkout's path, which on a Mac can be under /private.
+		expect(lines.filter((line) => /Ada Private|private\.example|secret-/i.test(line))).toEqual([]);
 
 	it("copies after the prune", async () => {
 		await addAccountWithSessions();
