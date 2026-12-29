@@ -148,6 +148,9 @@ const UNREADABLE = "Couldn't open this image. Choose Cancel and try another one.
 const CHECKERBOARD =
 	"bg-card bg-[conic-gradient(var(--muted)_25%,transparent_0_50%,var(--muted)_0_75%,transparent_0)] bg-size-[16px_16px]";
 
+/** Files that can move. The cropper plays them, and a crop holds only the first frame. */
+const CAN_MOVE = /\.(gif|webp)$/i;
+
 /** Keeps the crop frame inside a picture side of `media` pixels: the same limit a drag has. */
 export function clampMove(position: number, media: number, frame: number): number {
 	const limit = Math.max(0, (media - frame) / 2);
@@ -194,6 +197,8 @@ export function ImageCropDialog({
 	/** The source whose first crop area has arrived. */
 	const [readySource, setReadySource] = useState<string | null>(null);
 	const isReady = source !== null && readySource === source;
+	/** There is a picture to move, turn, zoom and use. */
+	const isUsable = isReady && !isTooBig;
 	/** Width over height as loaded, for the purposes that keep the picture's own shape. */
 	const [ownAspect, setOwnAspect] = useState<number | undefined>(undefined);
 	const stageRef = useRef<HTMLDivElement>(null);
@@ -261,7 +266,7 @@ export function ImageCropDialog({
 	// No window-level Enter shortcut: Enter on the rotate, Cancel or close
 	// button must do what that button says, not export the crop.
 	const handleConfirm = useCallback(async () => {
-		if (!source || !isReady || !areaRef.current || exportRef.current) return;
+		if (!source || !isUsable || !areaRef.current || exportRef.current) return;
 		const request = new AbortController();
 		exportRef.current = request;
 		setExporting(true);
@@ -283,7 +288,7 @@ export function ImageCropDialog({
 				setExporting(false);
 			}
 		}
-	}, [source, isReady, rotation, preset, fileName, onConfirm]);
+	}, [source, isUsable, rotation, preset, fileName, onConfirm]);
 
 	const zoomId = useId();
 	const positionId = useId();
@@ -304,11 +309,13 @@ export function ImageCropDialog({
 					<DialogTitle>Adjust image</DialogTitle>
 					<DialogDescription>
 						Drag the picture or use the arrows to move it. Use the slider to zoom.
+						{CAN_MOVE.test(fileName ?? "") &&
+							" If the picture is animated, only its first frame is saved."}
 					</DialogDescription>
 				</DialogHeader>
 
 				<p id={positionId} hidden>
-					{positionText(crop)}
+					{isUsable && positionText(crop)}
 				</p>
 				{/* `application`: the arrow keys belong to the picture, also in a screen reader. */}
 				<div
@@ -320,7 +327,7 @@ export function ImageCropDialog({
 					tabIndex={0}
 					onKeyDown={(event) => {
 						const step = MOVES.find(({ key }) => key === event.key);
-						if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+						if (!isUsable || !step || event.altKey || event.ctrlKey || event.metaKey) return;
 						event.preventDefault();
 						move(step);
 					}}
@@ -384,6 +391,7 @@ export function ImageCropDialog({
 								variant="outline"
 								size="icon"
 								aria-label={step.label}
+								disabled={!isUsable}
 								onClick={() => move(step)}
 							>
 								<step.icon aria-hidden="true" />
@@ -394,6 +402,7 @@ export function ImageCropDialog({
 							size="icon"
 							className="ms-2"
 							aria-label="Turn the picture 90 degrees"
+							disabled={!isUsable}
 							onClick={turn}
 						>
 							<RotateCw aria-hidden="true" />
@@ -414,9 +423,10 @@ export function ImageCropDialog({
 							max={4}
 							step={0.1}
 							value={zoom}
+							disabled={!isUsable}
 							onChange={(event) => setZoom(Number(event.target.value))}
 							aria-valuetext={zoomText(zoom)}
-							className="h-6 min-w-0 flex-1 basis-32 cursor-pointer rounded-sm accent-primary focus-ring pointer-coarse:h-11"
+							className="h-6 min-w-0 flex-1 basis-32 cursor-pointer rounded-sm accent-primary focus-ring disabled:cursor-default disabled:opacity-50 pointer-coarse:h-11"
 						/>
 					</div>
 					<p role="status" className="sr-only">
@@ -428,18 +438,21 @@ export function ImageCropDialog({
 					</p>
 				</div>
 
-				{error && (
-					<Alert variant="destructive" role="alert">
-						<AlertDescription>{error}</AlertDescription>
-					</Alert>
-				)}
+				{/* In the page before its text, so a screen reader hears it arrive. */}
+				<div role="alert" className={error ? undefined : "sr-only absolute"}>
+					{error && (
+						<Alert variant="destructive">
+							<AlertDescription>{error}</AlertDescription>
+						</Alert>
+					)}
+				</div>
 
 				<DialogFooter>
 					<DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
 					<Button
 						loading={exporting}
 						loadingText="Cropping…"
-						disabled={!isReady || isTooBig}
+						disabled={!isUsable}
 						onClick={handleConfirm}
 					>
 						Use this crop

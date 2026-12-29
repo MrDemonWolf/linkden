@@ -50,6 +50,10 @@ it("has three cards, and opens the preview on Sharing", async () => {
 	for (const name of ["Share image type", "Template"]) {
 		expect(screen.getByRole("radiogroup", { name })).toBeTruthy();
 	}
+	// In rem, so large text gets fewer columns.
+	expect(screen.getByRole("radiogroup", { name: "Template" }).classList).toContain(
+		"@min-[35rem]/choices:grid-cols-3",
+	);
 	expect(preview.current?.altView?.label).toBe("Sharing");
 	expect(preview.current?.altDefault).toBe(true);
 	expect(screen.queryByText("When shared")).toBeNull();

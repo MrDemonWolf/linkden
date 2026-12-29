@@ -173,7 +173,8 @@ export default function DesignBrandingPage() {
 	const isBarBusy = useRef(false);
 	const card = useVCardForm({ root, onEdit: endUndo, isBarBusy });
 	const settingsQuery = useQuery(trpc.settings.getAll.queryOptions());
-	const stored = settingsQuery.data ? parse(settingsQuery.data) : null;
+	/** `form.saved`, for the checks that the form itself asks for. */
+	const [stored, setStored] = useState<BrandingForm | null>(null);
 	const form = useSettingsForm<BrandingForm>({
 		parse,
 		serialize,
@@ -182,6 +183,8 @@ export default function DesignBrandingPage() {
 		heldBack: (next) => heldLegalFields(next, stored),
 		root,
 	});
+	// Before anything is drawn, so the errors are never those of older saved values.
+	if (form.saved !== stored) setStored(form.saved);
 	const effect = useSaveEffect();
 	const pageQuery = useQuery(trpc.public.getPage.queryOptions());
 	const { state: f, setState, touch, visibleErrors: errors } = form;

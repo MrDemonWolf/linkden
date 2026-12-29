@@ -3,13 +3,14 @@
 import { UPLOADED_IMAGE_PATH } from "@linkden/validators/upload-path";
 import { MAX_UPLOAD_BYTES } from "@linkden/validators/uploads";
 import { Crop, Image as ImageIcon, Upload, X } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { CROP_PRESETS, type ImagePurpose } from "@/lib/image-crop-presets";
 import { safeImageSrc } from "@/lib/safe-url";
 import { cn } from "@/lib/utils";
+import { DiscardCount } from "./appearance/discard-count";
 import { ImageCropDialog } from "./image-crop-dialog";
 
 /** Pixel size of an uploaded image; undefined when the browser can't decode it. */
@@ -125,14 +126,17 @@ export function ImageUploadField({
 
 	useEffect(() => {
 		return () => {
-			requestRef.current?.abort();
 			if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
 			if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
 		};
 	}, []);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: a new value, or leaving, makes the picture being read an old one
-	useEffect(() => () => readRef.current?.abort(), [value]);
+	const discards = useContext(DiscardCount);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a Discard, or leaving, ends the upload under way
+	useEffect(() => () => requestRef.current?.abort(), [discards]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new value, a Discard, or leaving, makes the picture being read an old one
+	useEffect(() => () => readRef.current?.abort(), [value, discards]);
 
 	// The local preview only bridges an upload until its URL arrives as `value`.
 	// If the parent moves `value` elsewhere (Discard, Remove, a reset), show that.
@@ -189,7 +193,7 @@ export function ImageUploadField({
 					throw new Error("Unexpected answer");
 				}
 				const size = await imageSize(file);
-				// Cancel was pressed while the answer was on its way.
+				// Cancel or Discard was pressed while the answer was on its way.
 				if (request.signal.aborted) throw new Error("Canceled");
 				lastUploadedRef.current = fullUrl;
 				onUploadComplete(fullUrl, size);

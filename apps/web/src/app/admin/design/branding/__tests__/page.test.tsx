@@ -695,6 +695,36 @@ it("refuses a new address with a login in it at its field, and leaves a saved on
 	await waitFor(() => expect(sent("settings")).toEqual([{ branding_text: "Made by me" }]));
 });
 
+it("refuses a login address that was replaced by a save, before the settings load again", async () => {
+	const login = "https://ada:secret@example.com/p";
+	const text = "Take out the part before the @ in this link.";
+	server.settings = { branding_pp_url: login, consent_privacy_url: login, branding_link: login };
+	const { client } = await open();
+	// The refresh after the save never comes.
+	const refresh = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+	const labels = ["Footer link", "Link to your privacy policy", "Privacy policy link"];
+	for (const label of labels) type(field(label), "https://example.com/new");
+	pressSave();
+	await waitFor(() => expect(sent("settings")).toHaveLength(1));
+	await settle();
+	for (const label of labels) {
+		type(field(label), login);
+		expect(field(label).getAttribute("aria-invalid"), label).toBe("true");
+	}
+	expect(screen.getAllByText(text)).toHaveLength(3);
+	pressSave();
+	await waitFor(() => expect(document.activeElement).toBe(field("Footer link")));
+	await settle();
+	expect(sent("settings")).toHaveLength(1);
+
+	// With the footer off, what goes out of sight is the wrong address and not the saved one.
+	fireEvent.click(screen.getByRole("switch", { name: "Show footer" }));
+	expect(document.getElementById("branding-footer-held")?.textContent).toBe(
+		"The footer link isn't saved, because it can't be used as a link. Turn the footer on to fix this.",
+	);
+	refresh.mockRestore();
+});
+
 it("a text of 20,001 characters blocks Save and takes focus", async () => {
 	await open();
 	choose("Privacy policy", "Your own text");

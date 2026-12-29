@@ -277,7 +277,7 @@ export function SeoSection({
 									{...control}
 									value={seoOgTemplate}
 									onValueChange={onSeoOgTemplateChange}
-									className="@min-[560px]/choices:grid-cols-3"
+									className="@min-[35rem]/choices:grid-cols-3"
 								>
 									{OG_TEMPLATES.map(({ id, name }) => (
 										<ChoiceTile

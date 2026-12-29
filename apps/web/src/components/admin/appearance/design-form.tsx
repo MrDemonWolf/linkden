@@ -4,6 +4,7 @@ import { type ComponentProps, type ReactNode, type RefObject, useState } from "r
 import { LoadError } from "@/components/admin/load-error";
 import { LoadingRegion, SettingsSkeleton } from "@/components/admin/skeleton-rows";
 import { StickySaveBar } from "@/components/admin/sticky-save-bar";
+import { DiscardCount } from "./discard-count";
 
 /** What a Design page shows until its settings are there. */
 export function DesignLoading({
@@ -49,6 +50,11 @@ export function DesignForm({
 	bar: ComponentProps<typeof StickySaveBar>;
 	children: ReactNode;
 }) {
+	const [discards, setDiscards] = useState(0);
+	const handleDiscard = () => {
+		setDiscards((count) => count + 1);
+		bar.onDiscard();
+	};
 	return (
 		<form
 			ref={root}
@@ -59,12 +65,12 @@ export function DesignForm({
 				void bar.onSave();
 			}}
 		>
-			{children}
+			<DiscardCount value={discards}>{children}</DiscardCount>
 			{/* Lets Enter in a field save, as the button in the bar does. */}
 			<button type="submit" hidden tabIndex={-1}>
 				Save changes
 			</button>
-			<StickySaveBar {...bar} />
+			<StickySaveBar {...bar} onDiscard={handleDiscard} />
 		</form>
 	);
 }

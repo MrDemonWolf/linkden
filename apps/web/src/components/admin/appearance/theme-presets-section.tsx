@@ -10,12 +10,15 @@ import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
 
 type Vars = (typeof themePresets)[number]["cssVars"]["light"];
 
-/** Half of a tile: a card with an accent bar and a filled button, in the theme's own colours. */
+/**
+ * Half of a tile: a card with an accent bar and a filled button, in the theme's own colours.
+ * The padding is in px, so large text leaves the samples their width.
+ */
 function Half({ vars }: { vars: Vars }) {
 	return (
-		<span className="flex min-w-0 flex-1 p-2">
+		<span className="flex min-w-0 flex-1 p-[8px]">
 			<span
-				className="flex min-w-0 flex-1 flex-col justify-between rounded-sm border p-1.5"
+				className="flex min-w-0 flex-1 flex-col justify-between rounded-sm border p-[6px]"
 				style={{ backgroundColor: vars["--ld-card"], borderColor: vars["--ld-border"] }}
 			>
 				<span className="h-2 w-1/2 rounded-full" style={{ backgroundColor: vars["--ld-accent"] }} />

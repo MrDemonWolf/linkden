@@ -98,7 +98,7 @@ export function BannerSection({
 										{...control}
 										value={bannerPreset}
 										onValueChange={onBannerPresetChange}
-										className="@min-[360px]/choices:grid-cols-3 @min-[620px]/choices:grid-cols-5"
+										className="@min-[22.5rem]/choices:grid-cols-3 @min-[38.75rem]/choices:grid-cols-5"
 									>
 										{patterns[mode].presets.map((preset) => (
 											<ChoiceTile

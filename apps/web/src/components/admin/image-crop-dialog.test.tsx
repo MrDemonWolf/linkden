@@ -131,6 +131,27 @@ describe("crop dialog", () => {
 		expect(onConfirm).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["wolf.GIF", true],
+		["wolf.webp", true],
+		["wolf.png", false],
+		[undefined, false],
+	])("says that a crop holds one frame when the file can be animated (%s)", (fileName, isSaid) => {
+		render(
+			<ImageCropDialog
+				open
+				source="blob:picture"
+				fileName={fileName}
+				preset={CROP_PRESETS.banner}
+				onCancel={vi.fn()}
+				onConfirm={vi.fn()}
+			/>,
+		);
+		const how = "Drag the picture or use the arrows to move it. Use the slider to zoom.";
+		const still = " If the picture is animated, only its first frame is saved.";
+		expect(screen.getByRole("dialog", { description: isSaid ? how + still : how })).toBeTruthy();
+	});
+
 	it("says where the picture is, when it can't move further, and every turn", () => {
 		open();
 		const status = () => screen.getByRole("status").textContent;
@@ -184,7 +205,7 @@ describe("crop dialog", () => {
 
 		// It loads, but has no size, as an SVG with width="0" does.
 		open();
-		expect(screen.queryByRole("alert")).toBeNull();
+		expect(screen.getByRole("alert").textContent).toBe("");
 		act(() => {
 			cropper.onCropAreaChange?.(area, empty);
 			cropper.onMediaLoaded?.({ width: 0, height: 0, naturalWidth: 0, naturalHeight: 0 });
@@ -200,6 +221,55 @@ describe("crop dialog", () => {
 		act(() => cropper.onCropAreaChange?.(area, area));
 		expect(useCrop().disabled).toBe(false);
 		expect(screen.getByRole("status").textContent).toBe("");
+	});
+
+	it("moves, turns and zooms nothing while there is no picture, and says only that", () => {
+		const names = [
+			"Move picture up",
+			"Move picture down",
+			"Move picture left",
+			"Move picture right",
+			"Turn the picture 90 degrees",
+		];
+		const expectOff = (isOff: boolean) => {
+			for (const name of names) {
+				expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled, name).toBe(isOff);
+			}
+			expect(screen.getByRole<HTMLInputElement>("slider", { name: "Zoom" }).disabled).toBe(isOff);
+			expect(useCrop().disabled).toBe(isOff);
+			const cancel = screen.getByRole<HTMLButtonElement>("button", { name: "Cancel" });
+			expect(cancel.disabled).toBe(false);
+		};
+		isStuck = true;
+		open();
+		const region = screen.getByRole("alert");
+		const picture = screen.getByRole("application", { name: "Picture position" });
+		const where = () =>
+			document.getElementById(picture.getAttribute("aria-describedby") ?? "")?.textContent;
+		expect(region.textContent).toBe("");
+		expectOff(true);
+		act(() => cropper.mediaProps?.onError?.({} as never));
+		// The same region as before the message.
+		expect(screen.getByRole("alert")).toBe(region);
+		expect(region.textContent).toBe("Couldn't open this image. Choose Cancel and try another one.");
+		expectOff(true);
+		press("Turn the picture 90 degrees");
+		// Not taken from the dialog either, so it can scroll.
+		expect(fireEvent.keyDown(picture, { key: "ArrowRight" })).toBe(true);
+		expect(cropper.crop).toEqual({ x: 0, y: 0 });
+		expect(screen.getByRole("status").textContent).toBe("");
+		expect(where()).toBe("");
+		cleanup();
+
+		isStuck = false;
+		natural = { naturalWidth: 20_000, naturalHeight: 20_000 };
+		open();
+		expectOff(true);
+		cleanup();
+
+		natural = { naturalWidth: 800, naturalHeight: 400 };
+		open();
+		expectOff(false);
 	});
 
 	it.each([

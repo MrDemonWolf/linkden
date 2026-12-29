@@ -71,6 +71,16 @@ it("has six cards in order", async () => {
 	}
 });
 
+it("keeps room for the color samples on a theme tile when the text is large", async () => {
+	await open();
+	const halves = theme("Classic").querySelector("[aria-hidden=true]")?.firstElementChild?.children;
+	expect(halves).toHaveLength(2);
+	for (const half of halves ?? []) {
+		expect(half.classList).toContain("p-[8px]");
+		expect(half.firstElementChild?.classList).toContain("p-[6px]");
+	}
+});
+
 const describedBy = (field: HTMLElement) =>
 	(field.getAttribute("aria-describedby") ?? "")
 		.split(" ")

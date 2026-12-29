@@ -93,6 +93,13 @@ describe("the Banner page", () => {
 		resetServer({ banner_enabled: "true", banner_preset: "midnight" });
 		renderDesignPage(<DesignBannerPage />);
 		await screen.findByRole("radiogroup", { name: "Pattern" });
+		// In rem: with large text there are fewer columns, so a name never breaks inside a word.
+		expect([...screen.getByRole("radiogroup", { name: "Pattern" }).classList]).toEqual(
+			expect.arrayContaining([
+				"@min-[22.5rem]/choices:grid-cols-3",
+				"@min-[38.75rem]/choices:grid-cols-5",
+			]),
+		);
 		const halves = (name: string) => {
 			const media = screen.getByRole("radio", { name }).querySelector("[aria-hidden=true]");
 			return [...(media?.firstElementChild?.children ?? [])].map(

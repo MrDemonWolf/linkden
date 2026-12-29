@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DesignForm } from "@/components/admin/appearance/design-form";
 import { reportSignedOut } from "@/hooks/use-admin-session";
 import { unsavedEditSnapshot, useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { ImageUploadField } from "./image-upload-field";
@@ -414,6 +415,110 @@ describe("ImageUploadField", () => {
 		third.unmount();
 		await arrive();
 		expect(URL.createObjectURL).toHaveBeenCalledTimes(made);
+	});
+
+	it("ends an upload under way when the form is discarded, also when the answer is there", async () => {
+		const answers: Array<(response: Response) => void> = [];
+		const signals: Array<AbortSignal | null | undefined> = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((_url: string, { signal }: RequestInit) => {
+				signals.push(signal);
+				// The worst case: the answer is on its way already, so ending the request does not stop it.
+				return new Promise<Response>((resolve) => answers.push(resolve));
+			}),
+		);
+		const saves = vi.fn();
+		function Page({ saved }: { saved: string }) {
+			const [form, setForm] = useState({ name: "", photo: saved });
+			const isDirty = form.name !== "" || form.photo !== saved;
+			return (
+				<DesignForm
+					root={{ current: null }}
+					bar={{
+						isDirty,
+						isSaving: false,
+						onSave: () => saves(form),
+						onDiscard: () => setForm({ name: "", photo: saved }),
+					}}
+				>
+					<input
+						aria-label="Name"
+						value={form.name}
+						onChange={({ target }) => setForm((now) => ({ ...now, name: target.value }))}
+					/>
+					<ImageUploadField
+						label="Avatar"
+						purpose="avatar"
+						value={form.photo}
+						onUploadComplete={(photo) => setForm((now) => ({ ...now, photo }))}
+					/>
+				</DesignForm>
+			);
+		}
+		for (const saved of ["", SAVED]) {
+			const index = answers.length;
+			const { unmount } = render(<Page saved={saved} />);
+			const name = (value: string) =>
+				fireEvent.change(screen.getByLabelText("Name"), { target: { value } });
+			name("Wolf");
+			fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
+			fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
+			await screen.findByRole("button", { name: "Uploading…" });
+			fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+			await act(async () => {
+				answers[index]?.(
+					new Response(JSON.stringify({ publicUrl: "/api/images/avatar/late.webp" })),
+				);
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			});
+			expect(screen.queryByText("Image uploaded")).toBeNull();
+			expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+			expect(
+				screen.getByRole("button", { name: `${saved ? "Replace" : "Upload"} Avatar` }),
+			).toBeTruthy();
+			expect(screen.queryByRole("img")?.getAttribute("src") ?? "").toBe(saved);
+			expect(unsavedEditSnapshot().dirty).toBe(false);
+			expect(signals[index]?.aborted).toBe(true);
+			name("Later");
+			fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+			expect(saves).toHaveBeenLastCalledWith({ name: "Later", photo: saved });
+			unmount();
+		}
+	});
+
+	it("drops a picture being read for Crop when the form is discarded", async () => {
+		let answer: (response: Response) => void = () => {};
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(
+				() =>
+					new Promise<Response>((resolve) => {
+						answer = resolve;
+					}),
+			),
+		);
+		render(
+			<DesignForm
+				root={{ current: null }}
+				bar={{ isDirty: true, isSaving: false, onSave: vi.fn(), onDiscard: vi.fn() }}
+			>
+				<ImageUploadField
+					label="Avatar"
+					purpose="avatar"
+					value={SAVED}
+					onUploadComplete={vi.fn()}
+				/>
+			</DesignForm>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Crop Avatar" }));
+		fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+		await act(async () => {
+			answer(new Response("picture"));
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		});
+		expect(screen.queryByRole("button", { name: "confirm crop" })).toBeNull();
+		expect(screen.getByRole("button", { name: "Crop Avatar" })).toBeTruthy();
 	});
 
 	it("drops the local preview when the parent discards the upload", async () => {
