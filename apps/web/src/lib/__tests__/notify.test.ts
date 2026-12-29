@@ -142,6 +142,18 @@ describe("stopping the countdown", () => {
 		expect(shown()).toEqual([]);
 		spy.mockRestore();
 	});
+
+	it("stops without an error when the document is gone, as at the end of a test file", () => {
+		notify.success("Saved");
+		const page = globalThis.document;
+		vi.stubGlobal("document", undefined);
+		try {
+			expect(() => pass(1_000)).not.toThrow();
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.stubGlobal("document", page);
+		}
+	});
 });
 
 describe("notify.saved", () => {

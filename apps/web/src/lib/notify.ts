@@ -20,6 +20,13 @@ const countdowns = new Map<ToastId, { left: number; since: number; held: boolean
 let ticker: ReturnType<typeof setInterval> | null = null;
 
 function tick() {
+	// A test's document is torn down while this interval still runs.
+	if (typeof document === "undefined") {
+		countdowns.clear();
+		if (ticker !== null) clearInterval(ticker);
+		ticker = null;
+		return;
+	}
 	const now = Date.now();
 	const held =
 		document.hidden ||
