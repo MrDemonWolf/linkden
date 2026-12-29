@@ -482,7 +482,14 @@ export const updateBlockSchema = blockFieldsSchema
 export const MAX_BLOCKS = 500;
 
 export const reorderBlocksSchema = z
-	.array(z.object({ id: z.string().min(1).max(64), position: z.number().int().min(0) }))
+	.array(
+		z.object({
+			id: z.string().min(1).max(64),
+			position: z.number().int().min(0),
+			/** Where the sender saw the block. The server moves nothing when it stands elsewhere. */
+			from: z.number().int().min(0).optional(),
+		}),
+	)
 	.max(MAX_BLOCKS)
 	// A partial list is fine (the editor sends only the rows that moved).
 	.refine(

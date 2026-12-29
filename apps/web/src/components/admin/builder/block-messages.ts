@@ -126,8 +126,22 @@ export function addResultText({
 
 export const addedText = (type: string) => `${blockTypeLabel(type)} added as a draft`;
 
+/** Why the order can't be changed now, and what to do about it. Null when it can. */
+export function orderNote(hasChip: boolean, isFinding: boolean): string | null {
+	if (isFinding) {
+		return hasChip
+			? "Clear the search and select All to change the order."
+			: "Clear the search to change the order.";
+	}
+	return hasChip ? "Show all blocks to change the order." : null;
+}
+
 export const movedText = (block: Block, position: number, total: number) =>
 	`${asSubject(block)} moved to position ${position} of ${total}.`;
+
+/** Where a block stands after its move was stored and a later move failed. */
+export const placeText = (block: Block, position: number, total: number) =>
+	`${asSubject(block)} is at position ${position} of ${total}.`;
 
 /** A move of a block that was deleted meanwhile, somewhere else or here. */
 export const goneText = (block: Block) => `${asSubject(block)} is no longer in the list.`;

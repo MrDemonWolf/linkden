@@ -256,6 +256,11 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 					"Set up email to change your address",
 				),
 			);
+			// On touch the link's area must not lie over the address above it.
+			const reason = screen
+				.getByRole("button", { name: "Change email" })
+				.getAttribute("aria-describedby");
+			expect(document.getElementById(reason ?? "")).toHaveClass("pointer-coarse:pt-3");
 		});
 	});
 
@@ -604,6 +609,16 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			const toggle = await links();
 			await waitFor(() => expect(toggle).toHaveAccessibleDescription("Set up email to use this"));
 			expect(toggle).toHaveAttribute("data-disabled");
+		});
+
+		it("keeps the setup link clear of the switch's label", async () => {
+			api.getAll.mockResolvedValue({});
+			renderTab();
+			const toggle = await links();
+			await waitFor(() => expect(toggle).toHaveAccessibleDescription("Set up email to use this"));
+			const hint = document.getElementById(toggle.getAttribute("aria-describedby") ?? "");
+			const link = hint?.querySelector("a");
+			expect(link?.closest("span.block")).toHaveClass("pointer-coarse:pt-2");
 		});
 
 		it.each([

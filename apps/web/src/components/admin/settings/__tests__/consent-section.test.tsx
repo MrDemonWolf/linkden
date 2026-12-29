@@ -42,6 +42,17 @@ describe("ConsentSection", () => {
 		expect(options.onPrivacyUrlChange).not.toHaveBeenCalled();
 	});
 
+	it("says that Essential is always on", () => {
+		render(<ConsentSection {...props()} />);
+		const essential = screen.getByRole("switch", { name: "Essential" });
+		expect(essential.hasAttribute("disabled") || essential.hasAttribute("data-disabled")).toBe(
+			true,
+		);
+		expect(
+			document.getElementById(essential.getAttribute("aria-describedby") ?? "")?.textContent,
+		).toBe("Always on. Remembers the choice a visitor makes here.");
+	});
+
 	it("explains that turning the banner off allows embeds without a prompt", () => {
 		const options = { ...props(), enabled: false };
 		render(<ConsentSection {...options} />);

@@ -16,6 +16,9 @@ import type { FormState } from "./inbox-empty";
 import { failureText } from "./message";
 
 const TOAST_ID = "accept-messages";
+const UNKNOWN = "Couldn't check whether messages are on.";
+/** Sonner removes a pressed toast 200ms after the press. */
+const TOAST_LEAVES_MS = 250;
 
 const LINK =
 	"rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75";
@@ -61,13 +64,17 @@ export function useAcceptMessages(
 	const qc = useQueryClient();
 	const saveEffect = useSaveEffect();
 	const { mode, canPublish } = saveEffect;
-	// One after the other, so the last press is also the last one saved.
+	// One after the other, also after leaving the page and coming back: the last press is the last one saved.
 	const { mutateAsync } = useMutation({
 		...trpc.settings.update.mutationOptions(),
 		scope: { id: "contact_form_enabled" },
 	});
-	const [wanted, setWanted] = useState<boolean | null>(null);
-	const newest = useRef(0);
+	/** What the person just chose, until the server has answered. */
+	const [chosen, setChosen] = useState<boolean | null>(null);
+	/** The newest choice while a request runs. A second press waits for its turn, so the last one wins. */
+	const wanted = useRef<boolean | null>(null);
+	/** Goes up with every press, on the switch or on Try again: only the newest may answer. */
+	const turn = useRef(0);
 
 	const confirm = (isOn: boolean) => {
 		notify.dismiss(TOAST_ID);
@@ -84,32 +91,89 @@ export function useAcceptMessages(
 			});
 	};
 
+	const show = (isStored: boolean) =>
+		qc.setQueryData(
+			trpc.settings.getAll.queryKey(),
+			(old) => old && { ...old, contact_form_enabled: String(isStored) },
+		);
+	/** What the server has now; null when that can't be read. */
+	const readStored = async () => {
+		const one = trpc.settings.get.queryOptions({ key: "contact_form_enabled" });
+		// A read still on its way may be older than the change, and a second one would join it.
+		await qc.cancelQueries({ queryKey: one.queryKey, exact: true });
+		return qc
+			.fetchQuery({
+				...one,
+				staleTime: 0,
+				gcTime: 0,
+				retry: false,
+				meta: { skipErrorToast: true },
+			})
+			.then((row) => row?.value === "true")
+			.catch(() => null);
+	};
+	/** Try again, when nobody knows what is stored: asks, and changes nothing. */
+	const check = async () => {
+		// A change that is running gives its own answer, and needs its own read.
+		if (wanted.current !== null) return;
+		const mine = ++turn.current;
+		// The pressed toast fades out, and would take a new one with the same id along.
+		const isGone = new Promise((done) => setTimeout(done, TOAST_LEAVES_MS));
+		const [stored] = await Promise.all([readStored(), isGone]);
+		// So does a press made meanwhile, also one that is done by now: this read is older.
+		if (turn.current !== mine) return;
+		if (stored === null) {
+			notify.error(UNKNOWN, { id: TOAST_ID, retry: () => void check() });
+			return;
+		}
+		show(stored);
+		confirm(stored);
+	};
+
 	const change = async (isOn: boolean) => {
-		newest.current += 1;
-		const press = newest.current;
-		setWanted(isOn);
+		turn.current += 1;
+		setChosen(isOn);
+		const isRunning = wanted.current !== null;
+		wanted.current = isOn;
+		if (isRunning) return;
+		let sent = isOn;
 		try {
-			await mutateAsync({ key: "contact_form_enabled", value: String(isOn) });
-			qc.setQueryData(
-				trpc.settings.getAll.queryKey(),
-				(old) => old && { ...old, contact_form_enabled: String(isOn) },
-			);
-			if (press === newest.current) confirm(isOn);
-		} catch (error) {
-			if (press === newest.current) {
-				const sentence = `Couldn't turn messages ${isOn ? "on" : "off"}. Try again.`;
-				notify.error(failureText(error, sentence), { id: TOAST_ID });
-			}
+			do {
+				sent = wanted.current ?? sent;
+				try {
+					await mutateAsync({ key: "contact_form_enabled", value: String(sent) });
+					show(sent);
+				} catch (error) {
+					// A newer choice is sent whatever became of this one: it may have arrived, with
+					// only its answer lost. With no newer one, a read tells.
+					if (wanted.current !== sent) continue;
+					const stored = await readStored();
+					if (wanted.current !== sent) continue;
+					if (stored === null) {
+						notify.error(failureText(error, UNKNOWN), {
+							id: TOAST_ID,
+							retry: () => void check(),
+						});
+						return;
+					}
+					show(stored);
+					if (stored !== sent) {
+						const sentence = `Couldn't turn messages ${sent ? "on" : "off"}. Try again.`;
+						notify.error(failureText(error, sentence), { id: TOAST_ID });
+						return;
+					}
+				}
+			} while (wanted.current !== sent);
+			confirm(sent);
+			// Covers getAll and every settings.get({ key }).
+			void qc.invalidateQueries({ queryKey: trpc.settings.pathKey() });
 		} finally {
-			if (press === newest.current) {
-				setWanted(null);
-				// Covers getAll and every settings.get({ key }).
-				void qc.invalidateQueries({ queryKey: trpc.settings.pathKey() });
-			}
+			wanted.current = null;
+			setChosen(null);
 		}
 	};
 
-	const isAccepting = wanted ?? settings?.contact_form_enabled === "true";
+	const isAccepting = chosen ?? settings?.contact_form_enabled === "true";
 	return { isAccepting, hint: acceptHint(isAccepting, form, saveEffect, isLimitReached), change };
 }
 

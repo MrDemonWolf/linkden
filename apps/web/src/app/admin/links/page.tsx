@@ -27,6 +27,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import {
+	type ComponentProps,
 	memo,
 	type ReactNode,
 	type RefObject,
@@ -64,6 +65,8 @@ import {
 	isFullPageError,
 	movedText,
 	notRestoredText,
+	orderNote,
+	placeText,
 	restoredText,
 	restoreError,
 	SLOW,
@@ -79,6 +82,7 @@ import {
 	BlockRow,
 	type BlockRowAction,
 	BlockRowCopy,
+	useFocusedLeave,
 } from "@/components/admin/builder/block-row";
 import { nextScheduleChange } from "@/components/admin/builder/block-schedule";
 import {
@@ -167,10 +171,11 @@ interface PendingOrder {
 }
 
 /**
- * The rows with the moves that wait laid over them, numbered from 0. Only the moved rows change
- * place. All others stay in the order they came in, so a change from another tab is kept. A moved
- * row stands behind the one before it in `ids`, or stays last. A row whose place is right already
- * is the same object.
+ * The rows with the moves that wait laid over them. Only the moved rows change place. All others
+ * stay in the order they came in, so a change from another tab is kept. A moved row stands behind
+ * the one before it in `ids`, or stays last. The rows share out the position numbers they had, with
+ * the gaps that a delete leaves, so a row that no move passed keeps its number and is the same
+ * object. Only two rows with one number give the later one the next number.
  */
 function withOrder(rows: Block[], { ids, moves }: PendingOrder): Block[] {
 	const byId = new Map(rows.map((row) => [row.id, row]));
@@ -187,7 +192,11 @@ function withOrder(rows: Block[], { ids, moves }: PendingOrder): Block[] {
 		}
 		before = row;
 	});
-	return next.map((row, position) => (row.position === position ? row : { ...row, position }));
+	let position = -1;
+	return next.map((row, index) => {
+		position = Math.max(position + 1, rows[index]?.position ?? 0);
+		return row.position === position ? row : { ...row, position };
+	});
 }
 
 /** What was pressed and has no answer yet. */
@@ -254,12 +263,13 @@ const isInWindow = (element: Element) => {
  * Moves focus after the thing that held it has gone. It waits for a dialog, sheet,
  * menu or toast to close, because closing gives focus back too. Without `force`
  * it leaves focus alone when the person has moved on. `landed` is where it put the
- * focus last. Without `scroll` the window stays where it is.
+ * focus last, and `gone`: the block whose row had left the list, if that was why.
+ * Without `scroll` the window stays where it is.
  */
 function usePlaceFocus() {
 	const frame = useRef(0);
 	const isGone = useRef(false);
-	const landed = useRef<HTMLElement | null>(null);
+	const landed = useRef<{ at: HTMLElement; gone?: string } | null>(null);
 	useLayoutEffect(() => {
 		isGone.current = false;
 		return () => {
@@ -267,47 +277,52 @@ function usePlaceFocus() {
 			cancelAnimationFrame(frame.current);
 		};
 	}, []);
-	const placeFocus = useCallback((find: FindTarget, { force = false, scroll = true } = {}) => {
-		if (isGone.current) return;
-		cancelAnimationFrame(frame.current);
-		let left = 60;
-		const step = () => {
-			const active = document.activeElement;
-			const isLost = !active || active === document.body;
-			const isInLayer = active?.closest(
-				"[role=dialog], [role=alertdialog], [role=menu], [data-sonner-toaster]",
-			);
-			if (!isLost && !isInLayer && !force) return;
-			if (!isInLayer) {
-				const target = find();
-				target?.focus({ preventScroll: true });
-				if (target && document.activeElement === target) {
-					landed.current = target;
-					if (scroll) target.scrollIntoView?.({ block: "nearest" });
-					return;
+	const placeFocus = useCallback(
+		(
+			find: FindTarget,
+			{
+				force = false,
+				scroll = true,
+				gone,
+			}: { force?: boolean; scroll?: boolean; gone?: string } = {},
+		) => {
+			if (isGone.current) return;
+			cancelAnimationFrame(frame.current);
+			let left = 60;
+			const step = () => {
+				const active = document.activeElement;
+				const isLost = !active || active === document.body;
+				const isInLayer = active?.closest(
+					"[role=dialog], [role=alertdialog], [role=menu], [data-sonner-toaster]",
+				);
+				if (!isLost && !isInLayer && !force) return;
+				if (!isInLayer) {
+					const target = find();
+					target?.focus({ preventScroll: true });
+					if (target && document.activeElement === target) {
+						landed.current = { at: target, gone };
+						if (scroll) target.scrollIntoView?.({ block: "nearest" });
+						return;
+					}
 				}
-			}
-			left -= 1;
-			if (left > 0) frame.current = requestAnimationFrame(step);
-		};
-		frame.current = requestAnimationFrame(step);
-	}, []);
+				left -= 1;
+				if (left > 0) frame.current = requestAnimationFrame(step);
+			};
+			frame.current = requestAnimationFrame(step);
+		},
+		[],
+	);
 	return { placeFocus, landed };
 }
 
-/** Calls back when `element` leaves the page with focus inside. */
-function useFocusedLeave(element: RefObject<HTMLElement | null>, onLeave: () => void) {
-	const latest = useRef(onLeave);
-	useEffect(() => {
-		latest.current = onLeave;
-	});
-	useLayoutEffect(() => {
-		const node = element.current;
-		// Runs while the element is still in the page.
-		return () => {
-			if (node?.contains(document.activeElement)) latest.current();
-		};
-	}, [element]);
+/** A part of the page that says when it leaves with the focus inside. */
+function Leaving({
+	onFocusedLeave,
+	...props
+}: ComponentProps<"div"> & { onFocusedLeave: () => void }) {
+	const box = useRef<HTMLDivElement>(null);
+	useFocusedLeave(box, onFocusedLeave);
+	return <div {...props} ref={box} />;
 }
 
 /**
@@ -369,7 +384,7 @@ export default function LinksBlocksPage() {
 	const [isAddingDrafts, setIsAddingDrafts] = useState(false);
 
 	const isFinding = listText !== "";
-	const isFiltered = filter !== "all" || isFinding;
+	const lockNote = orderNote(filter !== "all", isFinding);
 	const isEmpty = isLoaded && blocks.length === 0;
 	const isFull = blocks.length >= MAX_BLOCKS;
 	const visible = useMemo(
@@ -477,13 +492,18 @@ export default function LinksBlocksPage() {
 	const addOrHeading = () => addButton.current ?? emptyHeading.current;
 	const allChipOrAdd = () => inPage('[data-filter="all"]') ?? addOrHeading();
 	/**
-	 * Takes a press back after it failed. Focus that is still on the pressed control, or where
-	 * the press sent it, goes to that control, so it can be tried again. The window follows
-	 * only when the focus was in view. A person who went on is left alone.
+	 * Takes a press on a block back after it failed. Focus that is still on the pressed control,
+	 * or where it went when this press took the row away, goes to that control, so it can be tried
+	 * again. The window follows only when the focus was in view. A person who went on is left
+	 * alone, and so is the focus that another press sent somewhere.
 	 */
-	const takeBack = (undo: () => void, pressedControl: FindTarget) => {
+	const takeBack = (id: string | undefined, undo: () => void, pressedControl: FindTarget) => {
 		const active = document.activeElement;
-		const isOurs = active !== null && (active === pressedControl() || active === landed.current);
+		const sent = landed.current;
+		const isOurs =
+			active !== null &&
+			(active === pressedControl() ||
+				(id !== undefined && sent?.gone === id && active === sent.at));
 		const scroll = isOurs && isInWindow(active);
 		// Drawn now: the control must be in its old place before the focus and the window follow.
 		flushSync(undo);
@@ -748,6 +768,8 @@ export default function LinksBlocksPage() {
 					: mutationErrorMessage(error, "Couldn't add the block. Try again."),
 			);
 			if (isFullPageError(error)) refresh();
+			// The empty page went meanwhile, with the focus: another tab added a block.
+			if (!pickerFrame()) placeFocus(addOrHeading);
 		}
 		isAdding.current = false;
 		setAdding(null);
@@ -815,7 +837,10 @@ export default function LinksBlocksPage() {
 				return { ...answer, rows: await readRows().catch(() => null) };
 			});
 			refresh({ hasRows: rows !== null });
-			const added = rows?.filter((row) => isSent(row) && row.status === "published") ?? [];
+			// More of them than this press added: another tab was first with some, and which ones
+			// is not known.
+			const onPage = rows?.filter((row) => isSent(row) && row.status === "published") ?? [];
+			const isKnown = onPage.length === published;
 			const { effect: mode, settings: values } = latest.current;
 			const facts = (row: Block) => blockFacts(row, values);
 			const { kind, text } = addResultText({
@@ -823,8 +848,8 @@ export default function LinksBlocksPage() {
 				published,
 				skipped,
 				sent: ids.length,
-				added: added.length > 0 ? added.map(facts) : null,
-				candidates: candidates.map(facts),
+				added: isKnown ? onPage.map(facts) : null,
+				candidates: (onPage.length > published ? onPage : candidates).map(facts),
 			});
 			notify[kind](text);
 		} catch (error) {
@@ -869,7 +894,7 @@ export default function LinksBlocksPage() {
 				noteUnpublished(now);
 			} catch (error) {
 				if (isNewest()) {
-					takeBack(drop, () => switchOf(block.id));
+					takeBack(block.id, drop, () => switchOf(block.id));
 					const verb = isEnabled ? "show" : "hide";
 					notify.error(mutationErrorMessage(error, `Couldn't ${verb} the block. Try again.`));
 				}
@@ -878,6 +903,18 @@ export default function LinksBlocksPage() {
 		});
 	};
 
+	/** The block last moved from a menu, once that is stored, until its place is said. */
+	const unsaid = useRef<Block | null>(null);
+	/** Only when no move waits: until then the place can still change. */
+	const sayPlace = (words: typeof movedText) => {
+		const block = unsaid.current;
+		unsaid.current = null;
+		if (!block) return;
+		const rows = shownRows();
+		const index = rows.findIndex((row) => row.id === block.id);
+		const now = rows[index];
+		setStatus(now ? words(now, index + 1, rows.length) : goneText(block));
+	};
 	const isOrderQueued = useRef(false);
 	const saveOrder = async () => {
 		isOrderQueued.current = false;
@@ -894,7 +931,11 @@ export default function LinksBlocksPage() {
 				: [];
 		try {
 			if (moved.length > 0) {
-				await reorderBlocks.mutateAsync(moved.map(({ id, position }) => ({ id, position })));
+				// `from` is where this tab saw the block. The server refuses the whole list when one
+				// of them stands somewhere else by now.
+				await reorderBlocks.mutateAsync(
+					moved.map(({ id, position }) => ({ id, position, from: places.get(id) })),
+				);
 				// Exactly what the server wrote, also when a read came in between.
 				const sent = new Map(moved.map((row) => [row.id, row.position]));
 				await changeRows((rows) =>
@@ -910,22 +951,20 @@ export default function LinksBlocksPage() {
 			const next = pressedNow.current.order;
 			const left = next?.moves.slice(order.moves.length) ?? [];
 			press({ order: next && left.length > 0 ? { ...next, moves: left } : null });
-			const spoken = order.moves.findLast((move) => move.isSpoken)?.block;
-			// A later one from the menu says where things are when it is stored.
-			if (spoken && !left.some((move) => move.isSpoken)) {
-				const rows = shownRows();
-				const index = rows.findIndex((row) => row.id === spoken.id);
-				const now = rows[index];
-				setStatus(now ? movedText(now, index + 1, rows.length) : goneText(spoken));
-			}
+			unsaid.current = order.moves.findLast((move) => move.isSpoken)?.block ?? unsaid.current;
+			if (left.length === 0) sayPlace(movedText);
 		} catch (error) {
 			if (isNewest()) {
 				const last = order.moves.at(-1);
 				takeBack(
+					last?.block.id,
 					() => press({ order: null }),
 					() => last && (last.isSpoken ? menuButtonOf : handleOf)(last.block.id),
 				);
 				setStatus("");
+				// After a change somewhere else this tab doesn't know the places until the next read.
+				if (errorCode(error) === "CONFLICT") unsaid.current = null;
+				sayPlace(placeText);
 				notify.error(mutationErrorMessage(error, "Couldn't save the new order. Try again."));
 			} else {
 				// The next order holds these moves too. It starts from what the server has now.
@@ -959,7 +998,10 @@ export default function LinksBlocksPage() {
 	};
 
 	// ── Deleting ────────────────────────────────────────────────────────────
+	/** Where the row in the question stood. Another tab can take it away meanwhile. */
+	const askedAt = useRef(0);
 	const askToDelete = (block: Block) => {
+		askedAt.current = visible.findIndex((row) => row.id === block.id);
 		setAsked(block);
 		setIsAsking(true);
 	};
@@ -1018,7 +1060,8 @@ export default function LinksBlocksPage() {
 		let index = -1;
 		const removed = await write(async () => {
 			const answer = await deleteBlock.mutateAsync({ id: block.id });
-			index = latest.current.visible.findIndex((row) => row.id === block.id);
+			const at = latest.current.visible.findIndex((row) => row.id === block.id);
+			index = at === -1 ? askedAt.current : at;
 			deletedAt.current.set(block.id, index);
 			await changeRows((rows) => rows.filter((row) => row.id !== block.id));
 			return answer.block as unknown as Block | null;
@@ -1071,11 +1114,8 @@ export default function LinksBlocksPage() {
 	};
 	/** The ones a press adds: not those on their way already. */
 	const toAdd = ready.filter((block) => !underway.has(`add:${block.id}`));
-	const addReadyDrafts = async () => {
-		setIsAddingDrafts(true);
-		await addToPage(toAdd.map((block) => block.id));
-		setIsAddingDrafts(false);
-		// The button goes when nothing is left for it. The focus stays in the strip while there is one.
+	/** The focus stays in the strip while there is one. */
+	const focusDrafts = () =>
 		placeFocus(() => {
 			const unfinished = shownRows().find(
 				(row) => row.status === "draft" && needsText(row) !== null,
@@ -1086,12 +1126,18 @@ export default function LinksBlocksPage() {
 				addOrHeading()
 			);
 		});
+	const addReadyDrafts = async () => {
+		setIsAddingDrafts(true);
+		await addToPage(toAdd.map((block) => block.id));
+		setIsAddingDrafts(false);
+		// The button goes when nothing is left for it.
+		focusDrafts();
 	};
 
 	// The rows get one function that never changes, so typing elsewhere doesn't draw them again.
 	const actOnRow = (id: string, action: ListAction) => {
 		if (action.kind === "left") {
-			placeFocus(() => landing(id, action.index));
+			placeFocus(() => landing(id, action.index), { gone: id });
 			return;
 		}
 		const block = shownRows().find((row) => row.id === id);
@@ -1164,7 +1210,7 @@ export default function LinksBlocksPage() {
 				const index = deletedAt.current.get(asked.id);
 				if (index !== undefined) return landing(asked.id, index);
 				// Asked in the editor: back to its own button.
-				return editing ? null : menuButtonOf(asked.id);
+				return editing ? null : (menuButtonOf(asked.id) ?? landing(asked.id, askedAt.current));
 			}}
 		/>
 	);
@@ -1190,19 +1236,31 @@ export default function LinksBlocksPage() {
 			{!isLoaded && <NoList query={blocksQuery} />}
 
 			{isEmpty && !hasPageEditor && (
-				<PagePicker
-					heading="Add your first link"
-					headingRef={emptyHeading}
-					description="Paste an address, or choose another kind of block."
-					focusOn={picker === "connect" ? "connect" : null}
+				<Leaving
+					onFocusedLeave={() => {
+						// An add on its way waits for its answer, which opens the editor.
+						if (!isAdding.current) placeFocus(addOrHeading);
+					}}
 				>
-					{blockPicker}
-				</PagePicker>
+					<PagePicker
+						heading="Add your first link"
+						headingRef={emptyHeading}
+						description="Paste an address, or choose another kind of block."
+						focusOn={picker === "connect" ? "connect" : null}
+					>
+						{blockPicker}
+					</PagePicker>
+				</Leaving>
 			)}
 
 			{isLoaded && !isEmpty && (
 				// Kept while the editor is open, so the list comes back as it was.
-				<div hidden={hasPageEditor} className="space-y-4">
+				<Leaving
+					hidden={hasPageEditor}
+					className="space-y-4"
+					// Another tab deleted the last block.
+					onFocusedLeave={() => placeFocus(addOrHeading)}
+				>
 					<div className="space-y-2">
 						<div className="@container/toolbar">
 							<div className="flex flex-col gap-3 @min-[40rem]/toolbar:flex-row @min-[40rem]/toolbar:flex-wrap @min-[40rem]/toolbar:items-center">
@@ -1247,11 +1305,9 @@ export default function LinksBlocksPage() {
 						>
 							{isFinding && foundText(visible.length, listText)}
 						</p>
-						{isFiltered && visible.length > 0 && (
+						{lockNote && visible.length > 0 && (
 							// Where the handles were. The menu of a row says the same.
-							<p className="text-helper text-muted-foreground">
-								Show all blocks to change the order.
-							</p>
+							<p className="text-helper text-muted-foreground">{lockNote}</p>
 						)}
 					</div>
 
@@ -1269,12 +1325,12 @@ export default function LinksBlocksPage() {
 							isAdding={isAddingDrafts}
 							onSee={filter === "drafts" ? undefined : seeDrafts}
 							onAdd={() => void addReadyDrafts()}
-							onFocusedLeave={() => placeFocus(addOrHeading)}
+							onFocusedLeave={focusDrafts}
 						/>
 					)}
 
 					{visible.length === 0 ? (
-						<div data-show-all="">
+						<Leaving data-show-all="" onFocusedLeave={() => placeFocus(allChipOrAdd)}>
 							<EmptyState
 								kind="filtered"
 								title={
@@ -1290,20 +1346,20 @@ export default function LinksBlocksPage() {
 									},
 								}}
 							/>
-						</div>
+						</Leaving>
 					) : (
 						<BlockRows
 							blocks={visible}
 							settings={settings}
 							now={now}
-							isFiltered={isFiltered}
+							orderNote={lockNote}
 							isFull={isFull}
 							underway={underway}
 							listRef={list}
 							onAction={onAction}
 						/>
 					)}
-				</div>
+				</Leaving>
 			)}
 
 			{isLoaded && !isEmpty && (
@@ -1319,7 +1375,13 @@ export default function LinksBlocksPage() {
 					}
 					finalFocus={() => (leavesPicker.current ? false : addButton.current)}
 				>
-					<div className="px-4 pt-4 pb-6">{blockPicker}</div>
+					<Leaving
+						className="px-4 pt-4 pb-6"
+						// Only the empty page takes it. After a normal close the sheet gives focus back.
+						onFocusedLeave={() => placeFocus(() => emptyHeading.current)}
+					>
+						{blockPicker}
+					</Leaving>
 				</BottomSheet>
 			)}
 
@@ -1588,15 +1650,17 @@ function DraftsStrip({
 						</Button>
 					)}
 					{(ready > 0 || isAdding) && (
-						<Button
-							variant="outline"
-							loading={isAdding}
-							loadingText="Adding…"
-							onClick={onAdd}
-							className={wraps}
-						>
-							{addDraftsLabel(ready)}
-						</Button>
+						<Leaving className="contents" onFocusedLeave={onFocusedLeave}>
+							<Button
+								variant="outline"
+								loading={isAdding}
+								loadingText="Adding…"
+								onClick={onAdd}
+								className={wraps}
+							>
+								{addDraftsLabel(ready)}
+							</Button>
+						</Leaving>
 					)}
 				</div>
 			</div>
@@ -1637,7 +1701,7 @@ const BlockRows = memo(function BlockRows({
 	blocks,
 	settings,
 	now,
-	isFiltered,
+	orderNote,
 	isFull,
 	underway,
 	listRef,
@@ -1646,7 +1710,7 @@ const BlockRows = memo(function BlockRows({
 	blocks: Block[];
 	settings: Settings | undefined;
 	now: Date;
-	isFiltered: boolean;
+	orderNote: string | null;
 	isFull: boolean;
 	underway: ReadonlySet<string>;
 	listRef: RefObject<HTMLUListElement | null>;
@@ -1716,7 +1780,7 @@ const BlockRows = memo(function BlockRows({
 									now={now}
 									isFirst={index === 0}
 									isLast={index === blocks.length - 1}
-									isFiltered={isFiltered}
+									orderNote={orderNote}
 									isFull={isFull}
 									isAdding={underway.has(`add:${block.id}`)}
 									isCopying={underway.has(`copy:${block.id}`)}

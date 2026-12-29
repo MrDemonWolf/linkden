@@ -53,7 +53,7 @@ export function TemplatePresetPicker({
 		<div className="space-y-3">
 			<ChoiceGroup
 				aria-label="Template"
-				className="@max-[15rem]/choices:grid-cols-1"
+				className="@max-[24rem]/choices:grid-cols-1"
 				value={value}
 				onValueChange={onChange}
 			>

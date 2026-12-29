@@ -20,7 +20,7 @@ import {
 	type SigningMaterialKind,
 	type SigningMaterialResult,
 } from "./signing-material";
-import { useWalletPart } from "./use-wallet-part";
+import { ownReads, useWalletPart } from "./use-wallet-part";
 
 /** The three files hold SECRET_MASK while a saved one is unchanged, "" for none, else new text. */
 type KeysForm = Required<WalletSigningKeys>;
@@ -128,11 +128,21 @@ const settleKeys = (sent: KeysForm): KeysForm =>
 		hasWwdrCert: sent.wwdrCert !== "",
 	});
 
+/** The mask stands for the saved key, so with none saved it stands for nothing. */
+const fitKeys = (form: KeysForm, saved: KeysForm): KeysForm => {
+	const wrong = FILES.filter(({ name }) => form[name] === SECRET_MASK && saved[name] === "");
+	return wrong.length === 0
+		? form
+		: { ...form, ...Object.fromEntries(wrong.map(({ name }) => [name, ""])) };
+};
+
 /** What was pasted or chosen last and can't be used. It is not kept, only why. */
 interface Refusal {
 	from: "paste" | "file";
 	error: string;
 }
+
+const keyReads = ownReads();
 
 /** The signing keys: their form, their request and the check of what the server can use. */
 export function useSigningKeys({
@@ -143,7 +153,7 @@ export function useSigningKeys({
 	onEdit?: () => void;
 }) {
 	const qc = useQueryClient();
-	const query = useQuery(trpc.wallet.getSigningKeys.queryOptions());
+	const query = useQuery({ ...trpc.wallet.getSigningKeys.queryOptions(), meta: keyReads.meta });
 	// After the keys, so in a request of its own: opening certificates and a key takes the server
 	// processing time, and if it runs out, only this answer is missing and not the whole page.
 	const status = useQuery({
@@ -192,12 +202,23 @@ export function useSigningKeys({
 		setUncheckedSave((newest) => (newest === save ? null : newest));
 		setCheckedSaves((count) => count + 1);
 	};
+	/** What is saved now, after a save that may have arrived with only its answer lost. */
+	const readKeys = async () => {
+		await qc.cancelQueries({ queryKey });
+		const options = trpc.wallet.getSigningKeys.queryOptions();
+		// The save bar says that something is wrong.
+		const read = { ...options, staleTime: 0, retry: false, meta: keyReads.meta };
+		return keyReads.read(() => qc.fetchQuery(read));
+	};
 	const part = useWalletPart({
 		data: query.data,
 		loadedAt: query.dataUpdatedAt,
 		parse: parseKeys,
 		// No `read`: the server never sends a key back, so there is nothing to compare.
 		cached: () => qc.getQueryData(queryKey),
+		// The mask is never sent, so put back after a removal it may stand for a key that is gone.
+		confirm: (next, names) =>
+			FILES.some(({ name }) => names.has(name) && next[name] === SECRET_MASK) ? readKeys() : null,
 		send: (next, { names, deadline }) => {
 			const changes = Object.fromEntries(
 				[...names]
@@ -211,7 +232,7 @@ export function useSigningKeys({
 					.mutateAsync(changes)
 					.catch((error) => {
 						// It may have arrived, with only its answer lost.
-						void checkAgain();
+						void checkAgain(readKeys().catch(() => undefined));
 						throw error;
 					})
 					// Also after a failure. The form still has what was typed.
@@ -219,6 +240,7 @@ export function useSigningKeys({
 			);
 		},
 		settle: settleKeys,
+		fit: fitKeys,
 		normalize: (form) => normalizeKeys(form, query.data),
 		validate: (form) => keysErrors(form, query.data),
 		root,
@@ -283,9 +305,18 @@ export function useSigningKeys({
 		isReady: !isError && readyCount === ITEMS.length,
 		/** Something is there, but it can't be used. */
 		hasProblem: !!data && ITEMS.some((item) => !data[item] && data.source[item] !== "missing"),
-		/** The check has looked at the key that is saved here now, and the server can't use it. */
-		isUnusable: (name: KeyFile): boolean =>
-			!isError && !!data && !data[name] && data.source[name] === "settings",
+		/**
+		 * Why the server can't use what is saved here and unchanged, as the start of the field's
+		 * hint. "" when it can, or when the check has not looked at it.
+		 */
+		problemAt: (name: keyof KeysForm): string => {
+			const value = part.form?.[name];
+			// The form can be ahead of the check, and an item from the environment has no field.
+			if (isError || !data || data[name] || data.source[name] !== "settings") return "";
+			if (!value || value !== part.saved?.[name]) return "";
+			const reason = PROBLEMS[name][data.problem?.[name] ?? "unreadable"];
+			return `Saved, but it can't be used. ${reason ?? ""}`.trim();
+		},
 		refusals,
 		setMaterial,
 		receive,
@@ -332,13 +363,11 @@ function KeyFileField({
 		button.current?.focus();
 	};
 
-	let hint = secretHint(value, help);
+	let hint = keys.problemAt(name) || secretHint(value, help);
 	if (isSaved && value === "") {
 		hint = "Will be removed when you save. If the server has its own copy, that one is used.";
 	} else if (isChanged) {
 		hint = isWhole ? "Not saved yet. Paste again to replace it." : "Not saved yet.";
-	} else if (isSaved && keys.isUnusable(name)) {
-		hint = "Saved, but it can't be used. Paste or choose another one.";
 	}
 
 	return (
@@ -395,6 +424,9 @@ function KeyFileField({
 					<Button
 						variant="ghost"
 						size="sm"
+						// The request on its way has the change, so it can't be taken back until that is over.
+						disabled={keys.isSaving}
+						focusableWhenDisabled
 						aria-label={`Undo the change to ${label}`}
 						onClick={() => {
 							set(saved[name]);
@@ -543,7 +575,7 @@ function SigningStatus({
 									</span>
 								)}
 							</span>
-							<span className="flex shrink-0 items-center gap-1.5 text-helper text-muted-foreground">
+							<span className="flex shrink-0 items-center gap-2 text-helper text-muted-foreground">
 								<Icon className={`size-3.5 ${tone}`} aria-hidden="true" />
 								{text}
 							</span>
@@ -591,7 +623,10 @@ export function SigningKeysSection({ keys }: { keys: SigningKeys }) {
 				<FormField
 					id="wallet-teamId"
 					label={LABELS.teamId}
-					hint="10 letters and numbers, under Membership details in your Apple Developer account."
+					hint={
+						keys.problemAt("teamId") ||
+						"10 letters and numbers, under Membership details in your Apple Developer account."
+					}
 					error={errors.teamId}
 					onBlur={() => touch("teamId", LABELS.teamId)}
 				>
@@ -610,7 +645,10 @@ export function SigningKeysSection({ keys }: { keys: SigningKeys }) {
 				<FormField
 					id="wallet-passTypeId"
 					label={LABELS.passTypeId}
-					hint="Starts with “pass.” It's the identifier from step 1 of the guide. At Apple it's under Identifiers."
+					hint={
+						keys.problemAt("passTypeId") ||
+						"Starts with “pass.” It's the identifier from step 1 of the guide. At Apple it's under Identifiers."
+					}
 					error={errors.passTypeId}
 					onBlur={() => touch("passTypeId", LABELS.passTypeId)}
 				>

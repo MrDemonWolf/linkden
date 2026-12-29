@@ -14,13 +14,13 @@ export interface SubTab {
 }
 
 /** How much of the strip an arrow covers. Px, so it does not grow with the text. */
-const ARROW_WIDTH = 44;
+export const ARROW_WIDTH = 44;
 const FADE = `${ARROW_WIDTH}px`;
 /** The arrow's own place, with no text behind it. */
 const ARROW = "24px";
 
 /** Fades only the side that has more tabs. */
-function fade({ before, after }: { before: boolean; after: boolean }) {
+export function fade({ before, after }: { before: boolean; after: boolean }) {
 	if (!before && !after) return undefined;
 	const start = before ? `transparent ${ARROW}, #000 ${FADE}` : "#000";
 	const end = after ? `#000 calc(100% - ${FADE}), transparent calc(100% - ${ARROW})` : "#000";
@@ -42,7 +42,7 @@ function centerTab(strip: HTMLElement, tab: Element | null) {
 }
 
 /** The ends that have more tabs, so the ends with an arrow. */
-const moreTabs = (strip: HTMLElement) => ({
+export const moreTabs = (strip: HTMLElement) => ({
 	before: strip.scrollLeft > 1,
 	after: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1,
 });
@@ -62,7 +62,7 @@ function isInRoom(strip: HTMLElement, tab: Element) {
  * Shows that there are more tabs, and brings them in. A pointer shortcut, so not a
  * Tab stop: with the keyboard and a screen reader every tab is a link already.
  */
-function MoreTabs({ side, onPress }: { side: "before" | "after"; onPress: () => void }) {
+export function MoreTabs({ side, onPress }: { side: "before" | "after"; onPress: () => void }) {
 	const Icon = side === "before" ? ChevronLeft : ChevronRight;
 	return (
 		<button

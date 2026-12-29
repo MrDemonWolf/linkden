@@ -92,6 +92,7 @@ export function DangerConfirmDialog({
 	const inputRef = useRef<HTMLInputElement>(null);
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	const inputId = useId();
+	const hintId = useId();
 	const titleId = useId();
 	const [typed, setTyped] = useState("");
 	const isArmed = typed.trim().toUpperCase() === confirmWord.toUpperCase();
@@ -198,7 +199,7 @@ export function DangerConfirmDialog({
 					</AlertDialogDescription>
 				</ScrollingText>
 
-				<div data-slot="form-field" className="flex shrink-0 flex-col gap-1.5">
+				<div data-slot="form-field" className="flex shrink-0 flex-col gap-2">
 					<Label htmlFor={inputId}>Type {confirmWord} to confirm</Label>
 					<Input
 						id={inputId}
@@ -208,8 +209,13 @@ export function DangerConfirmDialog({
 						autoComplete="off"
 						autoCapitalize="characters"
 						spellCheck={false}
+						aria-describedby={hintId}
 						className="font-mono"
 					/>
+					{/* Not in the text above, where the part that stays in view can cover it. */}
+					<p id={hintId} className="text-helper text-foreground">
+						You can't undo this.
+					</p>
 				</div>
 
 				<ConfirmProgress
@@ -231,7 +237,7 @@ export function DangerConfirmDialog({
 				</AlertDialogFooter>
 				{isWhole && hasMore && (
 					// Takes no height. The bottom offset is the dialog's own padding.
-					<div className="pointer-events-none sticky -bottom-[20px] -mt-4 h-0 shrink-0 sm:-bottom-6">
+					<div className="pointer-events-none sticky -bottom-[16px] -mt-4 h-0 shrink-0 sm:-bottom-6">
 						<ScrollCue className="inset-x-0 bottom-0 bg-popover pt-0.5 pb-1.5" />
 					</div>
 				)}
@@ -333,7 +339,7 @@ function BackupFirst({
 		}
 	};
 	return (
-		<div className="@container space-y-1.5">
+		<div className="@container space-y-2">
 			<Button
 				variant="outline"
 				loading={state === "running"}
@@ -356,7 +362,7 @@ function BackupFirst({
 				{state !== "idle" && (
 					<div role="alert">
 						{state === "failed" && (
-							<p ref={failedLine} className="mt-1.5 text-helper text-destructive">
+							<p ref={failedLine} className="mt-2 text-helper text-destructive">
 								{BACKUP_FAILED}
 							</p>
 						)}

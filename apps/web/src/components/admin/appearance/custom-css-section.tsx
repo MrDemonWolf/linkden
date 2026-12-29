@@ -271,7 +271,7 @@ function CssEditor({
 
 	if (fallback && !loaded) {
 		return (
-			<div className="space-y-1.5">
+			<div className="space-y-2">
 				<Textarea
 					value={value}
 					onChange={(e) => onChange(e.target.value)}
@@ -392,7 +392,7 @@ export function CustomCssSection({
 				open={open}
 				onOpenChange={onOpenChange}
 			>
-				<div data-field="customCss" className="space-y-1.5">
+				<div data-field="customCss" className="space-y-2">
 					<CssEditor
 						value={customCss}
 						onChange={onCustomCssChange}
@@ -400,7 +400,7 @@ export function CustomCssSection({
 						hasError={!!error}
 					/>
 					{error && (
-						<p id={CUSTOM_CSS_ERROR_ID} className="flex gap-1.5 text-helper text-destructive">
+						<p id={CUSTOM_CSS_ERROR_ID} className="flex gap-2 text-helper text-destructive">
 							<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 							<span className="min-w-0">{error}</span>
 						</p>

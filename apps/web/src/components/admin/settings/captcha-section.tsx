@@ -135,8 +135,8 @@ export function CaptchaSection({
 				layout="row"
 				hint={
 					<>
-						A CAPTCHA helps keep bots out of your contact form. Get the site key and the secret key
-						for the same site from the service you pick.
+						A CAPTCHA is a quick check for visitors before they send a message. Get the site key and
+						the secret key for the same site from the service you pick.
 						{keyPage && (
 							<>
 								{" "}
@@ -151,7 +151,7 @@ export function CaptchaSection({
 								</a>
 							</>
 						)}
-						{change && <span className="mt-1.5 block text-foreground">{change}</span>}
+						{change && <span className="mt-2 block text-foreground">{change}</span>}
 					</>
 				}
 			>

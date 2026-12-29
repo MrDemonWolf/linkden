@@ -43,14 +43,14 @@ function testAccount() {
 function SetupSkeleton() {
 	return (
 		<LoadingRegion label="Checking your setup…">
-			<div className="flex flex-col gap-5">
+			<div className="flex flex-col gap-6">
 				<div className="flex flex-col gap-2">
 					<Skeleton className="h-4 w-28" />
 					<Skeleton className="h-8 w-3/4" />
 					<Skeleton className="h-4 w-full" />
 				</div>
 				{["first", "second", "third"].map((field) => (
-					<div key={field} className="flex flex-col gap-1.5">
+					<div key={field} className="flex flex-col gap-2">
 						<Skeleton className="h-4 w-20" />
 						<Skeleton className="h-11 w-full" />
 					</div>

@@ -263,10 +263,25 @@ const fieldStyle: React.CSSProperties = {
 };
 const invalidStyle: React.CSSProperties = { borderColor: palette.errorInk };
 
-function FieldError({ id, children }: { id: string; children: ReactNode }) {
+/** Starts under the words of its field: `inset` follows the page's direction, the English in it does not. */
+function FieldError({
+	id,
+	inset = "ps-4 @max-[11rem]/field:ps-0",
+	children,
+}: {
+	id: string;
+	inset?: string;
+	children: ReactNode;
+}) {
 	return (
-		<span id={id} className="mt-1 block text-sm" style={{ color: palette.errorInk }}>
-			<span dir="ltr">{children}</span>
+		<span
+			id={id}
+			className="@container/field mt-1 block text-sm"
+			style={{ color: palette.errorInk }}
+		>
+			<span className={`block ${inset}`}>
+				<span dir="ltr">{children}</span>
+			</span>
 		</span>
 	);
 }
@@ -346,7 +361,7 @@ function FloatingField({
 							{/* The visible outline: the field's own top border is its label strip, unless the label is above. */}
 							<div
 								aria-hidden="true"
-								className="pointer-events-none absolute inset-0 rounded-xl border transition-[border-color] duration-200 @max-[11rem]/field:hidden"
+								className="pointer-events-none absolute inset-0 rounded-md border transition-[border-color] duration-200 @max-[11rem]/field:hidden"
 								style={{ borderColor: palette.fieldEdge, ...(error && invalidStyle) }}
 							/>
 						</>
@@ -675,7 +690,11 @@ export function ContactFormFields({ form }: { form: ContactFormState }) {
 						)
 					}
 				/>
-				{errors.consent && <FieldError id={`${ids.consent}-error`}>{errors.consent}</FieldError>}
+				{errors.consent && (
+					<FieldError id={`${ids.consent}-error`} inset="ms-6">
+						{errors.consent}
+					</FieldError>
+				)}
 			</div>
 
 			<SpamCheck form={form} />

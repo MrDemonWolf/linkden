@@ -231,7 +231,7 @@ export function BrandingSection({
 			<div id="footer" className="scroll-mt-20">
 				<SectionCard icon={PanelBottom} title="Footer">
 					<div className="space-y-6">
-						<div className="space-y-1.5">
+						<div className="space-y-2">
 							<SwitchRow
 								label="Show footer"
 								description="A line at the bottom of your page"
@@ -323,7 +323,7 @@ export function BrandingSection({
 						<SettingList>
 							{DOCUMENTS.map((doc) => (
 								<div key={doc.id} className="space-y-4">
-									<div className="space-y-1.5">
+									<div className="space-y-2">
 										<FormField id={`${doc.id}-mode`} label={doc.label} group>
 											{(control) => (
 												<SegmentedControl

@@ -72,7 +72,7 @@ function AlertDialogContent({
 				data-slot="alert-dialog-content"
 				data-size={size}
 				className={cn(
-					"group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] grid-cols-1 max-w-[calc(100%-32px)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-[20px] text-ui text-popover-foreground shadow-modal focus-ring-inset sm:p-6 dark:border-input-border",
+					"group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] grid-cols-1 max-w-[calc(100%-32px)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-[16px] text-ui text-popover-foreground shadow-modal focus-ring-inset sm:p-6 dark:border-input-border",
 					size === "sm" ? "sm:max-w-sm" : "sm:max-w-md",
 					// Centred in what the on-screen keyboard leaves free (useKeyboardInset).
 					"in-data-keyboard:top-[calc((100dvh-var(--keyboard-inset,0px))/2)] in-data-keyboard:max-h-[calc(100dvh-var(--keyboard-inset,0px)-32px)]",
@@ -91,7 +91,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<"div">)
 		<div
 			data-slot="alert-dialog-header"
 			className={cn(
-				"grid min-w-0 grid-rows-[auto_1fr] place-items-start gap-1.5 text-start has-data-[slot=alert-dialog-media]:grid-cols-[auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4",
+				"grid min-w-0 grid-rows-[auto_1fr] place-items-start gap-2 text-start has-data-[slot=alert-dialog-media]:grid-cols-[auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4",
 				className,
 			)}
 			{...props}

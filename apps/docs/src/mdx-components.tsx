@@ -13,11 +13,13 @@ import { EmailPreview } from "@/components/email-preview";
 import { InlineCode } from "@/components/inline-code";
 import { Screenshot, ScreenshotGrid } from "@/components/screenshot";
 import { TableBox } from "@/components/table-box";
+import { tableParts } from "@/components/table-parts";
 
 export function getMDXComponents(components?: MDXComponents): MDXComponents {
 	return {
 		...defaultMdxComponents,
 		table: TableBox,
+		...tableParts,
 		code: InlineCode,
 		EmailPreview,
 		Screenshot,

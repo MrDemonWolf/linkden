@@ -6,7 +6,8 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import type { PassZone } from "@/components/admin/wallet-pass-preview";
 import { notify } from "@/lib/notify";
 import { trpc } from "@/utils/trpc";
-import { useWalletPart } from "./use-wallet-part";
+import { UNFINISHED_DATE } from "./date-time-input";
+import { ownReads, useWalletPart } from "./use-wallet-part";
 import {
 	combinePlaces,
 	normalizeWallet,
@@ -23,6 +24,8 @@ import {
 } from "./wallet-form";
 import { blankPlaceNames, tabOf, type WalletTab, walletErrors } from "./wallet-validation";
 
+const configReads = ownReads();
+
 /**
  * Reads the saved design now. A read that is already running may be older than what the caller
  * just did, so this one takes its place, and whoever waits for the old one gets this answer.
@@ -32,9 +35,11 @@ export function readConfigNow(qc: QueryClient) {
 	const options = qc.defaultQueryOptions({
 		...trpc.wallet.getConfig.queryOptions(),
 		retry: false,
-		meta: { skipErrorToast: true },
+		meta: configReads.meta,
 	});
-	return qc.getQueryCache().build(qc, options).fetch(options, { cancelRefetch: true });
+	return configReads.read(() =>
+		qc.getQueryCache().build(qc, options).fetch(options, { cancelRefetch: true }),
+	);
 }
 
 /** The pass design: its form, its request, its tabs and the Undo of a template. */
@@ -49,7 +54,7 @@ export function useWalletDesign({
 	isBarTaken?: boolean;
 }) {
 	const qc = useQueryClient();
-	const query = useQuery(trpc.wallet.getConfig.queryOptions());
+	const query = useQuery({ ...trpc.wallet.getConfig.queryOptions(), meta: configReads.meta });
 	const saveContext = useRef<{ deadline?: number }>({});
 	const mutation = useMutation(
 		trpc.wallet.updateConfig.mutationOptions({ trpc: { context: saveContext.current } }),
@@ -119,6 +124,10 @@ export function useWalletDesign({
 	const [discards, setDiscards] = useState(0);
 	const reset = () => {
 		setDiscards((count) => count + 1);
+		// Undo can't put half a date back into the browser's field, so it brings the saved one back.
+		if (part.saved && part.form?.relevantDate === UNFINISHED_DATE) {
+			change({ relevantDate: part.saved.relevantDate });
+		}
 		return part.reset();
 	};
 

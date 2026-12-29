@@ -84,6 +84,29 @@ describe("BlockRow", { timeout: 30_000 }, () => {
 		expect(screen.getByRole("switch").hasAttribute("aria-describedby")).toBe(false);
 	});
 
+	it("draws every type icon the same, with no tile", () => {
+		for (const type of ["link", "header"]) {
+			const { row } = show({ type });
+			const icon = row.querySelector('[class*="@max-[20rem]/block-row:hidden"]') as HTMLElement;
+			expect(icon.querySelector("svg")).toBeTruthy();
+			expect(icon.className).toContain("text-muted-foreground");
+			expect(icon.className).not.toMatch(/bg-|size-8/);
+			cleanup();
+		}
+	});
+
+	it("keeps the dot with the word after it", () => {
+		const { row } = show({
+			status: "draft",
+			isEnabled: false,
+			scheduledStart: new Date(new Date().getFullYear() + 1, 0, 5, 9),
+		});
+		// Each stands without a dot when its line ends there. The dot at the start of a line is cut off.
+		expect(screen.getByText("Draft")).toBeTruthy();
+		expect(screen.getByText("Hidden")).toBeTruthy();
+		expect(row.querySelector('[id$="-line"]')?.className).toContain("overflow-x-clip");
+	});
+
 	it("says what kind of block it is when the address hides it", () => {
 		show({ type: "image", config: JSON.stringify({ src: "https://example.com/a.png" }) });
 		const line = "@max-[20rem]/block-row:block";
@@ -147,7 +170,10 @@ describe("BlockRow", { timeout: 30_000 }, () => {
 		expect(description(editButton())).toBe("Heading | Hidden");
 		cleanup();
 		// First in the list, or among a filter's rows, it starts nothing.
-		for (const props of [{ isFirst: true }, { isFiltered: true }]) {
+		for (const props of [
+			{ isFirst: true },
+			{ orderNote: "Show all blocks to change the order." },
+		]) {
 			const { row: plain } = show(heading, props);
 			expect(plain.className).not.toContain("border-input-border");
 			expect((plain.children[1] as HTMLElement).className).not.toContain("pt-5");
@@ -161,7 +187,7 @@ describe("BlockRow", { timeout: 30_000 }, () => {
 		expect(screen.getByText("Portfolio").getAttribute("dir")).toBe("auto");
 		expect(screen.getByText("example.com").getAttribute("dir")).toBe("auto");
 		cleanup();
-		show({}, { isFiltered: true });
+		show({}, { orderNote: "Show all blocks to change the order." });
 		expect(screen.queryByRole("button", { name: /^Reorder/ })).toBeNull();
 	});
 
@@ -187,7 +213,7 @@ describe("BlockRow", { timeout: 30_000 }, () => {
 	it("says why an item is off", async () => {
 		const { onAction } = show(
 			{ status: "draft", url: null },
-			{ isFull: true, isFiltered: true, isFirst: true },
+			{ isFull: true, orderNote: "Show all blocks to change the order.", isFirst: true },
 		);
 		await openMenu();
 		expect(screen.getByText("Show all blocks to change the order.")).toBeTruthy();

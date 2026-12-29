@@ -62,7 +62,7 @@ export function actionButtonProps(
 	return {
 		className: [
 			"flex min-h-13 w-full cursor-pointer items-center justify-center px-6 py-3 text-body font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2",
-			classFor(RADIUS_CLASSES, config.borderRadius) ?? "rounded-2xl",
+			classFor(RADIUS_CLASSES, config.borderRadius) ?? "rounded-md",
 			classFor(SHADOW_CLASSES, config.shadow) ?? "",
 			classFor(TEXT_ALIGN_CLASSES, config.textAlign) ?? "text-center",
 		]

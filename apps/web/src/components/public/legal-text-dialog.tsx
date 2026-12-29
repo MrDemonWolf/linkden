@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 interface LegalTextDialogProps {
 	open: boolean;
@@ -16,6 +17,8 @@ interface LegalTextDialogProps {
 	/** Public page only: its box for dialogs, and the button that opened this one. */
 	container?: ContentProps["container"];
 	finalFocus?: ContentProps["finalFocus"];
+	/** Public page only: its corner. */
+	className?: string;
 }
 
 type ContentProps = React.ComponentProps<typeof DialogContent>;
@@ -35,6 +38,7 @@ export function LegalTextDialog({
 	textStyle,
 	container,
 	finalFocus,
+	className,
 }: LegalTextDialogProps) {
 	const titleId = useId();
 	return (
@@ -43,7 +47,10 @@ export function LegalTextDialog({
 				lang="en"
 				container={container}
 				finalFocus={finalFocus}
-				className="flex max-h-[80dvh] flex-col [&_[data-slot=dialog-close]]:hover:text-current"
+				className={cn(
+					"flex max-h-[80dvh] flex-col [&_[data-slot=dialog-close]]:hover:text-current",
+					className,
+				)}
 				style={style}
 			>
 				<DialogHeader className="shrink-0">

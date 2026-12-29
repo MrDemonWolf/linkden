@@ -97,7 +97,10 @@ export function LegalTextField({
 						}
 						value={value}
 						onChange={(event) => onChange(event.target.value)}
-						rows={12}
+						rows={6}
+						// As tall as its text, from 6 lines up to 32rem. Touch gets the same from Textarea, up to 20rem.
+						// The md: copy of the minimum beats Textarea's own, smaller one.
+						className="pointer-fine:field-sizing-content pointer-fine:max-h-128 pointer-fine:min-h-[calc(6lh+1.125rem)] md:pointer-fine:min-h-[calc(6lh+1.125rem)]"
 						dir="auto"
 					/>
 				)}

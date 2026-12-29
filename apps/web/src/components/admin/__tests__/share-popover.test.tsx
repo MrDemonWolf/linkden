@@ -65,6 +65,14 @@ it("holds the address, Copy link, View page, Share… and the QR code, in that o
 	expect(places).toEqual([...places].sort((a, b) => a - b));
 });
 
+it("draws the same icon size as the rest of the header", () => {
+	render(<SharePopover />);
+	const icon = screen.getByRole("button", { name: "Share your page" }).querySelector("svg");
+	expect([...(icon?.classList ?? [])]).toEqual(
+		expect.arrayContaining(["size-[20px]", "md:size-4"]),
+	);
+});
+
 /** A drawing that answers when the test says so. */
 function heldDrawing() {
 	const held: { answer: (image: string) => void; fail: (error: Error) => void } = {

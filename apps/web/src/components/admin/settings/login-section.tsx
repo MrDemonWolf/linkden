@@ -195,8 +195,9 @@ function EditRow({
 				text={
 					<>
 						{text}
+						{/* On touch the link's area starts above its line: 12px keep it off the text there. */}
 						{blocked && (
-							<span id={reasonId} className="block">
+							<span id={reasonId} className="block pointer-coarse:pt-3">
 								{blocked}
 							</span>
 						)}
@@ -451,12 +452,13 @@ function SignInLinksRow({
 				) : email === "unknown" ? (
 					NOT_CHECKED
 				) : email === "missing" ? (
-					<>
+					// 12px on touch, as in EditRow: the field adds the other 4.
+					<span className="block pointer-coarse:pt-2">
 						<Link href="/admin/settings/email" className={LINK}>
 							Set up email
 						</Link>{" "}
 						to use this
-					</>
+					</span>
 				) : isTwoFactorOn ? (
 					isShownOn ? (
 						"Paused while two-factor sign-in is on. They work again when you turn two-factor off, unless you switch this off."

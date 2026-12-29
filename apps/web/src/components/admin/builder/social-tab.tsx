@@ -378,7 +378,7 @@ function AddNetwork({
 		>
 			<DialogHeader>
 				<div className="flex items-center gap-3">
-					<NetworkIcon brand={brand} />
+					<NetworkIcon brand={brand} onPopover />
 					<DialogTitle>Add {brand.name}</DialogTitle>
 				</div>
 				<DialogDescription>It shows as an icon under your bio.</DialogDescription>
@@ -386,7 +386,7 @@ function AddNetwork({
 
 			{/* Room for the lines under the field, so the buttons don't move under the pointer. */}
 			<div
-				className={help ? "min-h-26 pointer-coarse:min-h-28" : "min-h-21 pointer-coarse:min-h-23"}
+				className={help ? "min-h-34 pointer-coarse:min-h-36" : "min-h-27 pointer-coarse:min-h-29"}
 			>
 				<FormField
 					id="add-network"

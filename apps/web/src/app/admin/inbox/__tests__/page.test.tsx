@@ -1,253 +1,35 @@
-import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	act,
-	cleanup,
-	configure,
-	fireEvent,
-	render,
-	screen,
-	waitFor,
-	within,
-} from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-interface Message {
-	id: string;
-	name: string;
-	email: string;
-	message: string;
-	subject: string | null;
-	isRead: boolean;
-	blockId: string | null;
-	createdAt: string;
-	[detail: string]: unknown;
-}
-interface ListInput {
-	isRead?: boolean;
-	blockId?: string;
-	limit?: number;
-	before?: { createdAt: string; id: string };
-}
-
-/** A small Inbox server. Each request is a mock, so a test can fail or delay one. */
-const server = vi.hoisted(() => ({
-	messages: [] as Message[],
-	settings: {} as Record<string, string>,
-	blocks: [] as { id: string; type: string; title: string; status: string; isEnabled: boolean }[],
-	/** The owner's time zone, or undefined while it loads. */
-	timeZone: "America/Chicago" as string | undefined,
-	list: vi.fn(),
-	count: vi.fn(),
-	unreadCount: vi.fn(),
-	get: vi.fn(),
-	quota: vi.fn(),
-	setRead: vi.fn(),
-	markAllRead: vi.fn(),
-	delete: vi.fn(),
-	deleteMultiple: vi.fn(),
-	getAll: vi.fn(),
-	update: vi.fn(),
-	listBlocks: vi.fn(),
-	publication: vi.fn(),
-	/** Raw calls, as `trpcClient` makes them. */
-	call: (name: string) => (input?: unknown) =>
-		(server as unknown as Record<string, (input?: unknown) => unknown>)[name]?.(input),
-}));
-
-vi.mock("@/utils/trpc", () => {
-	const query = (path: string, fn: string) => {
-		const key = path.split(".");
-		return {
-			queryOptions: (input?: unknown) => ({
-				queryKey: input === undefined ? [key] : [key, { input }],
-				queryFn: async () => server.call(fn)(input),
-			}),
-			queryKey: (input?: unknown) => (input === undefined ? [key] : [key, { input }]),
-			pathKey: () => [key],
-		};
-	};
-	const mutation = (fn: string) => ({
-		mutationOptions: () => ({ mutationFn: async (input: unknown) => server.call(fn)(input) }),
-	});
-	return {
-		trpc: {
-			settings: {
-				getAll: query("settings.getAll", "getAll"),
-				update: mutation("update"),
-				pathKey: () => [["settings"]],
-			},
-			blocks: { list: query("blocks.list", "listBlocks") },
-			publication: { status: query("publication.status", "publication") },
-			forms: {
-				list: query("forms.list", "list"),
-				count: query("forms.count", "count"),
-				unreadCount: query("forms.unreadCount", "unreadCount"),
-				get: query("forms.get", "get"),
-				quota: query("forms.quota", "quota"),
-				setRead: mutation("setRead"),
-				markAllRead: mutation("markAllRead"),
-				delete: mutation("delete"),
-				deleteMultiple: mutation("deleteMultiple"),
-			},
-		},
-		trpcClient: {
-			forms: {
-				list: { query: async (input: unknown) => server.call("list")(input) },
-				count: { query: async (input: unknown) => server.call("count")(input) },
-				unreadCount: { query: async () => server.call("unreadCount")() },
-				get: { query: async (input: unknown) => server.call("get")(input) },
-			},
-		},
-	};
-});
-vi.mock("@linkden/env/web", () => ({ env: { NEXT_PUBLIC_SITE_URL: "http://localhost:3101/" } }));
-vi.mock("sonner", () => ({
-	toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), dismiss: vi.fn() },
-}));
-vi.mock("next/navigation", async () => {
-	const { useSyncExternalStore } = await import("react");
-	return {
-		usePathname: () => "/admin/inbox",
-		// The router follows pushState, replaceState and Back.
-		useSearchParams: () => {
-			const search = useSyncExternalStore(
-				(onChange) => {
-					const { pushState, replaceState } = window.history;
-					window.history.pushState = (...args) => {
-						pushState.apply(window.history, args);
-						onChange();
-					};
-					window.history.replaceState = (...args) => {
-						replaceState.apply(window.history, args);
-						onChange();
-					};
-					window.addEventListener("popstate", onChange);
-					return () => {
-						Object.assign(window.history, { pushState, replaceState });
-						window.removeEventListener("popstate", onChange);
-					};
-				},
-				() => window.location.search,
-			);
-			return new URLSearchParams(search);
-		},
-	};
-});
-vi.mock("@/components/admin/analytics/admin-time-zone", () => ({
-	useAdminTimeZone: () => server.timeZone,
-	formatInTimeZone: (value: string, timeZone: string, options: Intl.DateTimeFormatOptions) =>
-		new Date(value).toLocaleString("en-US", { ...options, timeZone }),
-}));
-
-import { toast } from "sonner";
-import InboxPage from "../page";
+	button,
+	confirmDelete,
+	contactForm,
+	errorToasts,
+	heading,
+	type ListInput,
+	type Message,
+	many,
+	matching,
+	message,
+	pollUnread,
+	queryRow,
+	quickButton,
+	renderInbox,
+	row,
+	rowCount,
+	rowNames,
+	server,
+	setPanes,
+	settle,
+	startSelecting,
+	toast,
+} from "./inbox-harness";
 
 const LIMIT_TEXT =
 	"Your page reached its limit of 7 messages a day. Visitors can write to you again on January 1 at 6:00 PM.";
 const POLICY_TEXT =
 	/Your form collects names and email addresses, but your page has no privacy policy\./;
-
-const message = (id: string, name: string, extra: Partial<Message> = {}): Message => ({
-	id,
-	name,
-	email: `${id}@example.com`,
-	message: `Hello from ${name}`,
-	phone: null,
-	subject: null,
-	company: null,
-	whereMet: null,
-	rating: null,
-	attending: null,
-	guests: null,
-	blockId: null,
-	blockTitle: null,
-	isRead: true,
-	createdAt: "2026-01-01T00:00:00.000Z",
-	...extra,
-});
-/** Newest first, a minute apart. */
-const many = (count: number, extra: Partial<Message> = {}) =>
-	Array.from({ length: count }, (_, i) =>
-		message(`m${i + 1}`, `Sender ${i + 1}`, {
-			createdAt: new Date(Date.UTC(2026, 0, 1) - i * 60_000).toISOString(),
-			...extra,
-		}),
-	);
-const contactForm = (extra: Partial<(typeof server.blocks)[number]> = {}) => ({
-	id: "form-1",
-	type: "connect",
-	title: "Contact",
-	status: "published",
-	isEnabled: true,
-	...extra,
-});
-
-const matching = ({ isRead, blockId }: ListInput = {}) =>
-	server.messages.filter(
-		(m) =>
-			(isRead === undefined || m.isRead === isRead) &&
-			(blockId === undefined || m.blockId === blockId),
-	);
-
-function renderInbox(search = "") {
-	window.history.replaceState(null, "", `/admin/inbox${search}`);
-	const client = new QueryClient({
-		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-	});
-	render(
-		<QueryClientProvider client={client}>
-			<InboxPage />
-		</QueryClientProvider>,
-	);
-	return client;
-}
-
-const setPanes = (count: 1 | 2) =>
-	vi.stubGlobal("matchMedia", () => ({
-		matches: count === 2,
-		addEventListener: vi.fn(),
-		removeEventListener: vi.fn(),
-	}));
-
-/** Rows by their sender. Asking a list of 100 for roles takes jsdom seconds. */
-const queryRow = (name: string) =>
-	[...document.querySelectorAll<HTMLElement>("li button[data-message]")].find(
-		(control) => control.closest("li")?.querySelector('[id$="-name"]')?.textContent === name,
-	) ?? null;
-const row = (name: string) =>
-	waitFor(() => {
-		const found = queryRow(name);
-		if (!found) throw new Error(`No row for ${name}`);
-		return found;
-	});
-const rowCount = () => document.querySelectorAll("li [data-message]").length;
-const rowNames = () =>
-	[...document.querySelectorAll('li [id$="-name"]')].map((name) => name.textContent);
-const heading = (name: string) => screen.findByRole("heading", { level: 2, name });
-const button = (name: string | RegExp) => screen.getByRole("button", { name });
-/** By its words, for the long lists. A loading button also holds its other label. */
-const quickButton = (text: string) =>
-	[...document.querySelectorAll("button")].find((control) =>
-		control.textContent?.includes(text),
-	) as HTMLElement;
-const errorToasts = () => vi.mocked(toast.error).mock.calls.map(([text]) => text);
-const startSelecting = async (...names: string[]) => {
-	fireEvent.click(await screen.findByRole("button", { name: "Select messages" }));
-	for (const name of names) {
-		fireEvent.click(screen.getByRole("checkbox", { name: `Select message from ${name}` }));
-	}
-};
-const confirmDelete = async (title: string, label = "Delete message") => {
-	const dialog = await screen.findByRole("alertdialog", { name: title });
-	fireEvent.click(within(dialog).getByRole("button", { name: label }));
-	return dialog;
-};
-/** The shell asks for the count every 30 seconds. */
-const pollUnread = (client: QueryClient) =>
-	act(() => client.refetchQueries({ queryKey: [["forms", "unreadCount"]] }));
-
-/** Long enough for everything that is on its way to arrive. */
-const settle = (ms = 100) => act(() => new Promise<void>((done) => void setTimeout(done, ms)));
 /** As in a browser: a closing dialog stays in the page until its fade is done. */
 const withFade = () => {
 	Element.prototype.getAnimations = function () {
@@ -258,223 +40,6 @@ const withFade = () => {
 		return [{ finished, pending: false, playState: "running", effect }] as never;
 	};
 };
-
-// Lists of 120 rows are slow in jsdom, more so on a busy machine.
-configure({ asyncUtilTimeout: 5_000 });
-vi.setConfig({ testTimeout: 30_000 });
-
-beforeEach(() => {
-	setPanes(2);
-	vi.stubGlobal("scrollTo", vi.fn());
-	server.messages = [message("ada", "Ada Lovelace"), message("sam", "Sam")];
-	server.settings = { contact_form_enabled: "true", branding_pp_url: "https://ada.test/privacy" };
-	server.blocks = [contactForm()];
-	server.timeZone = "America/Chicago";
-	server.list.mockImplementation((input: ListInput) => {
-		const rows = matching(input);
-		const { before } = input;
-		const start = before ? server.messages.findIndex((m) => m.id === before.id) : -1;
-		const after = before
-			? rows.filter((m) =>
-					start >= 0 ? server.messages.indexOf(m) > start : m.createdAt < before.createdAt,
-				)
-			: rows;
-		return after.slice(0, input.limit).map((m) => ({ ...m }));
-	});
-	server.count.mockImplementation((input: ListInput) => ({ total: matching(input).length }));
-	server.unreadCount.mockImplementation(() => ({ count: matching({ isRead: false }).length }));
-	server.get.mockImplementation(({ id }: { id: string }) => {
-		const found = server.messages.find((m) => m.id === id);
-		return found ? { ...found } : null;
-	});
-	server.quota.mockReturnValue({ limit: 7, reached: false, resetsAt: "2026-01-02T00:00:00.000Z" });
-	server.setRead.mockImplementation(({ ids, isRead }: { ids: string[]; isRead: boolean }) => {
-		for (const m of server.messages) if (ids.includes(m.id)) m.isRead = isRead;
-	});
-	server.markAllRead.mockImplementation((input?: { blockId?: string }) => {
-		for (const m of matching(input)) m.isRead = true;
-	});
-	server.delete.mockImplementation(({ id }: { id: string }) => {
-		server.messages = server.messages.filter((m) => m.id !== id);
-	});
-	server.deleteMultiple.mockImplementation(({ ids }: { ids: string[] }) => {
-		server.messages = server.messages.filter((m) => !ids.includes(m.id));
-	});
-	server.getAll.mockImplementation(() => ({ ...server.settings }));
-	server.update.mockImplementation(({ key, value }: { key: string; value: string }) => {
-		server.settings[key] = value;
-	});
-	server.listBlocks.mockImplementation(() => server.blocks);
-	server.publication.mockReturnValue({ mode: "direct", available: false });
-});
-afterEach(() => {
-	cleanup();
-	vi.resetAllMocks();
-	vi.unstubAllGlobals();
-	window.history.replaceState(null, "", "/");
-	delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
-	focusManager.setFocused(undefined);
-});
-
-describe("opening a message", () => {
-	it("shows a message from its start, wherever the last one was left", async () => {
-		renderInbox();
-		fireEvent.click(await row("Ada Lovelace"));
-		await heading("Ada Lovelace");
-		const card = document.querySelector('[data-pane] [data-slot="card"]') as HTMLElement;
-		const scrollTo = vi.fn();
-		card.scrollTo = scrollTo as never;
-		fireEvent.click(button("Mark as unread"));
-		await settle();
-		expect(scrollTo).not.toHaveBeenCalled();
-		fireEvent.click(await row("Sam"));
-		await heading("Sam");
-		expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
-	});
-
-	it("marks it read once, at once, and leaves it alone after Mark as unread", async () => {
-		server.messages[0] = message("ada", "Ada Lovelace", { isRead: false });
-		let answer = () => {};
-		const save = server.setRead.getMockImplementation() as (input: unknown) => void;
-		server.setRead.mockImplementationOnce(
-			(input) =>
-				new Promise<void>((done) => {
-					answer = () => done(save(input));
-				}),
-		);
-		renderInbox();
-		fireEvent.click(await row("Ada Lovelace"));
-		await heading("Ada Lovelace");
-		// Not a word of "unread" while the request is still running.
-		expect(button("Mark as unread")).toBeTruthy();
-		expect(button("Ada Lovelace")).toHaveAttribute("aria-current", "true");
-		await act(async () => answer());
-		fireEvent.click(button("Mark as unread"));
-		expect(await screen.findByRole("button", { name: "Mark as read" })).toBeTruthy();
-		await waitFor(() => expect(server.setRead).toHaveBeenCalledTimes(2));
-		expect(server.setRead.mock.calls.map(([input]) => input)).toEqual([
-			{ ids: ["ada"], isRead: true },
-			{ ids: ["ada"], isRead: false },
-		]);
-	});
-
-	it("puts the unread state back and says so when marking fails", async () => {
-		server.messages[0] = message("ada", "Ada Lovelace", { isRead: false });
-		server.setRead.mockRejectedValue(new Error("no"));
-		renderInbox();
-		fireEvent.click(await row("Ada Lovelace"));
-		await waitFor(() =>
-			expect(errorToasts()).toEqual(["Couldn't mark the message as read. Try again."]),
-		);
-		expect(button("Ada Lovelace unread")).toBeTruthy();
-		expect(server.setRead).toHaveBeenCalledOnce();
-	});
-
-	it("does not read out a sender's initials", async () => {
-		renderInbox();
-		const ada = await row("Ada Lovelace");
-		fireEvent.click(ada);
-		await heading("Ada Lovelace");
-		expect(ada).toHaveAccessibleName("Ada Lovelace");
-		const circles = screen.getAllByText("AL");
-		expect(circles).toHaveLength(2);
-		for (const circle of circles) {
-			expect(circle).toHaveAttribute("aria-hidden", "true");
-			expect(circle).toHaveClass("bg-muted", "text-muted-foreground");
-		}
-	});
-
-	it("shows sender, actions, message and details in that order", async () => {
-		server.messages = [
-			message("ada", "Ada", { subject: "Hi&bcc=x@evil.com", whereMet: "Berlin", guests: 2 }),
-		];
-		renderInbox("?message=ada");
-		const name = await heading("Ada");
-		const reply = screen.getByRole("link", { name: "Reply" });
-		expect(reply).toHaveAttribute(
-			"href",
-			"mailto:ada@example.com?subject=Re%3A%20Hi%26bcc%3Dx%40evil.com",
-		);
-		const text = document.querySelector("[data-message-text]") as HTMLElement;
-		const parts = [name, reply, button("Mark as unread"), text, screen.getByText("Where you met")];
-		for (const [i, part] of parts.slice(1).entries()) {
-			expect(
-				(parts[i] as HTMLElement).compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING,
-			).toBeTruthy();
-		}
-		for (const part of [name, text]) {
-			expect(part).toHaveAttribute("dir", "auto");
-			expect(part?.className).not.toMatch(/truncate|line-clamp/);
-		}
-		const address = screen.getByText("ada@example.com");
-		expect(address).toHaveAttribute("dir", "ltr");
-		expect(address.className).not.toMatch(/truncate|line-clamp/);
-		expect(address.closest("a")).toBeNull();
-		expect(reply).toHaveAccessibleDescription(
-			"Reply opens your email app, and you send your answer from there. If nothing opens, copy the email address above.",
-		);
-		expect(text).toHaveClass("max-w-[50ch]");
-		expect(screen.queryByText("Rating")).toBeNull();
-	});
-
-	it("asks for a message when none is open, and for a choice in select mode", async () => {
-		renderInbox();
-		await row("Sam");
-		expect(screen.getByText("Select a message to read it.")).toBeTruthy();
-		await startSelecting();
-		expect(screen.getByText("Choose messages to mark or delete.")).toBeTruthy();
-		fireEvent.click(button("Done"));
-		expect(screen.getByText("Select a message to read it.")).toBeTruthy();
-	});
-
-	it("copies the address, and says so when it can't", async () => {
-		const writeText = vi
-			.fn()
-			.mockResolvedValueOnce(undefined)
-			.mockRejectedValueOnce(new Error("no"));
-		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-		renderInbox("?message=sam");
-		await heading("Sam");
-		fireEvent.click(button("Copy email address"));
-		await waitFor(() =>
-			expect(toast.success).toHaveBeenCalledWith("Email address copied", expect.anything()),
-		);
-		expect(writeText).toHaveBeenCalledWith("sam@example.com");
-		fireEvent.click(button("Copy email address"));
-		await waitFor(() =>
-			expect(errorToasts()).toEqual([
-				"Couldn't copy. Select the email address and copy it yourself.",
-			]),
-		);
-	});
-
-	it.each([
-		["+1 (555) 010-0100", "tel:+15550100100"],
-		["*21*5550100#", undefined],
-		["555 0100 ext 5", undefined],
-		["ask me", undefined],
-	])("links a phone number, and only a phone number: %s", async (phone, href) => {
-		server.messages = [message("ada", "Ada", { phone })];
-		renderInbox("?message=ada");
-		await heading("Ada");
-		expect(screen.getByText(phone).closest("a")?.getAttribute("href")).toBe(href);
-		expect(button("Copy phone number")).toBeTruthy();
-	});
-
-	it("keeps the times true while nothing else changes", async () => {
-		vi.useFakeTimers({ now: new Date("2026-01-01T00:05:00.000Z") });
-		try {
-			renderInbox();
-			await act(() => vi.advanceTimersByTimeAsync(100));
-			const time = () => queryRow("Sam")?.closest("li")?.querySelector("time")?.textContent;
-			expect(time()).toBe("5 min ago");
-			await act(() => vi.advanceTimersByTimeAsync(60_000));
-			expect(time()).toBe("6 min ago");
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-});
 
 describe("a read state under a filter", () => {
 	beforeEach(() => {
@@ -687,115 +252,6 @@ describe("one pane at a time", () => {
 	});
 });
 
-describe("older messages", () => {
-	it("lets the buttons of the list wrap", async () => {
-		server.messages = many(60);
-		const client = renderInbox();
-		await row("Sender 50");
-		server.messages.unshift(message("new", "Nia", { isRead: false }));
-		await pollUnread(client);
-		await screen.findByRole("button", { name: "Show new messages" });
-		for (const name of ["Load older messages", "Show new messages"]) {
-			const control = quickButton(name);
-			expect(control).toHaveClass("h-auto", "max-w-full", "whitespace-normal");
-			expect(control).not.toHaveClass("whitespace-nowrap");
-		}
-	});
-
-	it("asks for 51, shows 50, and starts after the last one loaded", async () => {
-		server.messages = many(120);
-		renderInbox();
-		await row("Sender 50");
-		expect(server.list.mock.calls[0]?.[0]).toEqual({ limit: 51 });
-		expect(queryRow("Sender 51")).toBeNull();
-		expect(screen.getByText("Showing 50 of 120")).toHaveAttribute("role", "status");
-
-		const more = quickButton("Load older messages");
-		more.focus();
-		// Someone writes meanwhile: a count of rows would now show message 50 twice.
-		server.messages.unshift(message("new", "New"));
-		fireEvent.click(more);
-		await row("Sender 100");
-		expect(server.list.mock.lastCall?.[0]).toEqual({
-			limit: 51,
-			before: { id: "m50", createdAt: server.messages[50]?.createdAt },
-		});
-		expect(rowNames()).toEqual(many(100).map((m) => m.name));
-		expect(more).toHaveFocus();
-		expect(screen.getByText("Showing 100 of 120")).toBeTruthy();
-	});
-
-	it("skips none when a loaded message leaves the Unread filter", async () => {
-		server.messages = many(70, { isRead: false });
-		renderInbox("?filter=unread");
-		fireEvent.click(await row("Sender 3"));
-		await waitFor(() => expect(server.setRead).toHaveBeenCalledOnce());
-		fireEvent.click(quickButton("Load older messages"));
-		await row("Sender 70");
-		expect(rowNames()).toEqual(many(70).map((m) => m.name));
-	});
-
-	it("ends with the status line, and focus on the first message added", async () => {
-		server.messages = many(60, { isRead: false });
-		renderInbox();
-		await row("Sender 50");
-		const more = quickButton("Load older messages");
-		more.focus();
-		fireEvent.click(more);
-		await waitFor(() => expect(queryRow("Sender 51")).toHaveFocus());
-		expect(quickButton("Load older messages")).toBeUndefined();
-		expect(screen.getByText("Showing all 60 messages")).toHaveAttribute("role", "status");
-		expect(window.location.search).toBe("");
-		expect(server.setRead).not.toHaveBeenCalled();
-	});
-
-	it("leaves focus alone when it is somewhere else", async () => {
-		server.messages = many(60);
-		renderInbox();
-		const first = await row("Sender 1");
-		fireEvent.click(quickButton("Load older messages"));
-		first.focus();
-		await row("Sender 60");
-		expect(first).toHaveFocus();
-	});
-
-	it("keeps the rows and the button when a page fails", async () => {
-		server.messages = many(60);
-		renderInbox();
-		await row("Sender 50");
-		server.list.mockRejectedValueOnce(new Error("no"));
-		const more = quickButton("Load older messages");
-		more.focus();
-		fireEvent.click(more);
-		expect(await screen.findByText("Couldn't load older messages")).toBeTruthy();
-		expect(more).toHaveTextContent("Try again");
-		expect(more).toHaveFocus();
-		expect(rowCount()).toBe(50);
-		fireEvent.click(more);
-		await row("Sender 60");
-	});
-
-	it("starts again when the filter changes, and shows no line for a list without older ones", async () => {
-		server.messages = many(120, { isRead: false });
-		renderInbox();
-		await row("Sender 1");
-		fireEvent.click(quickButton("Load older messages"));
-		await row("Sender 100");
-		fireEvent.click(button(/^Unread/));
-		await row("Sender 1");
-		await waitFor(() => expect(rowCount()).toBe(50));
-		fireEvent.click(button(/^All$/));
-		await waitFor(() => expect(rowCount()).toBe(50));
-		cleanup();
-
-		server.messages = many(50);
-		renderInbox();
-		await row("Sender 50");
-		expect(quickButton("Load older messages")).toBeUndefined();
-		expect(screen.queryByText(/^Showing/)).toBeNull();
-	});
-});
-
 describe("new messages", () => {
 	it("wait for the button: nothing changes before it is pressed", async () => {
 		const client = renderInbox();
@@ -860,265 +316,6 @@ describe("new messages", () => {
 		server.messages.unshift(message("new", "Nia", { isRead: false }));
 		await pollUnread(client);
 		expect(await screen.findByRole("button", { name: "Show new messages" })).toBeTruthy();
-	});
-});
-
-describe("select mode", () => {
-	it("keeps the place of the longest count", async () => {
-		renderInbox();
-		await row("Sam");
-		const count = document.querySelector("[data-longest]");
-		expect(count).toHaveAttribute("data-longest", "2 of 2 selected");
-		expect(count?.querySelector('[role="status"]')).toHaveTextContent("");
-		await startSelecting("Sam");
-		expect(screen.getByText("1 of 2 selected").parentElement).toBe(count);
-	});
-
-	it("selects with a click on the row, and opens nothing until Done", async () => {
-		server.messages = many(3, { isRead: false });
-		renderInbox();
-		await startSelecting();
-		expect(screen.getByRole("checkbox", { name: "Select all shown" })).toHaveFocus();
-		const [first] = screen.getAllByRole("listitem");
-		fireEvent.click(first?.querySelector("label") as HTMLElement);
-		expect(screen.getByText("1 of 3 selected")).toHaveAttribute("role", "status");
-		expect(screen.getByRole("checkbox", { name: "Select all shown" })).toHaveAttribute(
-			"aria-checked",
-			"mixed",
-		);
-		expect(window.location.search).toBe("");
-		expect(server.setRead).not.toHaveBeenCalled();
-
-		fireEvent.click(button("Done"));
-		await waitFor(() => expect(button("Select messages")).toHaveFocus());
-		fireEvent.click(button("Sender 1 unread"));
-		await heading("Sender 1");
-	});
-
-	it("leaves on Escape", async () => {
-		renderInbox();
-		await startSelecting("Sam");
-		fireEvent.keyDown(screen.getByRole("checkbox", { name: "Select message from Sam" }), {
-			key: "Escape",
-		});
-		await waitFor(() => expect(button("Select messages")).toHaveFocus());
-		expect(screen.queryByRole("checkbox", { name: /^Select message from/ })).toBeNull();
-	});
-
-	it("marks in groups of 100, one after the other", async () => {
-		server.messages = many(120, { isRead: false });
-		renderInbox();
-		await row("Sender 1");
-		fireEvent.click(quickButton("Load older messages"));
-		await row("Sender 100");
-		fireEvent.click(quickButton("Load older messages"));
-		await row("Sender 120");
-		await startSelecting();
-		fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown" }));
-		let answer = () => {};
-		const save = server.setRead.getMockImplementation() as (input: unknown) => void;
-		server.setRead.mockImplementationOnce(
-			(input) =>
-				new Promise<void>((done) => {
-					answer = () => done(save(input));
-				}),
-		);
-		fireEvent.click(button("Mark as read"));
-		await waitFor(() => expect(server.setRead).toHaveBeenCalledOnce());
-		expect(server.setRead.mock.calls[0]?.[0].ids).toHaveLength(100);
-		await act(async () => answer());
-		await waitFor(() => expect(server.setRead).toHaveBeenCalledTimes(2));
-		expect(server.setRead.mock.calls[1]?.[0].ids).toHaveLength(20);
-		await waitFor(() => expect(screen.getByText("0 of 120 selected")).toBeTruthy());
-	});
-
-	it("keeps the rest selected when a later group fails", async () => {
-		server.messages = many(120, { isRead: false });
-		renderInbox();
-		await row("Sender 1");
-		fireEvent.click(quickButton("Load older messages"));
-		await row("Sender 100");
-		fireEvent.click(quickButton("Load older messages"));
-		await row("Sender 120");
-		await startSelecting();
-		fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown" }));
-		const save = server.setRead.getMockImplementation() as (input: unknown) => void;
-		server.setRead.mockImplementationOnce(save).mockRejectedValueOnce(new Error("no"));
-		fireEvent.click(button("Mark as read"));
-		await waitFor(() => expect(errorToasts()).toEqual(["Couldn't mark all of them. Try again."]));
-		expect(await screen.findByText("20 of 120 selected")).toBeTruthy();
-
-		fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown" }));
-		expect(screen.getByText("120 of 120 selected")).toBeTruthy();
-		const remove = server.deleteMultiple.getMockImplementation() as (input: unknown) => void;
-		server.deleteMultiple.mockImplementationOnce(remove).mockRejectedValueOnce(new Error("no"));
-		fireEvent.click(button("Delete"));
-		const dialog = await confirmDelete("Delete 120 messages?", "Delete messages");
-		expect(
-			await within(dialog).findByText(
-				"Couldn't delete all of them. The ones left are still in the list.",
-			),
-		).toBeTruthy();
-		expect(server.deleteMultiple.mock.calls.map(([input]) => input.ids.length)).toEqual([100, 20]);
-		expect(within(dialog).getByRole("heading")).toHaveTextContent("Delete 20 messages?");
-	});
-
-	it.each([
-		[["Ada Lovelace"], "Couldn't mark the message as unread. Try again."],
-		[["Ada Lovelace", "Sam"], "Couldn't mark the messages as unread. Try again."],
-	])("names a failure for %s", async (names, text) => {
-		server.setRead.mockRejectedValue(new Error("no"));
-		renderInbox();
-		await startSelecting(...names);
-		fireEvent.click(button("Mark as unread"));
-		await waitFor(() => expect(errorToasts()).toEqual([text]));
-		expect(screen.getByText(`${names.length} of 2 selected`)).toBeTruthy();
-	});
-});
-
-describe("deleting", () => {
-	it("opens the next message, with focus on its row", async () => {
-		server.messages.push(message("zoe", "Zoe", { isRead: false }));
-		renderInbox("?message=sam");
-		await heading("Sam");
-		fireEvent.click(button("Delete"));
-		const dialog = await confirmDelete("Delete this message?");
-		expect(dialog).toHaveTextContent("It's from \u2068Sam\u2069. You can't get it back.");
-		await heading("Zoe");
-		await waitFor(() => expect(button("Zoe")).toHaveFocus());
-		expect(window.location.search).toBe("?message=zoe");
-		expect(server.delete).toHaveBeenCalledExactlyOnceWith({ id: "sam" });
-	});
-
-	it("does not let a name turn the question around", async () => {
-		server.messages = [message("ada", "Ada\u202E\u2069evil")];
-		renderInbox("?message=ada");
-		await heading("Adaevil");
-		fireEvent.click(button("Delete"));
-		const dialog = await screen.findByRole("alertdialog", { name: "Delete this message?" });
-		expect(dialog).toHaveTextContent("It's from \u2068Adaevil\u2069. You can't get it back.");
-	});
-
-	it("opens the one before when it was the last, then the empty heading has focus", async () => {
-		renderInbox("?message=sam");
-		await heading("Sam");
-		fireEvent.click(button("Delete"));
-		await confirmDelete("Delete this message?");
-		await heading("Ada Lovelace");
-		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-		fireEvent.click(button("Delete"));
-		await confirmDelete("Delete this message?");
-		await waitFor(async () => expect(await heading("No messages yet")).toHaveFocus());
-		expect(window.location.search).toBe("");
-	});
-
-	it("opens nothing after a linked message that was not loaded", async () => {
-		server.messages = many(60);
-		renderInbox("?message=m60");
-		await heading("Sender 60");
-		fireEvent.click(button("Delete"));
-		await confirmDelete("Delete this message?");
-		await waitFor(() => expect(queryRow("Sender 1")).toHaveFocus());
-		expect(window.location.search).toBe("");
-		expect(screen.getByText("Select a message to read it.")).toBeTruthy();
-		expect(screen.getByText("Showing 50 of 59")).toBeTruthy();
-	});
-
-	it("keeps a failure in the dialog", async () => {
-		server.delete.mockRejectedValue(new Error("no"));
-		renderInbox("?message=sam");
-		await heading("Sam");
-		button("Delete").focus();
-		fireEvent.click(button("Delete"));
-		const dialog = await confirmDelete("Delete this message?");
-		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-			"Couldn't delete the message. Try again.",
-		);
-		expect(toast.error).not.toHaveBeenCalled();
-		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-		await waitFor(() => expect(button("Delete")).toHaveFocus());
-	});
-
-	it("can be closed after 20 seconds, and a late answer opens nothing", async () => {
-		let answer = () => {};
-		server.delete.mockImplementation(() => {
-			server.messages = server.messages.filter((m) => m.id !== "ada");
-			return new Promise<void>((done) => (answer = done));
-		});
-		renderInbox("?message=ada");
-		await heading("Ada Lovelace");
-		vi.useFakeTimers();
-		try {
-			fireEvent.click(button("Delete"));
-			const dialog = screen.getByRole("alertdialog", { name: "Delete this message?" });
-			fireEvent.click(within(dialog).getByRole("button", { name: "Delete message" }));
-			await act(() => vi.advanceTimersByTimeAsync(20_500));
-			fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-			await act(() => vi.advanceTimersByTimeAsync(500));
-			expect(screen.queryByRole("alertdialog")).toBeNull();
-			await act(async () => answer());
-			await act(() => vi.advanceTimersByTimeAsync(500));
-		} finally {
-			vi.useRealTimers();
-		}
-		expect(queryRow("Ada Lovelace")).toBeNull();
-		expect(await heading("This message isn't here anymore")).toBeTruthy();
-	});
-
-	it("does not hold the next question while the first delete runs", async () => {
-		server.delete.mockImplementationOnce(() => new Promise(() => {}));
-		renderInbox("?message=ada");
-		await heading("Ada Lovelace");
-		vi.useFakeTimers();
-		try {
-			fireEvent.click(button("Delete"));
-			const dialog = screen.getByRole("alertdialog");
-			fireEvent.click(within(dialog).getByRole("button", { name: "Delete message" }));
-			await act(() => vi.advanceTimersByTimeAsync(20_500));
-			fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-			await act(() => vi.advanceTimersByTimeAsync(500));
-		} finally {
-			vi.useRealTimers();
-		}
-		fireEvent.click(button("Sam"));
-		await heading("Sam");
-		fireEvent.click(button("Delete"));
-		const dialog = await screen.findByRole("alertdialog", { name: "Delete this message?" });
-		expect(within(dialog).getByRole("button", { name: "Delete message" })).not.toHaveAttribute(
-			"aria-busy",
-			"true",
-		);
-	});
-
-	it("uses the form for one, or for many", async () => {
-		renderInbox();
-		await startSelecting("Ada Lovelace");
-		fireEvent.click(button("Delete"));
-		const one = await screen.findByRole("alertdialog", { name: "Delete 1 message?" });
-		expect(one).toHaveTextContent("You can't get it back.");
-		expect(within(one).getByRole("button", { name: "Delete message" })).toBeTruthy();
-		fireEvent.click(within(one).getByRole("button", { name: "Cancel" }));
-		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-		fireEvent.click(screen.getByRole("checkbox", { name: "Select message from Sam" }));
-		fireEvent.click(button("Delete"));
-		const both = await confirmDelete("Delete 2 messages?", "Delete messages");
-		expect(both).toHaveTextContent("You can't get them back.");
-		expect(await heading("No messages yet")).toBeTruthy();
-		await waitFor(() => expect(screen.getByText("No messages yet")).toHaveFocus());
-	});
-
-	it("goes on with older messages when all the loaded ones are gone", async () => {
-		server.messages = many(55);
-		renderInbox();
-		await startSelecting();
-		fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown" }));
-		fireEvent.click(button("Delete"));
-		await confirmDelete("Delete 50 messages?", "Delete messages");
-		await waitFor(() => expect(rowNames()).toHaveLength(5));
-		expect(screen.queryByText("No messages yet")).toBeNull();
-		await waitFor(() =>
-			expect(screen.getByRole("checkbox", { name: "Select message from Sender 51" })).toHaveFocus(),
-		);
 	});
 });
 
@@ -1233,6 +430,155 @@ describe("Accept messages", () => {
 				expect.anything(),
 			),
 		);
+	});
+
+	/** Each write waits for `answer`: "ok", "refused" (nothing stored) or "lost" (stored, no answer). */
+	const hold = () => {
+		const waiting: ((how: "ok" | "refused" | "lost") => void)[] = [];
+		server.update.mockImplementation(
+			({ key, value }: { key: string; value: string }) =>
+				new Promise((resolve, reject) => {
+					waiting.push((how) => {
+						if (how !== "refused") server.settings[key] = value;
+						if (how === "ok") resolve(undefined);
+						else reject(new TypeError("Failed to fetch"));
+					});
+				}),
+		);
+		return async (how: "ok" | "refused" | "lost") => {
+			await waitFor(() => expect(waiting).toHaveLength(1));
+			await act(async () => waiting.shift()?.(how));
+		};
+	};
+
+	it("shows what is stored when the answer to a change is lost", async () => {
+		const answer = hold();
+		renderInbox();
+		await waitFor(() => expect(accept()).toBeChecked());
+		fireEvent.click(accept());
+		await answer("lost");
+		await waitFor(() =>
+			expect(toast.success).toHaveBeenCalledWith("Visitors can't write to you", expect.anything()),
+		);
+		expect(accept()).not.toBeChecked();
+		expect(errorToasts()).toEqual([]);
+	});
+
+	it("says it doesn't know when that can't be read either, and asks again on Try again", async () => {
+		const answer = hold();
+		renderInbox();
+		await waitFor(() => expect(accept()).toBeChecked());
+		fireEvent.click(accept());
+		server.getSetting.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		await answer("lost");
+		await waitFor(() => expect(errorToasts()).toEqual(["Couldn't check whether messages are on."]));
+		const action: unknown = vi.mocked(toast.error).mock.lastCall?.[1]?.action;
+		const retry = action as { onClick: () => void };
+		await act(async () => retry.onClick());
+		// The answer is there, but the pressed toast is still leaving and would take this one along.
+		expect(toast.success).not.toHaveBeenCalled();
+		await waitFor(() => expect(accept()).not.toBeChecked());
+		expect(toast.success).toHaveBeenCalledWith("Visitors can't write to you", expect.anything());
+		expect(server.update).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(["ok", "lost", "refused"] as const)(
+		"takes a second press while it saves, and the last choice wins (first answer %s)",
+		async (first) => {
+			const answer = hold();
+			renderInbox();
+			await waitFor(() => expect(accept()).toBeChecked());
+			fireEvent.click(accept());
+			fireEvent.click(accept());
+			expect(accept()).toBeChecked();
+			await answer(first);
+			await answer("ok");
+			await waitFor(() =>
+				expect(toast.success).toHaveBeenCalledWith("Visitors can write to you", expect.anything()),
+			);
+			expect(server.settings.contact_form_enabled).toBe("true");
+			expect(accept()).toBeChecked();
+			expect(errorToasts()).toEqual([]);
+		},
+	);
+
+	const successToasts = () => vi.mocked(toast.success).mock.calls.map(([text]) => text);
+	/** Turning off failed, nothing is stored, and the read failed too. Gives the toast's Try again. */
+	const toTryAgain = async () => {
+		renderInbox();
+		await waitFor(() => expect(accept()).toBeChecked());
+		server.getSetting.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		server.update.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		fireEvent.click(accept());
+		await waitFor(() => expect(errorToasts()).toEqual(["Couldn't check whether messages are on."]));
+		const action: unknown = vi.mocked(toast.error).mock.lastCall?.[1]?.action;
+		return (action as { onClick: () => void }).onClick;
+	};
+
+	it("keeps a change made and saved while Try again still waits", async () => {
+		const tryAgain = await toTryAgain();
+		await act(async () => tryAgain());
+		await settle(20);
+		fireEvent.click(accept());
+		await settle(500);
+		expect(server.settings.contact_form_enabled).toBe("false");
+		expect(accept()).not.toBeChecked();
+		expect(successToasts()).toEqual(["Visitors can't write to you"]);
+	});
+
+	it("does not judge a change by a read that began before it", async () => {
+		const tryAgain = await toTryAgain();
+		let answerOldRead = () => {};
+		server.getSetting.mockImplementationOnce(
+			({ key }: { key: string }) =>
+				new Promise((resolve) => {
+					answerOldRead = () => resolve({ key, value: "true" });
+				}),
+		);
+		await act(async () => tryAgain());
+		const answer = hold();
+		fireEvent.click(accept());
+		await answer("lost");
+		await act(async () => answerOldRead());
+		await settle(500);
+		expect(server.settings.contact_form_enabled).toBe("false");
+		expect(accept()).not.toBeChecked();
+		expect(successToasts()).toEqual(["Visitors can't write to you"]);
+		// Only the one from before Try again.
+		expect(errorToasts()).toHaveLength(1);
+	});
+
+	it("saves one change at a time, also after leaving the Inbox and coming back", async () => {
+		const answer = hold();
+		const client = renderInbox();
+		await waitFor(() => expect(accept()).toBeChecked());
+		fireEvent.click(accept());
+		await waitFor(() => expect(server.update).toHaveBeenCalledTimes(1));
+		cleanup();
+		// Imported here, after the harness has set its mocks.
+		const { default: InboxPage } = await import("../page");
+		render(
+			<QueryClientProvider client={client}>
+				<InboxPage />
+			</QueryClientProvider>,
+		);
+		// Not saved yet, so it still shows on: off again, then on.
+		await waitFor(() => expect(accept()).toBeChecked());
+		fireEvent.click(accept());
+		fireEvent.click(accept());
+		await settle(50);
+		expect(server.update).toHaveBeenCalledTimes(1);
+		await answer("ok");
+		await answer("ok");
+		await answer("ok");
+		await waitFor(() => expect(successToasts().at(-1)).toBe("Visitors can write to you"));
+		expect(accept()).toBeChecked();
+		expect(server.update.mock.calls.map(([input]) => input.value)).toEqual([
+			"false",
+			"false",
+			"true",
+		]);
+		expect(server.settings.contact_form_enabled).toBe("true");
 	});
 
 	it("says when you are signed out", async () => {
@@ -2164,6 +1510,56 @@ describe("answers that cross", () => {
 			expect(queryRow("Sender 1")).toHaveAccessibleName("Sender 1");
 		},
 	);
+
+	it("loads Unread again when Mark all as read crossed its first load", async () => {
+		server.messages = many(120, { isRead: false });
+		const { gate, go: goMark } = held();
+		const run = server.markAllRead.getMockImplementation() as () => void;
+		server.markAllRead.mockImplementationOnce(() => gate.then(run));
+		renderInbox();
+		await row("Sender 50");
+		fireEvent.click(quickButton("Mark all as read"));
+		await settle();
+		const go = hold("list", "late answer");
+		fireEvent.click(quickButton("Unread"));
+		await settle();
+		// The list was read before the mark was saved, and arrives after it.
+		await goMark();
+		await settle();
+		await go();
+		await heading("No unread messages");
+		await settle();
+		expect(rowCount()).toBe(0);
+	});
+
+	it("loads the list again when the tab is shown again during its first load", async () => {
+		server.messages = many(3);
+		const go = hold("list", "late answer");
+		renderInbox();
+		await settle();
+		server.messages.shift();
+		act(() => focusManager.setFocused(true));
+		await settle();
+		await go();
+		await row("Sender 2");
+		await settle();
+		expect(rowNames()).toEqual(["Sender 2", "Sender 3"]);
+		expect(listCalls()).toBe(2);
+	});
+
+	it("asks for a linked message again when the tab is shown again during its first load", async () => {
+		server.messages = many(60);
+		const go = hold("get", "late answer");
+		renderInbox("?message=m60");
+		await waitFor(() => expect(server.get).toHaveBeenCalledOnce());
+		server.messages.pop();
+		act(() => focusManager.setFocused(true));
+		await settle();
+		await go();
+		await settle();
+		expect(server.get).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole("heading", { level: 2, name: "Sender 60" })).toBeNull();
+	});
 
 	it.each(["in the list", "from a link"])(
 		"keeps what the server has when a mark fails and an older answer arrives: %s",

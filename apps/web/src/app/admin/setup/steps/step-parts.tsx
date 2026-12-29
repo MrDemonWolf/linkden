@@ -10,7 +10,7 @@ export function StepProgress({ step }: { step: 1 | 2 | 3 }) {
 			<p className="text-helper text-muted-foreground">
 				Step {step} of {STEPS.length}: {STEPS[step - 1]}
 			</p>
-			<div aria-hidden="true" className="flex gap-1.5">
+			<div aria-hidden="true" className="flex gap-2">
 				{STEPS.map((name, index) => (
 					<span
 						key={name}

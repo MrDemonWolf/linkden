@@ -34,26 +34,31 @@ import { cn, getAdminThemeColors } from "@/lib/utils";
 import { ADDRESS_HELP } from "./social-constants";
 import { buildSocialUrl, extractSocialHandle, isWholeAddress } from "./social-url";
 
-/** A network's logo on a tint of its own color, or in grey while it is off. */
-export function NetworkIcon({ brand, isOn = true }: { brand: SocialBrand; isOn?: boolean }) {
+/** A network's logo in its own color, or in grey while it is off. */
+export function NetworkIcon({
+	brand,
+	isOn = true,
+	onPopover = false,
+}: {
+	brand: SocialBrand;
+	isOn?: boolean;
+	/** It stands in a dialog, not on a card. */
+	onPopover?: boolean;
+}) {
 	const { resolvedTheme } = useTheme();
 	const { bg, fg } = getAdminThemeColors(resolvedTheme);
+	// The dark --popover token in index.css. In light, card and popover are both white.
+	const ground = onPopover && resolvedTheme === "dark" ? "#1A315A" : bg;
 	return (
-		<span
-			className={cn(
-				"flex size-8 shrink-0 items-center justify-center rounded-md",
-				!isOn && "bg-muted text-muted-foreground",
-			)}
-			style={
-				isOn
-					? { backgroundColor: `${brand.hex}15`, color: getAccessibleIconFill(brand.hex, bg, fg) }
-					: undefined
-			}
+		<svg
+			viewBox="0 0 24 24"
+			className={cn("size-5 shrink-0", !isOn && "text-muted-foreground")}
+			style={isOn ? { color: getAccessibleIconFill(brand.hex, ground, fg) } : undefined}
+			fill="currentColor"
+			aria-hidden="true"
 		>
-			<svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden="true">
-				<path d={brand.svgPath} />
-			</svg>
-		</span>
+			<path d={brand.svgPath} />
+		</svg>
 	);
 }
 
@@ -140,10 +145,10 @@ export function NetworkRow({
 		<div className="@container/social-row">
 			<div
 				className={cn(
-					"grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-3 @min-[18.5rem]/social-row:grid-cols-[2rem_minmax(0,1fr)_auto] @min-[31.25rem]/social-row:grid-cols-[2rem_7rem_minmax(11.25rem,1fr)_auto]",
+					"grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-3 @min-[18.5rem]/social-row:grid-cols-[1.25rem_minmax(0,1fr)_auto] @min-[31.25rem]/social-row:grid-cols-[1.25rem_7rem_minmax(11.25rem,1fr)_auto]",
 					// The field's label, control and error are placed on this grid.
 					"*:data-[slot=form-field]:contents [&_[data-slot=label]]:col-span-full [&_[data-slot=label]]:col-start-2 [&_[data-slot=label]]:wrap-anywhere @min-[31.25rem]/social-row:[&_[data-slot=label]]:col-span-1 @min-[31.25rem]/social-row:[&_[data-slot=label]]:col-start-2",
-					"[&_[data-slot=field-error]]:col-span-full [&_[data-slot=field-error]]:row-start-3 [&_[data-slot=field-error]]:mt-1.5 @min-[31.25rem]/social-row:[&_[data-slot=field-error]]:col-start-3 @min-[31.25rem]/social-row:[&_[data-slot=field-error]]:row-start-2",
+					"[&_[data-slot=field-error]]:col-span-full [&_[data-slot=field-error]]:row-start-3 [&_[data-slot=field-error]]:mt-2 @min-[31.25rem]/social-row:[&_[data-slot=field-error]]:col-start-3 @min-[31.25rem]/social-row:[&_[data-slot=field-error]]:row-start-2",
 				)}
 			>
 				<NetworkIcon brand={brand} isOn={isActive} />
@@ -246,7 +251,7 @@ export function NetworkRow({
 						id={noteId}
 						dir={isAddress ? "ltr" : undefined}
 						className={cn(
-							"col-span-full row-start-4 mt-1.5 text-helper wrap-anywhere @min-[31.25rem]/social-row:col-start-3 @min-[31.25rem]/social-row:row-start-3",
+							"col-span-full row-start-4 mt-2 text-helper wrap-anywhere @min-[31.25rem]/social-row:col-start-3 @min-[31.25rem]/social-row:row-start-3",
 							notice && !isBlank ? "text-foreground" : "text-muted-foreground",
 							isAddress && "@min-[40rem]/social-row:hidden",
 						)}

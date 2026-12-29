@@ -360,7 +360,13 @@ export function ImageUploadField({
 									</span>
 								)
 							)}
-							<div className="flex min-w-0 flex-wrap items-center gap-2">
+							{/* No room for one line: icons and words start at the same edge, also inside the space kept for "Uploading…". */}
+							<div
+								className={cn(
+									"flex min-w-0 flex-wrap items-center gap-2 @max-[30rem]/upload:[&_button]:justify-start @max-[30rem]/upload:[&_button_span]:justify-start",
+									!isBanner && "@max-[30rem]/upload:flex-col @max-[30rem]/upload:items-start",
+								)}
+							>
 								{isMissing && (
 									<p id={`${fieldId}-missing`} className="w-full text-helper text-muted-foreground">
 										{MISSING}

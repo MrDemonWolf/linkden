@@ -1,5 +1,6 @@
 import { WALLET_DEFAULTS } from "@linkden/validators/wallet";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WalletPassPreview } from "../wallet-pass-preview";
@@ -165,6 +166,13 @@ describe("WalletPassPreview", () => {
 			minHeight: "355px",
 		});
 		height.mockRestore();
+	});
+
+	it("casts the shared overlay shadow, not a heavy one of its own", () => {
+		// Not from the DOM: jsdom may drop a var() from a shadow.
+		const html = renderToStaticMarkup(<WalletPassPreview organizationName="Ellis Studio" />);
+		expect(html).toContain("var(--shadow-overlay)");
+		expect(html).not.toContain("45px");
 	});
 
 	it("keeps the pass defaults", () => {

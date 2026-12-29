@@ -106,24 +106,24 @@ There is no component gallery route in the product. To see a component, open the
 
 | Layer | Path | What it holds |
 | --- | --- | --- |
-| App primitives | `apps/web/src/components/ui/` | Base UI + Tailwind building blocks: `Button`, `Input`, `Textarea`, `Select`, `Label`, `Card`, `Badge`, `Alert`, `Dialog`, `AlertDialog`, `Popover`, `DropdownMenu`, `Tooltip`, `ToggleGroup`, `Tabs`, `Sidebar`, `Skeleton`, `Empty`, `InputGroup`, `SectionRule`, `ThemeToggle`, `Toaster` (Sonner) |
+| App primitives | `apps/web/src/components/ui/` | Base UI + Tailwind building blocks: `Button`, `Input`, `Textarea`, `Select`, `Label`, `Card`, `Badge`, `Alert`, `Dialog`, `AlertDialog`, `Popover`, `DropdownMenu`, `Tooltip`, `ToggleGroup`, `Tabs`, `Sidebar`, `Skeleton`, `Empty`, `InputGroup`, `SectionRule`, `ThemeToggle`, `FormField`, `SettingList`, `PasswordInput`, `SegmentedControl`, `ChoiceGroup`, `ScrollArea`, `BottomSheet`, `Spinner`, `Separator`, `Toaster` (Sonner) |
 | Shared package | `packages/ui/src/` | `Checkbox`, `Switch`, `Avatar` and `Tabs`, plus theme presets, banner presets, social brands, `color-contrast` helpers and `cn` |
-| Admin building blocks | `apps/web/src/components/admin/` | `PageShell`, `PageHeader`, `SubTabs`, `SectionCard`, `SectionHeader`, `SectionLabel`, `ColorField`, `ImageUploadField`, `StickySaveBar`, `StatePill`, `ConfirmDialog`, `EmptyState`, `FieldError`, `CharCount`, `AdminFooter` |
+| Admin building blocks | `apps/web/src/components/admin/` | `PageShell`, `PageHeader`, `SubTabs`, `SectionCard`, `SectionHeader`, `SectionLabel`, `ColorField`, `ImageUploadField`, `StickySaveBar`, `StatePill`, `ConfirmDialog`, `EmptyState`, `AdminFooter` |
 | Settings helpers | `apps/web/src/components/admin/settings/` | `FieldGroup`, `SwitchRow`, `SecretInput`, `DangerConfirmDialog`, `mutationErrorMessage` |
 
-`packages/ui` is not a second copy of every web primitive. The app re-exports its `Switch` (`components/ui/switch.tsx`) and wraps its `Tabs` (`components/ui/tabs.tsx`) to add the 44px touch floor.
+`packages/ui` is not a second copy of every web primitive. The app re-exports its `Switch` (`components/ui/switch.tsx`) and re-exports its `Tabs` (`components/ui/tabs.tsx`).
 
 Import the existing component from its owning module. Do not install another component library to recreate a button, dialog, form grid or preview.
 
 ## Buttons
 
-`Button` (`components/ui/button.tsx`) is a Base UI button with six variants and eight sizes. The captures below show the outline, destructive, ghost and link variants; the table lists all six.
+`Button` (`components/ui/button.tsx`) is a Base UI button with seven variants and six sizes. The captures below show the outline, destructive, ghost and link variants; the table lists all seven.
 
 <Screenshot
   light={dangerZoneLight}
   dark={dangerZoneDark}
   alt="The Danger zone card on Settings, Data: a warning icon, two rows with descriptions, an outline Delete… button and a red-tinted Reset… button."
-  caption="Settings → Data. Outline sm Delete… and destructive sm Reset… on a card tinted with border-destructive/40 and bg-destructive/5. The destructive variant is a tint, not a solid red fill."
+  caption="Settings → Data. Delete and Reset use destructive buttons to open a confirmation."
 />
 
 <ScreenshotGrid>
@@ -131,44 +131,45 @@ Import the existing component from its owning module. Do not install another com
     light={topBarActionsLight}
     dark={topBarActionsDark}
     alt="Top bar actions: a rounded Publishing off pill, a share icon button and an outline View live button with a globe icon."
-    caption="Top bar: the publication pill (outline xs, rounded-full), Share (a ghost icon trigger) and View live (a link styled as an outline sm button)."
+    caption="Top bar: the publication pill (outline sm, rounded-full), Share (a ghost icon trigger) and View live (a link styled as an outline sm button)."
     maxWidth={360}
   />
   <Screenshot
     light={buttonLinkLight}
     dark={buttonLinkDark}
     alt="A login status card titled Reset from the server, explaining that email is not set up, ending in a blue Back to sign in text button."
-    caption="Login → Forgot password? with email unconfigured. Back to sign in is the link variant: primary text, underline on hover."
+    caption="Login → Forgot password? with email unconfigured. Back to sign in is the link variant: underlined accent text with a thicker line on hover."
     maxWidth={420}
   />
 </ScreenshotGrid>
 
 | Variant | Look | Used for |
 | --- | --- | --- |
-| `default` | `bg-primary`, `text-primary-foreground`; `hover:bg-primary/80` | The one primary action: Save changes, Add block, Publish, Crop & upload |
-| `outline` | `border-input-border bg-background`; dark: `bg-input/30` | Secondary actions: View live, Apply n new when there are drafts, Change, Delete… (Danger zone), Retry, Cancel in alert dialogs |
-| `secondary` | `bg-secondary`, hover mixes 5% foreground | The share popover's "Share…" button, shown only when the browser supports `navigator.share` |
-| `ghost` | Transparent; `hover:bg-muted` | Discard, Refresh status, the disabled No block drafts button, icon triggers, settings nav items, upload Replace/Re-crop/Remove |
-| `destructive` | `bg-destructive/10 text-destructive`, `hover:bg-destructive/15`; dark: `bg-destructive/15`, hover `/22`. Much stronger hover tints take the red text below 4.5:1 | Delete, Reset everything, Reset… |
-| `link` | `text-primary`, `underline-offset-4`, underline on hover | Back to sign in and "Use a backup code instead" on the login page |
+| `default` | `bg-primary text-primary-foreground`; hover `bg-primary-hover`, pressed `bg-primary-pressed` | The one primary action of a view, such as Save changes |
+| `outline` | `border-input-border bg-card text-foreground` with `state-layer`; the border turns `muted-foreground` on hover | Secondary actions |
+| `secondary` | `bg-secondary text-secondary-foreground` with `state-layer` | An action that is quieter than the primary one, such as in the password form |
+| `ghost` | No fill or border, `state-layer` | Discard, icon buttons and other quiet actions |
+| `destructive` | `bg-destructive-subtle text-destructive`; `border-destructive-border` on hover and press | Opens a confirmation |
+| `destructive-solid` | `bg-destructive text-destructive-foreground`; hover and pressed `bg-destructive-hover` | The last step inside a confirmation, in `ConfirmDialog`, `DiscardDialogHost` and `DangerConfirmDialog` |
+| `link` | `text-accent-foreground`, underlined unless disabled; the line gets thicker on hover | Text actions, such as "Use your password" on the sign-in page |
 
-| Size | Touch (below `md`, or coarse pointer) | Admin, fine pointer from `md` | Outside `.admin-scope` (fallback) |
+| Size | Touch (below `md`, or coarse pointer) | Admin, fine pointer from `md` | Outside `.admin-scope`, fine pointer from `md` |
 | --- | --- | --- | --- |
 | `default`, `icon` | 44px | `--control-height` = 36px | 32px |
 | `sm`, `icon-sm` | 44px | `--control-height-compact` = 32px | 28px |
-| `xs`, `icon-xs` | 44px | `--control-height-compact` = 32px | 24px |
-| `lg`, `icon-lg` | 44px | `--control-height-large` = 44px | 36px |
+| `xs` | An alias of `sm`, kept until its last callers move. Use `sm` in new code | Same as `sm` | Same as `sm` |
+| `lg` | 44px | `--control-height-large` = 44px | 36px |
 
-Filled variants (`default`, `secondary`, `destructive`) paint to the outer edge of the button, under its transparent border, so they line up with the fields and cards beside them. The other variants use `bg-clip-padding`.
+Filled variants (`default`, `secondary`, `destructive`, `destructive-solid`) paint to the outer edge of the button, under its transparent border, so they line up with the fields and cards beside them. The other variants use `bg-clip-padding`.
 
-Text is 14px (`text-sm`) below `md` and `--control-font-size` from `md` (14px in the admin, 12px fallback). `xs` and `sm` share a height in the admin; `xs` differs only in its tighter side padding (`px-2.5` instead of `px-3`), and both use a 6px gap and 14px icons. The `@media (pointer: coarse)` rule in `apps/web/src/index.css` sets all three control heights to 44px, so tablets keep touch targets. See [Controls](/docs/design-system/foundations#controls).
+Text is 14px (`text-ui`) below `md` and `--control-font-size` from `md` (14px in the admin, 12px fallback). `sm` has 12px side padding (`px-3`), an 8px gap and 16px icons; `default` has 14px side padding (`px-3.5`), an 8px gap and 16px icons. The `@media (pointer: coarse)` rule in `apps/web/src/index.css` sets all three control heights to 44px, so tablets keep touch targets. See [Controls](/docs/design-system/foundations#controls).
 
 ```tsx
 import { Button } from "@/components/ui/button";
 
 <div className="flex flex-wrap items-center gap-2">
-  <Button disabled={isSaving} onClick={save}>
-    {isSaving ? "Saving…" : "Save changes"}
+  <Button loading={isSaving} loadingText="Saving…" onClick={save}>
+    Save changes
   </Button>
   <Button variant="ghost" disabled={isSaving} onClick={discard}>
     Discard
@@ -177,70 +178,65 @@ import { Button } from "@/components/ui/button";
 ```
 
 - Keep a visible label for text actions. Icon-only buttons need an `aria-label` (Share is "Share your page").
-- Use `disabled` to block repeat actions while a request is pending. Disabled buttons drop to 50% opacity and ignore pointer events.
-- `aria-invalid` applies the shared error treatment (`border-destructive`, `ring-destructive/20`).
-- Focus shows `border-ring` plus a solid 2px `ring-ring`. The filled `default` variant adds a 2px gap, because in light its fill is the ring's own Deep Blue. Pressing nudges the button down 1px (`active:translate-y-px`), except for menu triggers.
+- Pass `loading` while a request is pending. The button keeps its colors, width and focus, says it is busy and ignores further presses. A disabled button stays at full opacity: `bg-muted`, `border-border` and `text-muted-foreground`. `ghost` and `link` stay without a fill.
+- `aria-invalid` draws a `border-destructive` border and a second 1px line inside it, so an error is more than a change of color.
+- Focus shows a 2px outline in `--ring`, 2px outside the button (`focus-ring`). It also shows in forced colors. Pressing nudges the button down 1px (`active:translate-y-px`), except for menu triggers.
 - Navigation is a link, not a button. Render a real `<Link>` or `<a>` and give it the button look with `buttonVariants({ variant, size })` from `components/ui/button.tsx`: the Settings nav, View live, Open live page, the Inbox Reply link, Download pass, EmptyState link actions and Update to … all do this, so they keep the link role and open with Enter. Do not render an anchor through `Button` (`nativeButton={false}` with `render={<a />}`): Base UI then adds `role="button"`, and screen readers announce the link as a button.
 - Do not override heights per page. The sizes above come from the scoped tokens.
 
 ## Text fields
 
-`Input`, `Textarea` and `Label` live in `components/ui/`. `FieldError` and `CharCount` (`components/admin/field-feedback.tsx`) add inline validation and limits.
+`Input`, `Textarea`, `Label` and `FormField` live in `components/ui/`. `FormField` (`form-field.tsx`) puts the label, the control, the error, the hint and the counter together and connects them for screen readers.
 
 <Screenshot
   light={profileCardLight}
   dark={profileCardDark}
   alt="The Profile Info card: a round avatar upload with Replace, Re-crop and Remove, a Display Name input reading Rowan Ellis with an 11 of 50 counter, and a Bio textarea with a 95 of 300 counter."
-  caption="Profile page → Profile. Input and Textarea at rest, each with a CharCount below it. The card header is a SectionHeader with a muted 16px icon."
+  caption="Profile page → Profile. Input and Textarea at rest. The card header is a SectionHeader with a muted 16px icon."
 />
 
 <Screenshot
   light={inputFocusLight}
   dark={inputFocusDark}
   alt="The Display Name input with a blue focus ring separated from the field by a small gap."
-  caption="Keyboard focus on an Input: border-ring, a 2px ring-ring and a 2px ring offset in the background color."
+  caption="Keyboard focus on an Input: a 2px outline in the ring color, 2px outside the field."
 />
 
 <Screenshot
   light={fieldErrorLight}
   dark={fieldErrorDark}
   alt="The Email settings page with studio@ typed in From Address: the field has a red border, Enter a valid email address appears below it, and the save bar reads Fix the highlighted fields to save with Save changes disabled."
-  caption="Settings → Email with an invalid From Address. The Input shows aria-invalid, FieldError appears after its delay, and StickySaveBar switches to its error message with Save disabled."
+  caption="Settings → Email with an invalid From Address. The Input has aria-invalid, and the error stands under the field."
 />
 
 | State | `Input` | `Textarea` |
 | --- | --- | --- |
-| Rest | `border-input-border` (the 3:1 control boundary), transparent fill; dark: `bg-input/30` | Same |
+| Rest | `border-input-border` (the 3:1 control boundary) on `bg-card`; the border turns `muted-foreground` on hover | Same |
 | Height and text | 44px and 16px; 36px and 14px from `md` with a fine pointer | 80px minimum (`min-h-20`) and 14px text from `md` with a fine pointer; otherwise at least 90px and 16px text in the admin, enough for three lines. With a coarse pointer a `rows` value above 3 raises that minimum, and the field grows with its text up to 320px, then scrolls; an empty field keeps its minimum however long the placeholder is. `resize-y` |
-| Focus | `border-ring`, `ring-2 ring-ring`, `ring-offset-2` | Same |
-| Invalid (`aria-invalid`) | `border-destructive`, `ring-1 ring-destructive/20`; dark: `/50` border, `/40` ring. With focus, the focus ring replaces the red one | Same |
-| Disabled | `bg-input/50`, 50% opacity, `cursor-not-allowed` | Same |
+| Focus | A 2px outline in `--ring`, 2px outside the field (`focus-ring`) | Same |
+| Invalid (`aria-invalid`) | `border-destructive` and a second 1px line inside it, so nothing moves. The focus outline shows as well | Same |
+| Disabled | `border-border bg-muted text-muted-foreground` at full opacity, `cursor-not-allowed` | Same |
 
-`FieldError` renders only after an error has been stable for 700ms (`delay`), so a half-typed URL does not flash red on every keystroke. It clears at once when the value becomes valid. It is a `role="status"` paragraph in `text-micro text-destructive`. `CharCount` prints `n/max` in `text-micro` and turns destructive past the limit.
+Pass `error` to `FormField` when the message should show. `useVisibleErrors` (`hooks/use-visible-errors.ts`) decides that: after somebody leaves a field with a wrong value, or after a save attempt; from then on the message follows each key. An empty field can wait for Save. `counter` shows `n/max` from 80% of the limit and turns `text-destructive` past it. `FieldError` and `CharCount` in `components/admin/field-feedback.tsx` are deprecated; do not use them in new code.
 
 ```tsx
-import { CharCount, FieldError } from "@/components/admin/field-feedback";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
-<div className="space-y-1.5">
-  <Label htmlFor="profile-name">Display name</Label>
-  <Input
-    id="profile-name"
-    value={name}
-    onChange={(event) => setName(event.target.value)}
-    aria-invalid={error ? true : undefined}
-    aria-describedby={error ? "profile-name-error" : "profile-name-help"}
-  />
-  <p id="profile-name-help" className="text-micro text-muted-foreground">
-    Shown at the top of your public page.
-  </p>
-  <FieldError id="profile-name-error" error={error} />
-  <CharCount value={name} max={50} />
-</div>
+<FormField
+  id="profile-name"
+  label="Display name"
+  hint="Shown at the top of your public page."
+  error={error}
+  counter={{ value: name, max: 50 }}
+>
+  {(control) => (
+    <Input {...control} value={name} onChange={(event) => setName(event.target.value)} />
+  )}
+</FormField>
 ```
 
-- Associate help and error text with `aria-describedby`, and set `aria-invalid` only while the value is invalid.
+- `FormField` sets `aria-describedby` and `aria-invalid`. A field without it must do both itself, and set `aria-invalid` only while the value is invalid.
 - Validate with the shared schemas in `@linkden/validators` (`fieldError`, `schemaErrors` and `configErrors` in `lib/validate.ts`). Descriptions and limits must match the values the API accepts.
 - Hand-rolled fields use `border-input-border`, never `border-input` (`--input` is a fill only).
 
@@ -252,14 +248,14 @@ import { Label } from "@/components/ui/label";
   light={selectOpenLight}
   dark={selectOpenDark}
   alt="The Deliver messages to select opened: Inbox only has a check mark, Inbox and email is highlighted with a blue tint and outline, Email only is plain."
-  caption="Settings → Email, Deliver messages to. The selected item carries a check; the highlighted item gets bg-primary/10 and an inset ring-ring so it reaches 3:1 against the popover."
+  caption="Settings → Email, Deliver messages to. The selected item carries a check; the highlighted item uses bg-accent and focus-ring-inset."
 />
 
 | Prop | Type | Notes |
 | --- | --- | --- |
 | `value`, `onValueChange` | `string`, `(value: string) => void` | Controlled only |
 | `items` | `readonly { value, label }[]` | A flat list; there are no groups |
-| `id`, `placeholder`, `className`, `disabled` | | `disabled` dims the trigger and blocks pointer events |
+| `id`, `placeholder`, `className`, `disabled` | | `disabled` keeps the trigger at full opacity and prevents selection |
 | `aria-label`, `aria-labelledby`, `aria-describedby`, `aria-invalid` | | Forwarded to the trigger, which gets the same invalid treatment as `Input` |
 
 The popup is a portal, at least as wide as the trigger, and scrolls within the available height. In the capture Base UI has placed it over the trigger with the selected item aligned to the field. Items are 44px tall on touch layouts.
@@ -294,11 +290,11 @@ Both come from `packages/ui` and render Base UI spans, so their disabled state i
 
 | | `Checkbox` | `Switch` |
 | --- | --- | --- |
-| Size | 16px box, `rounded-sm` | 36×20px track, 16px thumb |
-| Off | `border-input-border` | `border-input-border bg-muted` track, `bg-foreground` thumb |
-| On | `bg-primary border-primary text-primary-foreground`, 14px check | `bg-primary` track, thumb moved 16px. In the admin the thumb is `--switch-thumb-on`: Frost in light, navy in dark. Elsewhere it is `bg-primary-foreground` |
-| Hit area | Paired `Label` with `min-h-11` (login page) | An `::after` box extends the target to 44×44px (44×40px with a fine pointer from `md`) without growing the pill |
-| Focus | 2px `ring-ring` with offset | Same |
+| Size | 18px box, 4px corners | 36×20px track, 16px thumb |
+| Off | `border-input-border bg-card` | `border-input-border bg-card` track, `bg-input-border` thumb |
+| On | `bg-primary border-primary text-primary-foreground`, 14px check | `bg-accent border-primary` track, `bg-primary` thumb moved 16px with a check |
+| Hit area | `::after` extends the box by 14px on each side, 4px from `md` with a fine pointer | `::after` extends the track by 6px horizontally and 14px vertically, 2px and 8px from `md` with a fine pointer |
+| Focus | 2px outline with a 2px offset (`focus-ring`) | Same |
 | Label | Optional `label` prop renders a `<label>` beside it | Pair with a `Label htmlFor`, or use `SwitchRow` |
 
 `SwitchRow` (`components/admin/settings/switch-row.tsx`) is the standard settings toggle: label and helper text on the left, Switch on the right. The label toggles the switch, and the helper text is the switch's accessible description.
@@ -326,15 +322,15 @@ Some switches act immediately and confirm with a toast: Inbox "Accepting message
 
 | Prop | Type | Notes |
 | --- | --- | --- |
-| `id`, `label` | `string` | The swatch is labeled "`label` color" |
+| `id`, `label` | `string` | The swatch is labeled "`label` color picker" |
 | `value`, `onChange` | `string`, `(value: string) => void` | An empty value is allowed: it inherits the theme or preset default |
 | `placeholder` | `string` | Shown when empty; also the swatch color when the value is empty or invalid |
-| `contrastAgainst` | `{ hex, label }` | Enables the live ratio line and the Fix chip |
-| `invalid` | `boolean` | Shows the error without waiting for a blur, for example after a refused save |
+| `contrastChecks` | Array of `{ hex, label }` | Shows contrast ratios. The single `contrastAgainst` prop is deprecated |
+| `error`, `invalid` | `string`, `boolean` | Supply an error message or request the built-in color error |
 
-- On blur the value is normalized: `#RGB` becomes `#RRGGBB`, a missing `#` is added and the result is uppercased. An unparseable value then shows "Enter a valid hex color, e.g. #0FACED" (`FieldError` with `delay={0}`). The error comes from the current value, so Discard or a preset clears it.
+- On blur the value is normalized: `#RGB` becomes `#RRGGBB`, a missing `#` is added and the result is uppercased. An unparseable value then shows "Enter a hex color with 3 or 6 digits, like #0FACED" (`FormField`). The error comes from the current value, so Discard or a preset clears it.
 - The swatch only ever receives a valid 7-character value. It falls back to the placeholder, then `#FFFFFF`, never `#000000`.
-- The ratio line is `text-success` at 4.5:1 or more and `text-warning` below it, reading "fails AA (4.5:1 needed)". Fix (outline xs) sets the readable text color from `getReadableTextColor`.
+- The ratio icon uses `text-success` at 4.5:1 or more and `text-warning` below it.
 - The swatch is a direct child of the group, not an `InputGroupAddon`: the addon would refocus the text input and fight the native picker.
 
 | Where | Contrast checked against |
@@ -352,7 +348,7 @@ Use `ImageUploadField` (`components/admin/image-upload-field.tsx`) for every ima
   light={uploadBannerLight}
   dark={uploadBannerDark}
   alt="The Banner Image field showing an uploaded navy-to-cyan banner inside a dashed rounded frame, with Replace, Re-crop and Remove buttons below."
-  caption="Design → Banner. A banner-shaped field with a saved image and its ghost xs actions, each named after the field (“Replace Banner Image”)."
+  caption="Design → Banner. A banner-shaped field with a saved image and its outline and ghost sm actions, each named after the field (“Replace Banner Image”)."
 />
 
 <Screenshot
@@ -364,13 +360,13 @@ Use `ImageUploadField` (`components/admin/image-upload-field.tsx`) for every ima
 
 | Prop | Values | Notes |
 | --- | --- | --- |
-| `label` or `ariaLabel` | `string` | Names the dropzone (“Change `name`”), the image and the three actions |
+| `label` or `ariaLabel` | `string` | Names the field, the image and actions such as Replace and Remove |
 | `value`, `onUploadComplete` | `string`, `(url, size?) => void` | Stores the origin-relative `/api/images/…` path. `size` is the uploaded width and height in pixels, when known |
 | `purpose` | An `UPLOAD_PURPOSES` value | Selects the crop preset and the upload endpoint's purpose |
-| `aspectRatio` | `"square"` (default), `"banner"`, `"logo"` | 96px circle ("Upload"), full-width 112px-tall frame ("Drop image"), or 112px rounded square ("Drop" and the field's name, such as "Drop favicon") |
-| `align` | `"center"` (default), `"start"` | Horizontal edge of the two compact shapes; `start` lines up with left-aligned fields |
+| `aspectRatio` | `"square"` (default), `"banner"`, `"logo"` | An 80px circle, a full-width 112px-tall banner or an 80px rounded square |
+| `align` | `"center"`, `"start"` | Deprecated. The field ignores this prop |
 | `previewFit` | `"cover"` (default), `"contain"` | Preview only; the crop decides the uploaded pixels |
-| `hint` | `string` | Mono uppercase hint beside a visible `label` |
+| `hint` | `string` | Appears before the accepted file types and size limit |
 
 1. Choose or drop a file. Non-images are refused with the toast "Please select an image file"; files over 5MB (`MAX_UPLOAD_BYTES`) with "File must be under 5MB".
 2. The crop dialog opens with the purpose's preset from `lib/image-crop-presets.ts`, for example avatar 512×512 JPEG, banner 1920×1080 WebP, favicon 256×256 PNG and block thumbnail 256×256 WebP.
@@ -383,7 +379,7 @@ Use `ImageUploadField` (`components/admin/image-upload-field.tsx`) for every ima
   caption="Profile page → Profile after choosing an avatar file. ImageCropDialog widens DialogContent with sm:max-w-3xl, so it is 768px from sm and keeps the 1rem gutter on phones; the zoom row shrinks its slider rather than wrapping the 1 : 1 label."
 />
 
-- A dragged file switches the dashed `border-input-border` frame to a solid primary border on `bg-primary/5`.
+- A dragged file highlights the frame with `border-accent-foreground bg-accent`.
 - `replaces` is sent only for an upload made during the current unsaved edit, never for the saved value.
 - A field without a visible `label` should sit in a `fieldset` with a `legend` (Branding's logo and favicon; SEO's social image uses an `sr-only` legend) so its Replace, Re-crop and Remove buttons have group context.
 
@@ -407,7 +403,7 @@ Use `ImageUploadField` (`components/admin/image-upload-field.tsx`) for every ima
 
 - The server returns a saved secret as `SECRET_MASK` (`"••••••"`) and ignores the mask on save.
 - Focusing a masked field selects the mask, so the next keystroke or paste replaces it. `editMaskedSecret` strips any remaining mask characters from an edit.
-- While the mask shows and `hintId` is set, the field shows "Saved — type or paste a new value to replace it" and adds it to `aria-describedby`.
+- The saved hint reads "Saved. Paste a new key to replace it."
 - `type="password"` fields use `autoComplete="new-password"`; others use `off`. Spell checking is always off.
 
 ## Cards and section headers
@@ -423,12 +419,12 @@ Admin sections are matte cards. Pick the header that matches the section's role.
 
 | Component | File | Contract |
 | --- | --- | --- |
-| `Card` | `components/ui/card.tsx` | `bg-card`, `border-border`, `shadow-surface`, `rounded-lg` (12px in the admin), `py-5 gap-5`; `size="sm"` uses `py-4 gap-3` |
-| `CardHeader`, `CardContent` | same | Own the gutters: `px-4`, `sm:px-5` (`px-4` on small cards) |
-| `CardTitle` | same | A native `h2` (`as="h3"` for a subsection), `text-base font-semibold`. In the admin an `h2` is raised to 18px Montserrat and an `h3` stays 16px Roboto |
-| `SectionHeader` | `components/admin/section-header.tsx` | `CardHeader` + `CardTitle` with a muted 16px icon, the same look as `SectionCard`'s heading, for cards that lay out their own content. Optional `count`: an outline primary badge (`variant="primary"`) or quiet parentheses (`"muted"`, the default) |
-| `SectionCard` | same | `Card` with a muted 16px heading icon, title, optional `text-micro` description, then aligned `CardContent` |
-| `SectionLabel` | same | `SectionRule as="h3"` at `text-sm`, for groups inside a `SectionCard` |
+| `Card` | `components/ui/card.tsx` | `bg-card`, `border-border`, `shadow-surface`, `rounded-xl`, `py-4 sm:py-6 gap-4`; `size="sm"` uses `py-4 gap-3` |
+| `CardHeader`, `CardContent` | same | Own the gutters: `px-4`, `sm:px-6` (`px-4` on small cards) |
+| `CardTitle` | same | A native `h2` (`as="h3"` for a subsection), `font-display text-heading` |
+| `SectionHeader` | `components/admin/section-header.tsx` | `CardHeader` + `CardTitle` with a muted 16px icon, the same look as `SectionCard`'s heading, for cards that lay out their own content. A nonzero `count` appears in a neutral badge |
+| `SectionCard` | same | `Card` with a muted 16px heading icon, title, optional `text-helper` description, then aligned `CardContent` |
+| `SectionLabel` | same | `SectionRule as="h3"` at `text-ui`, for groups inside a `SectionCard` |
 | `SectionRule` | `components/ui/section-rule.tsx` | 16×2px `--signal` dash, `font-display` heading, `--rule` hairline to the edge; `as` accepts `h1`–`h4`, `p` or `div` |
 | `FieldGroup` | `components/admin/settings/field-group.tsx` | `grid gap-4` in an `@container/admin-fields`; `columns={2}` splits at a 480px container |
 
@@ -447,7 +443,6 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
 ```
 
 - Do not wrap `CardTitle` in another heading, and do not add a second set of gutters around `CardContent`.
-- A destructive section keeps `Card` and tints it (`border-destructive/40 bg-destructive/5`), as the Danger zone above does.
 - The public page reuses `SectionRule` for header blocks. There the dash runs from the theme's primary to its accent and the hairline uses the theme border:
 
 <Screenshot
@@ -465,7 +460,7 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
   light={pageHeaderLinksLight}
   dark={pageHeaderLinksDark}
   alt="The Profile page header: a large Profile page heading, a tab strip with Blocks underlined and Profile and Social muted, then filter chips All 17, Drafts 1 and Hidden 1, an outline Apply 1 new button and a blue Add block button."
-  caption="Profile page → Blocks. PageHeader h1, SubTabs with Blocks current, the block filter ToggleGroup (pressed chip: border-border, bg-surface-2) and the outline sm Apply 1 new. It turns ghost and disabled when there are no drafts."
+  caption="Profile page → Blocks. PageHeader and SubTabs with Blocks current."
 />
 
 <Screenshot
@@ -478,15 +473,15 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
 | Component | Contract |
 | --- | --- |
 | `PageShell` | `space-y-4`, `sm:space-y-6`. Vertical rhythm only; no page fade |
-| `PageHeader` | `title` (an h1 at 24px, 28px from `sm`, `font-display`, `tracking-[-0.025em]`), `badge`, `actions`, `children` (description row), `kicker` (the sub-tab label reported to the top-bar breadcrumb) |
-| `SubTabs` | `items` of `{ href, label }`, `ariaLabel` (default "Sections"). Route links with `aria-current="page"`, 4px gaps, `text-sm`, 44px tall (40px from `md`), a static 2px foreground underline, horizontal scroll, never wrapping. The longest matching `href` wins |
+| `PageHeader` | `title` (an h1 with `font-display text-title-sm md:text-title`), `badge`, `actions`, `children` (description row). The deprecated `kicker` is ignored |
+| `SubTabs` | `items` of `{ href, label }`, `ariaLabel` (default "Sections"). Route links with `aria-current="page"`, 4px gaps, `text-ui`, at least 44px tall (40px from `md` with a fine pointer), a 2px primary underline and horizontal scrolling. Long labels can wrap. The longest matching `href` wins |
 
 <ScreenshotGrid>
   <Screenshot
     light={settingsNavLight}
     dark={settingsNavDark}
     alt="A vertical settings menu: Account, Email highlighted with a pale blue fill, Integrations, Wallet and Data."
-    caption="Settings with a content area at least 760px wide: a 176px column of Next Links styled with buttonVariants (ghost, lg); the current one gets bg-primary/10 and aria-current=page. In a narrower content area the same items are a SubTabs strip."
+    caption="Settings navigation with the current page marked by aria-current=page."
     maxWidth={240}
   />
   <Screenshot
@@ -499,7 +494,7 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
 </ScreenshotGrid>
 
 - `SubTabs` are navigation between routes, not an ARIA tab widget. Use `Tabs` (`components/ui/tabs.tsx`) only for panels within one page, as the Wallet editor does; Base UI then supplies roving focus and arrow keys.
-- The app's `Tabs` wrapper keeps triggers at 44px below `md` and 32px from `md`. `packages/ui` also defines `pills` and `bar` list variants.
+- The app re-exports `Tabs` from `packages/ui`. Triggers have the same minimum heights as `SubTabs`.
 - `TabsList` is `relative` in every variant, so it is its tabs' offset parent. Base UI scrolls the active tab into view on mount using the tab's offset, and a scrolling strip measured from a further ancestor would open scrolled away from the active tab.
 - Add every new sub-tab to its destination layout and give it a `layout.tsx` with a document title.
 
@@ -531,12 +526,11 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
 
 | Part | Values |
 | --- | --- |
-| Width | 14rem expanded (set in `admin-shell.tsx`), 3rem as an icon rail (`collapsible="icon"`). The state persists in the `sidebar_state` cookie for 7 days. Cmd+B / Ctrl+B toggles it, except in editable fields and below `md` |
-| Group labels | "Create" and "Manage", `text-micro`, uppercase, `tracking-[0.12em]` |
-| Items | `gap-1.5` (6px) between items so hover and active fills never touch; 44px minimum height, `rounded-lg` |
-| Current item | `bg-sidebar-accent`, `font-semibold`, icon in `text-sidebar-primary`, `aria-current="page"`. Hover uses the same accent fill without the weight change |
+| Width | 14rem expanded (set in `admin-shell.tsx`), 5rem as an icon rail (`collapsible="icon"`). The state persists in the `sidebar_state` cookie for 7 days. Cmd+B / Ctrl+B toggles it, except in editable fields and below `md` |
+| Items | `gap-1` between items, `rounded-md` corners |
+| Current item | `bg-sidebar-accent`, `font-semibold`, icon in `text-sidebar-primary`, `aria-current="page"`. |
 | Inbox badge | `bg-sidebar-primary`, capped at "99+", hidden on the rail; the link's name becomes "Inbox, 2 unread" |
-| Account menu | `DropdownMenu`, 256px wide; Sign out uses the destructive item variant. Below `lg` it moves to an avatar button in the top bar |
+| Account menu | `DropdownMenu`, 256px wide; Sign out uses the destructive item variant. Below `md` it moves to an avatar button in the top bar |
 
 <ScreenshotGrid>
   <Screenshot
@@ -555,7 +549,7 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
   />
 </ScreenshotGrid>
 
-The bottom tab bar is `fixed`, `bg-card` with a top border, and pads for the safe area. Each tab is 56px tall with a 20px icon and a `text-micro` label; the current tab is `text-primary`. Only one navigation system shows per breakpoint: the sidebar from `lg`, the tab bar below it.
+The bottom tab bar is `fixed`, `bg-card` with a top border, and pads for the safe area. Each tab is at least 56px tall with a 20px icon and a `text-caption` label; the current tab is `text-accent-foreground`. Only one navigation system shows per breakpoint: the sidebar from `md`, the tab bar below it.
 
 ## StickySaveBar and publication status
 
@@ -565,7 +559,7 @@ Settings forms share one save bar per page. The top bar's publication pill refle
   light={saveBarLight}
   dark={saveBarDark}
   alt="A save bar with a blue outline reading You have unsaved changes, with a Discard text button and a blue Save changes button."
-  caption="StickySaveBar while a form is dirty: muted message, ghost sm Discard, default sm Save changes."
+  caption="StickySaveBar while a form is dirty, with ghost Discard and default Save changes buttons."
 />
 
 <ScreenshotGrid>
@@ -580,20 +574,20 @@ Settings forms share one save bar per page. The top bar's publication pill refle
     light={pillUnsavedLight}
     dark={pillUnsavedDark}
     alt="The top bar pill reading Unsaved in amber text with an amber outline, beside the share icon and View live."
-    caption="The pill reads Unsaved, with a warning outline, while any form on the page is dirty."
+    caption="Unsaved changes use the warning text color."
     maxWidth={300}
   />
 </ScreenshotGrid>
 
 | `StickySaveBar` prop | Type | Effect |
 | --- | --- | --- |
-| `isDirty` | `boolean` | Renders nothing when false |
+| `isDirty` | `boolean` | Shows the bar while dirty. Saving or a save error also keeps it visible |
 | `isSaving` | `boolean` | Disables both buttons; Save reads "Saving…" |
 | `onSave`, `onDiscard` | `() => void` | Wire to `useSettingsForm`'s `save` and `reset` |
-| `hasErrors` | `boolean` | Message becomes "Fix the highlighted fields to save" (`text-destructive`, `role="status"`) and Save is disabled |
-| `message` | `string` | Overrides either message |
+| `hasErrors` | `boolean` | Deprecated. Use `errorCount` for a count of fields to fix. With `hasErrors`, the message becomes "Fix the highlighted fields to save" (`text-destructive`, `role="status"`) and Save is disabled |
+| `message` | `string` | Deprecated. Use `saveError` or `errorCount` |
 
-The bar is `sticky` with `bottom: calc(56px + env(safe-area-inset-bottom) + 8px)`, and `bottom-4` from `lg`. It has a `border-primary/60` outline on `bg-background`. Toasts sit 8px above it: below `lg` at a fixed offset in `index.css`, and from `lg` at the height the bar reports in `--save-bar-reach`. From `lg`, a bar that ends left of the toast, as beside a page preview, leaves the toast in its usual corner, and so does a bar with less than 150px of room above it. The block editor's pinned Save footer in the preview rail reports its position the same way (`useToastClearance`), so toasts sit above it too.
+The bar is `sticky` with `bottom: calc(56px + env(safe-area-inset-bottom) + 8px)`, and `bottom-4` from `md`. It uses `border-border` on `bg-card` and becomes static on short screens. Toasts sit 8px above it: below `lg` at a fixed offset in `index.css`, and from `lg` at the height the bar reports in `--save-bar-reach`. From `lg`, a bar that ends left of the toast, as beside a page preview, leaves the toast in its usual corner, and so does a bar with less than 150px of room above it. The block editor's pinned Save footer in the preview rail reports its position the same way (`useToastClearance`), so toasts sit above it too.
 
 <Screenshot
   light={pillMenuLight}
@@ -603,20 +597,22 @@ The bar is `sticky` with `bottom: calc(56px + env(safe-area-inset-bottom) + 8px)
   maxWidth={420}
 />
 
-`StatePill` (`components/admin/state-pill.tsx`) is an outline xs, `rounded-full` Popover trigger. Its label is a polite live region. `publicationView` in `lib/publication-state.ts` picks the first matching label, top to bottom:
+`StatePill` (`components/admin/state-pill.tsx`) is an outline sm, `rounded-full` Popover trigger. Its label is a polite live region. `publicationView` in `lib/publication-state.ts` picks the first matching label, top to bottom:
 
 | Label | When | Treatment |
 | --- | --- | --- |
-| Unsaved | Any `useUnsavedChanges` form is dirty (checked first) | `border-warning/40 text-warning` |
-| Check status | The status read failed | Outline |
-| Checking… | No status has arrived yet | Outline |
-| Failed | Recovery is required | `border-destructive/40 text-destructive` |
-| Publishing off | Publishing isn't set up, or its storage or runner is unavailable | Outline |
-| Publishing | A requested revision is still pending | Outline |
-| Needs changes | The saved content can't be published as it is (`contentBlocked`); the popover says what to fix, after any failed or expired publication | Outline |
-| Published | The current revision is published and the live page verified | `border-success/30 text-success` |
-| Failed | The current revision failed | `border-destructive/40 text-destructive` |
-| Draft | Any other state | Outline |
+| Unsaved changes | Any `useUnsavedChanges` form is dirty (checked first) | `text-warning` |
+| Status unknown | The status read failed | `text-warning` |
+| Checking… | No status has arrived yet | `text-muted-foreground` |
+| Publishing failed | Recovery is required | `text-destructive` |
+| Publishing not set up | Publishing isn't set up, or its storage or runner is unavailable | `text-muted-foreground` |
+| Publishing | A requested revision is still pending | `text-foreground` |
+| Can't publish yet | The saved content can't be published as it is (`contentBlocked`); the popover says what to fix, after any failed or expired publication | `text-warning` |
+| Published | The current revision is published and the live page verified | `text-success` |
+| Publishing failed | The current revision failed | `text-destructive` |
+| Ready to publish | Unpublished changes or an expired attempt | `text-foreground` |
+| Status unknown | The revision is unchanged and its status is uncertain | `text-warning` |
+| Not published | Any other state | `text-foreground` |
 
 The screenshot stack has no publication target, so the next four captures rewrite the `publication.status` response in the capture browser only (a verified revision on `https://example.com`, then a failed newer revision). The components and their styling are the real ones.
 
@@ -625,14 +621,14 @@ The screenshot stack has no publication target, so the next four captures rewrit
     light={pillPublishedLight}
     dark={pillPublishedDark}
     alt="The top bar pill reading Published in green text with a pale green outline, beside the share icon and View live."
-    caption="Published: border-success/30 text-success. Shown only when the current revision is published and the live page verified."
+    caption="Published: text-success. Shown only when the current revision is published and the live page verified."
     maxWidth={300}
   />
   <Screenshot
     light={pillFailedLight}
     dark={pillFailedDark}
     alt="The top bar pill reading Failed in red text with a pale red outline, beside the share icon and View live."
-    caption="Failed: border-destructive/40 text-destructive, for a failed revision or required recovery."
+    caption="Publishing failed: text-destructive, for a failed revision or required recovery."
     maxWidth={300}
   />
 </ScreenshotGrid>
@@ -652,37 +648,37 @@ The screenshot stack has no publication target, so the next four captures rewrit
   />
 </ScreenshotGrid>
 
-- While the popover is open, the trigger takes the outline variant's `aria-expanded:bg-muted aria-expanded:text-foreground`, so the Published and Failed text colors show only on the closed pill. The green or red outline stays.
 - The popover text comes from `publicationView`. Whenever the status has a `lastGood` revision, the popover shows it: headed "Last verified publication" with an Open verified page link when `liveVerified` is true, otherwise "Historical successful revision · live state unverified" with no link.
 
 ## Badges
 
-`Badge` (`components/ui/badge.tsx`) is a `rounded-full`, `text-xs font-semibold` label with a border. It renders a `div`.
+`Badge` (`components/ui/badge.tsx`) renders a `span` with `rounded-full text-caption`. Use `tone` instead of the deprecated `variant`.
 
 <ScreenshotGrid>
   <Screenshot
     light={badgeWalletLight}
     dark={badgeWalletDark}
     alt="Apple Wallet pass heading followed by an amber outlined Setup required badge with a settings icon, then Downloads enabled with an off switch."
-    caption="Settings → Wallet. An outline Badge colored with border-warning/30 text-warning for “Setup required”."
+    caption="Settings → Wallet. A status badge for “Setup required”."
   />
   <Screenshot
     light={inboxDetailLight}
     dark={inboxDetailDark}
     alt="An Inbox message from Sam Okafor with a pale blue Read badge, Where You Met, Contact Info and Message sections, and Mark Unread, Reply and a red Delete button."
-    caption="Inbox detail. A secondary Read badge; outline Mark Unread and Reply; a destructive Delete."
+    caption="Inbox detail. A Read badge; outline Mark Unread and Reply; a destructive Delete."
     maxWidth={440}
   />
 </ScreenshotGrid>
 
-| Variant | Classes | In the app today |
-| --- | --- | --- |
-| `default` | `bg-primary text-primary-foreground` | Two-factor "Enabled" |
-| `secondary` | `bg-secondary text-secondary-foreground` | Two-factor "Disabled", Inbox "Read" |
-| `outline` | `border-border text-foreground` | Wallet status, Branding wallet "Enabled/Disabled", Inbox "Unread" (with a primary dot), `SectionHeader` counts |
-| `success`, `warning`, `destructive` | Solid status fills | Defined but not rendered; status badges tint an outline Badge instead |
+| Tone | Classes |
+| --- | --- |
+| `neutral` (default) | `bg-muted text-muted-foreground` |
+| `info` | `bg-info-subtle text-info` |
+| `success` | `bg-success-subtle text-success` |
+| `warning` | `bg-warning-subtle text-warning` |
+| `danger` | `bg-destructive-subtle text-destructive` |
 
-The footer's "Development" tag is a plain bordered `span`, not a Badge.
+The footer's "Development" tag uses a neutral badge.
 
 ## Dialogs, menus and popovers
 
@@ -713,10 +709,10 @@ Overlays are Base UI primitives, so they keep focus inside, close on Escape and 
 
 | Component | Props | Behavior |
 | --- | --- | --- |
-| `ConfirmDialog` (`components/admin/confirm-dialog.tsx`) | `open`, `onOpenChange`, `title`, `description`, `confirmLabel` ("Confirm"), `cancelLabel` ("Cancel"), `variant` (`"destructive"` default or `"default"`), `onConfirm`, `isPending` | `AlertDialog` with `role="alertdialog"`; both buttons disabled while pending, with a spinner in the action |
-| `DangerConfirmDialog` (`components/admin/settings/danger-confirm-dialog.tsx`) | `open`, `onOpenChange`, `title`, `description`, `confirmWord`, `confirmLabel`, `onConfirm`, `isPending` | Focuses its input, resets the typed text whenever it opens or closes, and arms the action only on an exact match. On a short screen the description scrolls so the title, field and buttons stay in view |
-| `AlertDialogContent` | `size` (`"default"` or `"sm"`) | `default`: 320px, 384px from `sm`, left-aligned header from `sm`; `sm`: 320px with a two-column footer. Capped at the viewport height less 2rem, then it scrolls. Cancel defaults to the outline variant |
-| `DialogContent` | `className` | Full width less a 1rem gutter on each side on phones (`max-w-[calc(100%-2rem)]`); 384px from `sm` (`sm:max-w-sm`). Widen it with an `sm:max-w-*` class, which replaces that default: Social and the two-factor dialog use `sm:max-w-md` (448px), the image crop dialog `sm:max-w-3xl` (768px). A bare `max-w-*` replaces only the phone gutter and leaves 384px in force. Capped at the viewport height less 2rem, like `AlertDialogContent` |
+| `ConfirmDialog` (`components/admin/confirm-dialog.tsx`) | `open`, `onOpenChange`, `title`, `description`, `confirmLabel`, `cancelLabel` ("Cancel"), `variant` (`"default"` or `"destructive"`), `onConfirm`, `pendingLabel` | `AlertDialog` with `role="alertdialog"`; the action shows a spinner while the promise returned by `onConfirm` is pending. Passing the deprecated `isPending` changes the default variant to `"destructive"` |
+| `DangerConfirmDialog` (`components/admin/settings/danger-confirm-dialog.tsx`) | `open`, `onOpenChange`, `title`, `description`, `confirmWord`, `confirmLabel`, `onConfirm`, `isPending` | Focuses its input, resets the typed text whenever it opens or closes, and arms the action when the word matches after trimming spaces and ignoring case. On a short screen the description scrolls so the title, field and buttons stay in view |
+| `AlertDialogContent` | `size` (`"default"` or `"sm"`) | 16px side gutters on phones. From `sm`, the maximum width is 448px by default or 384px for the small size. Cancel defaults to the outline variant |
+| `DialogContent` | `className` | 16px side gutters on phones, then `sm:max-w-md` (448px). Use `sm:max-w-*` to change that limit. Both dialogs cap height at the viewport less 32px and scroll vertically |
 
 ```tsx
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
@@ -728,11 +724,11 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
   description="This removes the block from your page."
   confirmLabel="Delete block"
   onConfirm={deleteBlock}
-  isPending={isDeleting}
+  variant="destructive"
 />
 ```
 
-- Titles use the shared default, 14px medium (`text-sm font-medium`), in both confirmation dialogs. Two dialogs override it: Adjust image (16px semibold) and the two-factor dialog (14px semibold).
+- Both dialog titles default to `font-display text-heading`.
 - Use `DangerConfirmDialog` for the Settings → Data resets, never a browser `confirm()` prompt.
 - `DropdownMenu` items have a `destructive` variant (Sign out). `Popover` hosts the publication and share panels. `Tooltip` labels the collapsed sidebar rail.
 
@@ -750,7 +746,7 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
     light={queryErrorLight}
     dark={queryErrorDark}
     alt="A red alert icon, the text Couldn't load settings and an outline Retry button."
-    caption="QueryError after the settings read failed, with its outline sm Retry."
+    caption="QueryError offers an outline Try again button after a failed read."
     maxWidth={220}
   />
 </ScreenshotGrid>
@@ -779,10 +775,10 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 
 | Need | Component | Contract |
 | --- | --- | --- |
-| Transient result | `toast` from `sonner` | One `<Toaster richColors />` in `components/providers.tsx`; popover colors, 12px radius, lucide icons. Show a router's own 4xx message through `mutationErrorMessage`. Below 1024px, admin toasts sit above the bottom tab bar, and above the save bar while it is open. From 1024px they sit above the save bar too when it reaches their corner, and above the block editor's Save footer in the preview rail |
-| Data is loading | `SkeletonRows` (`components/admin/skeleton-rows.tsx`) | `count` (3) bars of `height` (`h-14`), `role="status"`, `aria-busy`, labeled "Loading"; each `Skeleton` is `bg-muted rounded-lg animate-pulse` |
-| Nothing to show | `EmptyState` (`components/admin/empty-state.tsx`) | `icon`, `title`, `description`, optional `action`: `{ label, onClick }` renders an outline sm Button, `{ label, href }` a Next `Link` with the same `buttonVariants` |
-| A query failed | `QueryError` (`components/admin/dashboard/query-error.tsx`) | `role="alert"`; `message` (default "Couldn't load this data"), `onRetry` adds Retry |
+| Transient result | `toast` from `sonner` | One `<Toaster />` in `components/providers.tsx`; popover colors, 12px radius, lucide icons. Show a router's own 4xx message through `mutationErrorMessage`. Below 1024px, admin toasts sit above the bottom tab bar, and above the save bar while it is open. From 1024px they sit above the save bar too when it reaches their corner, and above the block editor's Save footer in the preview rail |
+| Data is loading | `SkeletonRows` (`components/admin/skeleton-rows.tsx`) | `count` (3) bars of `height` (`h-14`), `role="status"`, `aria-busy`, labeled "Loading"; each `Skeleton` is `rounded-md bg-skeleton motion-safe:animate-pulse` |
+| Nothing to show | `EmptyState` (`components/admin/empty-state.tsx`) | `icon`, `title`, `description`, optional `action`: `{ label, onClick }` renders a Button, `{ label, href }` a Next `Link` with the same `buttonVariants`. Primary actions use `default`, others use `outline` |
+| A query failed | `QueryError` (`components/admin/dashboard/query-error.tsx`) | `role="alert"`; `message` (default "Couldn't load this"), `onRetry` adds Try again |
 | Advisory content | `Alert` (`components/ui/alert.tsx`) | No live-region role by default; pass `role="alert"` (urgent) or `role="status"` (polite). No current admin screen renders it |
 | Dirty form | `StickySaveBar` with `useSettingsForm` | One bar per page; `useSettingsForm` also exposes `isError`, `error` and `refetch` for a `QueryError` retry |
 | Navigation guard | `useUnsavedChanges` | One shared guard prompts once for Back, Forward, link clicks and unload |
@@ -800,13 +796,13 @@ Where each state appears across the admin is covered in [Empty, loading, and err
   caption="AdminFooter: the branding link, version, the development-only tag and the ThemeToggle."
 />
 
-`AdminFooter` (`components/admin/admin-footer.tsx`) owns the admin branding link (only when `admin_branding_enabled` is on), `v` plus `NEXT_PUBLIC_APP_VERSION`, the "Development" tag in development builds, and `ThemeToggle`. `ThemeToggle` is a `ToggleGroup` named "Color theme" with Light, Dark and System buttons, 44px on touch and 32px from `md`; the pressed one is `bg-primary/15 text-primary`. Account menus hold identity and account actions only. Keep those responsibilities separate when adding a destination.
+`AdminFooter` (`components/admin/admin-footer.tsx`) owns the admin branding link (only when `admin_branding_enabled` is on), `v` plus `NEXT_PUBLIC_APP_VERSION` and the "Development" badge in development builds. The sign-in form uses `ThemeToggle`, a `SegmentedControl` named "Editor theme" with Light, Dark and Match device options.
 
 ## Source locations
 
 All app paths start at `apps/web/src/`.
 
-- **Primitives** in `components/ui/`: `button.tsx`, `input.tsx`, `textarea.tsx`, `label.tsx`, `select.tsx`, `card.tsx`, `badge.tsx`, `alert.tsx`, `dialog.tsx`, `alert-dialog.tsx`, `popover.tsx`, `dropdown-menu.tsx`, `tooltip.tsx`, `toggle.tsx`, `toggle-group.tsx`, `tabs.tsx`, `input-group.tsx`, `skeleton.tsx`, `empty.tsx`, `section-rule.tsx`, `sonner.tsx`, `theme-toggle.tsx`, `sidebar.tsx`.
+- **Primitives** in `components/ui/`: `button.tsx`, `form-field.tsx`, `input.tsx`, `textarea.tsx`, `label.tsx`, `select.tsx`, `card.tsx`, `badge.tsx`, `alert.tsx`, `dialog.tsx`, `alert-dialog.tsx`, `popover.tsx`, `dropdown-menu.tsx`, `tooltip.tsx`, `toggle-group.tsx`, `tabs.tsx`, `input-group.tsx`, `skeleton.tsx`, `empty.tsx`, `section-rule.tsx`, `sonner.tsx`, `theme-toggle.tsx`, `sidebar.tsx`.
 - **Shared package** (from the repository root): `packages/ui/src/components/` (`checkbox.tsx`, `switch.tsx`, `tabs.tsx`, `avatar.tsx`) and `packages/ui/src/color-contrast.ts`.
 - **Page structure**: `components/admin/page-shell.tsx`, `page-header.tsx`, `sub-tabs.tsx`, `section-header.tsx`, `nav-list.tsx`, `admin-shell.tsx`, `admin-footer.tsx`, and `app/admin/settings/settings-shell.tsx`.
 - **Forms**: `components/admin/field-feedback.tsx`, `color-field.tsx`, `image-upload-field.tsx`, `image-crop-dialog.tsx`; `components/admin/settings/field-group.tsx`, `switch-row.tsx`, `secret-input.tsx`; `lib/image-crop-presets.ts`, `lib/validate.ts`.

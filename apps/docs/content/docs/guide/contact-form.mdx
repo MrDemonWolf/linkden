@@ -68,6 +68,8 @@ If you use static publishing, select **Publish** first and wait for it to finish
 
 If an email can't be sent, the message is kept in your Inbox. The visitor sees that it was sent, because you have it. LinkDen notes the problem in the server log and in the admin activity log as `contact.email_failed`.
 
+If someone sends the same message again within 15 minutes, your Inbox keeps it once. The repeat isn't emailed and doesn't count toward the [daily limit](#daily-limit). With **Email only**, every message is emailed and counted.
+
 The daily cleanup deletes Inbox messages once they are more than 365 days old. It can't reach emailed copies, so clear those from your mailbox yourself. If someone asks what you have about them, see [When someone asks about their data](/docs/guide/connections#visitor-data-requests).
 
 ### Daily limit

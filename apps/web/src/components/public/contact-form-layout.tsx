@@ -28,7 +28,7 @@ export const SEND_LABEL = "Send message";
 
 // 16px text on touch screens: iOS Safari zooms the page into smaller inputs.
 export const controlClasses =
-	"w-full rounded-xl border px-4 pb-2 text-base md:pointer-fine:text-sm";
+	"w-full rounded-md border px-4 pb-2 text-base md:pointer-fine:text-sm";
 
 // Scrolled text is clipped at the padding edge, so the message field's label
 // strip is a transparent top border, not padding: text can never slide under the
@@ -48,7 +48,7 @@ export const fieldRowClasses =
 export const narrowLabelClasses =
 	"@max-[11rem]/field:static! @max-[11rem]/field:translate-none! @max-[11rem]/field:text-sm! @max-[11rem]/field:leading-5! @max-[11rem]/field:pointer-events-auto";
 
-export const sendButtonClasses = "min-h-11 w-full rounded-xl px-4 py-3 text-small font-semibold";
+export const sendButtonClasses = "min-h-11 w-full rounded-md px-4 py-3 text-small font-semibold";
 
 export const formClasses = "space-y-3";
 
@@ -57,7 +57,7 @@ export const nameGridClasses = ({ config, isPreview }: ContactFormProps) =>
 	`grid gap-3 ${isPreview || config.displayMode === "inline" ? "@min-[640px]:grid-cols-2" : "sm:grid-cols-2"}`;
 
 export const policyLinkClasses =
-	"ms-6.5 inline-flex min-h-6 items-center rounded-sm text-small leading-relaxed underline underline-offset-2 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11";
+	"ms-6 inline-flex min-h-6 items-center rounded-sm text-small leading-relaxed underline underline-offset-2 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11";
 
 /**
  * The agreement, word for word, with its checkbox. The policy link stands after
@@ -67,7 +67,7 @@ export function AgreementRow({ box, policy }: { box: React.ReactNode; policy?: R
 	return (
 		<div className="flex flex-col items-start">
 			{/* biome-ignore lint/a11y/noLabelWithoutControl: `box` is the checkbox */}
-			<label className="flex min-h-6 cursor-pointer items-start gap-2.5 pointer-coarse:min-h-11">
+			<label className="flex min-h-6 cursor-pointer items-start gap-2 pointer-coarse:min-h-11">
 				{box}
 				<span className="text-small leading-relaxed" style={{ color: palette.mutedFg }}>
 					<span dir="ltr">

@@ -102,6 +102,17 @@ export type BlockSaveResult =
 	| { status: "conflict"; newest: Block }
 	| { status: "deleted" };
 
+/**
+ * A stored time as `datetime-local` text. That needs four digits of the year: with fewer the
+ * control stays blank.
+ */
+const localTime = (value: Date | string | null | undefined) => {
+	const local = isoToLocal(value);
+	return local ? local.padStart(16, "0") : "";
+};
+
+const TIMES = ["scheduledStart", "scheduledEnd"] as const;
+
 /** The form as text, the way its controls hold it. The times are local, as `datetime-local` has them. */
 export type BlockValues = Record<EditableField, string>;
 
@@ -113,18 +124,21 @@ export function blockValues(block: Partial<Block>): BlockValues {
 		embedType: block.embedType ?? "",
 		embedUrl: block.embedUrl ?? "",
 		config: block.config ?? "{}",
-		scheduledStart: isoToLocal(block.scheduledStart),
-		scheduledEnd: isoToLocal(block.scheduledEnd),
+		scheduledStart: localTime(block.scheduledStart),
+		scheduledEnd: localTime(block.scheduledEnd),
 	};
 }
 
 /**
  * The instant a time control stands for. One nobody changed keeps the stored instant: the
- * control has no seconds, and an hour that happens twice looks the same both times.
+ * control has no seconds, and an hour that happens twice looks the same both times. An invalid
+ * date for text that is no time, such as an hour the clocks skip: never a time nobody chose.
  */
 function instant(local: string, saved: Date | string | null | undefined): Date | null {
 	if (!local) return null;
-	return saved && isoToLocal(saved) === local ? new Date(saved) : new Date(local);
+	if (saved && localTime(saved) === local) return new Date(saved);
+	const date = new Date(local);
+	return localTime(date) === local.slice(0, 16) ? date : new Date(Number.NaN);
 }
 
 /**
@@ -158,6 +172,27 @@ export function applyBlockEdits(saved: Block, edited: Partial<Block>, newest: Bl
 	return next as unknown as Block;
 }
 
+/**
+ * The form after a move from the block `from` to `stored`: the newest values with only what was
+ * edited here over them. An edited time keeps its text, also one that is no time yet: through a
+ * date it would come out blank or moved.
+ */
+export function moveValues(values: BlockValues, from: Block, stored: Block): BlockValues {
+	const edited = blockColumns(values, from);
+	const next = blockValues(applyBlockEdits(from, edited, stored));
+	for (const field of TIMES) if (!isSame(field, edited, from)) next[field] = values[field];
+	return next;
+}
+
+/** `values` came through dates. Puts back each time in `typed` that a date can't hold. */
+export function withTypedTimes(values: BlockValues, typed: BlockValues): BlockValues {
+	const next = { ...values };
+	for (const field of TIMES) {
+		if (Number.isNaN(instant(typed[field], null)?.getTime())) next[field] = typed[field];
+	}
+	return next;
+}
+
 function mergedConfig(
 	saved: string | null,
 	edited: string | null | undefined,
@@ -185,9 +220,10 @@ const sameValue = (a: unknown, b: unknown) =>
 /**
  * The links of a contact card, each label and address by itself. Rows have no id: they count as
  * the same links only while each old row is in its old place in both lists, unchanged or with its
- * label or its address, and new rows come after them. A blank part proves nothing, and nor does
- * one that another old row has too. Otherwise the list edited here stays whole, because half of
- * one link must never end up in another.
+ * label or its address, and new rows come after them. An address that only this old row has
+ * proves the row, whatever its label says now. A blank part proves nothing, and nor does one that
+ * another old row has too. Otherwise the list edited here stays whole, because half of one link
+ * must never end up in another.
  */
 export function mergedLinks<L>(was: L, mine: L, theirs: L): L;
 export function mergedLinks(was: unknown, mine: unknown, theirs: unknown): unknown {
@@ -200,6 +236,8 @@ export function mergedLinks(was: unknown, mine: unknown, theirs: unknown): unkno
 			const here = list[i];
 			if (!here) return false;
 			if (sameValue(here, row)) return true;
+			const isOnlyHere = old.every((another, j) => j === i || !sameValue(another.url, row.url));
+			if (isOnlyHere && !sameValue(row.url, "") && sameValue(here.url, row.url)) return true;
 			const parts = (["label", "url"] as const).filter((key) => !sameValue(here[key], ""));
 			// With a part of another old row it may be that row, moved up after a removed one.
 			const isOther = old.some(
@@ -221,6 +259,19 @@ export function mergedLinks(was: unknown, mine: unknown, theirs: unknown): unkno
 	const own = now.slice(old.length).filter((row) => !added.some((there) => sameValue(row, there)));
 	const all = [...kept, ...added, ...own];
 	return all.length > MAX_CARD_LINKS ? mine : all;
+}
+
+/**
+ * True when "Save my version" puts the whole list of links edited here in the place of another
+ * one, because the rows can't be matched or are too many. `mergedLinks` then gives back that list.
+ */
+export function replacesLinks(saved: Block, edited: Partial<Block>, newest: Block): boolean {
+	if (saved.type !== "vcard") return false;
+	const [was, mine, theirs] = [saved, edited, newest].map(
+		({ config }) => parseConfig(config)?.urls,
+	);
+	if ([was, mine].some((list) => sameValue(list, theirs)) || sameValue(was, mine)) return false;
+	return mergedLinks(was, mine, theirs) === mine;
 }
 
 /** Labels of the settings, as the editor shows them. */
@@ -426,34 +477,47 @@ function configControls(type: BlockType, config: Record<string, unknown>): Recor
 	}
 }
 
-/** An address in the settings, in the shape `newAddressProblem` reads. */
-const inSettings = (url: string) => ({ config: JSON.stringify({ customLinkUrl: url }) });
+/**
+ * What is wrong with an address in the setting `key`. One that `saved` has in the same setting is
+ * let be; the links of a contact card are one setting. Under its own key, because only an image
+ * may be the path of an uploaded file.
+ */
+function settingProblem(key: string, value: unknown, saved: Partial<Block> | undefined) {
+	const only = (value: unknown) => ({ config: JSON.stringify({ [key]: value }) });
+	return newAddressProblem(only(value), only(parseConfig(saved?.config)?.[key]));
+}
 
-/** What the server refuses in the settings, by dotted key. An address `saved` has is let be. */
+/** What the server refuses in the settings, by dotted key. */
 function settingErrors(
 	type: BlockType,
 	config: Record<string, unknown>,
 	saved?: Partial<Block>,
 ): Record<string, string> {
 	const errors: Record<string, string> = {};
-	const add = (key: string, url: unknown, input = inSettings(String(url))) => {
-		const problem = typeof url === "string" && newAddressProblem(input, { config: saved?.config });
-		if (problem) errors[key] = WEB_ADDRESS_TEXT[problem];
+	const add = (name: string, key: string, value: unknown) => {
+		const problem = settingProblem(key, value, saved);
+		if (problem) errors[name] = WEB_ADDRESS_TEXT[problem];
 	};
-	add("customLinkUrl", config.customLinkUrl);
-	// Under their own keys: only there may an address be the path of an uploaded image.
-	for (const key of ["src", "thumbnail", "photo"])
-		add(key, config[key], { config: JSON.stringify({ [key]: config[key] }) });
-	for (const { index, link } of cardLinks(config)) add(`urls.${index}.url`, link.url);
+	for (const key of ["customLinkUrl", "src", "thumbnail", "photo"]) add(key, key, config[key]);
+	for (const { index, link } of cardLinks(config)) add(`urls.${index}.url`, "urls", [link]);
 	return { ...errors, ...configErrors(type, config) };
 }
 
-/** True for an address with a sign-in name that `saved` has already: visitors get it without. */
-export function isSavedLogin(url: string, saved: Partial<Block>): boolean {
-	return (
-		webAddressProblem(url) === "login" &&
-		[{ url }, { embedUrl: url }, inSettings(url)].some((input) => !newAddressProblem(input, saved))
-	);
+/** What is wrong with the address in the control `id`. */
+function addressProblem(id: string, url: string, saved: Partial<Block>) {
+	if (id === "edit-url") return newAddressProblem({ url }, saved);
+	if (id === "edit-embed-url") return newAddressProblem({ embedUrl: url }, saved);
+	if (id === "edit-custom-link") return settingProblem("customLinkUrl", url, saved);
+	if (id === "vc-photo") return settingProblem("photo", url, saved);
+	return settingProblem("urls", [{ url }], saved);
+}
+
+/**
+ * True for an address with a sign-in name that `saved` already has in the field `id`: visitors
+ * get it without.
+ */
+export function isSavedLogin(id: string, url: string, saved: Partial<Block>): boolean {
+	return webAddressProblem(url) === "login" && !addressProblem(id, url, saved);
 }
 
 /**
@@ -496,14 +560,14 @@ export const TITLE_LAST: ReadonlySet<string> = new Set([
 	"location",
 ]);
 
-/** Null for a time that can be saved. */
-function timeError(local: string): string | null {
-	if (!local) return null;
+/** Null for a time that can be saved, and for the stored one: it stays as it is. */
+function timeError(local: string, saved: Date | string | null | undefined): string | null {
+	if (!local || local === localTime(saved)) return null;
 	const date = new Date(local);
 	const year = date.getFullYear();
 	// Also when it is no date at all: the browser takes years of up to six digits.
 	if (!(year >= 1000 && year <= 9999)) return "Enter a year with four digits.";
-	return isoToLocal(date) === local.slice(0, 16)
+	return localTime(date) === local.slice(0, 16)
 		? null
 		: "The clocks skip this time that day. Choose another time.";
 }
@@ -531,7 +595,7 @@ export function blockErrors(
 	const embedError = () => {
 		const { embedType, embedUrl } = values;
 		const error = addressError(embedUrl, { embedUrl }) ?? validateEmbedUrl(embedType, embedUrl);
-		if (!error || !saved || !isSavedLogin(embedUrl, saved)) return error;
+		if (!error || !saved || !isSavedLogin("edit-embed-url", embedUrl, saved)) return error;
 		// The server looks at it again only together with another service.
 		return embedType === (saved.embedType ?? "") ? null : WEB_ADDRESS_TEXT.login;
 	};
@@ -558,8 +622,8 @@ export function blockErrors(
 	addControls(isLook);
 	if (TITLE_LAST.has(type)) addTitle();
 
-	add("edit-start", timeError(values.scheduledStart));
-	add("edit-end", timeError(values.scheduledEnd));
+	add("edit-start", timeError(values.scheduledStart, saved?.scheduledStart));
+	add("edit-end", timeError(values.scheduledEnd, saved?.scheduledEnd));
 	const { scheduledStart, scheduledEnd } = blockColumns(values, saved);
 	if (scheduledStart && scheduledEnd && scheduledStart >= scheduledEnd) {
 		add("edit-end", "Choose an end time after the start time");

@@ -69,6 +69,26 @@ describe("ChoiceGroup", () => {
 	});
 });
 
+it("a group under 15rem shows one column, with the check above the words", () => {
+	const narrow = "@max-[15rem]/choices:";
+	for (const columns of [2, 3, 4] as const) {
+		const { unmount } = render(
+			<ChoiceGroup aria-label="Layout" columns={columns} value="split" onValueChange={vi.fn()}>
+				<ChoiceTile value="split" title="Split" />
+				<ChoiceTile value="wide" title="Wide" media={<span />} />
+			</ChoiceGroup>,
+		);
+		expect(screen.getByRole("radiogroup").classList).toContain(`${narrow}grid-cols-1`);
+		const words = (title: string) => screen.getByText(title).parentElement?.className.split(/\s+/);
+		expect(words("Split")).toEqual(
+			expect.arrayContaining(["pe-7", `${narrow}pe-0`, `${narrow}pt-6`]),
+		);
+		// On a picture the check lies on the picture.
+		expect(words("Wide")).not.toContain(`${narrow}pt-6`);
+		unmount();
+	}
+});
+
 describe("ChoiceGroup as a field", () => {
 	const tiles = (
 		<>

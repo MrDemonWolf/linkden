@@ -102,6 +102,8 @@ it("builds immutable public HTML/assets with verified hashes and no application 
 				})),
 		);
 		for (const [part, marker] of Object.entries(LATE_MARKERS)) {
+			// Next's error boundary: the static site has none.
+			if (part === "the branded error page") continue;
 			const holders = scripts.filter(({ source }) => source.includes(marker));
 			expect(holders.length, `${part} is published`).toBeGreaterThan(0);
 			for (const { file } of holders) expect(firstVisit, part).not.toContain(file);

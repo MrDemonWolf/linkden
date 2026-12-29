@@ -592,7 +592,7 @@ function CodesStep({
 			}}
 		>
 			{/* The space around a code is in px: it must not grow with the text and push a code onto two lines. */}
-			<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(12ch,50%_-_0.75rem)),1fr))] gap-x-4 gap-y-1.5 rounded-md bg-muted p-[10px] font-mono text-ui">
+			<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(12ch,50%_-_0.75rem)),1fr))] gap-x-4 gap-y-2 rounded-md bg-muted p-[10px] font-mono text-ui">
 				{codes.map((code) => (
 					<li key={code} className="whitespace-nowrap select-all">
 						{code}
@@ -610,8 +610,8 @@ function CodesStep({
 				If you lose these codes, sign in and turn two-factor sign-in off and on again to get new
 				ones.
 			</p>
-			<div className="space-y-1.5">
-				<div className="flex items-center gap-2.5 pointer-coarse:min-h-11">
+			<div className="space-y-2">
+				<div className="flex items-center gap-2 pointer-coarse:min-h-11">
 					<Checkbox
 						id="two-factor-saved"
 						name="saved"
@@ -623,7 +623,7 @@ function CodesStep({
 					<Label htmlFor="two-factor-saved">I saved these codes</Label>
 				</div>
 				{error && (
-					<p id="two-factor-saved-error" className="flex gap-1.5 text-helper text-destructive">
+					<p id="two-factor-saved-error" className="flex gap-2 text-helper text-destructive">
 						<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 						{error}
 					</p>

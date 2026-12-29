@@ -99,6 +99,7 @@ function InlineForm({
 	}, [Part]);
 
 	const failed = !Part && failures > 0;
+	const waiting = !Part && !failed;
 	return (
 		<div className="relative grid" data-ld-form-ready={Part ? "" : undefined}>
 			{/* biome-ignore lint/a11y/useSemanticElements: a named box for focus, not a form fieldset */}
@@ -111,7 +112,7 @@ function InlineForm({
 				aria-busy={!Part || undefined}
 				// transition-none: the reduced-motion rule gives everything a tiny transition, and
 				// a box still changing from invisible refuses focus.
-				className={`col-start-1 row-start-1 min-w-0 rounded-md transition-none focus:outline-2 focus:outline-offset-2 ${failed ? "invisible" : ""}`}
+				className={`col-start-1 row-start-1 min-w-0 rounded-md transition-none focus:outline-2 focus:outline-offset-2 ${failed ? "invisible" : waiting ? "opacity-40" : ""}`}
 				style={{ outlineColor: palette.fieldFocus }}
 			>
 				{Part ? <Part {...form} /> : children}
@@ -123,8 +124,12 @@ function InlineForm({
 				className={
 					failed
 						? "col-start-1 row-start-1 flex min-w-0 flex-col items-center justify-center gap-3 text-center text-small"
-						: "sr-only"
+						: waiting
+							? // `relative`: the faded boxes are a layer of their own and would paint over the words.
+								"relative col-start-1 row-start-1 self-center justify-self-center rounded-md px-4 py-2 text-center text-small"
+							: "sr-only"
 				}
+				style={waiting ? { backgroundColor: palette.card, color: palette.cardFg } : undefined}
 			>
 				<p role="status">
 					{Part ? (
@@ -141,7 +146,7 @@ function InlineForm({
 						type="button"
 						onClick={press}
 						aria-busy={status === "loading" || undefined}
-						className="min-h-11 rounded-xl border px-4 font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+						className="min-h-11 rounded-md border px-4 font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
 						style={{ borderColor: palette.fieldEdge, outlineColor: palette.fieldFocus }}
 					>
 						Try again

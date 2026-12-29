@@ -261,6 +261,60 @@ it("makes groups of 100 at most", () => {
 	expect(inGroups([])).toEqual([]);
 });
 
+describe("an answer from before a change", () => {
+	const all = rows(60).map((m) => ({ ...m, isRead: false, blockId: null }));
+	const setUp = async (answers: Record<string, () => Promise<unknown>>) => {
+		let unread = all.length;
+		server.ask = async (name, input) => {
+			const { before, limit = 0, isRead } = (input ?? {}) as Record<string, unknown>;
+			if (name === "list") return before ? answers.older?.() : all.slice(0, Number(limit));
+			if (name === "count") return { total: isRead === false ? unread : all.length };
+			if (name !== "setRead") return { count: unread };
+			await answers.setRead?.();
+			unread -= 1;
+		};
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const { result } = renderHook(() => useInboxMessages({}, null), {
+			wrapper: ({ children }: { children: ReactNode }) =>
+				createElement(QueryClientProvider, { client }, children),
+		});
+		await vi.waitFor(() => expect(result.current.rows).toHaveLength(50));
+		await vi.waitFor(() => expect(result.current.unreadHere).toBe(60));
+		return { client, result };
+	};
+	type Marked = Parameters<ReturnType<typeof useInboxMessages>["mark"]>[0];
+	const last = [all[59]] as unknown as Marked;
+
+	it("does not put the old state back when an older page was on its way", async () => {
+		const older = held();
+		const asked = vi.fn(() => older.request.then(() => all.slice(50)));
+		const { result } = await setUp({ older: asked });
+		act(() => result.current.loadOlder());
+		await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce());
+		await act(async () => void (await result.current.mark(last, true)));
+		older.answer();
+		await vi.waitFor(() => expect(result.current.rows).toHaveLength(60));
+		expect(result.current.rows.at(-1)).toMatchObject({ id: "m59", isRead: true });
+		expect(result.current.rows.at(-2)).toMatchObject({ id: "m58", isRead: false });
+	});
+
+	it("does not put the old number in the badge while a change is being saved", async () => {
+		const save = held();
+		const { client, result } = await setUp({ setRead: () => save.request });
+		let marked: Promise<unknown> = Promise.resolve();
+		act(() => {
+			marked = result.current.mark(last, true);
+		});
+		await vi.waitFor(() => expect(result.current.unreadHere).toBe(59));
+		// The shell asks for the count too, and the server has not saved the change yet.
+		await act(() => client.refetchQueries({ queryKey: [["forms", "unreadCount"]] }));
+		await act(wait);
+		expect(result.current.unreadHere).toBe(59);
+		save.answer();
+		await act(async () => void (await marked));
+	});
+});
+
 /**
  * A model of the Inbox: a server with messages, the page's own hook, and a network where
  * every request waits until the test lets the server see it, and then until the test lets
@@ -640,6 +694,15 @@ describe("whatever the order of requests and answers", () => {
 			}
 			await flush();
 			check();
+		}
+		// Half of the time the tab is shown again while the last requests, a first load too, still
+		// wait. That refresh is asked for after every change, so nothing else is needed. The first
+		// count of the badge is not part of it: the shell asks for that one again by itself.
+		if (!net.waiting.some(net.isWrite) && random() < 0.5 && page.hasBadge()) {
+			log.push("the tab was shown again before the last answers");
+			page.focus();
+			await page.answerAll();
+			expectFresh(net, page);
 		}
 		await page.answerAll();
 		check();

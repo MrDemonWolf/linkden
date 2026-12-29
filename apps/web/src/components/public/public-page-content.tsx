@@ -198,7 +198,7 @@ function renderBlock(
 
 // Point the page's own names at the palette, so shared @linkden/ui components
 // and the owner's custom CSS (which read var(--ld-*)) follow the theme and the
-// mode. `.ld-page` paints `--ld-background` + the ambient glow itself (index.css).
+// mode. `.ld-page` paints `--ld-background` itself (index.css).
 const pageStyle = {
 	"--ld-primary": palette.primary,
 	"--ld-secondary": palette.secondary,
@@ -224,7 +224,6 @@ const heroCardStyle: React.CSSProperties = {
 	// is only guaranteed against the page background).
 	color: palette.cardFg,
 	borderColor: palette.border,
-	boxShadow: `0 12px 32px -16px ${palette.heroShadow}`,
 	transition: "background-color 0.5s ease, border-color 0.5s ease",
 };
 
@@ -311,13 +310,13 @@ export function PageContent(props: PageContentProps) {
 					"mx-auto w-full px-[min(1rem,5vw)] py-8 outline-none",
 					columnWidth,
 					splitLayout &&
-						"@4xl:grid @4xl:grid-cols-[320px_minmax(0,1fr)] @4xl:items-start @4xl:gap-10",
+						"@4xl:grid @4xl:grid-cols-[320px_minmax(0,1fr)] @4xl:items-start @4xl:gap-8",
 				)}
 			>
 				{/* Hero card: cover + avatar + name + bio + socials */}
 				<ProfileWrapper
 					className={cn(
-						"ld-hero ld-profile relative mb-6 overflow-hidden rounded-3xl border shadow-lg shadow-black/5 backdrop-blur-2xl",
+						"ld-hero ld-profile relative mb-6 overflow-hidden rounded-3xl border shadow-card backdrop-blur-2xl",
 						splitLayout &&
 							// Scrolling the page can't move a stuck card out from under the consent banner, so it ends above it.
 							"@4xl:sticky @4xl:top-8 @4xl:mb-0 @4xl:max-h-[calc(100dvh-4rem-var(--ld-consent-h,0px))] @4xl:overflow-y-auto",
@@ -349,13 +348,13 @@ export function PageContent(props: PageContentProps) {
 					)}
 
 					<div
-						className={`ld-hero-body px-[min(1.5rem,7.5vw)] pb-7 text-center ${showCover ? "-mt-12" : "pt-8"}`}
+						className={`ld-hero-body px-[min(1.5rem,7.5vw)] pb-6 text-center ${showCover ? "-mt-12" : "pt-8"}`}
 					>
 						<Avatar src={safeImageSrc(profile.image)} name={profile.name} hasBanner={showCover} />
 
 						<h1
 							dir="auto"
-							className="mt-4 inline-flex items-center justify-center gap-1.5 text-h1 font-bold @max-[18rem]:flex-wrap"
+							className="mt-4 inline-flex items-center justify-center gap-2 text-h1 font-bold @max-[18rem]:flex-wrap"
 						>
 							{profile.name}
 							{profile.isVerified && (
@@ -406,7 +405,7 @@ export function PageContent(props: PageContentProps) {
 				<div className="min-w-0">
 					{sections.length === 0 && (
 						<div
-							className="rounded-2xl px-6 py-10 text-center text-small"
+							className="rounded-2xl px-6 py-8 text-center text-small"
 							style={{ backgroundColor: palette.muted, color: palette.mutedFg }}
 						>
 							<p {...english}>Nothing here yet.</p>
@@ -416,7 +415,7 @@ export function PageContent(props: PageContentProps) {
 					{/* One entrance mechanism: `.ld-blocks > *` rises with a delay of
 					    `--ld-i` × 45ms (index.css). The index runs across sections and
 					    caps at 12 so a long page doesn't keep the fold waiting. */}
-					<div className="space-y-6 pb-8">
+					<div className="space-y-6">
 						{sections.map((section) => {
 							const start = section.start + (section.header ? 1 : 0);
 							return (
@@ -459,7 +458,7 @@ export function PageContent(props: PageContentProps) {
 				<div className="mt-auto">
 					{showLegalRow && (
 						<div
-							className={`flex flex-wrap items-center justify-center gap-x-2 ${settings.brandingEnabled ? "pt-6" : "pt-6 pb-6"}`}
+							className={`flex flex-wrap items-center justify-center gap-x-2 ${settings.brandingEnabled ? "" : "pb-6"}`}
 						>
 							{privacyNotice && (
 								<PrivacyNoticeLink

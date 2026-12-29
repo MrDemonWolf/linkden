@@ -42,11 +42,13 @@ The blocks, settings and social links in the file can be up to 15 MB together. A
 
 LinkDen skips anything it can't use, such as a link that starts with `javascript:`, and tells you how many it skipped. If your site already has that block, setting or social link, yours stays as it is. A message it can't read, for example because its email address is wrong, is left out too. The rest is restored. One file can hold up to 500 blocks, 500 settings and 500 social links. Backups from older versions still work: old block types are converted, and both date formats are accepted.
 
+If your site has a CAPTCHA secret key and the backup has another service or site key, your CAPTCHA settings stay as they are and the backup's count as skipped. To use the other service, set it up again under **Settings → Spam protection**.
+
 ### Make your site match the backup
 
 The editor never deletes things when you restore. If you use the [API](/docs/reference/api#backup), `backup.import` also has a `replace` mode, which does. It changes only the parts you send:
 
-- Settings are replaced, and ones that aren't in the backup go back to their defaults. Your saved passwords and keys stay.
+- Settings are replaced, and ones that aren't in the backup go back to their defaults. Your saved passwords and secret keys stay. If the settings you send have no CAPTCHA settings, your CAPTCHA goes off.
 - Blocks that match are updated and keep their old click records. Blocks that aren't in the backup are deleted.
 - Social links that aren't in the backup, or have no address in it, are deleted.
 - Messages that aren't in the backup are deleted. One call adds the 500 newest ones in the backup. Older ones you already have stay as they are.

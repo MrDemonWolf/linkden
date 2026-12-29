@@ -499,6 +499,8 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 			return { row: await trpcClient.forms.get.query({ id: openId ?? "" }, { signal }), askedAt };
 		},
 		enabled: canAsk && !listed && !list.isPending,
+		// `refresh` does this one too: here it would be a second request.
+		refetchOnWindowFocus: false,
 	});
 	// A refresh can take the open message out of the list. It then stays open from here.
 	const source = pages?.find((page) => page.rows.some((row) => row.id === openId));
@@ -521,6 +523,14 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 	const refresh = useCallback(
 		() =>
 			loads.refresh(async () => {
+				// Without data yet, asking again would join the first load, which can be from before
+				// what this refresh is for. So a first load that still runs is stopped.
+				const isFirstLoad = (query: { state: { data: unknown } }) => query.state.data === undefined;
+				await Promise.all(
+					[trpc.forms.list.pathKey(), trpc.forms.get.pathKey()].map((queryKey) =>
+						qc.cancelQueries({ queryKey, type: "active", predicate: isFirstLoad }),
+					),
+				);
 				// Only the one that is open and not in the list asks.
 				void qc.invalidateQueries({ queryKey: trpc.forms.get.pathKey() });
 				return !(await refetch()).isError;

@@ -193,7 +193,7 @@ function PassSide({
 		WebkitFontSmoothing: "antialiased",
 		backgroundImage: `radial-gradient(130% 90% at 50% -15%, ${rgba(fg, 0.12)} 0%, transparent 55%), linear-gradient(158deg, ${mix(bg, 0.1)} 0%, ${bg} 44%, ${mix(bg, isDark ? -0.16 : -0.08)} 100%)`,
 		color: fg,
-		boxShadow: `inset 0 1px 0 ${rgba(fg, 0.16)}, inset 0 0 0 1px ${rgba(fg, 0.05)}, 0 22px 45px -24px rgba(0,0,0,0.6), 0 3px 8px rgba(0,0,0,0.22)`,
+		boxShadow: `inset 0 1px 0 ${rgba(fg, 0.16)}, inset 0 0 0 1px ${rgba(fg, 0.05)}, var(--shadow-overlay)`,
 	};
 	const texture: CSSProperties = {
 		backgroundImage: `radial-gradient(${rgba(fg, 0.05)} 0.5px, transparent 0.6px)`,

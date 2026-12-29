@@ -48,7 +48,7 @@ export function BannerSection({
 
 	return (
 		<SectionCard icon={ImageIcon} title="Banner">
-			<div className="space-y-6">
+			<div className="space-y-4">
 				<FormField
 					id="banner-enabled"
 					label="Show banner"

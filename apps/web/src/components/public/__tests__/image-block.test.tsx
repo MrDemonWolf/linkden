@@ -63,6 +63,9 @@ describe("ImageBlock", () => {
 		);
 		const image = screen.getByRole("img", { name: "Blue wolf" });
 		expect(getComputedStyle(image).objectFit).toBe("cover");
+		// The same corner as a featured picture and an embed.
+		expect(image.parentElement).toHaveClass("rounded-2xl");
+		expect(screen.getByRole("link")).toHaveClass("rounded-2xl");
 		expect(screen.getByText("My artwork").tagName).toBe("FIGCAPTION");
 		expect(screen.getByRole("link").getAttribute("href")).toBe("https://example.com/work");
 	});

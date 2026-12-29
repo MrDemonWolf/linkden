@@ -75,8 +75,8 @@ export function LookStep({
 			focus="heading"
 			progress={<StepProgress step={3} />}
 		>
-			<form method="post" onSubmit={submit} className="flex flex-col gap-5">
-				<div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_390px] lg:gap-8">
+			<form method="post" onSubmit={submit} className="flex flex-col gap-6">
+				<div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_390px] lg:gap-8">
 					<ChoiceGroup
 						aria-label="Look"
 						value={preset}

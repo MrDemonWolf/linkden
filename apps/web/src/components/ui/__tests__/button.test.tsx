@@ -103,6 +103,14 @@ describe("Button looks", () => {
 		expect(link.join(" ")).toMatch(/active:[\w:-]*decoration-2/);
 	});
 
+	it("a compact button has the same icon and gap as the default one", () => {
+		for (const size of ["default", "sm", "xs"] as const) {
+			const look = buttonVariants({ size });
+			expect(look.split(" "), size).toContain("gap-2");
+			expect(look, size).not.toContain("size-3.5");
+		}
+	});
+
 	it("disabled links and ghosts stay clear, with muted text", () => {
 		for (const variant of ["link", "ghost"] as const) {
 			render(

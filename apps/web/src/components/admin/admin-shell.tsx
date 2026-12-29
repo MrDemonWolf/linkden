@@ -378,13 +378,14 @@ export function BottomTabBar({
 							className={cn(
 								// Pixels: the picture must not grow with the text, or four tabs outgrow the screen.
 								// The badge does grow, and moves above the icon to stay in its own tab.
+								// At normal size it starts where the icon ends.
 								"relative flex h-[26px] w-[48px] items-center justify-center rounded-full",
 								isActive && "bg-accent",
 							)}
 						>
 							<Icon className="size-[20px]" aria-hidden="true" />
 							{unread > 0 && (
-								<span className="absolute bottom-[calc(100%-max(3px,28px-1rem,22px-0.6875rem))] left-[calc(50%+max(0px,32px-1rem))] flex h-4 min-w-4 -translate-x-1/2 items-center justify-center rounded-full bg-primary px-1 text-caption text-primary-foreground tabular-nums">
+								<span className="absolute bottom-[calc(100%-max(3px,28px-1rem,22px-0.6875rem))] left-[calc(50%+max(0px,32px-1rem))] flex h-4 min-w-4 translate-x-[max(-50%,90px-6rem)] items-center justify-center rounded-full bg-primary px-1 text-caption text-primary-foreground tabular-nums">
 									{unreadBadge(unread)}
 								</span>
 							)}
@@ -464,7 +465,7 @@ function MobilePreview() {
 						setOpen(true);
 					}}
 				>
-					<Smartphone className="size-[20px]" aria-hidden="true" />
+					<Smartphone className="size-[20px] md:size-4" aria-hidden="true" />
 				</Button>
 			</TooltipHint>
 			<MobilePreviewSheet open={open} onOpenChange={setOpen} />
@@ -474,7 +475,7 @@ function MobilePreview() {
 
 /**
  * The work column and the preview beside it, always left aligned and together:
- * from 1280px at most 760 + 40 + 390px, or 425px for a wide preview. Without a
+ * from 1280px at most 760 + 32 + 390px, or 425px for a wide preview. Without a
  * preview, a form column in Settings and a wider one for the Inbox.
  */
 function MainGrid({ pathname, children }: { pathname: string; children: React.ReactNode }) {
@@ -485,9 +486,9 @@ function MainGrid({ pathname, children }: { pathname: string; children: React.Re
 			className={cn(
 				reg
 					? // The preview's track is `auto`: PreviewColumn owns its width, folded or not.
-						"lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,760px)_auto] xl:justify-start xl:gap-10"
+						"lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,760px)_auto] xl:justify-start xl:gap-8"
 					: alone,
-				reg && (reg.size === "wide" ? "xl:max-w-[1225px]" : "xl:max-w-[1190px]"),
+				reg && (reg.size === "wide" ? "xl:max-w-[1217px]" : "xl:max-w-[1182px]"),
 			)}
 		>
 			<div className="min-w-0">{children}</div>

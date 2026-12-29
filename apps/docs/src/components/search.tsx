@@ -167,7 +167,13 @@ export default function DocsSearchDialog(props: SharedProps) {
 				}}
 				onCloseAutoFocus={(event) => {
 					event.preventDefault();
-					if (opener.current instanceof HTMLElement) opener.current.focus();
+					if (!opener.current) return;
+					// A window that changed size may have swapped the field for the icon. A hidden button takes no focus.
+					const buttons = document.querySelectorAll(".ld-search-field, .ld-search-icon");
+					for (const place of [opener.current, ...buttons]) {
+						if (place instanceof HTMLElement) place.focus();
+						if (document.activeElement === place) break;
+					}
 				}}
 			>
 				<SearchDialogHeader className="ld-search-row">

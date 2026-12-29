@@ -163,16 +163,19 @@ export function InboxToolbar(props: InboxToolbarProps) {
 			<Bar isShown={isSelecting}>
 				<label
 					htmlFor={`${id}-all`}
-					className="flex size-(--control-height-compact) cursor-pointer items-center justify-center"
+					// As in a row: its border, its side padding, the 2rem of the circle, and 12px to the name.
+					className="me-1 flex h-(--control-height-compact) shrink-0 cursor-pointer items-center ps-[calc(min(1rem,6%)+1px)]"
 				>
-					<Checkbox
-						ref={props.selectAllRef}
-						id={`${id}-all`}
-						checked={props.isAll}
-						indeterminate={props.isSome}
-						onCheckedChange={props.onToggleAll}
-						aria-labelledby={`${id}-all-text`}
-					/>
+					<span className="flex w-8 justify-center">
+						<Checkbox
+							ref={props.selectAllRef}
+							id={`${id}-all`}
+							checked={props.isAll}
+							indeterminate={props.isSome}
+							onCheckedChange={props.onToggleAll}
+							aria-labelledby={`${id}-all-text`}
+						/>
+					</span>
 				</label>
 				<div className="me-auto flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-3 lg:me-2">
 					<label

@@ -629,3 +629,83 @@ describe("backup.importLinkStack", () => {
 		expect(keys).not.toContain("theme_preset");
 	});
 });
+
+describe("the spam check in a restored backup", () => {
+	beforeEach(wipe);
+	const KEYS = ["captcha_provider", "captcha_site_key", "captcha_secret_key"];
+	const store = (values: string[]) =>
+		db.insert(siteSettings).values(values.map((value, i) => ({ key: KEYS[i] as string, value })));
+	const trio = async () => {
+		const rows = await db.select().from(siteSettings);
+		return KEYS.map((key) => rows.find((row) => row.key === key)?.value);
+	};
+	const restore = (mode: "merge" | "replace", provider: string, site: string) =>
+		caller.backup.import({
+			mode,
+			data: { settings: { bio: "Hi", captcha_provider: provider, captcha_site_key: site } },
+		});
+
+	it.each(["merge", "replace"] as const)(
+		"never puts another service or site key beside the stored secret (%s)",
+		async (mode) => {
+			await store(["hcaptcha", "H-SITE", "H-SECRET"]);
+			for (const [provider, site] of [
+				["turnstile", "T-SITE"],
+				["hcaptcha", "OLD-SITE"],
+				["none", "T-SITE"],
+			] as const) {
+				const { skipped } = await restore(mode, provider, site);
+				expect(skipped.settings).toBe(2);
+				expect(await trio()).toEqual(["hcaptcha", "H-SITE", "H-SECRET"]);
+			}
+			const rows = await db.select().from(siteSettings).where(eq(siteSettings.key, "bio"));
+			expect(rows[0]?.value).toBe("Hi");
+		},
+	);
+
+	it("brings the service back beside its own site key, or where no secret is stored", async () => {
+		await store(["none", "H-SITE", "H-SECRET"]);
+		expect((await restore("merge", "hcaptcha", "H-SITE")).skipped.settings).toBe(0);
+		expect(await trio()).toEqual(["hcaptcha", "H-SITE", "H-SECRET"]);
+		await wipe();
+		expect((await restore("merge", "turnstile", "T-SITE")).skipped.settings).toBe(0);
+		expect(await trio()).toEqual(["turnstile", "T-SITE", undefined]);
+	});
+
+	it("restores nothing when another tab saves the three keys just before the write", async () => {
+		const batch = db.batch.bind(db);
+		const spy = vi.spyOn(db, "batch").mockImplementationOnce((async (
+			statements: Parameters<typeof batch>[0],
+		) => {
+			await store(["hcaptcha", "H-SITE", "H-SECRET"]);
+			return batch(statements);
+		}) as never);
+		await expect(restore("replace", "turnstile", "T-SITE")).rejects.toMatchObject({
+			code: "CONFLICT",
+			message:
+				"Your spam protection settings changed while the backup was being restored, so nothing was restored. Try again.",
+		});
+		spy.mockRestore();
+		expect(await trio()).toEqual(["hcaptcha", "H-SITE", "H-SECRET"]);
+		expect(await db.select().from(siteSettings)).toHaveLength(3);
+	});
+
+	it.each(["merge", "replace"] as const)(
+		"restores nothing when another tab adds the missing secret just before the write (%s)",
+		async (mode) => {
+			await store(["hcaptcha", "H-SITE"]);
+			const batch = db.batch.bind(db);
+			const spy = vi.spyOn(db, "batch").mockImplementationOnce((async (
+				statements: Parameters<typeof batch>[0],
+			) => {
+				await db.insert(siteSettings).values({ key: "captcha_secret_key", value: "H-SECRET" });
+				return batch(statements);
+			}) as never);
+			const result = restore(mode, "turnstile", "T-SITE");
+			await expect(result).rejects.toMatchObject({ code: "CONFLICT" });
+			spy.mockRestore();
+			expect(await trio()).toEqual(["hcaptcha", "H-SITE", "H-SECRET"]);
+			expect(await db.select().from(siteSettings)).toHaveLength(3);
+		},
+	);
+});

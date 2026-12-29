@@ -41,10 +41,10 @@ const NARROW_SIDE: Record<string, string> = {
 	right: "@max-[18rem]:ltr:self-end @max-[18rem]:rtl:self-start",
 };
 
-// Hover border/glow read CSS vars that the anchor sets inline (see `vars`), so
+// Edge colors are CSS vars that the anchor sets inline (see `vars`), so
 // the same markup works in the admin preview, which renders outside `.ld-page`.
 const CARD =
-	"ld-link-block group relative w-full border shadow-card backdrop-blur-xl transition-[translate,scale,border-color,box-shadow,background-color,color] duration-[220ms] ease-out hover:-translate-y-px hover:border-(--ld-primary) hover:shadow-(--ld-glow) active:scale-[.985] focus-visible:outline-2 focus-visible:outline-offset-2";
+	"ld-link-block group relative w-full border border-(--ld-card-edge) shadow-card backdrop-blur-xl transition-[translate,scale,border-color,background-color,color] duration-[220ms] ease-out hover:-translate-y-px hover:border-(--ld-primary) active:scale-[.985] focus-visible:outline-2 focus-visible:outline-offset-2";
 
 /**
  * Signal accent: grows from the start edge on hover. Parent needs `group` +
@@ -96,7 +96,7 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 
 	const vars = {
 		"--ld-primary": palette.primary,
-		"--ld-glow": `0 0 0 1px color-mix(in srgb, ${palette.primary} 30%, transparent), 0 14px 40px -16px color-mix(in srgb, ${palette.primary} 40%, transparent)`,
+		"--ld-card-edge": isHighlighted ? palette.primary : palette.border,
 		outlineColor: palette.ring,
 	} as React.CSSProperties;
 	const cardStyle: React.CSSProperties = {
@@ -106,7 +106,6 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 			: isHighlighted || customBgColor
 				? surface
 				: `color-mix(in srgb, ${surface} 85%, transparent)`,
-		borderColor: isHighlighted ? palette.primary : palette.border,
 		color: ink,
 	};
 
@@ -149,7 +148,7 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 		</span>
 	);
 
-	// ── Featured: 16:9 cover, title as a solid pill over the bottom-left edge ──
+	// ── Featured: 16:9 cover, title as a solid label over the bottom-left edge ──
 	if (featured) {
 		return (
 			<a
@@ -158,11 +157,8 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 				style={vars}
 			>
 				<span className="relative flow-root">
-					<span
-						className="relative block overflow-hidden rounded-2xl border shadow-card transition-[border-color,box-shadow] duration-[220ms] ease-out group-hover:border-(--ld-primary) group-hover:shadow-(--ld-glow)"
-						style={{ borderColor: palette.border }}
-					>
-						{/* alt="" — the pill below names the link; a title alt would read twice. */}
+					<span className="relative block overflow-hidden rounded-2xl border border-(--ld-card-edge) shadow-card transition-[border-color] duration-[220ms] ease-out group-hover:border-(--ld-primary)">
+						{/* alt="" — the label below names the link; a title alt would read twice. */}
 						<img
 							src={thumbnail}
 							alt=""
@@ -173,7 +169,7 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 					</span>
 					{/* A long title grows down, not up over the picture. */}
 					<span
-						className="relative -mt-8 -mb-3 ms-3 flex min-h-11 w-fit max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-[22px] px-4 py-2 text-body font-semibold shadow-card @max-[18rem]:flex-col @max-[18rem]:items-start @max-[18rem]:gap-1 print:mt-2 print:mb-0"
+						className="relative -mt-8 -mb-3 ms-3 flex min-h-11 w-fit max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-md px-4 py-2 text-body font-semibold shadow-card @max-[18rem]:flex-col @max-[18rem]:items-start @max-[18rem]:gap-1 print:mt-2 print:mb-0"
 						style={{ backgroundColor: surface, color: ink }}
 					>
 						{iconOrEmoji}
@@ -183,7 +179,7 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 				</span>
 				{description && (
 					<span
-						className="mt-5 line-clamp-2 px-1 text-small @max-[18rem]:line-clamp-none"
+						className="mx-3 mt-5 line-clamp-2 px-4 text-small @max-[18rem]:mx-0 @max-[18rem]:px-3 @max-[18rem]:line-clamp-none"
 						style={{ color: palette.mutedFg }}
 						dir="auto"
 					>

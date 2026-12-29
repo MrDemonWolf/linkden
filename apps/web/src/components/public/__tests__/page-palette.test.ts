@@ -155,27 +155,22 @@ describe("modePair", () => {
 					const tint = /^#/.test(c.primary) ? mixHex(c.card, c.primary, 0.1) : c.muted;
 					const share = Number.parseInt(c.pillFill.slice(7), 16) / 255;
 					const pill = mixHex(c.bg, c.pillFill.slice(0, 7), share);
-					// The inline form's card as it is seen: over the page, and over the page's glow.
-					const cards =
-						c.formCard === c.glass
-							? [c.bg, mixHex(c.bg, c.primary, 0.12)].map((page) => mixHex(page, c.card, 204 / 255))
-							: [c.formCard];
-					const onCards = cards.flatMap((card) => {
-						const field = mixHex(card, c.bg, 64 / 255);
-						const disc =
-							mode === "dark" ? mixHex(card, "#4ADE80", 0.12) : mixHex(card, "#166534", 0.1);
-						return [
-							["cardFg", card, 4.5],
-							["mutedFg", card, 4.5],
-							["cardFg", field, 4.5],
-							["mutedFg", field, 4.5],
-							["primaryInk", card, 4.5],
-							["errorInk", card, 4.5],
-							["fieldFocus", card, 3],
-							["fieldEdge", card, 3],
-							["sentInk", disc, 3],
-						] as const;
-					});
+					// The inline form's card as it is seen, over the page.
+					const card = c.formCard === c.glass ? mixHex(c.bg, c.card, 204 / 255) : c.formCard;
+					const field = mixHex(card, c.bg, 64 / 255);
+					const disc =
+						mode === "dark" ? mixHex(card, "#4ADE80", 0.12) : mixHex(card, "#166534", 0.1);
+					const onCards = [
+						["cardFg", card, 4.5],
+						["mutedFg", card, 4.5],
+						["cardFg", field, 4.5],
+						["mutedFg", field, 4.5],
+						["primaryInk", card, 4.5],
+						["errorInk", card, 4.5],
+						["fieldFocus", card, 3],
+						["fieldEdge", card, 3],
+						["sentInk", disc, 3],
+					] as const;
 					for (const [ink, on, min] of [
 						["fieldFocus", c.card, 3],
 						["bannerFocus", c.card, 3],

@@ -6,6 +6,33 @@ import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useVisibleErrors } from "@/hooks/use-visible-errors";
 import { SAVE_TIMEOUT_MS } from "@/lib/save-result";
 
+/** How long a save that got no answer may take to find out what is stored. */
+const CHECK_MS = 5_000;
+
+/**
+ * For a query the page also reads itself, and then says itself when that fails: no second toast.
+ * Give `meta` to the `useQuery` too: a mounted one puts its own options on the query each time it
+ * is drawn, so a flag on the read alone is gone before the read fails.
+ */
+export function ownReads() {
+	let running = 0;
+	return {
+		meta: {
+			get skipErrorToast() {
+				return running > 0;
+			},
+		},
+		read: async <R>(ask: () => Promise<R>): Promise<R> => {
+			running += 1;
+			try {
+				return await ask();
+			} finally {
+				running -= 1;
+			}
+		},
+	};
+}
+
 interface Options<T, Data> {
 	/** The query's data: undefined until it has loaded. */
 	data: Data | undefined;
@@ -19,6 +46,12 @@ interface Options<T, Data> {
 	 * can't compare, such as signing keys.
 	 */
 	read?: () => Promise<Data>;
+	/**
+	 * For values without `read`, on the next save after one that got no answer: reads what is
+	 * stored when `send` would leave out one of `names`, so that nothing unknown is called
+	 * saved. Null when the request writes them all.
+	 */
+	confirm?: (next: T, names: ReadonlySet<string>) => Promise<Data> | null;
 	/** The newest answer in the cache, for a refresh that came in during a save. */
 	cached?: () => Data | undefined;
 	/**
@@ -33,6 +66,8 @@ interface Options<T, Data> {
 	/** What the form holds once `sent` is saved, such as the mask in place of a key. */
 	settle?: (sent: T) => T;
 	normalize?: (form: T) => T;
+	/** Drops what makes no sense beside `saved`. Must be stable, and give back `form` when all fits. */
+	fit?: (form: T, saved: T) => T;
 	/** `{ fieldName: message }` for every invalid field, in form order. */
 	validate: (form: T) => Record<string, string>;
 	root: RefObject<HTMLElement | null>;
@@ -96,6 +131,8 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 	const pressedNames = useRef<ReadonlySet<string>>(NO_NAMES);
 	const update = useCallback((patch: Partial<Snapshot<T>>) => {
 		const next = { ...now.current, ...patch };
+		const { fit } = latest.current;
+		if (fit && next.form && next.saved) next.form = fit(next.form, next.saved);
 		// A conflict ends for good when both sides hold the same value. The running save still
 		// needs those of its own fields, because it compares the values at the press.
 		const open = [...next.conflicts].filter(
@@ -113,6 +150,8 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 	/** What Save will send, taken at the press: typing while the other half saves is not part of it. */
 	const held = useRef<{ form: T; base: T; names: ReadonlySet<string> } | null>(null);
 	const running = useRef<Promise<SaveOutcome> | null>(null);
+	/** Conflicts with a newer value that came after the bar last showed the 4.14 text. */
+	const unseen = useRef(new Set<string>());
 
 	/** Once a load has answered after a failed save, its fields are compared as usual again. */
 	const settleFailure = useCallback(() => {
@@ -158,8 +197,10 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 				const theirs = at(next, name);
 				if (same(theirs, at(base, name)) || isOwnValue(own.current, name, theirs)) continue;
 				const both = latest.current.combine?.(name, at(base, name), at(current, name), theirs);
-				if (both === undefined || !fitsHeld(name, theirs)) found.add(name);
-				else combined[name] = both;
+				if (both === undefined || !fitsHeld(name, theirs)) {
+					found.add(name);
+					unseen.current.add(name);
+				} else combined[name] = both;
 			}
 			if (own.current?.isSaved) own.current = null;
 			update({
@@ -188,6 +229,9 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 
 	const [isSaving, setIsSaving] = useState(false);
 	const [saveError, setSaveError] = useState<SaveFailure | null>(null);
+	/** A save that got no answer, when the read after it failed too. The next load ends it. */
+	const [unsure, setUnsure] = useState<{ since: number; sent: T } | null>(null);
+	const isUnsure = unsure !== null && options.loadedAt <= unsure.since;
 	const isEdited = form !== null && saved !== null && editedNames(form, saved).length > 0;
 	const isDirty = isEdited || isSaving;
 	useUnsavedChanges(isDirty);
@@ -203,14 +247,13 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 
 	// Signing keys are never compared, so nothing on the page may call them changed elsewhere.
 	const changedElsewhere = options.read !== undefined && hasConflict(shown);
-	/** The bar has shown that a field also changed elsewhere, so the next save may replace it. */
-	const isWarned = useRef(false);
 	const isMounted = useRef(false);
+	// A conflict is seen once the bar shows the 4.14 text in place of "Unsaved changes", so the next
+	// save may replace that value. Each field counts by itself: one that comes in under a failure,
+	// an error count or a running save is not seen yet, also when another one was.
 	useEffect(() => {
-		if (!changedElsewhere) isWarned.current = false;
-		else if (!isSaving && !options.isBarTaken && saveError === null && errorCount === 0) {
-			isWarned.current = true;
-		}
+		if (isSaving || options.isBarTaken || saveError !== null || errorCount > 0) return;
+		for (const name of shown.conflicts) unseen.current.delete(name);
 	});
 	useEffect(() => {
 		isMounted.current = true;
@@ -269,13 +312,29 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 		settleFailure();
 	};
 
+	/**
+	 * After a request that failed: reads again and says whether the server has what was sent.
+	 * Only its answer may have been lost.
+	 */
+	const hasArrived = async (sent: T, names: ReadonlySet<string>): Promise<boolean> => {
+		if (!options.read) return false;
+		try {
+			absorb(await before(Date.now() + CHECK_MS, options.read()));
+		} catch {
+			setUnsure({ since: Date.now(), sent });
+			return false;
+		}
+		return [...names].every((name) => same(at(now.current.saved, name), at(sent, name)));
+	};
+
 	const run = async (lead?: string): Promise<SaveOutcome> => {
 		if (held.current === null) {
 			if (!validate()) return "stopped";
 			hold();
 		}
 		if (held.current === null) return "stopped";
-		const { form: pressed, base, names } = held.current;
+		const { form: pressed, base } = held.current;
+		let { names } = held.current;
 		if (names.size === 0) {
 			release();
 			return "saved";
@@ -289,22 +348,27 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 				// The person chose to leave without saving. Nothing more is said about it.
 				if (!isMounted.current) return "failed";
 				// That read has shown whether a failed save arrived.
-				const last = own.current;
-				if (last?.isSaved === false) own.current = null;
+				if (own.current?.isSaved === false) own.current = null;
 				const newest = now.current.saved;
+				// Someone else's newer value of a field this save sends, and nobody was told yet.
 				const isStale = [...now.current.conflicts].some(
-					(name) => names.has(name) && !same(at(pressed, name), at(newest, name)),
-				);
-				if (!isWarned.current && (isStale || hasConflict(now.current))) return "stopped";
-				// Changed there after the press, such as while the other half was on its way.
-				// The warning the person saw was not about this value.
-				const isNew = [...now.current.conflicts].some(
 					(name) =>
-						!same(at(newest, name), at(base, name)) &&
-						!isOwnValue(last, name, at(newest, name)) &&
-						!(names.has(name) && same(at(pressed, name), at(newest, name))),
+						unseen.current.has(name) &&
+						names.has(name) &&
+						!same(at(pressed, name), at(newest, name)),
 				);
-				if (isNew) return "stopped";
+				if (isStale || hasConflict(now.current, unseen.current)) return "stopped";
+			}
+
+			const isUnsettled = own.current?.isSaved === false;
+			const stored = isUnsettled ? options.confirm?.(pressed, names) : null;
+			if (stored) {
+				absorb(await before(deadline, stored));
+				if (!isMounted.current) return "failed";
+				// What is stored is known now, so only what still differs from it is left to send.
+				const known = now.current.saved ?? base;
+				const wanted = options.fit?.(pressed, known) ?? pressed;
+				names = new Set([...names].filter((name) => !same(at(wanted, name), at(known, name))));
 			}
 
 			const newest = now.current.saved ?? base;
@@ -318,7 +382,10 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 			const request = options.send(sent, { saved: newest, names, deadline });
 			if (request) {
 				own.current = { names, sent: settled, replaced: newest, isSaved: false };
-				await before(deadline, request);
+				await before(deadline, request).catch(async (error) => {
+					if (isRefusal(error) || !(await hasArrived(settled, names))) throw error;
+				});
+				setUnsure(null);
 				// A refresh that came in meanwhile is older than this save, so it goes under it.
 				const meanwhile = options.cached?.();
 				if (meanwhile !== undefined) absorb(meanwhile);
@@ -401,6 +468,10 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 		release,
 		reset,
 		saveError,
+		/** The last save got no answer and what is stored couldn't be read since. */
+		isUnsure,
+		/** What that save sent, which may be stored now whatever the form shows since. */
+		unsureForm: isUnsure ? unsure.sent : null,
 		changedElsewhere,
 		errors: visibleErrors,
 		errorCount,
@@ -419,6 +490,12 @@ function before<R>(deadline: number, request: Promise<R>): Promise<R> {
 		request.then(resolve, reject).finally(() => clearTimeout(timer));
 	});
 }
+
+/** The server said no, so nothing was stored. */
+const isRefusal = (error: unknown): boolean => {
+	const status = (error as { data?: { httpStatus?: number } | null } | null)?.data?.httpStatus;
+	return status !== undefined && status >= 400 && status < 500;
+};
 
 const at = (form: object | null | undefined, name: string): unknown =>
 	(form as Record<string, unknown> | null | undefined)?.[name];
@@ -448,6 +525,9 @@ const withFields = <T extends object>(form: T, source: T, names: Iterable<string
 	...Object.fromEntries([...names].map((name) => [name, at(source, name)])),
 });
 
-/** The conflict ends when both sides hold the same value. */
-const hasConflict = <T extends object>({ form, saved, conflicts }: Snapshot<T>): boolean =>
-	[...conflicts].some((name) => !same(at(form, name), at(saved, name)));
+/** The conflict ends when both sides hold the same value. `among` looks at those fields only. */
+const hasConflict = <T extends object>(
+	{ form, saved, conflicts }: Snapshot<T>,
+	among: ReadonlySet<string> = conflicts,
+): boolean =>
+	[...conflicts].some((name) => among.has(name) && !same(at(form, name), at(saved, name)));

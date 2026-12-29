@@ -29,11 +29,15 @@ const SEO_TITLE_RECOMMENDED = 70;
 const SEO_DESCRIPTION_RECOMMENDED = 160;
 
 /** The advice for a length, with a live count next to it. Never an error. */
-function lengthAdvice(length: number, best: number): string {
+function lengthAdvice(length: number, best: number): React.ReactNode {
 	if (length === 0) return `Keep it under ${best} characters.`;
-	return length < best
-		? `Keep it under ${best} characters. ${length} so far.`
-		: `Keep it under ${best} characters. ${length} so far, so search results may cut off the end.`;
+	return (
+		<>
+			Keep it under {best} characters.{" "}
+			<span className="font-medium text-foreground tabular-nums">{length}</span>{" "}
+			{length < best ? "so far." : "so far, so search results may cut off the end."}
+		</>
+	);
 }
 
 /**
@@ -204,7 +208,12 @@ export function SeoSection({
 					<FormField
 						id="s-seo-title"
 						label="Title"
-						hint={`Shown in the browser tab and in search results. ${lengthAdvice(seoTitle.length, SEO_TITLE_RECOMMENDED)}`}
+						hint={
+							<>
+								Shown in the browser tab and in search results.{" "}
+								{lengthAdvice(seoTitle.length, SEO_TITLE_RECOMMENDED)}
+							</>
+						}
 						error={errors.seoTitle}
 						counter={{ value: seoTitle, max: SEO_TITLE_MAX }}
 						onBlur={() => touch?.("seoTitle", "Title")}
@@ -224,7 +233,12 @@ export function SeoSection({
 					<FormField
 						id="s-seo-desc"
 						label="Description"
-						hint={`Shown under the title in search results. ${lengthAdvice(seoDescription.length, SEO_DESCRIPTION_RECOMMENDED)}`}
+						hint={
+							<>
+								Shown under the title in search results.{" "}
+								{lengthAdvice(seoDescription.length, SEO_DESCRIPTION_RECOMMENDED)}
+							</>
+						}
 						error={errors.seoDescription}
 						counter={{ value: seoDescription, max: SEO_DESCRIPTION_MAX }}
 						onBlur={() => touch?.("seoDescription", "Description")}

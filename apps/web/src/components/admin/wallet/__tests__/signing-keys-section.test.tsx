@@ -405,6 +405,55 @@ describe("SigningKeysSection", () => {
 		expect(screen.getByTestId("edited").textContent).toBe("false");
 	});
 
+	it("can't take a removal back while it is being saved", async () => {
+		let finishSave!: () => void;
+		api.updateSigningKeys.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishSave = () => resolve({ success: true });
+				}),
+		);
+		renderSection();
+		const input = await field("Signing key");
+		fireEvent.click(screen.getByRole("button", { name: "Remove Signing key" }));
+		const undo = screen.getByRole("button", { name: "Undo the change to Signing key" });
+		save();
+		await waitFor(() => expect(sent()).toEqual({ signerKey: "" }));
+		expect(undo).toHaveAttribute("aria-disabled", "true");
+		fireEvent.click(undo);
+		expect(input.value).toBe("");
+		api.getSigningKeys.mockResolvedValue({ ...savedKeys, hasSignerKey: false });
+		await act(async () => finishSave());
+		await waitFor(() => expect(screen.getByTestId("edited").textContent).toBe("false"));
+		expect(input.value).toBe("");
+		save();
+		await act(async () => {});
+		expect(input.value).toBe("");
+		expect(api.updateSigningKeys).toHaveBeenCalledTimes(1);
+	});
+
+	it("shows that a key is gone when only the answer of its removal was lost, also after Undo", async () => {
+		renderSection();
+		const input = await field("Signing key");
+		let finishRead!: (keys: object) => void;
+		api.getSigningKeys.mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					finishRead = resolve;
+				}),
+		);
+		api.updateSigningKeys.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		fireEvent.click(screen.getByRole("button", { name: "Remove Signing key" }));
+		save();
+		await waitFor(() => expect(screen.getByTestId("failure").textContent).not.toBe(""));
+		fireEvent.click(screen.getByRole("button", { name: "Undo the change to Signing key" }));
+		expect(input.value).toBe(SECRET_MASK);
+		await waitFor(() => expect(api.getSigningKeys).toHaveBeenCalledTimes(2));
+		await act(async () => finishRead({ ...savedKeys, hasSignerKey: false }));
+		await waitFor(() => expect(input.value).toBe(""));
+		expect(screen.getByTestId("edited").textContent).toBe("false");
+	});
+
 	it("shows the router's reason when the save is refused, and keeps what was typed", async () => {
 		api.updateSigningKeys.mockRejectedValue({
 			message: "WWDR certificate must be a PEM or DER X.509 certificate",
@@ -512,8 +561,31 @@ describe("SigningKeysSection", () => {
 			"Replace it with an RSA private key in PEM format.",
 		);
 		expect(await field("Signing key")).toHaveAccessibleDescription(
-			"Saved, but it can't be used. Paste or choose another one.",
+			"Saved, but it can't be used. Replace it with an RSA private key in PEM format. A .p12 file won't work.",
 		);
+	});
+
+	it.each([
+		["signerKey", "otherCertificate", "Export both together again, then replace both."],
+		["teamId", "otherTeam", "Check it under Membership details at Apple."],
+		["passTypeId", "otherPassType", "Use the one you made the certificate for."],
+	] as const)("says why at the field, until it is changed (%s, %s)", async (item, code, reason) => {
+		api.getSigningKeys.mockResolvedValue({ ...savedKeys, hasSignerKey: true });
+		api.getSigningStatus.mockResolvedValue({
+			...readyStatus,
+			source: { ...readyStatus.source, [item]: "settings" },
+			[item]: false,
+			problem: { [item]: code },
+		});
+		renderSection();
+		await screen.findByText("Can't be used");
+		const input = await field(items[item]);
+		const start = "Saved, but it can't be used. It ";
+		expect(input).toHaveAccessibleDescription(expect.stringContaining(start));
+		expect(input).toHaveAccessibleDescription(expect.stringContaining(reason));
+		expect(input).not.toHaveAttribute("aria-invalid", "true");
+		fireEvent.change(input, { target: { value: "ABCDE12345" } });
+		expect(input).not.toHaveAccessibleDescription(expect.stringContaining(start));
 	});
 
 	it("asks only for what is missing", async () => {

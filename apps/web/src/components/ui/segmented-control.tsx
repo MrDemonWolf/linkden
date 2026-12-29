@@ -38,7 +38,8 @@ type SegmentedControlProps<T extends string> = Pick<
  * Pick one of two to four short options. It is a radio group: Tab reaches it
  * once, arrow keys move the choice. The track is as tall as a field, so the two
  * line up. The items are equally wide and share the width of a narrow container.
- * A label is never cut: when the longest does not fit at 320px, use shorter
+ * In a group `FormField` under 15rem wide, which means large text, they stand
+ * under each other. A label is never cut: when the longest does not fit at 320px, use shorter
  * words, `Select` or `ChoiceGroup`.
  */
 function SegmentedControl<T extends string>({
@@ -64,6 +65,8 @@ function SegmentedControl<T extends string>({
 				// Inside the track's own padding, so no segment changes.
 				"aria-invalid:shadow-[inset_0_0_0_1px_var(--destructive)]",
 				size === "sm" ? "h-(--control-height-compact)" : "h-(--control-height)",
+				// In rem, so large text gets one column before two labels run into each other.
+				"@max-[15rem]/field:h-auto @max-[15rem]/field:auto-rows-(--control-height) @max-[15rem]/field:grid-flow-row",
 				className,
 			)}
 			{...props}
@@ -78,7 +81,7 @@ function SegmentedControl<T extends string>({
 						data-slot="segmented-control-item"
 						aria-label={showsIconOnly ? label : undefined}
 						className={cn(
-							"relative inline-flex h-full min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent text-ui font-medium whitespace-nowrap text-muted-foreground select-none",
+							"relative inline-flex h-full min-w-11 cursor-pointer items-center justify-center gap-2 rounded-sm border border-transparent text-ui font-medium whitespace-nowrap text-muted-foreground select-none",
 							"transition-[background-color,border-color,color] duration-fast state-layer focus-ring focus-visible:z-10",
 							// Past the item's own border, to the edge of the track and half the gap.
 							"after:absolute after:-inset-x-0.5 after:-inset-y-[3px] after:content-['']",

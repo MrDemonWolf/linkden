@@ -147,6 +147,7 @@ it("counts against the advice from the first character", async () => {
 	expect(hint("Title")).toMatch(/Keep it under 70 characters\.$/);
 	type(field("Title"), "Hello");
 	expect(hint("Title")).toMatch(/Keep it under 70 characters\. 5 so far\.$/);
+	expect(document.querySelector("#s-seo-title-hint span.tabular-nums")?.textContent).toBe("5");
 	type(field("Title"), "t".repeat(75));
 	expect(hint("Title")).toContain(
 		"Keep it under 70 characters. 75 so far, so search results may cut off the end.",

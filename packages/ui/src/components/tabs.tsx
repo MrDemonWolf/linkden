@@ -12,7 +12,7 @@ type TabsVariant = "default" | "pills" | "bar";
  * scrolling strip would clip one drawn outside.
  */
 const tabTriggerClass = cn(
-	"inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 text-ui font-medium text-muted-foreground no-underline transition-[color,border-color] duration-fast focus-ring-inset md:pointer-fine:min-h-10",
+	"inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-b-2 border-transparent px-3 text-ui font-medium text-muted-foreground no-underline transition-[color,border-color] duration-fast focus-ring-inset md:pointer-fine:min-h-10",
 	"hover:border-input-border hover:text-foreground",
 	"data-[active]:border-primary data-[active]:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground",
 	"data-[disabled]:cursor-not-allowed data-[disabled]:border-transparent data-[disabled]:text-muted-foreground",

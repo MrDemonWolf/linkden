@@ -1,3 +1,5 @@
+import { getContrastRatio } from "@linkden/ui/color-contrast";
+import { socialBrands } from "@linkden/ui/social-brands";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
@@ -62,8 +64,10 @@ vi.mock("@/utils/trpc", () => {
 		},
 	};
 });
-vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: "light" }) }));
+const theme = vi.hoisted(() => ({ resolvedTheme: "light" }));
+vi.mock("next-themes", () => ({ useTheme: () => theme }));
 
+import { NetworkIcon } from "@/components/admin/social/network-row";
 import { Toaster } from "@/components/ui/sonner";
 import { type SocialLive, SocialTab } from "../social-tab";
 
@@ -156,6 +160,7 @@ const barText = () => document.querySelector("[data-save-surface]")?.textContent
 describe("SocialTab", { timeout: 30_000 }, () => {
 	beforeEach(() => {
 		setTouch(false);
+		theme.resolvedTheme = "light";
 		server.rows = [saved("x", 1), saved("github", 2, false), saved("instagram", 3)];
 		server.requests = [];
 		server.status = { mode: "direct", available: false };
@@ -554,6 +559,58 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 		type(field("YouTube"), "@ada");
 		expect(part("YouTube", "youtube.com/@")).toBeNull();
 		expect(part("YouTube", "youtube.com/")).toBeTruthy();
+	});
+
+	it("draws a network's mark in its own color, with no square behind it", async () => {
+		await open();
+		const markOf = (name: string) => {
+			const grid = field(name).closest("[data-network]")?.firstElementChild?.firstElementChild;
+			const mark = grid?.firstElementChild as SVGElement;
+			expect(mark.tagName).toBe("svg");
+			expect(mark.classList.contains("size-5")).toBe(true);
+			for (let box = mark.parentElement; box; box = box.parentElement) {
+				expect(box.style.backgroundColor).toBe("");
+				if (box.hasAttribute("data-network")) break;
+			}
+			return mark;
+		};
+		const on = markOf("Instagram");
+		expect(on.style.color).toBe("rgb(228, 64, 95)");
+		expect(on.classList.contains("text-muted-foreground")).toBe(false);
+		const off = markOf("GitHub");
+		expect(off.style.color).toBe("");
+		expect(off.classList.contains("text-muted-foreground")).toBe(true);
+	});
+
+	it("keeps every mark visible in the dark dialog", async () => {
+		theme.resolvedTheme = "dark";
+		const contrast = (mark: SVGElement | null) => {
+			const parts = mark?.style.color.match(/\d+/g) ?? [];
+			expect(parts).toHaveLength(3);
+			const hex = `#${parts.map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`;
+			return getContrastRatio(hex, "#1A315A");
+		};
+		for (const brand of socialBrands) {
+			const { container, unmount } = render(<NetworkIcon brand={brand} onPopover />);
+			expect(contrast(container.querySelector("svg")), brand.name).toBeGreaterThanOrEqual(3);
+			unmount();
+		}
+		// Discord's own color is enough on a dark card, and not on the dialog.
+		await open();
+		press(/^Add Discord,/);
+		const dialog = await screen.findByRole("dialog");
+		expect(contrast(dialog.querySelector("svg"))).toBeGreaterThanOrEqual(3);
+	});
+
+	it.each([
+		["WhatsApp", "min-h-34", "pointer-coarse:min-h-36"],
+		["Bluesky", "min-h-27", "pointer-coarse:min-h-29"],
+	])("keeps room for an error, so Add stays in place (%s)", async (name, ...room) => {
+		await open();
+		press(new RegExp(`^Add ${name},`));
+		const dialog = await screen.findByRole("dialog");
+		const box = within(dialog).getByRole("textbox").closest("[data-slot=form-field]");
+		expect([...(box?.parentElement?.classList ?? [])]).toEqual(room);
 	});
 
 	describe("saving", () => {

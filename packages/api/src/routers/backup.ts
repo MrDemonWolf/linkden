@@ -27,12 +27,18 @@ import { z } from "zod";
 import { protectedProcedure, router } from "../index";
 import { logAudit } from "../utils/audit";
 import { blockCapGuard, mapBlockCapError } from "../utils/block-cap";
+import { captchaForRestore, captchaGuard, mapCaptchaError } from "../utils/captcha-write";
 import { extractImageKeys } from "../utils/image-keys";
 import { transformLinkStackData } from "../utils/linkstack-transformer";
 import { type NightlyCopyStatus, readNightlyCopyStatus } from "../utils/nightly-copy";
 import { stripHtml } from "../utils/sanitize";
 import { sanitizeSetting } from "../utils/sanitize-setting";
-import { assertMagicLinkAllowed, runBatch, settingUpsertStmt } from "../utils/settings";
+import {
+	assertMagicLinkAllowed,
+	buildSettingsMap,
+	runBatch,
+	settingUpsertStmt,
+} from "../utils/settings";
 import { nextPosition } from "./blocks";
 
 // ─── Backup Router ─────────────────────────────────────────────────────────
@@ -57,6 +63,18 @@ import { nextPosition } from "./blocks";
 
 /** Far above the registry size; older backups may carry retired keys (skipped). */
 const MAX_BACKUP_SETTINGS = 500;
+
+/**
+ * Goes with captchaGuard when the restore found no spam check secret. One added since then
+ * belongs to the stored service and site key, so the batch rolls back the same way
+ * (mapCaptchaError reads the error).
+ */
+const noCaptchaSecretGuard = () =>
+	db
+		.select({
+			ok: sql`abs(case when exists (select 1 from ${siteSettings} where ${siteSettings.key} = 'captcha_secret_key' and ${siteSettings.value} <> '') then -9223372036854775808 else 0 end)`,
+		})
+		.from(sql`(select 1)`);
 
 /** Insert values for a backup block (title HTML-stripped, like blocks.create). */
 function blockValues(b: ValidBlockImport): typeof block.$inferInsert {
@@ -280,6 +298,17 @@ export const backupRouter = router({
 					entries = entries.filter(({ key }) => key !== "magic_link_enabled");
 					skippedSettings++;
 				}
+				// Read before captchaForRestore, so a secret added between the two is noticed too.
+				const { captcha_secret_key: secret } = await buildSettingsMap(["captcha_secret_key"]);
+				const captcha = await captchaForRestore(entries);
+				if (captcha.keepsStored) {
+					const isCaptcha = ({ key }: { key: string }) => key.startsWith("captcha_");
+					skippedSettings += entries.filter(isCaptcha).length;
+					entries = entries.filter((entry) => !isCaptcha(entry));
+					keepKeys.push("captcha_provider", "captcha_site_key");
+				} else if (captcha.read) {
+					stmts.unshift(captchaGuard(captcha.read), ...(secret ? [] : [noCaptchaSecretGuard()]));
+				}
 				if (mode === "replace") {
 					const keep = JSON.stringify(keepKeys);
 					stmts.push(
@@ -365,7 +394,13 @@ export const backupRouter = router({
 			}
 
 			if (data.blocks) stmts.push(blockCapGuard());
-			await runBatch(stmts).catch(mapBlockCapError);
+			await runBatch(stmts)
+				.catch(
+					mapCaptchaError(
+						"Your spam protection settings changed while the backup was being restored, so nothing was restored. Try again.",
+					),
+				)
+				.catch(mapBlockCapError);
 			if (skippedSettings > 0) {
 				await logAudit("backup.import.skipped_settings", undefined, undefined, {
 					count: skippedSettings,

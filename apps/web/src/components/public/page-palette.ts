@@ -76,9 +76,8 @@ function modePalette(c: ThemeColors, dark: boolean): Record<PaletteName, string>
 		inMode("#166534", "#4ADE80").find((ink) =>
 			[c.card, onDisc(c.card)].every((s) => getContrastRatio(ink, s) >= 3),
 		) ?? c.cardFg;
-	// What the see-through card shows: the page, and the page where its glow is strongest
-	// (`.ld-page` in index.css: 12% primary).
-	const seen = [c.bg, mixHex(c.bg, c.primary, 0.12)].map((page) => mixHex(page, c.card, 204 / 255));
+	// What the see-through card shows: the page.
+	const seen = mixHex(c.bg, c.card, 204 / 255);
 	const holds = (on: string) => {
 		const field = mixHex(on, c.bg, 64 / 255);
 		return (
@@ -98,8 +97,7 @@ function modePalette(c: ThemeColors, dark: boolean): Record<PaletteName, string>
 		markInk: readable(c.primary, [c.card], c.cardFg, 3),
 		iconHover: readable(c.primary, [primaryTint], c.cardFg, 3),
 		glass: `${c.card}cc`,
-		formCard: seen.every(holds) ? `${c.card}cc` : c.card,
-		heroShadow: `${c.primary}33`,
+		formCard: holds(seen) ? `${c.card}cc` : c.card,
 		photoRing: dark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.15)",
 		photoRingOnBanner: dark ? "rgba(20,20,22,1)" : "rgba(255,255,255,1)",
 		initialsRing: dark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.1)",

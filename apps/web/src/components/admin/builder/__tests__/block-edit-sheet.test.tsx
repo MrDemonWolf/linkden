@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PreviewOverrides } from "@/components/admin/page-preview";
 
@@ -135,6 +135,9 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		expect(footer.hasAttribute("data-save-surface")).toBe(true);
 		// The kit's `html[data-keyboard-tight] [data-save-surface]` rule un-pins it.
 		expect(footer.className).toMatch(/\bsticky bottom-0\b/);
+		// What the browser scrolls to stops 8px from the header and the footer.
+		expect(form().className).toContain("**:scroll-mt-[8px]");
+		expect(form().className).toContain("**:scroll-mb-[calc(var(--save-bar-height,64px)+8px");
 	});
 
 	it("focuses the first field, and on touch the title", async () => {
@@ -161,8 +164,14 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		expect(isShown(preview)).toBe(true);
 		expect(title.closest("[hidden]")).toBeTruthy();
 		expect(form().scrollTop).toBe(0);
+		// The longer title has no room beside the light and dark control.
+		expect(screen.getByRole("heading", { name: "Preview" })).toBeTruthy();
+		expect(screen.getByRole("dialog", { name: "Edit link" })).toBeTruthy();
+		// It never shrinks, or the footer would lie over its end.
+		expect(preview.parentElement?.className).toContain("shrink-0 grow");
 		expect(document.querySelector("[data-save-surface]")).toBe(form().lastElementChild);
 		press("Edit");
+		expect(screen.getByRole("heading", { name: "Edit link" })).toBeTruthy();
 		expect(field("Title")).toBe(title);
 		expect(title.closest("[hidden]")).toBeNull();
 		expect(title.value).toBe("Work");
@@ -456,6 +465,47 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		expect(screen.getByRole("button", { name: "Schedule" }).getAttribute("aria-expanded")).toBe(
 			"true",
 		);
+	});
+
+	it("forgets the field it put the focus back into once the focus went on", async () => {
+		const { rerender } = render(page());
+		fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+		act(() => field("Ends").focus());
+		rerender(page(true));
+		await waitFor(() => expect(document.activeElement).toBe(field("Ends")));
+		act(() => field("Address").focus());
+		act(() => field("Address").blur());
+		rerender(page());
+		// The first field, as for an editor that just opened.
+		await waitFor(() => expect(document.activeElement).toBe(field("Title")));
+	});
+
+	it.each([
+		["to the sheet", true],
+		["to the page", false],
+	])("keeps a time that is none yet, its group and the focus across 1024px %s", async (_, isLg) => {
+		// As in a browser: what is inert can't take the focus.
+		const focus = HTMLElement.prototype.focus;
+		vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
+			this: HTMLElement,
+			options,
+		) {
+			if (!this.closest("[inert]")) focus.call(this, options);
+		});
+		// React's development checks take a new editor away once and put it back.
+		const strict = (isLg: boolean) => <StrictMode>{page(isLg)}</StrictMode>;
+		const { rerender } = render(strict(isLg));
+		fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+		type("Ends", "10000-01-01T11:00");
+		act(() => field("Ends").focus());
+		rerender(strict(!isLg));
+		await waitFor(() => expect(document.activeElement).toBe(field("Ends")));
+		expect(field("Ends").value).toBe("10000-01-01T11:00");
+		expect(field("Ends").closest("[inert]")).toBeNull();
+		press("Save changes");
+		await settle();
+		expect(field("Ends").getAttribute("aria-invalid")).toBe("true");
+		expect(onSave).not.toHaveBeenCalled();
 	});
 
 	it("keeps the text and the focused field across 1024px", async () => {

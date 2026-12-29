@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
+import { ARROW_WIDTH, fade, MoreTabs, moreTabs } from "../sub-tabs";
 import type { WalletTab } from "./wallet-validation";
 
 const TABS: ReadonlyArray<{ value: WalletTab; label: string; icon: LucideIcon }> = [
@@ -21,6 +21,12 @@ const TABS: ReadonlyArray<{ value: WalletTab; label: string; icon: LucideIcon }>
 	{ value: "colors", label: "Colors", icon: Palette },
 	{ value: "background", label: "Background", icon: PaintBucket },
 ];
+
+/** With very large text a tab needs the room of the arrows, so the strip has only its fade. */
+const hasRoomForArrows = (strip: HTMLElement) =>
+	[...strip.children].every(
+		(tab) => (tab as HTMLElement).offsetWidth + 2 * ARROW_WIDTH <= strip.clientWidth,
+	);
 
 /** The tabs of the pass design. A tab that hides a wrong field says so. */
 export function PassTabs({
@@ -32,10 +38,16 @@ export function PassTabs({
 	invalid: ReadonlySet<WalletTab>;
 }) {
 	const list = useRef<HTMLDivElement>(null);
-	const [hasMore, setHasMore] = useState(false);
+	const [before, setBefore] = useState(false);
+	const [after, setAfter] = useState(false);
+	const [hasArrows, setHasArrows] = useState(false);
 	const measure = useCallback(() => {
 		const el = list.current;
-		if (el) setHasMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+		if (!el) return;
+		const more = moreTabs(el);
+		setBefore(more.before);
+		setAfter(more.after);
+		setHasArrows(hasRoomForArrows(el));
 	}, []);
 	// An error can open a tab that is out of view. Not scrollIntoView: that would also move the
 	// page away from the field that takes focus.
@@ -43,10 +55,11 @@ export function PassTabs({
 		const el = list.current;
 		const tab = el?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
 		if (!el || !tab) return;
-		// The fade is at the end only, so a tab that needs the room gives up the gap before it.
-		const gap = Math.max(0, Math.min(24, el.clientWidth - 24 - tab.offsetWidth));
+		const edge = hasRoomForArrows(el) ? ARROW_WIDTH : 24;
+		// A tab that needs the room gives up the gap before it.
+		const gap = Math.max(0, Math.min(edge, el.clientWidth - edge - tab.offsetWidth));
 		const start = tab.offsetLeft - gap;
-		const end = tab.offsetLeft + tab.offsetWidth + 24;
+		const end = tab.offsetLeft + tab.offsetWidth + edge;
 		if (start < el.scrollLeft) el.scrollLeft = Math.max(0, start);
 		else if (end > el.scrollLeft + el.clientWidth) el.scrollLeft = end - el.clientWidth;
 		measure();
@@ -63,17 +76,25 @@ export function PassTabs({
 		return () => observer.disconnect();
 	}, [reveal]);
 
+	const scrollStrip = (direction: 1 | -1) => {
+		const el = list.current;
+		if (el) el.scrollLeft += direction * el.clientWidth * 0.75;
+	};
+	const endFade = after
+		? "linear-gradient(to right, #000 calc(100% - 24px), transparent)"
+		: undefined;
+
 	return (
-		<div className="@container/pass-tabs">
+		<div className="relative @container/pass-tabs">
 			<TabsList
 				ref={list}
 				aria-label="Pass design"
 				onScroll={measure}
-				className={cn(
-					// The padding keeps a tab reached by arrow keys clear of the fade.
-					"scroll-px-6 @max-[15rem]/pass-tabs:scroll-ps-0",
-					hasMore && "[mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)]",
-				)}
+				// The padding keeps a tab reached by arrow keys clear of the fade.
+				className={
+					hasArrows ? "scroll-px-[44px]" : "scroll-px-6 @max-[15rem]/pass-tabs:scroll-ps-0"
+				}
+				style={{ maskImage: hasArrows ? fade({ before, after }) : endFade }}
 			>
 				{TABS.map(({ value, label, icon: Icon }) => {
 					const hasErrors = value !== active && invalid.has(value);
@@ -95,6 +116,8 @@ export function PassTabs({
 					);
 				})}
 			</TabsList>
+			{hasArrows && before && <MoreTabs side="before" onPress={() => scrollStrip(-1)} />}
+			{hasArrows && after && <MoreTabs side="after" onPress={() => scrollStrip(1)} />}
 		</div>
 	);
 }

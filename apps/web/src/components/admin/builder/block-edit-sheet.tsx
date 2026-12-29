@@ -117,14 +117,15 @@ export function BlockEditSheet({
 			initialFocus={() => handle.current?.firstFocus() ?? heading.current}
 		>
 			{/* With large text the buttons go under the title. */}
-			<div className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 border-b border-border ps-4 pe-2">
+			<div className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-1 border-b border-border ps-4 pe-2">
 				<div className="min-w-0 grow basis-20 py-1">
 					<h2
 						ref={heading}
 						tabIndex={-1}
 						className="rounded-sm font-display text-heading focus-ring"
 					>
-						{title}
+						{/* The longer title has no room beside the light and dark control. */}
+						{isPreview ? "Preview" : title}
 					</h2>
 					{name && <p className="truncate text-helper text-muted-foreground">{name}</p>}
 				</div>

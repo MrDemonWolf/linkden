@@ -53,12 +53,12 @@ describe("action button", () => {
 		);
 	});
 
-	it("maps every radius the block schema accepts and defaults to the link card's", () => {
+	it("maps every radius the block schema accepts and defaults to the page's button corner", () => {
 		const className = (borderRadius?: string) =>
 			actionButtonProps({ borderRadius }).className.split(" ");
 		for (const radius of ["none", "sm", "md", "lg", "xl", "2xl", "full"])
 			expect(className(radius)).toContain(`rounded-${radius}`);
-		expect(className()).toContain("rounded-2xl");
+		expect(className()).toContain("rounded-md");
 	});
 
 	it("puts the emoji on the chosen side and out of the accessible name", () => {
@@ -85,7 +85,7 @@ describe("action button", () => {
 		);
 		const link = screen.getByRole("link", { name: "Save my contact" });
 		expect(link.style.color).toBe("rgb(0, 0, 0)");
-		expect(link.className).toContain("rounded-2xl");
+		expect(link.className).toContain("rounded-md");
 		expect(link).toHaveAttribute("download", "contact.vcf");
 	});
 });
@@ -109,5 +109,26 @@ describe("link names", () => {
 			/>,
 		);
 		expect(screen.getByRole("link", { name: "Shop" })).not.toHaveAttribute("target");
+	});
+
+	it("shows its edge in the primary color on hover, without a glow", () => {
+		for (const config of [
+			{},
+			{ isHighlighted: true },
+			{ variant: "featured", thumbnail: "/a.png" },
+		]) {
+			cleanup();
+			render(
+				<LinkBlock
+					block={{ id: "l", title: "Shop", url: "https://shop.test/x", icon: null }}
+					config={config}
+				/>,
+			);
+			const link = screen.getByRole("link");
+			expect(link.outerHTML).not.toContain("ld-glow");
+			// An inline border color would beat the hover class.
+			expect(link.outerHTML).not.toMatch(/style="[^"]*border-color/);
+			expect(link.outerHTML).toContain("hover:border-(--ld-primary)");
+		}
 	});
 });

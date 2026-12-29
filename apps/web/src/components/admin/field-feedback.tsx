@@ -70,15 +70,17 @@ export function ScrollingText({
 					{pinned && (
 						<div
 							ref={pin}
-							className={cn("bg-popover pt-4 pb-0.5", isPinned && "sticky -bottom-0.5")}
+							className={cn("bg-popover pt-6 pb-0.5", isPinned && "sticky -bottom-0.5")}
 						>
+							{/* The text is cut here, not at the end of the box. */}
+							{isPinned && hasMore && <ScrollCue className="inset-x-0 top-0" />}
 							{pinned}
 						</div>
 					)}
 				</div>
 			</div>
 			{/* In the gap below, which is wider for as long as the box scrolls, so nothing moves when it comes or goes. */}
-			{hasMore && <ScrollCue className="inset-x-1 top-full" />}
+			{hasMore && !isPinned && <ScrollCue className="inset-x-1 top-full" />}
 		</div>
 	);
 }

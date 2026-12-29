@@ -18,6 +18,8 @@ export const LATE_MARKERS = {
 	"the contact form": "Send another message",
 	// Shader source: a function name such as MeshGradient does not survive minifying.
 	"the animated banner": "u_distortion",
+	// Next sends error boundaries along with every page.
+	"the branded error page": "The lights went out",
 };
 
 const NO_BUILD = "No build found. Run bun run build first.";

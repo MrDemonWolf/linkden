@@ -103,6 +103,14 @@ describe("PublicPage chrome", () => {
 		expect(document.querySelector("iframe")).toBeNull();
 	});
 
+	it("one box holds the space under the blocks", () => {
+		const doc = parse(page(pageData({ brandingPpText: "Words" }, [video])));
+		const main = doc.querySelector("main")!;
+		expect(main.className).toMatch(/\bpy-8\b/);
+		expect(main.querySelector("section")!.parentElement!.className).not.toMatch(/\bpb-/);
+		expect(doc.querySelector(".ld-privacy-link")!.parentElement!.className).not.toMatch(/\bpt-/);
+	});
+
 	it("puts the live toolbar first inside .ld-page, on the content's column width", () => {
 		const { container, unmount } = render(
 			page(pageData({ pageLayout: "stacked" }), { maybeAdmin: true }),

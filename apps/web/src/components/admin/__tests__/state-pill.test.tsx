@@ -917,6 +917,7 @@ describe("the pill's word and icon", () => {
 			const pill = await screen.findByRole("button", { name: `Publishing: ${label}` });
 			const [icon, chevron] = pill.querySelectorAll("svg");
 			expect(classesOf(icon)).not.toContain("hidden");
+			expect(classesOf(icon).split(" ")).toContain("size-4");
 			expect(pill.className).toContain("@max-[30rem]:size-[44px]!");
 			expect(classesOf(pill.querySelector("span"))).toContain("@max-[30rem]:hidden");
 			expect(pill.textContent).toBe(label);

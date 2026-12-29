@@ -167,7 +167,11 @@ function resetServer() {
 	api.toggle.mockImplementation(async ({ id, isEnabled }) => {
 		rows = rows.map((stored) => (stored.id === id ? { ...stored, isEnabled } : stored));
 	});
-	api.reorder.mockImplementation(async (moved: Array<{ id: string; position: number }>) => {
+	type Moved = Array<{ id: string; position: number; from?: number }>;
+	api.reorder.mockImplementation(async (moved: Moved) => {
+		if (moved.some(({ id, from }) => row(id) && from !== undefined && row(id)?.position !== from)) {
+			throw codeError("CONFLICT");
+		}
 		const place = new Map(moved.map(({ id, position }) => [id, position]));
 		rows = rows
 			.map((stored) => ({ ...stored, position: place.get(stored.id) ?? stored.position }))
@@ -532,6 +536,52 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 		});
 	});
 
+	it("leaves the focus of a later press alone when an earlier one fails", async () => {
+		await show();
+		const finish = hold(api.toggle);
+		press(toggle("A"));
+		await menu("B", "Move down");
+		const more = () => button("More actions for Block B");
+		await hasFocus(more);
+		await finish(new Error("offline"));
+		await failed();
+		await pause(300);
+		expect(document.activeElement).toBe(more());
+		expect(isOn("A")).toBe(true);
+	});
+
+	it("gives the focus back to the row whose own press sent it away, not to an earlier one", async () => {
+		has(...["A", "B", "C"].map((id) => block(id, { isEnabled: false })));
+		await show();
+		fireEvent.click(button(/^Hidden/));
+		const finishA = hold(api.toggle);
+		press(toggle("A"));
+		await hasFocus(() => button("Edit Block B"));
+		press(toggle("B"));
+		await hasFocus(() => button("Edit Block C"));
+		const finishB = hold(api.toggle);
+		await finishA(new Error("offline"));
+		await failed();
+		await pause(300);
+		expect(document.activeElement).toBe(button("Edit Block C"));
+		await finishB(new Error("offline"));
+		await hasFocus(() => toggle("B"));
+	});
+
+	it("leaves the focus on Edit after See drafts when the switch fails", async () => {
+		has(block("A", { status: "draft" }), block("B"));
+		await show();
+		press(button("See drafts"));
+		await hasFocus(() => button("Edit Block A"));
+		const finish = hold(api.toggle);
+		press(toggle("A"));
+		button("Edit Block A").focus();
+		await finish(new Error("offline"));
+		await failed();
+		await pause(300);
+		expect(document.activeElement).toBe(button("Edit Block A"));
+	});
+
 	it.each(["hide", "move"])("says once that a static page needs a publish: %s", async (first) => {
 		isStatic();
 		await show();
@@ -589,6 +639,55 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			// The guessed title is selected, so typing replaces it.
 			await hasFocus(title);
 			expect([title().selectionStart, title().selectionEnd]).toEqual([0, "example.com".length]);
+		});
+
+		describe.each([true, false])("when another tab adds the first block, lg %s", (lg) => {
+			beforeEach(() => {
+				media.lg = lg;
+			});
+			const addWhileTheListIsRead = async () => {
+				const { client } = await show("Add link");
+				const finish = hold(api.create);
+				const field = screen.getByLabelText("Paste a link");
+				field.focus();
+				fireEvent.change(field, { target: { value: "example.com" } });
+				fireEvent.submit(field.closest("form") as HTMLFormElement);
+				await waitFor(() => expect(api.create).toHaveBeenCalled());
+				has(block("A"));
+				await readAgain(client);
+				expect(button("Edit Block A")).toBeTruthy();
+				return finish;
+			};
+
+			it("focuses Add block", async () => {
+				const { client } = await show("Add link");
+				screen.getByLabelText("Paste a link").focus();
+				has(block("A"));
+				await readAgain(client);
+				await hasFocus(() => button("Add block"));
+			});
+
+			it("leaves the focus alone when it was somewhere else", async () => {
+				const { client } = await show("Add link");
+				has(block("A"));
+				await readAgain(client);
+				expect(button("Edit Block A")).toBeTruthy();
+				expect(document.activeElement).toBe(document.body);
+			});
+
+			it("still opens the block of an add on its way", async () => {
+				const finish = await addWhileTheListIsRead();
+				await finish();
+				await waitFor(() => expect(title().value).toBe("example.com"));
+				await hasFocus(title);
+			});
+
+			it("focuses Add block when an add on its way fails", async () => {
+				const finish = await addWhileTheListIsRead();
+				await finish(new Error("Failed to fetch"));
+				await waitFor(() => expect(toasts("error")).toHaveLength(1));
+				await hasFocus(() => button("Add block"));
+			});
 		});
 	});
 
@@ -1437,9 +1536,42 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			await finish();
 			await waitFor(() => expect(order()).toBe("BADC"));
 			expect(api.reorder.mock.lastCall?.[0]).toEqual([
-				{ id: "B", position: 0 },
-				{ id: "A", position: 1 },
+				{ id: "B", position: 0, from: 1 },
+				{ id: "A", position: 1, from: 0 },
 			]);
+		});
+
+		it("keeps another tab's move that this tab never read, after a delete left a gap", async () => {
+			rows = ["B", "C", "D", "E"].map((id, index) => block(id, { position: index + 1 }));
+			await show();
+			const [b, c, d, e] = rows;
+			rows = [b!, c!, { ...e!, position: 3 }, { ...d!, position: 4 }];
+			await menu("B", "Move down");
+			await waitFor(() => expect(order()).toBe("CBED"));
+			expect(api.reorder.mock.lastCall?.[0]).toEqual([
+				{ id: "C", position: 1, from: 2 },
+				{ id: "B", position: 2, from: 1 },
+			]);
+			await waitFor(() => expect(shown()).toBe("CBED"));
+		});
+
+		it("takes a move back when another tab moved a block that it passes", async () => {
+			has(block("A"), block("B"), block("C"), block("D"));
+			await show();
+			const [a, b, c, d] = rows;
+			has(a!, b!, d!, c!);
+			await menu("A", "Move to bottom");
+			await failed();
+			await waitFor(() => expect(shown()).toBe("ABDC"));
+			expect(order()).toBe("ABDC");
+		});
+
+		it("gives blocks that share a place their own when one is moved", async () => {
+			rows = [block("A"), block("B"), block("C", { position: 1 })];
+			await show();
+			await menu("A", "Move down");
+			await waitFor(() => expect(order()).toBe("BAC"));
+			expect(rows.map((r) => r.position)).toEqual([0, 1, 2]);
 		});
 
 		it("keeps the last row last when the others changed places", async () => {
@@ -1539,6 +1671,52 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			await finish();
 			await waitFor(() => expect(order()).toBe("CBA"));
 			await waitFor(() => expect(statusTexts()).toContain("Block A moved to position 3 of 3."));
+		});
+
+		it("waits with a place that a later drag still changes", async () => {
+			await show();
+			const first = hold(api.reorder);
+			await menu("A", "Move down");
+			await waitFor(() => expect(api.reorder).toHaveBeenCalled());
+			act(() => drag.end({ active: { id: "C" }, over: { id: "B" } }));
+			const second = hold(api.reorder);
+			await first();
+			await waitFor(() => expect(api.reorder).toHaveBeenCalledTimes(2));
+			await pause();
+			expect(statusTexts().join()).not.toMatch(/position/);
+			await second();
+			await waitFor(() => expect(statusTexts()).toContain("Block A moved to position 3 of 3."));
+		});
+
+		it.each(["drag", "menu"])("says where a moved block is when a later %s fails", async (how) => {
+			await show();
+			const first = hold(api.reorder);
+			await menu("A", "Move down");
+			await waitFor(() => expect(api.reorder).toHaveBeenCalled());
+			if (how === "drag") act(() => drag.end({ active: { id: "C" }, over: { id: "B" } }));
+			else await menu("C", "Move to top");
+			const second = hold(api.reorder);
+			await first();
+			await waitFor(() => expect(api.reorder).toHaveBeenCalledTimes(2));
+			await second(new Error("Failed to fetch"));
+			await waitFor(() => expect(statusTexts()).toContain("Block A is at position 2 of 3."));
+			expect(shown()).toBe("BAC");
+			expect(toasts("error")).toEqual(["Couldn't save the new order. Try again."]);
+		});
+
+		it("gives no place when the order changed somewhere else", async () => {
+			await show();
+			const first = hold(api.reorder);
+			await menu("A", "Move down");
+			await waitFor(() => expect(api.reorder).toHaveBeenCalled());
+			act(() => drag.end({ active: { id: "C" }, over: { id: "B" } }));
+			const second = hold(api.reorder);
+			await first();
+			await waitFor(() => expect(api.reorder).toHaveBeenCalledTimes(2));
+			await second(codeError("CONFLICT"));
+			await failed();
+			await pause();
+			expect(statusTexts().join()).not.toMatch(/position/);
 		});
 
 		it("says a move with the title the block has by then", async () => {
@@ -2033,6 +2211,20 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			await waitFor(() => expect(toasts()).toEqual(["1 block added"]));
 		});
 
+		it.each([
+			["the added one is hidden", true, "1 block added"],
+			["both can show", false, "1 block added to your page"],
+		])(
+			"says only what is known when another tab added one first: %s",
+			async (_, isHidden, text) => {
+				has(ready("A"), block("B", { status: "draft", isEnabled: !isHidden }), block("C"));
+				await show();
+				rows = rows.map((r) => (r.id === "A" ? { ...r, status: "published" } : r));
+				press(button("Add 2 drafts to page"));
+				await waitFor(() => expect(toasts()).toEqual([text]));
+			},
+		);
+
 		it("leaves the focus where it was moved during a slow add", async () => {
 			has(ready("A"), block("B", { status: "draft", url: null }), ready("C"), block("D"));
 			await show();
@@ -2170,6 +2362,159 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			rows = [];
 			await readAgain(client);
 			await hasFocus(() => screen.getByRole("heading", { name: "Add your first link" }));
+		});
+
+		const emptyPage = () => screen.getByRole("heading", { name: "Add your first link" });
+
+		it.each([
+			["Add block", async () => button("Add block").focus()],
+			[
+				"Show all",
+				async () => {
+					fireEvent.click(button(/^Hidden/));
+					press(toggle("A"));
+					await hasFocus(() => button("Show all"));
+				},
+			],
+			[
+				"an open menu",
+				async () => {
+					press(button("More actions for Block A"));
+					await waitFor(() => expect(document.activeElement?.closest("[role=menu]")).toBeTruthy());
+				},
+			],
+			[
+				"the paste field",
+				async () => {
+					press(button("Add block"));
+					await hasFocus(() => screen.getByLabelText("Paste a link"));
+				},
+			],
+			[
+				"Close of the picker",
+				async () => {
+					press(button("Add block"));
+					button("Close").focus();
+				},
+			],
+			[
+				"the picker's sheet",
+				async () => {
+					resize(false);
+					press(button("Add block"));
+					await hasFocus(() => screen.getByLabelText("Paste a link"));
+				},
+			],
+			[
+				"Close of the picker's sheet",
+				async () => {
+					resize(false);
+					press(button("Add block"));
+					await hasFocus(() => screen.getByLabelText("Paste a link"));
+					button("Close").focus();
+				},
+			],
+		])("focuses the empty page when another tab takes the last block from %s", async (_, go) => {
+			has(block("A", { isEnabled: false }));
+			const { client } = await show();
+			await go();
+			expect(document.activeElement).not.toBe(document.body);
+			rows = [];
+			await readAgain(client);
+			await hasFocus(emptyPage);
+		});
+
+		it("focuses the empty page from the find field too", async () => {
+			has(...Array.from({ length: 21 }, (_, index) => block(`N${index}`)));
+			const { client } = await show();
+			screen.getByRole("searchbox", { name: "Find a block" }).focus();
+			rows = [];
+			await readAgain(client);
+			await hasFocus(emptyPage);
+		});
+
+		it("leaves the focus alone when the last block goes and it is somewhere else", async () => {
+			has(block("A"));
+			const { client } = await show();
+			rows = [];
+			await readAgain(client);
+			await pause(300);
+			expect(document.activeElement).toBe(document.body);
+		});
+
+		it("focuses the next row when another tab deletes the block of the open menu", async () => {
+			const { client } = await show();
+			press(button("More actions for Block B"));
+			await waitFor(() => expect(document.activeElement?.closest("[role=menu]")).toBeTruthy());
+			rows = rows.filter((r) => r.id !== "B");
+			await readAgain(client);
+			await hasFocus(() => button("Edit Block C"));
+		});
+
+		it("focuses the next row after Cancel when another tab deleted the block in the question", async () => {
+			const { client } = await show();
+			const question = await askToDelete("B");
+			rows = rows.filter((r) => r.id !== "B");
+			await readAgain(client);
+			fireEvent.click(question.getByText("Cancel"));
+			await hasFocus(() => button("Edit Block C"));
+		});
+
+		it("focuses the next row when the block in the question was gone already", async () => {
+			const { client } = await show();
+			const question = await askToDelete("B");
+			rows = rows.filter((r) => r.id !== "B");
+			await readAgain(client);
+			press(question.getByText("Delete block"));
+			await hasFocus(() => button("Edit Block C"));
+		});
+
+		it("focuses All when a block arrives under Show all", async () => {
+			has(block("A", { isEnabled: false }), block("B"));
+			const { client } = await show();
+			fireEvent.click(button(/^Hidden/));
+			press(toggle("A"));
+			await hasFocus(() => button("Show all"));
+			rows = rows.map((r) => (r.id === "B" ? { ...r, isEnabled: false } : r));
+			await readAgain(client);
+			await hasFocus(() => button(/^All/));
+		});
+
+		it("stays in the strip when another tab adds the ready drafts", async () => {
+			has(block("A", { status: "draft" }), block("B", { status: "draft", url: null }));
+			const { client } = await show();
+			button("Add 1 draft to page").focus();
+			rows = rows.map((r) => (r.id === "A" ? { ...r, status: "published" } : r));
+			await readAgain(client);
+			await hasFocus(() => button("See drafts"));
+		});
+
+		it("focuses the row when the link to a feature that is off goes away", async () => {
+			has(block("A", { type: "connect", url: null }), block("B"));
+			api.settings.mockResolvedValue({ contact_form_enabled: "false" });
+			const { client } = await show();
+			screen.getByRole("link", { name: /^Messages are off/ }).focus();
+			api.settings.mockResolvedValue({ contact_form_enabled: "true" });
+			await act(() => client.refetchQueries({ queryKey: ["settings"] }));
+			await hasFocus(() => button("Edit Block A"));
+		});
+
+		it.each([
+			["All", "Clear the search to change the order."],
+			["Hidden", "Clear the search and select All to change the order."],
+		])("says how to change the order while finding under %s", async (chip, note) => {
+			has(
+				...Array.from({ length: 21 }, (_, index) => block(`n${index}`, { isEnabled: index > 9 })),
+			);
+			await show();
+			fireEvent.click(button(new RegExp(`^${chip}`)));
+			fireEvent.change(screen.getByRole("searchbox"), { target: { value: "n3.example" } });
+			await screen.findByText("1 block found");
+			expect(screen.getByText(note)).toBeTruthy();
+			press(button("More actions for Block n3"));
+			await screen.findByRole("menuitem", { name: "Move up" });
+			expect(screen.getAllByText(note)).toHaveLength(2);
+			expect(screen.queryByText("Show all blocks to change the order.")).toBeNull();
 		});
 
 		it("finds a block in a long list, with moves and the strip put away", async () => {

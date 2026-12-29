@@ -132,7 +132,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="sheet-header"
-			className={cn("flex shrink-0 flex-col gap-1.5 p-5 pe-14 pb-4 text-start", className)}
+			className={cn("flex shrink-0 flex-col gap-2 p-4 pe-14 text-start", className)}
 			{...props}
 		/>
 	);
@@ -144,7 +144,7 @@ function SheetBody({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="sheet-body"
 			className={cn(
-				"relative min-h-24 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-5",
+				"relative min-h-24 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-4",
 				className,
 			)}
 			{...props}
@@ -156,7 +156,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="sheet-footer"
-			className={cn("mt-auto flex shrink-0 flex-col gap-2 p-5", className)}
+			className={cn("mt-auto flex shrink-0 flex-col gap-2 p-4", className)}
 			{...props}
 		/>
 	);

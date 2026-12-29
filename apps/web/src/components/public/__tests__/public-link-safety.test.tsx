@@ -80,11 +80,16 @@ describe("stored public link safety", () => {
 		draw({});
 		// A pill-shaped card that grows must not cut its corners into the words.
 		expect(draw({ borderRadius: "full" }).closest("a")).toHaveClass("rounded-[42px]");
-		const pill = draw({ variant: "featured", thumbnail: "https://example.com/a.png" })
-			.parentElement!;
+		const pill = draw({
+			variant: "featured",
+			thumbnail: "https://example.com/a.png",
+			description: "What it is",
+		}).parentElement!;
 		// In the flow, so it grows down and goes under the picture on paper.
 		expect(pill).not.toHaveClass("absolute");
-		expect(pill).toHaveClass("print:mt-2");
+		expect(pill).toHaveClass("print:mt-2", "rounded-md", "ms-3", "px-4");
+		// The caption starts under the title's words.
+		expect(document.querySelector(".line-clamp-2")).toHaveClass("mx-3", "px-4");
 	});
 
 	it("takes a policy link before a written one, and nothing unsafe or empty", () => {

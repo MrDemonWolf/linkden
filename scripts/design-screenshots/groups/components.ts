@@ -17,6 +17,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { type CaptureContext, type ContextOptions, env, openPage, type Scheme } from "../lib";
+import { publishingDialog, withPublishingStatus } from "./patterns";
 
 const SECTIONS = [
 	"buttons",
@@ -92,9 +93,9 @@ async function parkMouse(page: Page): Promise<void> {
 	await page.mouse.move(700, 880);
 }
 
-/** "View live": a plain anchor styled with `buttonVariants` (link role, not button). */
+/** "View page": a plain anchor styled with `buttonVariants` (link role, not button). */
 const viewLive = (page: Page): Locator =>
-	page.locator("header").getByRole("link", { name: "View live" });
+	page.locator("header").getByRole("link", { name: "View page" });
 
 const card = (page: Page, text: string): Locator =>
 	page.locator('[data-slot="card"]', { hasText: text }).first();
@@ -102,18 +103,20 @@ const card = (page: Page, text: string): Locator =>
 // ─── Buttons ─────────────────────────────────────────────────────────────────
 
 async function buttons(ctx: CaptureContext, scheme: Scheme): Promise<void> {
-	const page = await admin(ctx, scheme, "/admin/settings/data");
-	await ctx.shot(card(page, "Danger zone"), {
+	const page = await open(ctx, { device: "element", scheme, signedIn: true });
+	await withPublishingStatus(page);
+	await ctx.goto(page, "/admin/settings/data");
+	await ctx.shot(card(page, "Delete"), {
 		name: `danger-zone-${scheme}`,
-		description: `Settings → Data danger zone: outline sm "Delete…" and destructive sm "Reset…" buttons on the destructive-tinted card, ${scheme}`,
+		description: `Settings → Data, Delete section with Delete page content… and Reset LinkDen…, ${scheme}`,
 	});
 
-	const pill = page.getByRole("button", { name: /^Publishing:/ });
+	const pill = page.getByRole("button", { name: /^Publish(ing)?:/ });
 	const live = viewLive(page);
 	await parkMouse(page);
 	await ctx.shot(page, {
 		name: `top-bar-actions-${scheme}`,
-		description: `Top-bar actions: publication pill (outline xs, rounded-full), Share (ghost icon), View live (outline sm), ${scheme}`,
+		description: `Top-bar actions: publication pill (publishing status), Share your page, View page (outline sm), ${scheme}`,
 		clip: await unionClip(page, [pill, live], 12),
 	});
 }
@@ -123,58 +126,54 @@ async function buttons(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 async function fields(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	// Profile card: SectionHeader, avatar ImageUploadField, Input, Textarea, CharCount.
 	const profile = await admin(ctx, scheme, "/admin/links/profile");
-	await ctx.shot(card(profile, "Profile Info"), {
+	await ctx.shot(card(profile, "Your profile"), {
 		name: `profile-card-${scheme}`,
-		description: `Profile page → Profile card: SectionHeader, round ImageUploadField with Replace/Re-crop/Remove, Input and Textarea with CharCount, ${scheme}`,
+		description: `Page → Profile card: SectionHeader, round ImageUploadField with Replace/Crop/Remove, Input and Textarea with CharCount, ${scheme}`,
 	});
-	const name = profile.getByLabel("Display Name");
+	const name = profile.getByRole("textbox", { name: "Name", exact: true });
 	await name.focus();
 	await ctx.prepare(profile, { keepFocus: true });
 	await ctx.shot(name.locator("xpath=.."), {
 		name: `input-focus-${scheme}`,
-		description: `Display Name Input with keyboard focus: 2px ring with offset, ${scheme}`,
+		description: `Name Input with keyboard focus: 2px ring with offset, ${scheme}`,
 	});
 
 	// Email: SectionCard + FieldGroup columns={2} + SecretInput + Input, at rest.
 	const email = await admin(ctx, scheme, "/admin/settings/email");
-	await ctx.shot(card(email, "Email provider"), {
+	await ctx.shot(card(email, "Sending email"), {
 		name: `email-provider-card-${scheme}`,
-		description: `Settings → Email: SectionCard with FieldGroup columns={2}, SecretInput (API Key) and Input (From Address), ${scheme}`,
+		description: `Settings → Email: SectionCard with FieldGroup columns={2}, SecretInput (Resend API key) and Input (From address), ${scheme}`,
 	});
 
-	// Select open (the popup is a portal: clip the trigger and the list together).
-	const trigger = email.getByRole("combobox", { name: "Deliver messages to" });
-	await trigger.click();
-	const listbox = email.getByRole("listbox");
-	await listbox.waitFor();
-	await email.getByRole("option", { name: "Inbox and email" }).hover();
+	// Delivery is now a radio group.
+	await email.getByRole("radio", { name: "Inbox and email" }).hover();
 	await ctx.prepare(email, { keepFocus: true, settleMs: 150 });
-	await ctx.shot(email, {
+	await ctx.shot(card(email, "New messages"), {
 		name: `select-open-${scheme}`,
-		description: `Select open: selected item check, highlighted option with primary tint and inset ring, ${scheme}`,
-		clip: await unionClip(email, [trigger.locator("xpath=.."), listbox]),
+		description: `Send new messages to with Inbox and email highlighted, ${scheme}`,
 	});
-	await email.keyboard.press("Escape");
-
 	// Invalid value: aria-invalid border + FieldError, and the save bar's error mode.
-	const from = email.getByLabel("From Address");
+	const from = email.getByLabel("From address");
 	await from.fill("studio@");
 	await from.blur();
-	await email.getByText("Fix the highlighted fields to save").waitFor();
+	await email
+		.getByText(/^\d+ fields? needs? fixing$/)
+		.first()
+		.waitFor();
 	await email.waitForTimeout(900); // FieldError appears after its 700ms debounce.
 	await ctx.prepare(email);
 	await parkMouse(email);
 	const column = email.locator("main .space-y-6").first();
 	await ctx.shot(column, {
 		name: `field-error-save-bar-${scheme}`,
-		description: `Invalid From Address: destructive border and FieldError, StickySaveBar in error mode with Save disabled, ${scheme}`,
+		description: `Invalid From address: destructive border and FieldError, save bar with a field error count, ${scheme}`,
 	});
 
 	// Account: Switch off / disabled, secondary Badge, outline buttons.
 	const account = await admin(ctx, scheme, "/admin/settings");
-	await ctx.shot(card(account, "Login & Security"), {
+	await ctx.shot(card(account, "Sign-in and security"), {
 		name: `login-security-card-${scheme}`,
-		description: `Settings → Account: Switch off and disabled, secondary Badge, outline Change buttons, ${scheme}`,
+		description: `Settings → Account: Sign-in and security with Change buttons, ${scheme}`,
 	});
 
 	// Checkbox on the signed-out login page.
@@ -251,12 +250,12 @@ async function color(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await primary.blur();
 	await accent.fill("teal");
 	await accent.blur();
-	await page.getByText("Enter a valid hex color").waitFor();
+	await page.getByText("Enter a hex color with 3 or 6 digits").waitFor();
 	await ctx.prepare(page);
 	await parkMouse(page);
 	await ctx.shot(grid, {
 		name: `color-field-states-${scheme}`,
-		description: `ColorField grid: Primary fails AA with the Fix chip, Accent shows the invalid-hex error, Secondary/Background empty with preset placeholders, ${scheme}`,
+		description: `ColorField grid: Primary fails AA with a suggested color, Accent shows the invalid-hex error, Secondary/Background empty with preset placeholders, ${scheme}`,
 	});
 }
 
@@ -264,27 +263,24 @@ async function color(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 
 async function uploads(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const branding = await admin(ctx, scheme, "/admin/design/branding");
-	// Logo + favicon: two unlabeled fields, each named by its fieldset legend.
-	const logo = branding.getByRole("button", { name: "Change logo" });
+	// Logo and browser tab icon share a card.
+
 	await parkMouse(branding);
-	await ctx.shot(logo.locator("xpath=ancestor::fieldset[1]/.."), {
+	await ctx.shot(card(branding, "Site name and logo"), {
 		name: `image-upload-empty-${scheme}`,
-		description: `Empty ImageUploadField dropzones inside fieldsets: logo and favicon (both aspectRatio "logo", rounded square), ${scheme}`,
+		description: `Site name and logo with Logo and Browser tab icon upload controls, ${scheme}`,
 	});
 
 	const banner = await admin(ctx, scheme, "/admin/design/banner");
-	await ctx.shot(banner.getByRole("button", { name: "Change Banner Image" }).locator("xpath=.."), {
+	await ctx.shot(banner.getByRole("button", { name: "Replace Banner image" }).locator("xpath=.."), {
 		name: `image-upload-banner-${scheme}`,
-		description: `Banner ImageUploadField with an uploaded image in a dashed input-border frame and its Replace/Re-crop/Remove actions, ${scheme}`,
+		description: `Banner ImageUploadField with an uploaded image in a dashed input-border frame and its Replace/Crop/Remove actions, ${scheme}`,
 		padding: 12, // 16 would include the bottom edge of the control above.
 	});
 
-	// Choosing a file opens the crop dialog; nothing uploads until Use image.
+	// Choosing a file opens the crop dialog; nothing uploads until Use this crop.
 	const profile = await admin(ctx, scheme, "/admin/links/profile");
-	const avatarSrc = await profile
-		.getByRole("button", { name: "Change Avatar" })
-		.locator("img")
-		.getAttribute("src");
+	const avatarSrc = await profile.getByRole("img", { name: "Photo" }).getAttribute("src");
 	if (!avatarSrc) throw new Error("avatar image not found");
 	const bytes = await (await profile.request.get(new URL(avatarSrc, ctx.baseUrl).href)).body();
 	const input = profile.locator('input[type="file"]').first();
@@ -295,7 +291,7 @@ async function uploads(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(profile);
 	await ctx.shot(dialog, {
 		name: `image-crop-dialog-${scheme}`,
-		description: `ImageCropDialog for an avatar at its 768px sm:max-w-3xl width: square crop area, zoom slider, rotate, 1 : 1 label, Cancel (ghost) and Crop & upload, ${scheme}`,
+		description: `ImageCropDialog for an avatar at its 768px sm:max-w-3xl width: square crop area, zoom slider, rotate, Cancel and Use this crop, ${scheme}`,
 	});
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await dialog.waitFor({ state: "hidden" });
@@ -321,18 +317,18 @@ async function uploads(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 
 async function cards(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const seo = await admin(ctx, scheme, "/admin/design/seo");
-	const seoCard = card(seo, "SEO & Open Graph");
+	const seoCard = card(seo, "Search result");
 	await seoCard.evaluate((el) => el.scrollIntoView({ block: "start" }));
 	await seo.evaluate(() => window.scrollBy(0, -40));
 	await ctx.prepare(seo);
 	await parkMouse(seo);
 	// From above the card's top edge down to the first field's hint (the card continues below).
 	const cardBox = await seoCard.boundingBox();
-	const hintBox = await seo.getByText(/^Shown in browser tab/).boundingBox();
+	const hintBox = await seo.getByText(/^Shown in the browser tab/).boundingBox();
 	if (!cardBox || !hintBox) throw new Error("SEO card not visible");
 	await ctx.shot(seo, {
 		name: `section-label-${scheme}`,
-		description: `SectionCard header (16px muted icon, title, description) with a SectionLabel ("Meta Tags") and a field, ${scheme}`,
+		description: `SectionCard header (16px muted icon, title, description) with the Title field, ${scheme}`,
 		clip: {
 			x: Math.floor(cardBox.x - 16),
 			y: Math.floor(cardBox.y - 16),
@@ -361,11 +357,11 @@ async function headers(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(links);
 	await ctx.shot(links, {
 		name: `page-header-links-${scheme}`,
-		description: `PageHeader h1, SubTabs (Blocks active), block filter ToggleGroup and the outline "Apply 1 new" button, ${scheme}`,
+		description: `PageHeader h1, SubTabs (Blocks active), block filter ToggleGroup and the "Add 1 draft to page" button, ${scheme}`,
 		clip: await unionClip(links, [
-			links.getByRole("heading", { level: 1, name: "Profile page" }),
-			links.getByRole("navigation", { name: "Profile page sections" }),
-			links.getByRole("button", { name: /Apply/ }),
+			links.getByRole("heading", { level: 1, name: "Blocks" }),
+			links.getByRole("navigation", { name: "Page sections" }),
+			links.getByRole("button", { name: "Add 1 draft to page" }),
 		]),
 	});
 
@@ -373,7 +369,7 @@ async function headers(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(inbox);
 	await ctx.shot(inbox.locator("main header").first(), {
 		name: `page-header-inbox-${scheme}`,
-		description: `Inbox PageHeader with actions: instant-save Switch (on), filter buttons, Select and Mark All Read, ${scheme}`,
+		description: `Inbox PageHeader with actions: message filters, Select and Mark all as read, ${scheme}`,
 	});
 
 	const settings = await admin(ctx, scheme, "/admin/settings/email");
@@ -381,7 +377,7 @@ async function headers(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const nav = settings.getByRole("navigation", { name: "Settings sections" }).last();
 	await ctx.shot(settings, {
 		name: `settings-nav-${scheme}`,
-		description: `Settings section nav at 1440px (content area at least 760px wide): Next Links styled as ghost lg buttons (buttonVariants), active item with primary/10 fill, ${scheme}`,
+		description: `Settings sections with Email selected, ${scheme}`,
 		clip: await unionClip(settings, [nav], 12),
 	});
 }
@@ -396,13 +392,13 @@ async function nav(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await ctx.prepare(page, { settleMs: 150 });
 	await ctx.shot(page, {
 		name: `sidebar-${scheme}`,
-		description: `Sidebar: brand row, Create/Manage group labels, active Profile page, hovered Design, Inbox unread badge, ${scheme}`,
+		description: `Sidebar: brand row, active Page, hovered Design, Inbox unread badge, ${scheme}`,
 		clip: await unionClip(page, [header, mainNav], 0),
 	});
 
-	// Account menu (dropdown) from the sidebar footer.
+	// account menu (dropdown) from the sidebar footer.
 	const accountButton = page.locator('[data-sidebar="footer"]').getByRole("button", {
-		name: "Account menu",
+		name: "account menu",
 	});
 	await accountButton.click();
 	const menu = page.getByRole("menu");
@@ -416,69 +412,51 @@ async function nav(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	});
 	await page.keyboard.press("Escape");
 
-	// Collapsed icon rail with a tooltip (a per-browser UI preference, not saved data).
-	await page.getByRole("button", { name: "Toggle Sidebar" }).first().click();
+	// Collapsed icon rail (a per-browser UI preference, not saved data).
+	await page.getByRole("button", { name: "Collapse sidebar" }).first().click();
 	await page.waitForTimeout(400);
 	const inbox = page.getByRole("link", { name: /^Inbox/ }).first();
 	await inbox.hover();
-	const tooltip = page.locator('[data-slot="tooltip-content"]').first();
-	await tooltip.waitFor();
 	await ctx.prepare(page, { settleMs: 200 });
 	await ctx.shot(page, {
 		name: `sidebar-collapsed-${scheme}`,
-		description: `Collapsed icon rail: active item, badge hidden, label shown as a Tooltip on hover, ${scheme}`,
-		clip: await unionClip(page, [header, mainNav, tooltip], 0),
+		description: `Collapsed icon rail: active Page and hovered Inbox with labels, ${scheme}`,
+		clip: await unionClip(page, [header, mainNav], 0),
 	});
 }
 
-// ─── Phone: bottom tab bar, More menu, save bar above the tab bar ────────────
-
+// Phone navigation and save bar
 async function mobile(ctx: CaptureContext, scheme: Scheme): Promise<void> {
-	const moreTabBar = (target: Page): Locator =>
-		target
-			.locator("nav.fixed")
-			.filter({ has: target.getByRole("button", { name: "More navigation" }) });
-
+	const tabBarFor = (target: Page) => target.getByRole("navigation", { name: "Main navigation" });
 	const page = await admin(ctx, scheme, "/admin/links", "phone");
-	const bar = moreTabBar(page);
+	const bar = tabBarFor(page);
 	await ctx.shot(bar, {
 		name: `bottom-tab-bar-${scheme}-mobile`,
-		description: `Bottom tab bar below lg: Profile active, Inbox with unread badge, More, ${scheme}`,
+		description: `Bottom tab bar below lg: Page active, Design, Inbox and Settings, ${scheme}`,
 		padding: 0,
 	});
 
-	// Opened from Design, so the menu shows how it marks the current section.
+	// Design is a direct destination now.
 	const design = await admin(ctx, scheme, "/admin/design", "phone");
-	await design.getByRole("button", { name: "More navigation" }).click();
-	const menu = design.getByRole("menu");
-	await menu.locator('[aria-current="page"]', { hasText: "Design" }).waitFor();
-	await ctx.prepare(design, { keepFocus: true, settleMs: 150 });
-	await ctx.shot(design, {
+	await ctx.shot(tabBarFor(design), {
 		name: `bottom-tab-more-${scheme}-mobile`,
-		description: `More menu above the tab bar: Design (the current section, semibold with a primary icon) and Settings, ${scheme}`,
-		// 8px of page above the menu keeps its top border in the picture.
-		clip: await unionClip(design, [moreTabBar(design), menu], 0).then((clip) => ({
-			...clip,
-			y: clip.y - 8,
-			height: clip.height + 8,
-		})),
+		description: `Bottom tab bar with Design selected, ${scheme}`,
+		padding: 0,
 	});
-	await design.keyboard.press("Escape");
-
 	// A long form, so the sticky save bar rests above the fixed tab bar.
 	const branding = await admin(ctx, scheme, "/admin/design/branding", "phone");
-	const site = branding.getByLabel("Site Name");
+	const site = branding.getByLabel("Site name");
 	await site.fill("Ellis Studio");
 	await site.blur();
-	const saveBar = branding.getByText("You have unsaved changes").locator("xpath=..");
+	const saveBar = branding.locator("[data-save-surface]");
 	await saveBar.waitFor();
 	// Rest the bar just under this card description, so nothing half-covered peeks out
 	// below it whatever the height of the fields above.
-	const anchor = branding.getByText("Visitor choices for embedded media", { exact: false });
+	const anchor = branding.getByText("Show privacy banner", { exact: true });
 	await anchor.evaluate((el) => el.scrollIntoView({ block: "center" }));
 	const anchorBox = await anchor.boundingBox();
 	const barBox = await saveBar.boundingBox();
-	const tabBar = moreTabBar(branding);
+	const tabBar = tabBarFor(branding);
 	const tabBox = await tabBar.boundingBox();
 	if (!anchorBox || !barBox || !tabBox) throw new Error("save bar anchor not visible");
 	await branding.evaluate((dy) => window.scrollBy(0, dy), anchorBox.y - (barBox.y - 17));
@@ -536,11 +514,13 @@ async function mobile(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 // ─── StickySaveBar (desktop) + Unsaved pill ──────────────────────────────────
 
 async function save(ctx: CaptureContext, scheme: Scheme): Promise<void> {
-	const page = await admin(ctx, scheme, "/admin/settings/email");
-	const from = page.getByLabel("From Address");
+	const page = await open(ctx, { device: "element", scheme, signedIn: true });
+	await withPublishingStatus(page);
+	await ctx.goto(page, "/admin/settings/email");
+	const from = page.getByLabel("From address");
 	await from.fill("studio@example.com");
 	await from.blur();
-	const bar = page.getByText("You have unsaved changes").locator("xpath=..");
+	const bar = page.locator("[data-save-surface]");
 	await bar.waitFor();
 	await ctx.prepare(page);
 	await parkMouse(page);
@@ -548,10 +528,10 @@ async function save(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 		name: `sticky-save-bar-${scheme}`,
 		description: `StickySaveBar while a form is dirty: message, ghost Discard, default Save changes, ${scheme}`,
 	});
-	const pill = page.getByRole("button", { name: /^Publishing:/ });
+	const pill = page.getByRole("button", { name: /^Publish(ing)?:/ });
 	await ctx.shot(page, {
 		name: `state-pill-unsaved-${scheme}`,
-		description: `Publication pill reading "Unsaved" with the warning outline while any form is dirty, ${scheme}`,
+		description: `Publication pill reading "Unsaved changes" while any form is dirty, ${scheme}`,
 		clip: await unionClip(page, [pill, viewLive(page)], 12),
 	});
 }
@@ -559,16 +539,18 @@ async function save(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 // ─── Publication pill menu ───────────────────────────────────────────────────
 
 async function pill(ctx: CaptureContext, scheme: Scheme): Promise<void> {
-	const page = await admin(ctx, scheme, "/admin/links");
-	const trigger = page.getByRole("button", { name: /^Publishing:/ });
+	const page = await open(ctx, { device: "element", scheme, signedIn: true });
+	await withPublishingStatus(page);
+	await ctx.goto(page, "/admin/links");
+	const trigger = page.getByRole("button", { name: /^Publish(ing)?:/ });
 	await trigger.click();
-	const popover = page.locator('[data-slot="popover-content"]').first();
+	const popover = publishingDialog(page);
 	await popover.waitFor();
 	await ctx.prepare(page, { keepFocus: true, settleMs: 150 });
 	await parkMouse(page);
 	await ctx.shot(page, {
 		name: `state-pill-menu-${scheme}`,
-		description: `StatePill popover: Publish changes title, the static-publishing-not-set-up explanation, Review block drafts link, Refresh status (ghost) and disabled Publish, ${scheme}`,
+		description: `StatePill popover: publishing status, explanation, Check status and Publish, ${scheme}`,
 		clip: await unionClip(page, [trigger, popover]),
 	});
 	await page.keyboard.press("Escape");
@@ -581,7 +563,7 @@ async function badges(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const heading = wallet.getByRole("heading", { name: "Apple Wallet pass" });
 	await ctx.shot(heading.locator("xpath=../.."), {
 		name: `badge-wallet-${scheme}`,
-		description: `Outline Badge with warning text ("Setup required") beside a section heading, plus an off Switch, ${scheme}`,
+		description: `Outline Badge with warning text ("Not set up") beside a section heading, plus an off Switch, ${scheme}`,
 		padding: 12,
 	});
 	// Shown as the page loads it: the strip starts at its first (active) tab.
@@ -602,7 +584,7 @@ async function badges(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const panel = inbox.locator('[data-slot="card"]').filter({ has: detail }).first();
 	await ctx.shot(panel, {
 		name: `inbox-detail-${scheme}`,
-		description: `Inbox message detail: secondary "Read" Badge, message body, Reply and destructive Delete actions, ${scheme}`,
+		description: `Inbox message detail: message body, Reply, Mark as unread and Delete, ${scheme}`,
 	});
 }
 
@@ -610,21 +592,22 @@ async function badges(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 
 async function dialogs(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const links = await admin(ctx, scheme, "/admin/links");
-	await links.getByRole("button", { name: "Delete Section break" }).click();
+	await links.getByRole("button", { name: "More actions for Section break" }).click();
+	await links.getByRole("menuitem", { name: "Delete" }).click();
 	const confirm = links.getByRole("alertdialog");
 	await confirm.waitFor();
 	await ctx.prepare(links, { keepFocus: true, settleMs: 200 });
 	await parkMouse(links);
 	await ctx.shot(confirm, {
 		name: `confirm-dialog-${scheme}`,
-		description: `ConfirmDialog for deleting a block: title, description, Cancel first (initial focus), destructive Delete, ${scheme}`,
+		description: `ConfirmDialog for deleting a block: title, description, Cancel first (initial focus), destructive Delete block, ${scheme}`,
 		padding: 24,
 	});
 	await confirm.getByRole("button", { name: "Cancel" }).click();
 	await confirm.waitFor({ state: "hidden" });
 
 	const data = await admin(ctx, scheme, "/admin/settings/data");
-	await data.getByRole("button", { name: "Reset…" }).click();
+	await data.getByRole("button", { name: "Reset LinkDen…" }).click();
 	const danger = data.getByRole("alertdialog");
 	await danger.waitFor();
 	await danger.getByRole("textbox").fill("RES");
@@ -646,7 +629,7 @@ async function feedback(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	// Simulated outage of the settings read only (React Query retries, then errors).
 	await page.route(/\/trpc\/[^?]*settings\.getAll/, (route) => route.abort());
 	await ctx.goto(page, "/admin/settings/email");
-	const error = page.getByRole("alert").filter({ hasText: "Couldn't load settings" });
+	const error = page.getByRole("alert").filter({ hasText: "Couldn't load your email settings" });
 	await error.waitFor({ timeout: 45_000 });
 	await error.evaluate((el) => el.scrollIntoView({ block: "center" }));
 	await ctx.prepare(page);
@@ -654,18 +637,18 @@ async function feedback(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await ctx.shot(page, {
 		clip: await unionClip(
 			page,
-			[error.locator("svg").first(), error.locator("p"), error.getByRole("button")],
+			[error.locator("svg").first(), error.locator("p").first(), error.getByRole("button")],
 			32,
 		),
 		name: `query-error-${scheme}`,
-		description: `QueryError after the settings read failed: destructive icon, message and outline Retry, ${scheme}`,
+		description: `QueryError after the settings read failed: destructive icon, message and Try again, ${scheme}`,
 	});
 
 	const links = await admin(ctx, scheme, "/admin/links/social");
 	await parkMouse(links);
 	await ctx.shot(links.locator("footer").last(), {
 		name: `admin-footer-${scheme}`,
-		description: `AdminFooter: Powered by LinkDen, version, Development tag and the ThemeToggle segmented control, ${scheme}`,
+		description: `AdminFooter: Powered by LinkDen, version and Development tag, ${scheme}`,
 		padding: 0,
 	});
 }
@@ -699,18 +682,20 @@ async function stubQueries(page: Page, stubs: Record<string, unknown>): Promise<
 }
 
 async function extras(ctx: CaptureContext, scheme: Scheme): Promise<void> {
-	// Dialog: Social → "Add Behance" with an invalid URL typed (Add Network stays disabled).
+	// Dialog: Social → "Add Behance" with an invalid URL typed (the field shows its error).
 	const social = await admin(ctx, scheme, "/admin/links/social");
-	await social.getByRole("button", { name: /^Behance/ }).click();
+	await social.getByRole("button", { name: /^Add Behance/ }).click();
 	const dialog = social.getByRole("dialog");
 	await dialog.waitFor();
-	await dialog.getByLabel("URL").fill("behance.net/ellis");
-	await dialog.getByText("Enter a valid URL").waitFor();
+	const address = dialog.getByRole("textbox");
+	await address.fill("https://example.com/ellis");
+	await address.blur();
+	await dialog.locator('[aria-invalid="true"]').waitFor();
 	await ctx.prepare(social, { settleMs: 200 });
 	await parkMouse(social);
 	await ctx.shot(dialog, {
 		name: `dialog-add-network-${scheme}`,
-		description: `Dialog (Social → Add Behance): title with brand tile, description, Input in its invalid state with the inline error, ghost Cancel and disabled default "Add Network", ${scheme}`,
+		description: `Dialog (Social links → Add Behance): title with brand tile, description, Input in its invalid state with the inline error, Cancel and Add Behance, ${scheme}`,
 		padding: 24,
 	});
 	await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -757,17 +742,17 @@ async function extras(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	release();
 
 	// Link variant: the login page's forgot-password view. Email is not configured
-	// on this stack, so it shows the "Reset from the server" status card.
+	// on this stack, so it shows the "Email isn't set up" status card.
 	const login = await open(ctx, { device: "element", scheme });
 	await ctx.goto(login, "/admin/login");
 	await login.getByRole("button", { name: "Forgot password?" }).click();
-	const title = login.getByRole("heading", { name: "Reset from the server" });
-	await login.getByRole("button", { name: "Back to sign in" }).waitFor();
+	const title = login.getByRole("heading", { name: "Email isn't set up" });
+	await login.getByRole("button", { name: "Back to sign-in" }).waitFor();
 	await ctx.prepare(login);
 	await parkMouse(login);
 	await ctx.shot(title.locator("xpath=.."), {
 		name: `button-link-${scheme}`,
-		description: `Login "Reset from the server" status card ending in a full-width link-variant Button ("Back to sign in"), ${scheme}`,
+		description: `Login "Email isn't set up" status card ending in a full-width link-variant Button ("Back to sign-in"), ${scheme}`,
 	});
 }
 

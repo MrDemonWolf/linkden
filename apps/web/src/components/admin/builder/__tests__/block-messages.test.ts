@@ -17,6 +17,8 @@ import {
 	isFullPageError,
 	movedText,
 	notRestoredText,
+	orderNote,
+	placeText,
 	restoredText,
 	restoreError,
 	visibilityText,
@@ -228,10 +230,18 @@ it("announces adding, moving and hiding", () => {
 		visibilityText(block(patch), false, mode, facts());
 	expect(addedText("connect")).toBe("Contact form added as a draft");
 	expect(movedText(block(), 2, 5)).toBe("Shop moved to position 2 of 5.");
+	expect(placeText(block(), 2, 5)).toBe("Shop is at position 2 of 5.");
 	expect(goneText(block())).toBe("Shop is no longer in the list.");
 	expect(hiding({}, "direct")).toBe("Shop is now hidden from your page.");
 	expect(hiding({}, "static")).toBe("Shop is hidden.");
 	expect(hiding({ status: "draft" }, "direct")).toBe("Shop is hidden.");
+});
+
+it("says how to change the order again", () => {
+	expect(orderNote(false, false)).toBeNull();
+	expect(orderNote(true, false)).toBe("Show all blocks to change the order.");
+	expect(orderNote(false, true)).toBe("Clear the search to change the order.");
+	expect(orderNote(true, true)).toBe("Clear the search and select All to change the order.");
 });
 
 it.each([

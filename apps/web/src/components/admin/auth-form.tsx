@@ -96,11 +96,11 @@ export function AuthFrame({
 	children: React.ReactNode;
 }) {
 	return (
-		<div className="flex min-h-dvh flex-col bg-background px-4 py-6 text-foreground sm:px-6 sm:py-10 lg:px-8">
+		<div className="flex min-h-dvh flex-col bg-background px-4 py-6 text-foreground sm:px-6 sm:py-8 lg:px-8">
 			{/* Auto margins, not centring: a tall card then starts at the top and scrolls. */}
 			<div className={cn("m-auto w-full max-w-[420px]", width === "wide" && "lg:max-w-[960px]")}>
-				<main className="rounded-xl border border-border bg-card p-4 text-card-foreground shadow-surface sm:p-5">
-					<div className="mb-5">
+				<main className="rounded-xl border border-border bg-card p-4 text-card-foreground shadow-surface sm:p-6">
+					<div className="mb-6">
 						<AuthLogo logoUrl={logoUrl} />
 					</div>
 					{children}
@@ -157,8 +157,8 @@ export function AuthView({
 	useEffect(() => arrive(), []);
 
 	return (
-		<div ref={root} className="flex flex-col gap-5">
-			<div className="flex flex-col gap-1.5">
+		<div ref={root} className="flex flex-col gap-6">
+			<div className="flex flex-col gap-2">
 				{progress && <div id={`${id}-progress`}>{progress}</div>}
 				<h1
 					ref={heading}

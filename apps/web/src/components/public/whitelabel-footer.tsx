@@ -33,7 +33,7 @@ export function WhitelabelFooter({ text, link, profileName, compact }: Whitelabe
 	const href = safeHttpUrl(link);
 
 	return (
-		<footer className={`ld-footer mt-auto pb-6 text-center ${compact ? "pt-2" : "pt-12"}`}>
+		<footer className={`ld-footer mt-auto pb-6 text-center ${compact ? "pt-2" : ""}`}>
 			<p className="text-xs" style={{ color: palette.mutedFg, transition: "color 0.5s ease" }}>
 				{href ? (
 					<a

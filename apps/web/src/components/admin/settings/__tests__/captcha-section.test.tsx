@@ -28,10 +28,24 @@ afterEach(() => {
 const secret = () => screen.getByLabelText("Secret key");
 
 describe("CaptchaSection", () => {
+	it.each([SECRET_MASK, "typed"])("keeps the secret %s when only spaces are put in", (value) => {
+		render(
+			<Host
+				start={{ captchaProvider: "turnstile", captchaSiteKey: "0x4", captchaSecretKey: value }}
+			/>,
+		);
+		fireEvent.change(secret(), { target: { value: "   " } });
+		expect(secret()).toHaveValue(value);
+		expect(changed).not.toHaveBeenCalled();
+		// Deleting the text is a choice of the person.
+		fireEvent.change(secret(), { target: { value: "" } });
+		expect(changed).toHaveBeenCalledWith({ captchaSecretKey: "" });
+	});
+
 	it("explains the two keys, and hides them while there is no service", () => {
 		render(<Host start={{ captchaProvider: "none", captchaSiteKey: "", captchaSecretKey: "" }} />);
 		expect(screen.getByRole("combobox", { name: "Service" })).toHaveAccessibleDescription(
-			"A CAPTCHA helps keep bots out of your contact form. Get the site key and the secret key for the same site from the service you pick.",
+			"A CAPTCHA is a quick check for visitors before they send a message. Get the site key and the secret key for the same site from the service you pick.",
 		);
 		expect(screen.queryByLabelText("Site key")).toBeNull();
 		expect(screen.queryByLabelText("Secret key")).toBeNull();

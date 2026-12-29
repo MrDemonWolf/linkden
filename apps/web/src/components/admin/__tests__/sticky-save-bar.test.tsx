@@ -480,6 +480,23 @@ describe("a window with no room for the bar", () => {
 		clean();
 	});
 
+	it.each([
+		// At 200% text, 10rem of the sheet's scrolling box is 320px: 294 - 209 is far less.
+		["scrolls with the fields of a sheet at 320x568", 294, 209, true],
+		["floats in a sheet with room", 650, 209, false],
+	])("%s", (_name, box, bar, isInFlow) => {
+		// The window has room in both.
+		const clean = styled(0, bar, 2000);
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(box);
+		render(
+			<div role="dialog" aria-label="Edit link">
+				<div>{page()}</div>
+			</div>,
+		);
+		expect(surface()?.hasAttribute("data-in-flow")).toBe(isInFlow);
+		clean();
+	});
+
 	it("brings a failure into view under the header", () => {
 		const scrollBy = vi.fn();
 		vi.stubGlobal("scrollBy", scrollBy);

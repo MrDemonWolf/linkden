@@ -91,7 +91,7 @@ function FormField({
 		</Label>
 	);
 	const errorNode = error ? (
-		<p id={errorId} data-slot="field-error" className="flex gap-1.5 text-helper text-destructive">
+		<p id={errorId} data-slot="field-error" className="flex gap-2 text-helper text-destructive">
 			<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 			<span className="min-w-0">{error}</span>
 		</p>
@@ -146,18 +146,22 @@ function FormField({
 	if (layout === "row") {
 		return (
 			<div data-slot="form-field" className="@container/field min-w-0">
-				<div className="flex flex-col gap-1.5 @[720px]/field:grid @[720px]/field:grid-cols-[minmax(0,280px)_minmax(0,480px)] @[720px]/field:gap-x-10">
+				<div className="flex flex-col gap-2 @[720px]/field:grid @[720px]/field:grid-cols-[minmax(0,280px)_minmax(0,480px)] @[720px]/field:gap-x-8">
 					<div className="flex items-center @[720px]/field:min-h-(--control-height) @[720px]/field:self-start">
 						{labelNode}
 					</div>
-					<div className="flex min-w-0 flex-col gap-1.5">{messages}</div>
+					<div className="flex min-w-0 flex-col gap-2">{messages}</div>
 				</div>
 			</div>
 		);
 	}
 
 	return (
-		<div data-slot="form-field" className="flex min-w-0 flex-col gap-1.5">
+		<div
+			data-slot="form-field"
+			// A group is a container, so a SegmentedControl can see that it has little room.
+			className={cn("flex min-w-0 flex-col gap-2", rest.group && "@container/field")}
+		>
 			{labelNode}
 			{messages}
 		</div>
@@ -169,7 +173,7 @@ function SettingList({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="setting-list"
-			className={cn("divide-y divide-border *:py-5 *:first:pt-0 *:last:pb-0", className)}
+			className={cn("divide-y divide-border *:py-4 *:first:pt-0 *:last:pb-0", className)}
 			{...props}
 		/>
 	);

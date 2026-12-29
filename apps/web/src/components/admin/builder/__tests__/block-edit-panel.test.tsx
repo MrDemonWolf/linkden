@@ -477,6 +477,24 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 		expect(field("Link 1 label").value).toBe("Mine");
 		expect(field("Link 1 address").value).toBe("https://c.example");
 	});
+
+	it("says that the whole list of links is kept, only when the lists can't be combined", async () => {
+		const card = (hosts: string[]) =>
+			JSON.stringify({
+				urls: hosts.map((host) => ({ label: host, url: `https://${host}.example` })),
+			});
+		const newest = (hosts: string[]) => makeBlock({ type: "vcard", config: card(hosts) });
+		const { onSave } = open({ type: "vcard", config: card(["a", "b"]) });
+		type("Link 1 label", "Mine");
+		onSave.mockResolvedValueOnce({ status: "conflict", newest: newest(["a", "b", "c"]) });
+		save();
+		expect((await screen.findByRole("alertdialog")).textContent).not.toContain("whole list");
+		answer("Keep editing");
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		onSave.mockResolvedValueOnce({ status: "conflict", newest: newest(["a"]) });
+		save();
+		expect((await screen.findByRole("alertdialog")).textContent).toContain("whole list");
+	});
 });
 
 describe("BlockEditPanel closing", { timeout: 30_000 }, () => {
@@ -612,6 +630,68 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 			await waitFor(() => expect(lastRequest(onSave)?.changes).toEqual({ title: "Work" }));
 		},
 	);
+
+	it("stops a new embed address at the field when another field has it saved", async () => {
+		const { onSave } = open({
+			type: "embed",
+			url: LOGIN,
+			embedType: "custom",
+			embedUrl: "https://example.com",
+			config: JSON.stringify({ photo: LOGIN }),
+		});
+		type("Link to the video, playlist or page", LOGIN);
+		save();
+		expect(screen.getByText("Take out the part before the @ in this link.")).toBeTruthy();
+		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	it("keeps a time typed while a save ran, also when it is none yet", async () => {
+		const { block, onSave, onClose } = open();
+		fireEvent.click(group(/^Schedule/));
+		const answer = hold(onSave);
+		type("Title", "Work");
+		save();
+		type("Ends", "10000-01-01T11:00");
+		await answer({ status: "saved", block: { ...block, title: "Work" } });
+		expect(onClose).not.toHaveBeenCalled();
+		expect(field("Ends").value).toBe("10000-01-01T11:00");
+	});
+
+	it.each(["Save my version", "Undo"])("keeps a time that is none yet through %s", async (way) => {
+		const { block, onSave } = open();
+		fireEvent.click(group(/^Schedule/));
+		const reply = hold(onSave);
+		type("Title", "Mine");
+		save();
+		type("Ends", "10000-01-01T11:00");
+		await reply({ status: "conflict", newest: { ...block, title: "Theirs" } });
+		await screen.findByRole("alertdialog");
+		const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+		if (way === "Undo") {
+			press("Use the other version");
+			expect(field("Title").value).toBe("Theirs");
+			expect(field("Ends").value).toBe("");
+		}
+		press(way);
+		await waitFor(() => expect(field("Title").value).toBe("Mine"));
+		expect(field("Ends").value).toBe("10000-01-01T11:00");
+		expect(onSave).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["thumbnail", "Thumbnail"],
+		["featured", "Featured image"],
+	])("reads out a wrong %s under the name of its field", async (variant, label) => {
+		withConfig({ variant });
+		fireEvent.click(group(/^Advanced/));
+		type(ADVANCED, JSON.stringify({ variant, thumbnail: "nope" }));
+		fireEvent.blur(document.getElementById("edit-thumbnail") as HTMLElement);
+		await waitFor(() =>
+			expect(document.querySelector('[data-save-surface] [role="status"]')?.textContent).toMatch(
+				new RegExp(`^${label}: `),
+			),
+		);
+	});
 
 	it("says nothing about blank fields, and names a missing part of a draft", () => {
 		open({ title: "", url: "", status: "draft" });
@@ -1029,6 +1109,43 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		});
 	});
 
+	it("ends an upload of the edits that Use the other version drops", async () => {
+		let finish = (_: Response) => {};
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(
+				() =>
+					new Promise<Response>((resolve) => {
+						finish = resolve;
+					}),
+			),
+		);
+		const { onSave, onChange } = withConfig({ variant: "thumbnail", description: "old" });
+		const newest = makeBlock({
+			title: "Theirs",
+			config: JSON.stringify({ variant: "thumbnail", description: "old" }),
+		});
+		type("Title", "Mine");
+		fireEvent.change(document.querySelector("input[type=file]")!, {
+			target: { files: [new File(["x"], "me.png", { type: "image/png" })] },
+		});
+		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
+		await waitFor(() => expect(fetch).toHaveBeenCalled());
+		onSave.mockResolvedValueOnce({ status: "conflict", newest });
+		save();
+		await screen.findByRole("alertdialog", { name: "This block changed somewhere else" });
+		fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+		await act(async () => {
+			finish(new Response(JSON.stringify({ publicUrl: "/api/images/block_thumbnail/up.webp" })));
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		});
+		expect(JSON.parse(onChange.mock.lastCall?.[0].config).thumbnail).toBeUndefined();
+		// The way back is still there.
+		expect(footer()).toContain("Showing the other version.");
+		fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+		expect(field("Title").value).toBe("Mine");
+	});
+
 	it("stores an uploaded image's size with it and drops both on Remove", async () => {
 		vi.stubGlobal(
 			"createImageBitmap",
@@ -1252,6 +1369,44 @@ describe("BlockEditPanel focus", { timeout: 30_000 }, () => {
 			style.remove();
 			document.documentElement.removeAttribute("data-keyboard");
 		}
+	});
+
+	it("brings the focused field out from under a footer that grew, and leaves one that was scrolled away", () => {
+		const grown: (() => void)[] = [];
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				grow: () => void;
+				constructor(grow: () => void) {
+					this.grow = grow;
+				}
+				observe(element: Element) {
+					if (element.hasAttribute("data-save-surface")) grown.push(this.grow);
+				}
+				unobserve() {}
+				disconnect() {}
+			},
+		);
+		open();
+		const title = field("Title");
+		act(() => title.focus());
+		title.scrollIntoView = vi.fn();
+		const place = (element: Element, top: number, bottom: number) => {
+			element.getBoundingClientRect = () => ({ top, bottom }) as DOMRect;
+		};
+		place(document.querySelector("[data-save-surface]") as Element, 481, 568);
+		const grow = () =>
+			act(() => {
+				for (const report of grown) report();
+			});
+		place(title, 700, 744);
+		grow();
+		place(title, 400, 444);
+		grow();
+		expect(title.scrollIntoView).not.toHaveBeenCalled();
+		place(title, 446, 490);
+		grow();
+		expect(title.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
 	});
 
 	it("scrolls a focused field fully into view", () => {

@@ -104,7 +104,7 @@ export function ProfileTab({
 			}}
 		>
 			<SectionCard title="Your profile">
-				<div className="space-y-5">
+				<div className="space-y-4">
 					<ImageUploadField
 						id="profile-photo"
 						label="Photo"

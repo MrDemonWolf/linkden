@@ -151,7 +151,7 @@ export function LazyPagePreview(props: PagePreviewProps) {
 		// The shape of what is coming: the caption's line, then the frame.
 		return (
 			<div className={cn(frame && "flex h-full min-h-0 flex-col", props.className)}>
-				<p className="mb-3 min-h-5" />
+				<p className="mb-3 min-h-5 shrink-0" />
 				<PagePreviewViewport isLoading fill={!!frame} maxHeight={props.maxHeight} />
 			</div>
 		);
@@ -212,7 +212,10 @@ const isSameBox = (a: Box | null, b: Box | null) =>
 interface PagePreviewViewportProps {
 	children?: ReactNode;
 	isLoading?: boolean;
-	/** Take all the height the parent gives, at least 320px. The page's background fills the rest. */
+	/**
+	 * Take all the height the parent gives, at least 320px, or 160px in a sheet, where the whole
+	 * frame has to fit between the header and the footer. The page's background fills the rest.
+	 */
 	fill?: boolean;
 	/** Without `fill`: the most height the scrolling box takes. */
 	maxHeight?: string;
@@ -238,7 +241,7 @@ export function PagePreviewViewport({
 	textVersion,
 	focusBlockId,
 }: PagePreviewViewportProps) {
-	const isInRail = useContext(PreviewFrameContext)?.place === "rail";
+	const place = useContext(PreviewFrameContext)?.place;
 	const scrollerRef = useRef<HTMLDivElement>(null);
 	const pictureRef = useRef<HTMLDivElement>(null);
 	const contentRef = useRef<HTMLDivElement>(null);
@@ -308,9 +311,12 @@ export function PagePreviewViewport({
 		<div
 			className={cn(
 				"relative mx-auto w-full overflow-hidden rounded-xl border border-border bg-background",
-				fill && "flex min-h-80 flex-1 flex-col",
+				fill && "flex flex-col",
+				// A basis of 0% would let the page inside decide the height.
+				fill && (place === "sheet" ? "shrink-0 grow basis-[160px]" : "min-h-80 flex-1"),
 				// In a short window the rail has no height of its own to fill.
-				isInRail && "[@media(max-height:639.98px)]:h-80 [@media(max-height:639.98px)]:flex-none",
+				place === "rail" &&
+					"[@media(max-height:639.98px)]:h-80 [@media(max-height:639.98px)]:flex-none",
 			)}
 			style={{ maxWidth: FULL_WIDTH }}
 			aria-busy={isLoading || undefined}

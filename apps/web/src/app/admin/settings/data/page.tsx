@@ -39,7 +39,6 @@ const RETENTION: { label: string; time: string; help?: string }[] = [
 ];
 
 const NIGHTLY_COPIES_STAY = `Nightly copies in your Cloudflare account can still have this data. Cloudflare deletes each one about ${NIGHTLY_COPY_DAYS} days after it's made.`;
-const NO_UNDO = "You can't undo this.";
 
 /** The paragraphs that apply, as `DangerConfirmDialog` takes them. */
 const paragraphs = (...parts: (string | false)[]) => parts.filter(Boolean).join("\n\n");
@@ -215,7 +214,6 @@ function DeleteContent() {
 					mayBeStatic &&
 						"Deleting doesn't restart paused publishing. The guide linked above shows how to recover it, and what to do if a publish stopped but still shows as publishing. Recovery needs the last version LinkDen checked and found live to have the same target and public address as the interrupted one. If it doesn't, or if there is no such version, only Reset LinkDen starts publishing again.",
 					NIGHTLY_COPIES_STAY,
-					NO_UNDO,
 				)}
 				onBackup={download}
 				isBackupRunning={isDownloading}
@@ -274,7 +272,6 @@ function ResetLinkDen() {
 						"If you publish a static page, this doesn't take it down. To replace it, publish again after setup.",
 					"You'll be signed out and setup will start again. The daily cleanup deletes unused images once they are at least 24 hours old.",
 					NIGHTLY_COPIES_STAY,
-					NO_UNDO,
 				)}
 				onBackup={download}
 				isBackupRunning={isDownloading}

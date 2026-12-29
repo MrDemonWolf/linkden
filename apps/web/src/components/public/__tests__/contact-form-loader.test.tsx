@@ -160,7 +160,13 @@ describe("the form on the page", () => {
 		expect(line()).toBe("Loading the form…");
 		expect(box()).toHaveAttribute("aria-busy", "true");
 		expect(box()).toContainElement(screen.getByTestId("boxes"));
+		// The words stand over the faded boxes, for everyone to see.
+		const words = screen.getByRole("status").parentElement;
+		expect(words).not.toHaveClass("sr-only");
+		expect(box()).toHaveClass("opacity-40");
 		await finish("resolve");
+		expect(words).toHaveClass("sr-only");
+		expect(box()).not.toHaveClass("opacity-40");
 		expect(field("First name")).toBeTruthy();
 		expect(line()).toBe("");
 		expect(box()).not.toHaveAttribute("aria-busy");

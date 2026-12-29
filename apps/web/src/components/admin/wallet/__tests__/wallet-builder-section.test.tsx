@@ -176,6 +176,13 @@ describe("WalletBuilderSection", () => {
 			expect(screen.getByTestId("edited").textContent).toBe("false");
 		});
 
+		it("gives the template words the whole row in a narrow card", async () => {
+			renderBuilder(config);
+			expect(await screen.findByRole("radiogroup", { name: "Template" })).toHaveClass(
+				"@max-[24rem]/choices:grid-cols-1",
+			);
+		});
+
 		it("leaves colors and names alone, with the choice and with its Undo", async () => {
 			renderBuilder(config);
 			await screen.findByRole("radio", { name: "Business card" });
@@ -334,6 +341,55 @@ describe("WalletBuilderSection", () => {
 			expect(add).toHaveAccessibleDescription("10 of 10, full");
 			fireEvent.click(add);
 			expect(screen.getAllByLabelText("Latitude")).toHaveLength(10);
+		});
+	});
+
+	describe("a date with a part missing", () => {
+		/** The browser gives "" for it, and only `badInput` tells it from a cleared field. */
+		const leave = (input: HTMLElement, isUnfinished: boolean, value = "") => {
+			Object.defineProperty(input, "validity", {
+				configurable: true,
+				value: { badInput: isUnfinished },
+			});
+			if (value !== (input as HTMLInputElement).value) type(input, value);
+			fireEvent.keyUp(input);
+		};
+		const stored = { wallet_relevant_date: new Date("2027-05-06T10:20").toISOString() };
+
+		it("is an error at the field and never clears the saved date", async () => {
+			renderBuilder(stored);
+			const input = await screen.findByLabelText(/^Date and time/);
+			expect(input).toHaveValue("2027-05-06T10:20");
+			leave(input, true);
+			await save();
+			expect(input).toHaveAttribute("aria-invalid", "true");
+			expect(input).toHaveAccessibleDescription(/Enter the whole date and time, or clear it\.$/);
+			await waitFor(() => expect(document.activeElement).toBe(input));
+			expect(api.updateConfig).not.toHaveBeenCalled();
+
+			fireEvent.click(screen.getByRole("button", { name: "Clear the date" }));
+			Object.defineProperty(input, "validity", { configurable: true, value: { badInput: false } });
+			await save();
+			expect(api.updateConfig.mock.calls[0]?.[0]).toEqual({ relevantDate: "" });
+		});
+
+		it("counts as an edit when nothing was saved, until every part is gone again", async () => {
+			renderBuilder({});
+			const input = await screen.findByLabelText(/^Date and time/);
+			leave(input, true);
+			expect(screen.getByTestId("edited").textContent).toBe("true");
+			leave(input, false);
+			expect(screen.getByTestId("edited").textContent).toBe("false");
+		});
+
+		it("goes from the field with Discard, also when there was no date", async () => {
+			renderBuilder({});
+			const input = (await screen.findByLabelText(/^Date and time/)) as HTMLInputElement;
+			leave(input, true);
+			const set = vi.spyOn(input, "value", "set");
+			fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+			expect(set).toHaveBeenCalledWith("");
+			expect(screen.getByTestId("edited").textContent).toBe("false");
 		});
 	});
 

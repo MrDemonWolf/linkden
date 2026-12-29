@@ -997,7 +997,7 @@ function expectDeleteDialog(dialog: HTMLElement, first: string | null) {
 			"The saved copy of any version that is publishing or being recovered. A publish that was cut off counts as publishing for a day.",
 		],
 	]);
-	expect(notes(dialog)).toEqual(first ? [S, R, N, U] : [N, U]);
+	expect(notes(dialog)).toEqual(first ? [S, R, N] : [N]);
 	expect(dialog.textContent).not.toMatch(/then delete again|stays up|went live/);
 }
 
@@ -1167,9 +1167,9 @@ describe("Reset LinkDen", () => {
 		"You'll be signed out and setup will start again. The daily cleanup deletes unused images once they are at least 24 hours old.";
 
 	it.each<[string, () => void, string[]]>([
-		["static", () => api.status.mockResolvedValue(STATIC), [PAGE, NEXT, N, U]],
-		["unknown", () => api.status.mockRejectedValue(new Error("network")), [PAGE, NEXT, N, U]],
-		["direct", () => api.status.mockResolvedValue(DIRECT), [NEXT, N, U]],
+		["static", () => api.status.mockResolvedValue(STATIC), [PAGE, NEXT, N]],
+		["unknown", () => api.status.mockRejectedValue(new Error("network")), [PAGE, NEXT, N]],
+		["direct", () => api.status.mockResolvedValue(DIRECT), [NEXT, N]],
 	])("lists everything it deletes (%s mode)", async (_mode, prepare, expected) => {
 		prepare();
 		show();
@@ -1227,7 +1227,11 @@ describe.each(["Delete page content…", "Reset LinkDen…"])("%s", (name) => {
 		else api.nightly.mockResolvedValue({ ...NIGHTLY, state });
 		show();
 		await press(name);
-		expect(notes(await screen.findByRole("alertdialog")).slice(-2)).toEqual([N, U]);
+		const dialog = await screen.findByRole("alertdialog");
+		expect(notes(dialog).slice(-1)).toEqual([N]);
+		// The dialog says it under its field, so the text must not say it again.
+		expect(within(dialog).getByLabelText(/^Type \w+ to confirm$/)).toHaveAccessibleDescription(U);
+		expect(dialog.textContent?.split(U)).toHaveLength(2);
 	});
 
 	it("offers a backup, says what it leaves out, and stays open afterwards", async () => {

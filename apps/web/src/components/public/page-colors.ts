@@ -29,7 +29,6 @@ export const palette = {
 	glass: "var(--pt-glass)",
 	/** The inline contact form's card: see-through where every color on it can still be read, else the card. */
 	formCard: "var(--pt-formCard)",
-	heroShadow: "var(--pt-heroShadow)",
 	photoRing: "var(--pt-photoRing)",
 	photoRingOnBanner: "var(--pt-photoRingOnBanner)",
 	initialsRing: "var(--pt-initialsRing)",

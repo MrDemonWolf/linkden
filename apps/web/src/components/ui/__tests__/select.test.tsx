@@ -2,7 +2,28 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Select } from "../select";
 
-afterEach(cleanup);
+const positioner = vi.hoisted(() => ({ props: vi.fn() }));
+
+// The real positioner, with its props noted: jsdom has no layout to measure.
+vi.mock("@base-ui/react/select", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@base-ui/react/select")>();
+	const { Positioner } = actual.Select;
+	return {
+		...actual,
+		Select: {
+			...actual.Select,
+			Positioner: (props: React.ComponentProps<typeof Positioner>) => {
+				positioner.props(props);
+				return <Positioner {...props} />;
+			},
+		},
+	};
+});
+
+afterEach(() => {
+	cleanup();
+	positioner.props.mockClear();
+});
 
 describe("Select field feedback", () => {
 	it("keeps a control's label, helper and validation error attached to the trigger", () => {
@@ -96,19 +117,34 @@ describe("Select field feedback", () => {
 		const large = "@max-[calc(1000rem-16000px)]/select-value:";
 		const value = screen.getByText("Not set (UTC)");
 		expect(value.className.split(" ")).toEqual(
-			expect.arrayContaining([
-				"truncate",
-				`${large}line-clamp-5`,
-				`${large}break-words`,
-				`${large}whitespace-normal`,
-			]),
+			expect.arrayContaining(["truncate", `${large}break-words`, `${large}whitespace-normal`]),
 		);
+		// The whole value shows, however many lines it takes.
+		expect(value.className).not.toContain("line-clamp");
 		expect(value.parentElement?.className).toContain("@container/select-value");
 		// The box grows with the lines, and its padding does not grow with the text.
 		const box = field.className.split(" ");
 		expect(box).toEqual(expect.arrayContaining(["min-h-(--control-height)", "px-[12px]"]));
 		expect(box).not.toContain("h-(--control-height)");
 		expect(box).not.toContain("px-3");
+	});
+
+	it("opens its list beside the field, not over it", async () => {
+		render(
+			<Select
+				value="a"
+				onValueChange={vi.fn()}
+				items={[{ value: "a", label: "Option A" }]}
+				aria-label="Choice"
+			/>,
+		);
+		const field = screen.getByRole("combobox", { name: "Choice" });
+		field.focus();
+		fireEvent.keyDown(field, { key: "ArrowDown" });
+		await screen.findByRole("option", { name: "Option A" });
+		expect(positioner.props).toHaveBeenLastCalledWith(
+			expect.objectContaining({ alignItemWithTrigger: false, align: "start", sideOffset: 4 }),
+		);
 	});
 
 	it("says so when there is nothing to choose, instead of opening an empty box", async () => {

@@ -63,6 +63,14 @@ describe("the typed word", () => {
 		expect(button("Delete content").disabled).toBe(false);
 	});
 
+	it("says beside the field that it can't be undone", () => {
+		render(<Page />);
+		const line = document.getElementById(field().getAttribute("aria-describedby") ?? "");
+		expect(line?.textContent).toBe("You can't undo this.");
+		// Out of the text that scrolls, where a pinned part can cover it.
+		expect(line?.closest("[data-scrolling-text]")).toBeNull();
+	});
+
 	it("has the first focus, and is empty again the next time", async () => {
 		render(<Page />);
 		await waitFor(() => expect(document.activeElement).toBe(field()));
@@ -312,6 +320,31 @@ describe("text that scrolls", () => {
 		const popup = dialog() as HTMLElement;
 		popup.scrollTop = 200;
 		fireEvent.scroll(popup);
+		expect(screen.queryByText("Scroll for more")).toBeNull();
+	});
+
+	it("the scroll cue uses the dialog's own padding", () => {
+		measured(500, 400);
+		render(<Page />);
+		const place = screen.getByText("Scroll for more").parentElement;
+		expect(place?.classList.contains("-bottom-[16px]")).toBe(true);
+		expect(place?.classList.contains("sm:-bottom-6")).toBe(true);
+		// What it repeats. A change there has to come here too.
+		expect(dialog()?.classList.contains("p-[16px]")).toBe(true);
+		expect(dialog()?.classList.contains("sm:p-6")).toBe(true);
+	});
+
+	it("puts the scroll line at the top of the pinned backup offer", () => {
+		measured(500, 140);
+		// A third of the text box is 66px.
+		vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(50);
+		render(<Page onBackup={async () => {}} />);
+		const offer = screen.getByText("Scroll for more").parentElement as HTMLElement;
+		expect(offer.classList.contains("sticky")).toBe(true);
+		expect(within(offer).getByRole("button", { name: "Download a backup first" })).toBeTruthy();
+		const box = screen.getByRole("region");
+		box.scrollTop = 300;
+		fireEvent.scroll(box);
 		expect(screen.queryByText("Scroll for more")).toBeNull();
 	});
 

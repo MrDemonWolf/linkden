@@ -45,6 +45,7 @@ import { getMapUrl } from "@/lib/map-url";
 import { saveOutcomeText, saveResultText, toSavedBlock } from "@/lib/save-result";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/utils/trpc";
+import { DiscardCount } from "../appearance/discard-count";
 import { ColorField } from "../color-field";
 import { ImageUploadField } from "../image-upload-field";
 import { FieldGroup } from "../settings/field-group";
@@ -69,11 +70,14 @@ import {
 	hasBlockEditChanges,
 	isSavedLogin,
 	MAX_CARD_LINKS,
+	moveValues,
 	parseConfig,
 	patchConfig,
+	replacesLinks,
 	switchFormType,
 	TITLE_LAST,
 	tidyBlockValues,
+	withTypedTimes,
 } from "./block-edit-state";
 import { scheduleNotes, scheduleSummary, scheduleZoneText } from "./block-schedule";
 import { type Block, blockTypeLabel, EMBED_URL_PATTERNS } from "./builder-constants";
@@ -177,6 +181,8 @@ let lastPlace: {
 	block: string;
 	field: string | null;
 	groups: OpenGroups;
+	/** For the text of the times: the page has them as dates, which can't hold every text. */
+	values: BlockValues;
 	session: Session;
 	outcome: Outcome;
 } | null = null;
@@ -271,6 +277,8 @@ function BlockEditor({
 	const [failure, setFailure] = useState<Outcome["failure"]>(null);
 	const [newest, setNewest] = useState<Outcome["newest"]>(null);
 	const [dropped, setDropped] = useState<Outcome["dropped"]>(null);
+	/** Ends an upload that still belongs to the edits dropped for the other version. */
+	const [discards, setDiscards] = useState(0);
 	// A footer in the flow is after the last field, so a failure there would go unseen.
 	// Once for each failure, as in StickySaveBar: the footer also leaves and joins the flow with
 	// the on-screen keyboard, and by then the person may be correcting a field.
@@ -289,6 +297,24 @@ function BlockEditor({
 		seenFailure.current = failure;
 		footer.scrollIntoView({ block: "nearest" });
 	}, [failure, isInFlow]);
+
+	// The footer grows while someone types, such as when Discard appears. What has the focus comes
+	// out from under it. A field the person scrolled away stays away.
+	useEffect(() => {
+		const footer = footerRef.current;
+		if (!footer || typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(() => {
+			const active = document.activeElement;
+			if (!active || !boxRef.current?.contains(active) || footer.contains(active)) return;
+			if (getComputedStyle(footer).position === "static") return;
+			const [field, bar] = [active.getBoundingClientRect(), footer.getBoundingClientRect()];
+			if (field.bottom > bar.top && field.top < bar.bottom) {
+				active.scrollIntoView({ block: "nearest" });
+			}
+		});
+		observer.observe(footer);
+		return () => observer.disconnect();
+	}, []);
 
 	const settings = useQuery(trpc.settings.getAll.queryOptions()).data;
 	const effect = useSaveEffect();
@@ -469,9 +495,8 @@ function BlockEditor({
 	/** Moves the editor onto the stored block with what was typed since the request. */
 	const standOn = (stored: Block, sent: Sent) => {
 		const { values } = latest.current;
-		const mine = applyBlockEdits(sent.block, blockColumns(values, sent.block), stored);
-		const next = stored === sent.block ? values : blockValues(mine);
-		return { next, hasNewer: hasBlockEditChanges(stored, mine) };
+		const next = stored === sent.block ? values : moveValues(values, sent.block, stored);
+		return { next, hasNewer: hasBlockEditChanges(stored, blockColumns(next, stored)) };
 	};
 	const answer = (sent: Sent, result?: BlockSaveResult) => {
 		/** In the ref at once: this panel may be taken away before it draws again. */
@@ -514,13 +539,14 @@ function BlockEditor({
 		if (!newest) return;
 		setNewest(null);
 		rebase(newest);
-		save(blockValues(applyBlockEdits(base, columns, newest)), newest);
+		save(moveValues(values, base, newest), newest);
 	};
 	const useOther = () => {
 		if (!newest) return;
 		setNewest(null);
 		clear();
 		setDropped({ base, values });
+		setDiscards((count) => count + 1);
 		rebase(newest);
 		setValues(blockValues(newest));
 	};
@@ -529,8 +555,7 @@ function BlockEditor({
 		// This button goes away with the line it stands in.
 		footerRef.current?.querySelector<HTMLElement>("[aria-keyshortcuts]")?.focus();
 		setDropped(null);
-		const edits = blockColumns(dropped.values, dropped.base);
-		setValues(blockValues(applyBlockEdits(dropped.base, edits, base)));
+		setValues(moveValues(dropped.values, dropped.base, base));
 	};
 
 	// ── Focus ───────────────────────────────────────────────────────────────
@@ -541,8 +566,14 @@ function BlockEditor({
 	useLayoutEffect(() => {
 		if (lastPlace?.block === block.id) {
 			const { field, groups, session, outcome } = lastPlace;
+			const values = withTypedTimes(latest.current.values, lastPlace.values);
 			returnTo.current = field;
 			setOpenGroups(groups);
+			setValues(values);
+			// In the ref at once: React's development checks take this panel away and put it back
+			// before it draws again, and an answer that waited is worked out below.
+			latest.current.groups = groups;
+			latest.current.values = values;
 			latest.current.session = session;
 			latest.current.outcome = outcome;
 			setIsSending(session.isSending);
@@ -555,11 +586,11 @@ function BlockEditor({
 		const fields = fieldsRef.current;
 		const { current } = latest;
 		return () => {
-			const { groups, session, outcome } = current;
+			const { groups, values, session, outcome } = current;
 			if (session.isClosed) return;
 			const active = document.activeElement;
-			const field = active?.id && fields?.contains(active) ? active.id : null;
-			const memory = { block: block.id, field, groups, session, outcome };
+			const field = active?.id && fields?.contains(active) ? active.id : returnTo.current;
+			const memory = { block: block.id, field, groups, values, session, outcome };
 			lastPlace = memory;
 			// Long enough for the other place to mount.
 			setTimeout(() => {
@@ -891,6 +922,8 @@ function BlockEditor({
 					if (!isPreview) fieldsScroll.current = event.currentTarget.scrollTop;
 				}}
 				onFocus={({ target, currentTarget }) => {
+					// The focus went on: from here the field it is in counts.
+					if (target.id !== returnTo.current) returnTo.current = null;
 					// Browsers scroll a focused text area only as far as its cursor, which can leave
 					// the rest behind the footer. `:focus-visible` skips presses on buttons.
 					if (currentTarget.contains(target) && target.matches(":focus-visible")) {
@@ -899,17 +932,17 @@ function BlockEditor({
 				}}
 				className={
 					isInSheet
-						? "relative flex min-h-24 flex-1 flex-col overflow-y-auto overscroll-contain"
+						? "relative flex min-h-24 flex-1 flex-col overflow-y-auto overscroll-contain **:scroll-mt-[8px] **:scroll-mb-[calc(var(--save-bar-height,64px)+8px+var(--toast-room,0rem))]"
 						: "w-full max-w-[594px] min-w-0 space-y-4"
 				}
 			>
 				{isInSheet ? (
 					<>
-						{fields}
+						<DiscardCount value={discards}>{fields}</DiscardCount>
 						{frame.preview && (
 							<div
 								hidden={!isPreview}
-								className={cn(isPreview && "flex min-h-0 flex-1 flex-col px-4 pt-3 pb-4", fade)}
+								className={cn(isPreview && "flex shrink-0 grow flex-col px-4 pt-3 pb-4", fade)}
 							>
 								{frame.preview}
 							</div>
@@ -932,7 +965,7 @@ function BlockEditor({
 							{name && <p className="-mt-2 truncate text-helper text-muted-foreground">{name}</p>}
 						</div>
 						<div className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
-							{fields}
+							<DiscardCount value={discards}>{fields}</DiscardCount>
 						</div>
 					</>
 				)}
@@ -970,6 +1003,7 @@ function BlockEditor({
 			<BlockConflictDialog
 				open={newest !== null}
 				fields={newest ? conflictFields(base, columns, newest) : undefined}
+				replacesLinks={newest ? replacesLinks(base, columns, newest) : undefined}
 				onKeepEditing={() => setNewest(null)}
 				onUseOther={useOther}
 				onSaveMine={saveMine}
@@ -1069,7 +1103,7 @@ function TextField({
 			id={id}
 			label={label}
 			optional={optional}
-			hint={type === "url" && !error && isSavedLogin(value, form.saved) ? SAVED_LOGIN : hint}
+			hint={type === "url" && !error && isSavedLogin(id, value, form.saved) ? SAVED_LOGIN : hint}
 			error={error}
 			counter={max === undefined ? undefined : { value, max }}
 			onBlur={() => form.leave(id, label)}
@@ -1231,7 +1265,9 @@ function LinkFields({ form }: { form: Form }) {
 					purpose={variant === "thumbnail" ? "block_thumbnail" : "block_image"}
 					aspectRatio={variant === "thumbnail" ? "logo" : "banner"}
 					error={form.errors["edit-thumbnail"]}
-					onBlur={() => form.leave("edit-thumbnail", "Picture")}
+					onBlur={() =>
+						form.leave("edit-thumbnail", variant === "thumbnail" ? "Thumbnail" : "Featured image")
+					}
 					onUploadComplete={(url) => form.setConfig({ thumbnail: url || undefined })}
 				/>
 			)}

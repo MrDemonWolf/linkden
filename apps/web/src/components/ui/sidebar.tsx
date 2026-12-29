@@ -539,8 +539,8 @@ function SidebarMenuBadge({ className, ...props }: React.ComponentProps<"div">) 
 			data-sidebar="menu-badge"
 			className={cn(
 				"pointer-events-none absolute top-1/2 right-2 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center rounded-full bg-sidebar-primary px-1.5 text-caption whitespace-nowrap text-sidebar-primary-foreground tabular-nums select-none",
-				// On the rail it sits on the icon's shoulder.
-				"group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-auto group-data-[collapsible=icon]:w-max group-data-[collapsible=icon]:px-1 group-data-[collapsible=icon]:left-9 group-data-[collapsible=icon]:translate-y-0",
+				// On the rail it starts beside the icon, clear of its outline.
+				"group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-auto group-data-[collapsible=icon]:h-4 group-data-[collapsible=icon]:w-max group-data-[collapsible=icon]:min-w-4 group-data-[collapsible=icon]:px-1 group-data-[collapsible=icon]:left-10 group-data-[collapsible=icon]:translate-y-0",
 				className,
 			)}
 			{...props}

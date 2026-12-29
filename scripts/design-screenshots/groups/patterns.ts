@@ -71,6 +71,24 @@ async function overrideTrpc(page: Page, overrides: Record<string, Override>): Pr
 	});
 }
 
+// Direct mode has no status button. Show the unconfigured static state in this browser only.
+export async function withPublishingStatus(page: Page): Promise<void> {
+	await overrideTrpc(page, {
+		"publication.status": (data) =>
+			data && typeof data === "object" && "mode" in data && data.mode === "direct"
+				? {
+						...data,
+						mode: "static",
+						available: false,
+						unavailableReason: "Publishing isn't set up on this server. See the hosting guide.",
+					}
+				: data,
+	});
+}
+
+export const publishingDialog = (page: Page): Locator =>
+	page.getByRole("dialog").filter({ has: page.getByRole("button", { name: /^Publish(ing…)?$/ }) });
+
 /**
  * Fail one tRPC query in the browser with an INTERNAL_SERVER_ERROR item (other
  * queries in the same batch keep their real data), to show an error state.
@@ -183,7 +201,7 @@ async function shotUnion(
 /** Wait until the preview viewport finished loading the public page. */
 async function previewReady(page: Page): Promise<void> {
 	await page
-		.getByRole("img", { name: "Live preview of your page" })
+		.getByRole("img", { name: "Page preview" })
 		.first()
 		.waitFor({ state: "visible", timeout: 30_000 });
 	await page.waitForTimeout(400);
@@ -199,7 +217,7 @@ async function shell(ctx: CaptureContext): Promise<void> {
 		await parkPointer(page);
 		await ctx.shot(page, {
 			name: `admin-shell-${scheme}`,
-			description: `Profile page destination (/admin/links) at 1440px: sidebar, top bar, PageHeader, SubTabs, block list and preview rail (${scheme})`,
+			description: `Page destination (/admin/links) at 1440px: sidebar, top bar, PageHeader, SubTabs, block list and preview rail (${scheme})`,
 		});
 	}
 
@@ -208,7 +226,7 @@ async function shell(ctx: CaptureContext): Promise<void> {
 		const page = await open(ctx, { device: "desktop", scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/design");
 		await previewReady(page);
-		await page.getByRole("button", { name: "Toggle Sidebar" }).first().click();
+		await page.getByRole("button", { name: "Collapse sidebar" }).first().click();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 400 });
 		await ctx.shot(page, {
@@ -226,14 +244,14 @@ async function shell(ctx: CaptureContext): Promise<void> {
 			signedIn: true,
 			viewport: { width: 1100, height: 800 },
 		});
-		// Design → SEO: the breadcrumb maps the "seo" path segment to "SEO" (subTabLabel).
+		// Design → Sharing: the breadcrumb maps the "seo" path segment to "Sharing".
 		await ctx.goto(page, "/admin/design/seo");
-		await previewReady(page);
+		await page.getByRole("radio", { name: "Sharing" }).waitFor();
 		await parkPointer(page);
 		await ctx.shot(page.locator("header.sticky").first(), {
 			name: "top-bar-light",
 			description:
-				"64px top bar on Design → SEO: sidebar trigger, breadcrumb Design › SEO, StatePill, share, View live",
+				"64px top bar on Design → Sharing: sidebar trigger, breadcrumb Design › Sharing, StatePill, Share your page, View page",
 			padding: 0,
 		});
 		await ctx.goto(page, "/admin/design/branding");
@@ -251,24 +269,24 @@ async function shell(ctx: CaptureContext): Promise<void> {
 		);
 	}
 
-	// Phone: top bar + bottom tab bar, and the More menu.
+	// Phone: top bar + bottom tab bar, and the account menu.
 	for (const scheme of SCHEMES) {
 		const page = await open(ctx, { device: "phone", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/links");
 		await ctx.prepare(page, { settleMs: 300 });
 		await ctx.shot(page, {
 			name: `admin-shell-mobile-${scheme}`,
-			description: `Profile page on a 390px phone: compact top bar, page content and the 56px bottom tab bar (${scheme})`,
+			description: `Page on a 390px phone: compact top bar, page content and the 56px bottom tab bar (${scheme})`,
 		});
 	}
 	for (const scheme of SCHEMES) {
 		const page = await open(ctx, { device: "phone", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/links");
-		await page.getByRole("button", { name: "More navigation" }).click();
+		await page.getByRole("button", { name: "account menu" }).click();
 		await ctx.prepare(page, { keepFocus: true, settleMs: 300 });
 		await ctx.shot(page, {
 			name: `bottom-nav-more-mobile-${scheme}`,
-			description: `Bottom tab bar with the More menu open (Design, Settings) (${scheme})`,
+			description: `Bottom tab bar with the account menu open (${scheme})`,
 		});
 	}
 }
@@ -285,7 +303,7 @@ async function preview(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			`preview-rail-${scheme}`,
-			`Expanded preview rail: header row, mode toggle, copy/open actions, status line and the 390px viewport (${scheme})`,
+			`Expanded preview rail: header row, mode toggle, status line and the 390px viewport (${scheme})`,
 		);
 	}
 
@@ -303,19 +321,18 @@ async function preview(ctx: CaptureContext): Promise<void> {
 		});
 	}
 
-	// SEO: the rail's alternate view (Social card).
+	// SEO: the rail's alternate view (Sharing).
 	for (const scheme of SCHEMES) {
 		const page = await open(ctx, { device: "element", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/design/seo");
-		await previewReady(page);
-		await page.getByRole("button", { name: "Social card" }).click();
+		await page.getByRole("radio", { name: "Sharing" }).waitFor();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 1500 });
 		await shotRail(
 			ctx,
 			page,
 			`preview-rail-social-card-${scheme}`,
-			`SEO registers an altView: the rail header toggles between Page and Social card (${scheme})`,
+			`Sharing preview: the rail header toggles between Page and Sharing (${scheme})`,
 		);
 	}
 
@@ -323,12 +340,12 @@ async function preview(ctx: CaptureContext): Promise<void> {
 	for (const scheme of SCHEMES) {
 		const page = await open(ctx, { device: "phone", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/links");
-		await page.getByRole("button", { name: "Open live preview" }).click();
+		await page.getByRole("button", { name: "Show preview" }).click();
 		await previewReady(page);
 		await ctx.prepare(page, { settleMs: 500 });
 		await ctx.shot(page, {
 			name: `mobile-preview-sheet-${scheme}`,
-			description: `MobilePreviewSheet below 1024px: Preview title, Share and Close above the fitted page (${scheme})`,
+			description: `MobilePreviewSheet below 1024px: Preview title, preview color mode and Close above the fitted page (${scheme})`,
 		});
 	}
 }
@@ -336,7 +353,7 @@ async function preview(ctx: CaptureContext): Promise<void> {
 // ─── Unsaved edit → save bar → discard ───────────────────────────────────────
 
 async function chooseLayout(page: Page, label: "Stacked" | "Side by side"): Promise<void> {
-	await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+	await page.getByRole("radio", { name: new RegExp(`^${label}`) }).click();
 }
 
 async function save(ctx: CaptureContext): Promise<void> {
@@ -344,31 +361,33 @@ async function save(ctx: CaptureContext): Promise<void> {
 	const preset = "Forest";
 	for (const scheme of SCHEMES) {
 		const page = await open(ctx, { device: "desktop", scheme, signedIn: true });
+		await withPublishingStatus(page);
 		await ctx.goto(page, "/admin/design");
 		await previewReady(page);
-		await page.getByRole("button", { name: preset, exact: true }).click();
+		await page.getByRole("radio", { name: preset, exact: true }).click();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 800 });
 		await ctx.shot(page, {
 			name: `unsaved-save-bar-${scheme}`,
-			description: `Design → Theme after picking ${preset} without saving: Unsaved pill, recolored preview, sticky save bar (${scheme})`,
+			description: `Design → Theme after picking ${preset} without saving: Unsaved changes pill, recolored preview, sticky save bar (${scheme})`,
 		});
 	}
 	{
 		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
+		await withPublishingStatus(page);
 		await ctx.goto(page, "/admin/design");
 		await previewReady(page);
-		const pill = page.getByRole("button", { name: /^Publishing:/ });
-		await page.getByRole("button", { name: preset, exact: true }).click();
+		const pill = page.getByRole("button", { name: /^Publish(ing)?:/ });
+		await page.getByRole("radio", { name: preset, exact: true }).click();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 500 });
-		await ctx.shot(page.getByText("You have unsaved changes").locator(".."), {
+		await ctx.shot(page.locator("[data-save-surface]"), {
 			name: "save-bar-light",
 			description: "StickySaveBar: message, Discard and Save changes",
 		});
 		await ctx.shot(pill, {
 			name: "state-pill-unsaved-light",
-			description: "StatePill reading Unsaved while any form is dirty",
+			description: "StatePill reading Unsaved changes while any form is dirty",
 			padding: 12,
 		});
 		// Discard returns the form to its saved baseline; the bar disappears.
@@ -382,11 +401,10 @@ async function save(ctx: CaptureContext): Promise<void> {
 		});
 		await pill.click();
 		await ctx.prepare(page, { keepFocus: true, settleMs: 600 });
-		const popover = page.getByRole("dialog").filter({ hasText: "Publish changes" });
+		const popover = publishingDialog(page);
 		await ctx.shot(popover, {
 			name: "state-pill-popover-light",
-			description:
-				"Publish changes popover opened from the StatePill, explaining that static publishing is not set up",
+			description: "Publishing status and explanation with Check status and Publish",
 		});
 	}
 
@@ -413,7 +431,7 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		await ctx.goto(page, "/admin/links");
 		await previewReady(page);
 		await page.getByRole("button", { name: `Edit ${block}` }).click();
-		await page.getByRole("heading", { name: "Edit Link" }).waitFor();
+		await page.getByRole("heading", { name: "Edit link" }).waitFor();
 		await page.locator("#edit-title").fill("Book a 30-minute design review");
 		await parkPointer(page);
 		// The panel focuses Title on its own shortly after it opens; blurring here
@@ -422,7 +440,7 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		await page.locator("#edit-title").focus();
 		await ctx.shot(page, {
 			name: `block-editor-xl-${scheme}`,
-			description: `Block editor at 1440px: the panel tops the rail with its Save Changes footer pinned, with an unsaved title; the preview follows below the fold (${scheme})`,
+			description: `Block editor at 1440px: the panel tops the rail with its Save changes footer pinned, with an unsaved title; the preview follows below the fold (${scheme})`,
 		});
 	}
 
@@ -432,14 +450,12 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		await ctx.goto(page, "/admin/links");
 		await previewReady(page);
 		await page.getByRole("button", { name: `Edit ${block}` }).click();
-		await page.getByRole("heading", { name: "Edit Link" }).waitFor();
+		await page.getByRole("heading", { name: "Edit link" }).waitFor();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 400 });
 		// Scroll after `prepare`, so nothing it waits on can move the rail back.
 		const scrolled = await rail(page).evaluate(async (aside) => {
-			const save = [...aside.querySelectorAll("button")].find(
-				(b) => b.textContent?.trim() === "Save Changes",
-			);
+			const save = aside.querySelector("[data-save-surface]");
 			if (!save) return -1;
 			const offset = save.getBoundingClientRect().bottom - aside.getBoundingClientRect().top;
 			aside.scrollTop += offset - 240;
@@ -453,7 +469,7 @@ async function editor(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			"block-editor-xl-seam-light",
-			"Preview rail scrolled to the seam: the editor fields in view and the Save Changes footer above the page preview",
+			"Preview rail scrolled to the seam: the editor fields in view and the editor footer above the page preview",
 		);
 	}
 
@@ -467,7 +483,7 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		});
 		await ctx.goto(page, "/admin/links");
 		await page.getByRole("button", { name: `Edit ${block}` }).click();
-		await page.getByRole("heading", { name: "Edit Link" }).waitFor();
+		await page.getByRole("heading", { name: "Edit link" }).waitFor();
 		await parkPointer(page);
 		await ctx.prepare(page, { keepFocus: true, settleMs: 500 });
 		await page.locator("#edit-title").focus();
@@ -483,16 +499,16 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		const page = await open(ctx, { device: "phone", scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/links");
 		await page.getByRole("button", { name: `Edit ${block}` }).click();
-		await page.getByRole("heading", { name: "Edit Link" }).waitFor();
+		await page.getByRole("heading", { name: "Edit link" }).waitFor();
 		await ctx.prepare(page, { settleMs: 600 });
 		await ctx.shot(page, {
 			name: "block-editor-mobile-light",
 			description:
-				"Block editor below 1024px: a 90dvh bottom sheet over the block list, Show preview at the top and Save Changes pinned at the bottom",
+				"Block editor below 1024px: a 90dvh bottom sheet over the block list, Preview at the top and Save changes pinned at the bottom",
 		});
 	}
 
-	// Block list filters: Drafts is a client-side view; Apply stays separate.
+	// Block list filters: Drafts is a client-side view; adding drafts stays separate.
 	{
 		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/links");
@@ -507,7 +523,7 @@ async function editor(ctx: CaptureContext): Promise<void> {
 				page.getByRole("list", { name: "Page blocks" }),
 			],
 			"block-filters-drafts-light",
-			"Drafts filter with the outline Apply 1 new action and the Add block button at the right end of its row, above one draft row with its dot",
+			"Drafts filter with Add 1 draft to page and one draft row",
 		);
 		await page.getByRole("button", { name: /^Hidden/ }).click();
 		await parkPointer(page);
@@ -529,22 +545,22 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/links");
 		await page.getByRole("button", { name: "Add block" }).click();
-		const cancel = page.getByRole("button", { name: "Cancel" });
+		const grid = page.getByRole("group", { name: "Add a block" });
 		// Bring the control to just under the sticky top bar, so the grid fits below it.
 		const barBottom = await topBarBottom(page);
-		await cancel.evaluate(
+		await grid.evaluate(
 			(button, top) => window.scrollBy(0, button.getBoundingClientRect().top - top),
 			barBottom + 24,
 		);
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
-		const grid = cancel.locator("xpath=following-sibling::div[1]");
+
 		await shotUnion(
 			ctx,
 			page,
-			[cancel, grid],
+			[grid],
 			"add-block-picker-light",
-			"Add block opened: the button at the right end of the filter row turns into an outline Cancel, with the block type grid below the row",
+			"Add block opened: Add a block picker with Close and the block types",
 		);
 	}
 }
@@ -559,7 +575,7 @@ async function settings(ctx: CaptureContext): Promise<void> {
 		await ctx.prepare(page, { settleMs: 400 });
 		await ctx.shot(page, {
 			name: `settings-form-${scheme}`,
-			description: `Settings → Email at 1440px: 176px section nav, form cards, no preview rail (${scheme})`,
+			description: `Settings → Email at 1440px: section tabs, form cards, no preview rail (${scheme})`,
 		});
 	}
 	{
@@ -568,26 +584,25 @@ async function settings(ctx: CaptureContext): Promise<void> {
 		await ctx.prepare(page, { settleMs: 400 });
 		await ctx.shot(page, {
 			name: "settings-form-mobile-light",
-			description: "Settings → Email on a phone: SubTabs strip instead of the side nav",
+			description: "Settings → Email on a phone: section tabs above the form",
 		});
 	}
 	// Invalid edit: email delivery without an API key or sender. Save disables.
 	{
 		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/settings/email");
-		await page.locator("#s-contact-delivery").click();
-		await page.getByRole("option", { name: "Email only" }).click();
+		await page.getByRole("radio", { name: "Email only" }).click();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 400 });
 		const card = page.locator('[data-slot="card"]').filter({
-			has: page.getByRole("heading", { name: "Contact-form delivery" }),
+			has: page.getByRole("heading", { name: "New messages" }),
 		});
 		await shotUnion(
 			ctx,
 			page,
-			[card, page.getByText("Fix the highlighted fields to save").locator("..")],
+			[card, page.locator("[data-save-surface]")],
 			"settings-invalid-light",
-			"Settings → Email with Email only and no key: field error, save bar message and disabled Save",
+			"Settings → Email with Email only and no key: field error and save bar message",
 		);
 	}
 }
@@ -601,7 +616,11 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 	for (const scheme of SCHEMES) {
 		const page = await open(ctx, { device: "desktop", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/inbox");
-		await page.getByRole("list", { name: "Messages" }).getByText(READ_MESSAGE).first().click();
+		await page
+			.getByRole("region", { name: "Message list" })
+			.getByText(READ_MESSAGE)
+			.first()
+			.click();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 500 });
 		await ctx.shot(page, {
@@ -613,7 +632,7 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 		const page = await open(ctx, { device: "desktop", scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/inbox");
 		await page.getByRole("button", { name: "Select messages" }).click();
-		const boxes = page.getByRole("list", { name: "Messages" }).getByRole("checkbox");
+		const boxes = page.getByRole("region", { name: "Message list" }).getByRole("checkbox");
 		await boxes.nth(2).check();
 		await boxes.nth(3).check();
 		await parkPointer(page);
@@ -621,7 +640,7 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 		await ctx.shot(page, {
 			name: "inbox-select-mode-light",
 			description:
-				"Inbox select mode: bulk bar with a Select all checkbox, count, Mark Read, Delete and Done",
+				"Inbox select mode: bulk bar with a Select all shown checkbox, count, Mark as read, Delete and Done",
 		});
 	}
 	{
@@ -632,11 +651,15 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 			name: "inbox-mobile-light",
 			description: "Inbox list on a phone",
 		});
-		await page.getByRole("list", { name: "Messages" }).getByText(READ_MESSAGE).first().click();
+		await page
+			.getByRole("region", { name: "Message list" })
+			.getByText(READ_MESSAGE)
+			.first()
+			.click();
 		await ctx.prepare(page, { settleMs: 600 });
 		await ctx.shot(page, {
 			name: "inbox-detail-mobile-light",
-			description: "Inbox message in a bottom sheet below 768px",
+			description: "Inbox message with Back to Inbox on a phone",
 		});
 	}
 }
@@ -652,12 +675,12 @@ async function empty(ctx: CaptureContext): Promise<void> {
 			"blocks.hasDraft": () => ({ hasDraft: false }),
 		});
 		await ctx.goto(page, "/admin/links");
-		await page.getByText("No blocks yet", { exact: true }).waitFor();
+		await page.getByText("Add your first link", { exact: true }).waitFor();
 		await previewReady(page);
 		await parkPointer(page);
 		await ctx.shot(page, {
 			name: `links-empty-${scheme}`,
-			description: `Profile page → Blocks with no blocks: EmptyState card and the preview's Sample badge and sample blocks (${scheme})`,
+			description: `Page → Blocks with no blocks: Add your first link picker and Example links in the preview (${scheme})`,
 		});
 	}
 
@@ -669,23 +692,23 @@ async function empty(ctx: CaptureContext): Promise<void> {
 				Array.isArray(data) ? data.map((b) => ({ ...(b as object), isEnabled: false })) : data,
 		});
 		await ctx.goto(page, "/admin/links");
-		await page.getByText("No visible blocks", { exact: true }).waitFor();
+		await page.getByText("All your blocks are hidden.").waitFor();
 		await previewReady(page);
 		await parkPointer(page);
 		await shotRail(
 			ctx,
 			page,
 			"preview-no-visible-blocks-light",
-			"Every saved block hidden: No visible blocks and the public page's Nothing here yet panel",
+			"Every saved block hidden: the preview says All your blocks are hidden.",
 		);
 	}
 
-	// A failed first load: QueryError with Retry instead of a permanent skeleton.
+	// A failed first load: Load error with Try again instead of a permanent skeleton.
 	{
 		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
 		await failTrpc(page, "settings.getAll");
 		await ctx.goto(page, "/admin/settings/email");
-		const alert = page.getByRole("alert").filter({ hasText: "Couldn't load settings" });
+		const alert = page.getByRole("alert").filter({ hasText: "Couldn't load your email settings" });
 		await alert.waitFor({ timeout: 45_000 });
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
@@ -698,7 +721,7 @@ async function empty(ctx: CaptureContext): Promise<void> {
 				alert,
 			],
 			"settings-query-error-light",
-			"Settings → Email when settings.getAll fails: QueryError with Retry in place of the form",
+			"Settings → Email when settings.getAll fails: Load error with Try again in place of the form",
 		);
 	}
 
@@ -784,9 +807,9 @@ async function mockSignUp(page: Page): Promise<void> {
 
 /** The heading each wizard step opens on. */
 const WIZARD_HEADINGS = {
-	2: "Set up your profile",
-	3: "Choose a theme",
-	4: /^Your editor is ready/,
+	2: "What should your page say?",
+	3: "Pick a look",
+	4: /^Your page is (ready|saved)/,
 } as const;
 
 /**
@@ -816,20 +839,20 @@ async function openWizard(
 		);
 	}
 	await ctx.goto(page, "/admin/setup");
-	await page.getByRole("heading", { name: "Create your admin account" }).waitFor({
+	await page.getByRole("heading", { name: "Create your account" }).waitFor({
 		timeout: 30_000,
 	});
 	if (step > 1) {
-		await page.getByLabel("Full Name").fill("Rowan Ellis");
-		await page.getByLabel("Email Address").fill("rowan@example.com");
+		await page.getByLabel("Name").fill("Rowan Ellis");
+		await page.getByLabel("Email").fill("rowan@example.com");
 		await page.locator("#setup-password").fill("not-a-real-password");
-		await page.locator("#setup-confirm-password").fill("not-a-real-password");
-		await page.getByRole("button", { name: "Continue" }).click();
+
+		await page.getByRole("button", { name: "Create account" }).click();
 		await page.getByRole("heading", { name: WIZARD_HEADINGS[2] }).waitFor();
 	}
 	for (const next of [3, 4] as const) {
 		if (step < next) break;
-		await page.getByRole("button", { name: "Skip" }).click();
+		await page.getByRole("button", { name: "Skip for now" }).click();
 		await page.getByRole("heading", { name: WIZARD_HEADINGS[next] }).waitFor();
 	}
 	await parkPointer(page);
@@ -848,7 +871,7 @@ async function setup(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			`setup-account-${scheme}`,
-			`Setup step 1: step indicator and the Create your admin account card (${scheme})`,
+			`Setup step 1: step indicator and the Create your account card (${scheme})`,
 		);
 	}
 	{
@@ -857,7 +880,7 @@ async function setup(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			"setup-profile-light",
-			"Setup step 2: Set up your profile, with Skip and no Back",
+			"Setup step 2: What should your page say?, with Skip for now and no Back",
 		);
 	}
 	{
@@ -866,7 +889,7 @@ async function setup(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			"setup-theme-light",
-			"Setup step 3: Choose a theme, with Back, Skip and Finish Setup",
+			"Setup step 3: Pick a look, with Back, Skip for now and Finish setup",
 		);
 	}
 	{
@@ -935,7 +958,7 @@ async function login(ctx: CaptureContext): Promise<void> {
 		await ctx.prepare(page, { settleMs: 300 });
 		await ctx.shot(page.locator("main .rounded-xl").first(), {
 			name: `login-forgot-${scheme}`,
-			description: `Forgot password without email configured: Reset from the server card (${scheme})`,
+			description: `Forgot password without email configured: Email isn't set up card (${scheme})`,
 		});
 	}
 	// Two-factor step: the sign-in POST is answered locally with twoFactorRedirect.
@@ -946,13 +969,13 @@ async function login(ctx: CaptureContext): Promise<void> {
 		await page.getByLabel("Email").fill("rowan@example.com");
 		await page.locator("#password").fill("not-a-real-password");
 		await page.getByRole("button", { name: "Sign in", exact: true }).click();
-		await page.getByRole("heading", { name: "Two-factor check" }).waitFor();
+		await page.getByRole("heading", { name: "Enter your code" }).waitFor();
 		// The click left the pointer over "Use a backup code instead", which underlines it.
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
 		await ctx.shot(page.locator("main .rounded-xl").first(), {
 			name: `login-two-factor-${scheme}`,
-			description: `Two-factor check after a password sign-in: code field, 30-day trust, backup-code switch (${scheme})`,
+			description: `Enter your code after a password sign-in: code field, 30-day trust, backup-code switch (${scheme})`,
 		});
 	}
 }
@@ -985,12 +1008,14 @@ async function wallet(ctx: CaptureContext): Promise<void> {
 	for (const scheme of SCHEMES) {
 		const page = await open(ctx, { device: "desktop", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/settings/wallet");
-		await rail(page).getByText("Scan to view profile").waitFor({ timeout: 30_000 });
+		await rail(page)
+			.getByRole("group", { name: "Wallet pass preview" })
+			.waitFor({ timeout: 30_000 });
 		await ctx.prepare(page, { settleMs: 800 });
 		await parkPointer(page);
 		await ctx.shot(page, {
 			name: `wallet-settings-${scheme}`,
-			description: `Settings → Wallet: pass editor beside the 425px wide preview rail (${scheme})`,
+			description: `Settings → Wallet pass: pass editor beside the 425px wide preview rail (${scheme})`,
 		});
 	}
 	{
@@ -1007,12 +1032,12 @@ async function wallet(ctx: CaptureContext): Promise<void> {
 			padding: 12,
 		});
 		// Focus inside a field section outlines the matching zone on the card.
-		await page.getByRole("group", { name: "Secondary fields" }).locator("input").first().focus();
+		await page.getByRole("group", { name: "Second row fields" }).locator("input").first().focus();
 		await ctx.prepare(page, { keepFocus: true, settleMs: 300 });
 		await ctx.shot(card, {
 			name: "wallet-zone-highlight",
 			description:
-				"Focus in the Secondary fields editor outlines the secondary row on the pass card, inside the card edges",
+				"Focus in the Second row fields editor outlines the secondary row on the pass card, inside the card edges",
 			padding: 12,
 		});
 	}

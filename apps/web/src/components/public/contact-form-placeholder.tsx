@@ -80,7 +80,7 @@ export function ContactFormPlaceholder(props: ContactFormProps) {
 					{LINE}
 				</div>
 				<div
-					className="absolute inset-0 rounded-xl border @max-[11rem]/field:hidden"
+					className="absolute inset-0 rounded-md border @max-[11rem]/field:hidden"
 					style={{ borderColor: palette.fieldEdge }}
 				/>
 			</Box>

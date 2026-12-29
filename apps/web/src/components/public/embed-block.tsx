@@ -92,7 +92,7 @@ export function EmbedBlock({
 			sandbox="allow-scripts allow-same-origin"
 		/>
 	);
-	const box = `min-w-0 overflow-hidden rounded-lg ${ratioClass}`;
+	const box = `min-w-0 overflow-hidden rounded-2xl ${ratioClass}`;
 
 	return (
 		<div

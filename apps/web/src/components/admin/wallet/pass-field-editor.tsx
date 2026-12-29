@@ -293,11 +293,12 @@ function FieldRow({
 				aria-label={name}
 				className="flex items-start gap-2 @max-[15rem]/wallet-fields:flex-wrap"
 			>
-				{/* Both buttons stand beside the fields, below the 20px label and its 6px gap. Under 15rem,
-				    such as with text at 200% on a phone, they stand above them, and the fields get the row. */}
+				{/* Both buttons stand beside the fields, below the 20px label and its 8px gap. Under 15rem,
+				    such as with text at 200% on a phone, the fields get the row, with the handle above them
+				    and the menu below: Tab goes in the order of the page, so no `order` here. */}
 				<button
 					type="button"
-					className="mt-6.5 -ms-2 @max-[15rem]/wallet-fields:mt-0 flex size-(--control-height) shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground state-layer focus-ring active:cursor-grabbing"
+					className="mt-7 -ms-2 @max-[15rem]/wallet-fields:mt-0 flex size-(--control-height) shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground state-layer focus-ring active:cursor-grabbing"
 					{...attributes}
 					{...listeners}
 					aria-label={`Reorder ${name}`}
@@ -305,7 +306,7 @@ function FieldRow({
 					<GripVertical className="size-4" aria-hidden="true" />
 				</button>
 
-				<div className="grid min-w-0 flex-1 gap-3 @max-[15rem]/wallet-fields:order-last @max-[15rem]/wallet-fields:basis-full @min-[27.5rem]/wallet-fields:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+				<div className="grid min-w-0 flex-1 gap-3 @max-[15rem]/wallet-fields:basis-full @min-[27.5rem]/wallet-fields:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
 					<FormField
 						id={`${id}-label`}
 						label="Label"
@@ -352,7 +353,7 @@ function FieldRow({
 								variant="ghost"
 								size="icon"
 								data-part="menu"
-								className="mt-6.5 -me-2 @max-[15rem]/wallet-fields:ms-auto @max-[15rem]/wallet-fields:mt-0"
+								className="mt-7 -me-2 @max-[15rem]/wallet-fields:ms-auto @max-[15rem]/wallet-fields:mt-0"
 								aria-label={`More actions for ${name}`}
 							/>
 						}

@@ -148,6 +148,25 @@ it("a switch row can stack, so large text on a phone keeps room for the label", 
 	);
 });
 
+it("keeps label, control and hint 8px apart, and setting rows 16px from their line", () => {
+	render(
+		<SettingList>
+			{(["stack", "row"] as const).map((layout) => (
+				<FormField key={layout} id={layout} label="Name" error="Enter a name." layout={layout}>
+					{(control) => <Input {...control} />}
+				</FormField>
+			))}
+		</SettingList>,
+	);
+	const [stack, row] = document.querySelectorAll('[data-slot="form-field"]');
+	const error = document.querySelector('[data-slot="field-error"]');
+	for (const box of [stack, row?.firstElementChild, row?.querySelector("input")?.parentElement]) {
+		expect(box?.className.split(/\s+/)).toContain("gap-2");
+	}
+	expect(error?.className.split(/\s+/)).toContain("gap-2");
+	expect(document.querySelector('[data-slot="setting-list"]')?.classList).toContain("*:py-4");
+});
+
 describe("Textarea focus", () => {
 	function setup() {
 		const onFocus = vi.fn();

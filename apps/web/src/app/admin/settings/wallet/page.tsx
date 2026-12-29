@@ -296,6 +296,16 @@ export default function WalletSettingsPage() {
 	const email = preview?.profile?.email;
 	const atEmail = email ? `, ${email}` : "";
 	const isRowEmpty = (of: WalletForm | null) => !!of && readRows(of, "secondary").length === 0;
+	let emailNote: string | null = null;
+	if (showsEmail && isRowEmpty(design.saved) && !design.isUnsure) {
+		emailNote = `This pass has the email you sign in with${atEmail}. To keep it off, add a field to the second row.`;
+	} else if (
+		showsEmail &&
+		design.isUnsure &&
+		(isRowEmpty(design.saved) || isRowEmpty(design.unsureForm))
+	) {
+		emailNote = `The file may have the email you sign in with${atEmail}.`;
+	}
 
 	const bar = {
 		isDirty: design.isDirty || keys.isDirty,
@@ -342,12 +352,14 @@ export default function WalletSettingsPage() {
 				setup={setup}
 				isSettingUp={keysFirst}
 				readyCount={keys.status.isError ? null : keys.readyCount}
-				hasUnsaved={design.isDirty || keys.isDirty}
-				emailNote={
-					showsEmail && isRowEmpty(design.saved)
-						? `This pass has the email you sign in with${atEmail}. To keep it off, add a field to the second row.`
-						: null
+				note={
+					design.isUnsure
+						? "Couldn't check whether your last changes were saved. Look at the file before you send it to anyone."
+						: design.isDirty || keys.isDirty
+							? "You have unsaved changes. The file has your last saved design, not what the preview shows."
+							: null
 				}
+				emailNote={emailNote}
 			/>
 			<DesignForm root={root} bar={bar}>
 				{/* In the page itself, not with CSS, so that Tab and screen readers have the same order. */}
@@ -357,13 +369,16 @@ export default function WalletSettingsPage() {
 	);
 }
 
+const DOWNLOADS_TOAST = "wallet-downloads";
+const DOWNLOADS_UNKNOWN = "Couldn't check whether downloads are on.";
+
 /** Outside the form: its switch takes effect right away and never counts as an unsaved change. */
 function DownloadsCard({
 	isOn,
 	setup,
 	isSettingUp,
 	readyCount,
-	hasUnsaved,
+	note,
 	emailNote,
 }: {
 	isOn: boolean;
@@ -372,8 +387,9 @@ function DownloadsCard({
 	isSettingUp: boolean;
 	/** How many of the five signing items are ready; null while that is not known. */
 	readyCount: number | null;
-	hasUnsaved: boolean;
-	/** Says that the saved pass has the sign-in email, while it has. */
+	/** Why the file may differ from what is on screen. */
+	note: string | null;
+	/** Says that the saved pass has the sign-in email, while it has or may have. */
 	emailNote: string | null;
 }) {
 	const qc = useQueryClient();
@@ -384,17 +400,38 @@ function DownloadsCard({
 	/** The newest choice while a request runs. A second press waits for its turn, so the last one wins. */
 	const wanted = useRef<boolean | null>(null);
 
+	/** Goes up with each press and each check, so an older check says nothing. */
+	const turn = useRef(0);
+
+	const { queryKey } = trpc.wallet.getConfig.queryOptions();
+	/** What the server has now; null when that can't be read. */
+	const readStored = () =>
+		readConfigNow(qc)
+			.then((stored) => stored.wallet_pass_enabled === "true")
+			.catch(() => null);
+	const say = (isStored: boolean) => {
+		notify.dismiss(DOWNLOADS_TOAST);
+		notify.saved(`Downloads are ${isStored ? "on" : "off"}`, { canPublish: false });
+	};
+	/** Try again, when nobody knows what is stored: asks, and changes nothing. */
+	const check = async () => {
+		// A change that is running gives its own answer, and needs its own read.
+		if (wanted.current !== null) return;
+		const mine = ++turn.current;
+		const stored = await readStored();
+		// So does a press made meanwhile, also one that is done by now: this read is older.
+		if (turn.current !== mine) return;
+		if (stored === null) {
+			notify.error(DOWNLOADS_UNKNOWN, { id: DOWNLOADS_TOAST, retry: () => void check() });
+		} else say(stored);
+	};
+
 	const change = async (enabled: boolean) => {
+		turn.current += 1;
 		setChosen(enabled);
 		const isRunning = wanted.current !== null;
 		wanted.current = enabled;
 		if (isRunning) return;
-		const { queryKey } = trpc.wallet.getConfig.queryOptions();
-		/** What the server has now; null when that can't be read. */
-		const readStored = () =>
-			readConfigNow(qc)
-				.then((stored) => stored.wallet_pass_enabled === "true")
-				.catch(() => null);
 		/** The choice that was sent last. */
 		let sent = enabled;
 		try {
@@ -411,29 +448,36 @@ function DownloadsCard({
 				} catch (error) {
 					// A newer choice is sent whatever became of this one: it may have arrived, with only
 					// its answer lost. With no newer one, a read tells.
-					if (wanted.current === sent && (await readStored()) !== sent && wanted.current === sent) {
-						throw error;
+					if (wanted.current !== sent) continue;
+					const stored = await readStored();
+					if (wanted.current !== sent || stored === sent) continue;
+					if (stored === null) {
+						notify.error(mutationErrorMessage(error, DOWNLOADS_UNKNOWN), {
+							id: DOWNLOADS_TOAST,
+							retry: () => void check(),
+						});
+						return;
 					}
+					const failed = `Couldn't turn downloads ${sent ? "on" : "off"}. Try again.`;
+					notify.error(mutationErrorMessage(error, failed), { id: DOWNLOADS_TOAST });
+					return;
 				}
 			} while (wanted.current !== sent);
-			notify.saved(`Downloads are ${sent ? "on" : "off"}`, { canPublish: false });
-		} catch (error) {
-			const fallback = `Couldn't turn downloads ${sent ? "on" : "off"}. Try again.`;
-			notify.error(mutationErrorMessage(error, fallback));
-		} finally {
+			say(sent);
 			void qc.invalidateQueries({ queryKey });
+		} finally {
 			wanted.current = null;
 			setChosen(null);
 		}
 	};
 
 	const { text, tone, icon } = SETUP[setup];
-	let progress = `${readyCount} of 5 signing items are ready.`;
-	if (readyCount === 5) {
-		progress = `All 5 signing items are ready. ${
-			isOn ? "You can download your pass." : "Turn on Allow downloads to get your pass."
-		}`;
-	}
+	const rest =
+		readyCount === 5
+			? `signing items are ready. ${
+					isOn ? "You can download your pass." : "Turn on Allow downloads to get your pass."
+				}`
+			: "signing items are ready.";
 	return (
 		<SectionCard
 			icon={WalletCards}
@@ -474,7 +518,14 @@ function DownloadsCard({
 								<span className="sr-only"> (opens in a new tab)</span>
 							</a>
 						</p>
-						{readyCount !== null && <p>{progress}</p>}
+						{readyCount !== null && (
+							<p>
+								<span className="font-medium text-foreground tabular-nums">
+									{readyCount === 5 ? "All 5" : `${readyCount} of 5`}
+								</span>{" "}
+								{rest}
+							</p>
+						)}
 					</div>
 				)}
 				<FormField
@@ -500,14 +551,18 @@ function DownloadsCard({
 					)}
 				</FormField>
 				{isOn && setup === "ready" && (
-					<div className="space-y-1.5 text-helper text-muted-foreground">
+					<div className="space-y-2 text-helper text-muted-foreground">
 						<a
 							href="/api/admin/wallet-pass"
 							download
 							// `cn` drops the base's transparent border, which would hide the outline.
-							className={cn(buttonVariants({ variant: "outline" }))}
+							// With large text the words wrap instead of leaving the card.
+							className={cn(
+								buttonVariants({ variant: "outline" }),
+								"h-auto min-h-(--control-height) max-w-full py-1 text-start whitespace-normal",
+							)}
 							aria-describedby={
-								[hasUnsaved && "wallet-download-note", emailNote && "wallet-download-email"]
+								[note && "wallet-download-note", emailNote && "wallet-download-email"]
 									.filter(Boolean)
 									.join(" ") || undefined
 							}
@@ -515,12 +570,7 @@ function DownloadsCard({
 							<Download aria-hidden="true" />
 							Download pass
 						</a>
-						{hasUnsaved && (
-							<p id="wallet-download-note">
-								You have unsaved changes. The file has your last saved design, not what the preview
-								shows.
-							</p>
-						)}
+						{note && <p id="wallet-download-note">{note}</p>}
 						{emailNote && (
 							<p id="wallet-download-email" className="wrap-anywhere">
 								{emailNote}

@@ -624,7 +624,7 @@ export function VCardSection({ form }: { form: ReturnType<typeof useVCardForm> }
 
 	return (
 		<div className="space-y-6">
-			<div className="space-y-1.5">
+			<div className="space-y-2">
 				<SwitchRow
 					label="Show the Save contact button"
 					description="Everything you fill in below becomes public."
@@ -736,11 +736,11 @@ export function VCardSection({ form }: { form: ReturnType<typeof useVCardForm> }
 														/>
 													)}
 												</FormField>
-												{/* Level with the box: the label's 20px line and the 6px under it. With very large text it has its own row. */}
+												{/* Level with the box: the label's 20px line and the 8px under it. With very large text it has its own row. */}
 												<Button
 													variant="ghost"
 													size="icon"
-													className="mt-6.5 @max-[12rem]/admin-fields:mt-0"
+													className="mt-7 @max-[12rem]/admin-fields:mt-0"
 													data-remove=""
 													aria-label={`Remove link ${number}`}
 													onClick={() => removeLink(index)}

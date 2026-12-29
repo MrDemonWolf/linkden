@@ -191,11 +191,43 @@ describe("supported Settings controls", () => {
 		expect(screen.getByText(words)).toBeTruthy();
 	});
 
-	it("says what removing the key does, and never saves a space as a key", async () => {
+	it("changes nothing when only spaces are entered, over a saved key or a new one", async () => {
 		api.getAll.mockResolvedValue({ email_api_key: SECRET_MASK, email_from: "me@example.com" });
 		renderPage(<EmailSettingsPage />);
 		const key = await screen.findByLabelText("Resend API key");
-		fireEvent.change(key, { target: { value: " " } });
+		for (const value of ["   ", `${SECRET_MASK} `, `•• ${SECRET_MASK.slice(2)}`]) {
+			fireEvent.change(key, { target: { value } });
+			expect(key).toHaveValue(SECRET_MASK);
+			expect(key).toHaveAccessibleDescription("Saved. Paste a new key to replace it.");
+			expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+		}
+		fireEvent.change(key, { target: { value: " re_new " } });
+		expect(key).toHaveValue("re_new");
+		fireEvent.change(key, { target: { value: "  " } });
+		expect(key).toHaveValue("re_new");
+	});
+
+	it("keeps the email form on the spacing scale", async () => {
+		api.getAll.mockResolvedValue({});
+		renderPage(<EmailSettingsPage />);
+		const link = await screen.findByRole("link", { name: /^Resend/ });
+		expect(link.closest("p")?.parentElement).toHaveClass("space-y-4");
+	});
+
+	it("names the card for what it holds", async () => {
+		api.getAll.mockResolvedValue({});
+		renderPage(<SpamProtectionPage />);
+		expect(
+			await screen.findByRole("heading", { level: 2, name: "Contact form check" }),
+		).toBeTruthy();
+		expect(screen.queryByRole("heading", { level: 2, name: "Spam protection" })).toBeNull();
+	});
+
+	it("says what removing the key does", async () => {
+		api.getAll.mockResolvedValue({ email_api_key: SECRET_MASK, email_from: "me@example.com" });
+		renderPage(<EmailSettingsPage />);
+		const key = await screen.findByLabelText("Resend API key");
+		fireEvent.change(key, { target: { value: "" } });
 		expect(key).toHaveValue("");
 		expect(key).toHaveAccessibleDescription(
 			"Saving now removes the key. Password resets, sign-in links and message alerts then stop.",

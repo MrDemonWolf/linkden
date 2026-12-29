@@ -76,6 +76,14 @@ it("labels every field, and puts owner text in its own direction", async () => {
 	expect(bioField().rows).toBe(3);
 });
 
+it("keeps its fields 16px apart", async () => {
+	await open();
+	const stack = nameField().closest("[data-slot=form-field]")?.parentElement;
+	expect(stack?.className).toBe("space-y-4");
+	expect(stack?.contains(bioField())).toBe(true);
+	expect(stack?.contains(screen.getByRole("group", { name: "Photo" }))).toBe(true);
+});
+
 it("says what visitors see with no photo", async () => {
 	await open();
 	expect(screen.getByText("With no photo, your page shows your initials.")).toBeTruthy();

@@ -37,6 +37,7 @@ describe("EmbedBlock", () => {
 		render(<EmbedBlock block={block} {...gated} />);
 		expect(frames()).toHaveLength(0);
 		expect(screen.getByText(/loads from player\.example\.com, which receives/)).toBeTruthy();
+		expect(screen.getByRole("group", { name: "My clip" })).toHaveClass("rounded-2xl");
 		fireEvent.click(load()[0]!);
 		expect(frames()[0]).toHaveAttribute("src", block.embedUrl);
 		expect(frames()[0]?.parentElement).toHaveClass("aspect-video");

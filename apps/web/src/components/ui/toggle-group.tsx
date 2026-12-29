@@ -60,7 +60,7 @@ function ToggleGroupItem({
 		<TogglePrimitive
 			data-slot="toggle-group-item"
 			className={cn(
-				"inline-flex h-(--control-height-compact) min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-input-border px-3 text-ui font-medium whitespace-nowrap text-muted-foreground select-none md:pointer-fine:min-w-8",
+				"inline-flex h-(--control-height-compact) min-w-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-input-border px-3 text-ui font-medium whitespace-nowrap text-muted-foreground select-none md:pointer-fine:min-w-8",
 				"transition-[background-color,border-color,color] duration-fast state-layer focus-ring hover:text-foreground",
 				// Pressed also doubles the border on the inside, so it is not colour alone
 				// and no neighbour moves.

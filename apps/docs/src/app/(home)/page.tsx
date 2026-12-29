@@ -206,7 +206,7 @@ export default function HomePage() {
 					<h2 id="people-title">Let people reach you</h2>
 				</div>
 				<div className="ld-people">
-					<div className="ld-card">
+					<div>
 						<div>
 							<h3>Messages land in your inbox</h3>
 							<p>
@@ -222,7 +222,7 @@ export default function HomePage() {
 							/>
 						</div>
 					</div>
-					<div className="ld-card">
+					<div>
 						<div>
 							<h3>Your details, ready to save</h3>
 							<p>

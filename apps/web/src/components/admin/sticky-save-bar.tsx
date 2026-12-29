@@ -23,6 +23,8 @@ const TOAST_ROOM = 150;
 const SLOW_MS = 8_000;
 /** The bar floats only while this much of the form (in rem) stays in view beside it. */
 const FORM_ROOM = 5;
+/** The same in a sheet, where a text area has to fit too. */
+const SHEET_ROOM = 10;
 
 const CHANGED_ELSEWHERE =
 	"Also changed in another tab or on another device. Saving keeps what you see here.";
@@ -53,17 +55,19 @@ function reportReach(bar: HTMLElement | null) {
 
 /**
  * True when the header, the tabs and the bar leave too little of the form, such
- * as with text at 200% on a phone. The bar is as tall in the flow as it is when it
- * floats, so the answer never changes its own question. With the on-screen
- * keyboard open useKeyboardInset decides.
+ * as with text at 200% on a phone. In a sheet the bar's parent is the box that
+ * scrolls, which is less tall than the window. The bar is as tall in the flow as it
+ * is when it floats, so the answer never changes its own question. With the
+ * on-screen keyboard open useKeyboardInset decides.
  */
 function lacksRoom(bar: HTMLElement): boolean {
 	const root = document.documentElement;
 	if (root.hasAttribute("data-keyboard")) return false;
 	const rem = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
 	const below = Number.parseFloat(getComputedStyle(bar).bottom) || 0;
-	const room = window.innerHeight - headerHeight(bar) - bar.offsetHeight - below;
-	return room < FORM_ROOM * rem;
+	const box = bar.closest('[role="dialog"]') ? bar.parentElement : null;
+	const height = box ? box.clientHeight : window.innerHeight - headerHeight(bar);
+	return height - bar.offsetHeight - below < (box ? SHEET_ROOM : FORM_ROOM) * rem;
 }
 
 /**

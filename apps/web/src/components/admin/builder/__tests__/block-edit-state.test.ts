@@ -11,7 +11,9 @@ import {
 	conflictFields,
 	editorBlockName,
 	hasBlockEditChanges,
+	moveValues,
 	patchConfig,
+	replacesLinks,
 	switchFormType,
 	tidyBlockValues,
 } from "../block-edit-state";
@@ -169,6 +171,28 @@ describe("times", () => {
 		expect(new Date("2026-07-01T00:00").toISOString()).toBe("2026-07-01T05:00:00.000Z");
 	});
 
+	it("lets a stored time be that could not be typed now, and shows it", () => {
+		const saved = { ...block, scheduledStart: new Date("0202-01-05T15:00:30Z") };
+		const stored = blockValues(saved);
+		expect(stored.scheduledStart).toMatch(/^0202-01-05T\d\d:\d\d$/);
+		expect(blockErrors("link", stored, saved)).toEqual({});
+		expect(changedBlockFields(saved, blockColumns(stored, saved)).changes).toEqual({});
+	});
+
+	it.each(["2026-03-08T02:30", "10000-01-01T11:00"])(
+		"keeps %s as typed when the block under it moves, and never as another time",
+		(typed) => {
+			const from = { ...block, scheduledEnd: new Date("2026-06-01T12:00:00Z") };
+			const edited = { ...blockValues(from), scheduledEnd: typed };
+			expect(Number.isNaN(blockColumns(edited, from).scheduledEnd?.getTime())).toBe(true);
+			const stored = { ...from, title: "Stored", scheduledStart: new Date("2026-01-01T12:00:00Z") };
+			expect(moveValues(edited, from, stored)).toEqual({
+				...blockValues(stored),
+				scheduledEnd: typed,
+			});
+		},
+	);
+
 	it("refuses a time the clocks skip", () => {
 		const skipped = "The clocks skip this time that day. Choose another time.";
 		expect(blockErrors("link", { ...values, scheduledStart: "2026-03-08T02:30" })).toEqual({
@@ -251,6 +275,34 @@ describe("applyBlockEdits", () => {
 			["A b", "B c"],
 		],
 		["blank labels in their places", [" a", " b"], ["X a", " b"], [" a", "Y b"], ["X a", "Y b"]],
+		[
+			"the label of another row given here, a link added there",
+			["Work a", "Shop b"],
+			["Shop a", "Shop b"],
+			["Work a", "Shop b", "C c"],
+			["Shop a", "Shop b", "C c"],
+		],
+		[
+			"the label of another row given there, a link added here",
+			["Work a", "Shop b"],
+			["Work a", "Shop b", "C c"],
+			["Shop a", "Shop b"],
+			["Shop a", "Shop b", "C c"],
+		],
+		[
+			"labels that changed places",
+			["Work a", "Shop b"],
+			["Shop a", "Work b"],
+			["Work a", "Shop b", "C c"],
+			["Shop a", "Work b", "C c"],
+		],
+		[
+			"one address twice, which proves no row",
+			["W a", "S a"],
+			["S a", "S a"],
+			["W a", "S a", "C c"],
+			["S a", "S a"],
+		],
 	])("merges contact card links row by row: %s", (_, was, mine, theirs, expected) => {
 		const card = (rows: string[]) => ({
 			...block,
@@ -269,6 +321,37 @@ describe("applyBlockEdits", () => {
 	it("keeps the layout of the text in Advanced when nothing changed there", () => {
 		const text = '{ "description":"mine" }';
 		expect(applyBlockEdits(block, { ...block, config: text }, block).config).toBe(text);
+	});
+});
+
+describe("replacesLinks", () => {
+	const card = (hosts: string[], label = "") =>
+		({
+			...block,
+			type: "vcard",
+			config: JSON.stringify({
+				urls: hosts.map((host) => ({ label: label || host, url: `https://${host}.example` })),
+			}),
+		}) as Block;
+	const many = (count: number) => Array.from({ length: count }, (_, i) => `l${i}`);
+
+	it.each([
+		["a link removed there", card(["a", "b"]), card(["a", "b"], "Mine"), card(["a"]), true],
+		["a link removed here", card(["a", "b"]), card(["a"]), card(["a", "b", "c"]), true],
+		// 19 links and one more on each side are 21.
+		[
+			"more than 20 together",
+			card(many(19)),
+			card([...many(19), "m"]),
+			card([...many(19), "t"]),
+			true,
+		],
+		["a link added in both places", card(["a"]), card(["a", "m"]), card(["a", "t"]), false],
+		["links changed only here", card(["a", "b"]), card(["a"]), card(["a", "b"]), false],
+		["links changed only there", card(["a", "b"]), card(["a", "b"]), card(["a"]), false],
+		["the same change in both places", card(["a", "b"]), card(["a"]), card(["a"]), false],
+	])("%s", (_name, saved, mine, theirs, expected) => {
+		expect(replacesLinks(saved, mine, theirs)).toBe(expected);
 	});
 });
 
@@ -469,6 +552,32 @@ describe("blockErrors", () => {
 				[id]: "Enter a web address, like https://example.com",
 			});
 			expect(blockErrors(type, { ...values, title: "New", ...put(login) }, saved)).toEqual({});
+		});
+
+		it("is let be only in the field that has it saved", () => {
+			const all = {
+				url: login,
+				embedType: "custom",
+				embedUrl: login,
+				config: JSON.stringify({
+					linkType: "custom",
+					customLinkUrl: login,
+					photo: login,
+					src: login,
+					variant: "thumbnail",
+					thumbnail: login,
+					...card(login),
+				}),
+			};
+			for (const [type, id, put] of cases) {
+				const own = put("https://example.com");
+				const settings = { ...JSON.parse(all.config), ...JSON.parse(own.config ?? "{}") };
+				const saved = { ...all, ...own, type, config: JSON.stringify(settings) } as Partial<Block>;
+				const edits = put(login);
+				const next = JSON.stringify({ ...settings, ...JSON.parse(edits.config ?? "{}") });
+				const now = { ...values, ...saved, ...edits, config: next } as BlockValues;
+				expect(blockErrors(type, now, saved), `${type} ${id}`).toEqual({ [id]: sentence });
+			}
 		});
 
 		it("holds a saved embed address to the rule again with another service", () => {

@@ -74,7 +74,7 @@ function StateIcon({
 	return (
 		<Icon
 			className={cn(
-				"size-3.5 shrink-0",
+				"size-4 shrink-0",
 				Icon === LoaderCircle && !still && "motion-safe:animate-spin",
 				className,
 			)}

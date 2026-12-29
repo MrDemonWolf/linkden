@@ -103,6 +103,21 @@ describe("privacy policy and terms", () => {
 		expect(screen.getByText(/^You run this site/)).toBeTruthy();
 	});
 
+	it("starts a legal text at six lines and lets it grow", () => {
+		render(<Section />);
+		expect(box().getAttribute("rows")).toBe("6");
+		// Not only from md: up. A narrow window with a mouse, or a laptop at 200% zoom, grows too.
+		for (const grows of [
+			"pointer-fine:field-sizing-content",
+			"pointer-fine:max-h-128",
+			"pointer-fine:min-h-[calc(6lh+1.125rem)]",
+			"md:pointer-fine:min-h-[calc(6lh+1.125rem)]",
+		]) {
+			expect(box().classList).toContain(grows);
+		}
+		expect(box().classList).not.toContain("md:pointer-fine:min-h-20");
+	});
+
 	it("fills an empty box at once and focuses it", async () => {
 		render(<Section ppText="  " />);
 		await press(useTemplate());

@@ -89,6 +89,28 @@ it("names every action after its own field and always shows the limits", () => {
 	cleanup();
 });
 
+it("lines its buttons up in one column when narrow", () => {
+	const classes = (aspectRatio: "square" | "banner") => {
+		render(
+			<ImageUploadField
+				label="Photo"
+				value={SAVED}
+				purpose="avatar"
+				aspectRatio={aspectRatio}
+				onUploadComplete={vi.fn()}
+			/>,
+		);
+		const names = screen.getByRole("button", { name: "Replace Photo" }).parentElement?.className;
+		cleanup();
+		return names?.split(" ");
+	};
+	const column = "@max-[30rem]/upload:flex-col";
+	const start = "@max-[30rem]/upload:[&_button_span]:justify-start";
+	expect(classes("square")).toEqual(expect.arrayContaining([column, start]));
+	expect(classes("banner")).toContain(start);
+	expect(classes("banner")).not.toContain(column);
+});
+
 describe("ImageUploadField", () => {
 	beforeEach(() => {
 		sent = [];

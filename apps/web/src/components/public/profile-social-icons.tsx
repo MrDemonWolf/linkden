@@ -24,7 +24,7 @@ export function ProfileSocialIcons({ networks, fills, shape = "circle" }: Profil
 
 	return (
 		<nav
-			className="ld-social-icons ld-social-block mt-5 flex flex-wrap items-center justify-center gap-2"
+			className="ld-social-icons ld-social-block mt-4 flex flex-wrap items-center justify-center gap-2"
 			lang="en"
 			aria-label="Social links"
 		>
@@ -52,7 +52,7 @@ export function ProfileSocialIcons({ networks, fills, shape = "circle" }: Profil
 					title={network.name}
 				>
 					{network.svgPath ? (
-						<svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" aria-hidden="true">
+						<svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
 							<path d={network.svgPath} fill={fills[network.slug] ?? "currentColor"} />
 						</svg>
 					) : (

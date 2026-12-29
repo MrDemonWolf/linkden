@@ -12,7 +12,7 @@ import { useVisibleErrors } from "@/hooks/use-visible-errors";
 import { cn } from "@/lib/utils";
 import { fieldError, normalizeUrl } from "@/lib/validate";
 import { FULL_PAGE, SLOW } from "./block-messages";
-import { BLOCK_TYPES, type BlockType, TYPE_CHIP } from "./builder-constants";
+import { BLOCK_TYPES, type BlockType } from "./builder-constants";
 
 const GROUPS: ReadonlyArray<{ title: string; types: readonly BlockType[] }> = [
 	{ title: "Links and media", types: ["link", "image", "embed"] },
@@ -92,7 +92,7 @@ export function BlockPicker({
 		"";
 
 	return (
-		<div data-block-picker="" className="@container/picker space-y-5">
+		<div data-block-picker="" className="@container/picker space-y-6">
 			<form
 				ref={form}
 				noValidate
@@ -127,6 +127,8 @@ export function BlockPicker({
 								spellCheck={false}
 								dir="ltr"
 								placeholder="https://example.com"
+								// With large text on a phone the example would be cut. The label says enough.
+								className="@max-[11rem]/picker:placeholder:text-transparent"
 								value={address}
 								disabled={isFull}
 								readOnly={adding !== null}
@@ -222,10 +224,7 @@ function TypeTile({
 		>
 			<span
 				aria-hidden="true"
-				className={cn(
-					"flex size-8 shrink-0 items-center justify-center rounded-md @max-[12rem]/picker:hidden",
-					isOff ? "bg-card" : TYPE_CHIP,
-				)}
+				className="shrink-0 text-muted-foreground @max-[12rem]/picker:hidden"
 			>
 				{isAdding ? <Spinner /> : <item.icon className="size-4" />}
 			</span>

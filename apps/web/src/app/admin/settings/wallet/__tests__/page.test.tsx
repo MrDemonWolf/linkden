@@ -102,6 +102,9 @@ const press = (name: string) =>
 		fireEvent.click(screen.getByRole("button", { name }));
 	});
 const undo = () => act(() => toast.success.mock.lastCall?.[1].action?.onClick());
+/** The number of ready signing items has an element of its own, so the line is found by its paragraph. */
+const line = (text: string) => (_: string, element: Element | null) =>
+	element?.tagName === "P" && element.textContent === text;
 
 describe("Allow downloads", () => {
 	it("waits for the signing check, and can't be turned on while it runs again", async () => {
@@ -164,6 +167,9 @@ describe("Allow downloads", () => {
 		});
 		renderPage();
 		const link = await screen.findByRole("link", { name: "Download pass" });
+		// With large text the words wrap: jsdom has no layout, so this asks for the classes.
+		expect(link).toHaveClass("h-auto", "max-w-full", "whitespace-normal");
+		expect(link).not.toHaveClass("whitespace-nowrap");
 		expect(link).not.toHaveAccessibleDescription();
 		type("Organization", "Studio");
 		expect(link).toHaveAccessibleDescription(
@@ -363,6 +369,24 @@ describe("Allow downloads, pressed again or refused", () => {
 		expect(await isOn()).toBe("true");
 	});
 
+	it("says it doesn't know when that can't be read, and only asks again on Try again", async () => {
+		const { answer } = serve(false, "lost");
+		renderPage();
+		fireEvent.click(await downloads());
+		await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
+		api.config.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		await answer(0);
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+		const [text, options] = toast.error.mock.calls[0] ?? [];
+		expect(text).toBe("Couldn't check whether downloads are on.");
+		const { action } = options as { action: { onClick: () => void } };
+		await act(async () => action.onClick());
+		await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+		expect(toast.success.mock.calls[0]?.[0]).toBe("Downloads are on");
+		expect(api.update).toHaveBeenCalledTimes(1);
+		expect(await isOn()).toBe("true");
+	});
+
 	/** Holds the next read of the design; the ones after it answer at once. */
 	const slowConfig = () => {
 		let finish!: (answer: object) => void;
@@ -472,7 +496,8 @@ describe("First visit", () => {
 			"href",
 			"https://mrdemonwolf.github.io/linkden/docs/guide/apple-wallet#setup-guide",
 		);
-		expect(screen.getByText("4 of 5 signing items are ready.")).toBeTruthy();
+		expect(screen.getByText(line("4 of 5 signing items are ready."))).toBeTruthy();
+		expect(screen.getByText("4 of 5")).toHaveClass("font-medium", "text-foreground");
 		expect(screen.getByRole("link", { name: "contact card" })).toHaveAttribute(
 			"href",
 			"/admin/design/branding",
@@ -510,7 +535,7 @@ describe("First visit", () => {
 		await press("Save changes");
 		expect(
 			await screen.findByText(
-				"All 5 signing items are ready. Turn on Allow downloads to get your pass.",
+				line("All 5 signing items are ready. Turn on Allow downloads to get your pass."),
 			),
 		).toBeTruthy();
 		expect(screen.getByText("Ready")).toBeTruthy();
@@ -741,6 +766,40 @@ describe("One save", () => {
 		await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
 	});
 
+	it("asks about a second field that changed elsewhere under a failure, also when the first was seen", async () => {
+		renderPage();
+		await edit();
+		type("Description", "My words");
+		api.config.mockResolvedValue({ wallet_organization_name: "Theirs" });
+		await act(() => client.invalidateQueries({ queryKey: ["wallet", "config"] }));
+		await waitFor(() =>
+			expect(screen.getAllByText(/Also changed in another tab/).length).toBeGreaterThan(0),
+		);
+		api.updateKeys.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		await press("Save changes");
+		await screen.findByRole("button", { name: "Try again" });
+		api.config.mockResolvedValue({
+			wallet_organization_name: "Theirs",
+			wallet_pass_description: "Their words",
+		});
+		await act(async () => {
+			await client.invalidateQueries({ queryKey: ["wallet", "config"] });
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		});
+		await press("Try again");
+		await waitFor(() => expect(toast.success).toHaveBeenCalled());
+		expect(toast.success.mock.calls[0]?.[0]).toBe("Signing keys saved");
+		expect(api.update).not.toHaveBeenCalled();
+		expect(screen.getByLabelText("Description")).toHaveValue("My words");
+
+		await press("Save changes");
+		await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
+		expect(api.update.mock.calls[0]?.[0]).toEqual({
+			organizationName: "Studio",
+			passDescription: "My words",
+		});
+	});
+
 	it("asks when a place that Save holds changed elsewhere, also with the old value typed back", async () => {
 		const places = (latitude: number) => ({
 			wallet_locations: JSON.stringify([{ latitude, longitude: 20, relevantText: "" }]),
@@ -820,8 +879,10 @@ describe("One save", () => {
 			problem: { signerKey: "otherCertificate" },
 		});
 		renderPage();
-		expect(await screen.findByText(/It doesn't belong to the signing certificate/)).toBeTruthy();
-		expect(screen.getByText("4 of 5 signing items are ready.")).toBeTruthy();
+		expect(await screen.findAllByText(/It doesn't belong to the signing certificate/)).toHaveLength(
+			2,
+		);
+		expect(screen.getByText(line("4 of 5 signing items are ready."))).toBeTruthy();
 		const answer = slowCheck();
 		type("Signing certificate", CERT_PEM);
 		await press("Save changes");
@@ -1021,7 +1082,7 @@ describe("One save", () => {
 			await act(async () => finishCheck());
 			await waitFor(() =>
 				expect(input).toHaveAccessibleDescription(
-					"Saved, but it can't be used. Paste or choose another one.",
+					"Saved, but it can't be used. Replace it with a .pem, .cer or .crt certificate.",
 				),
 			);
 		},
@@ -1193,6 +1254,194 @@ describe("One save", () => {
 		expect(screen.getAllByText(/Also changed in another tab/).length).toBeGreaterThan(0);
 	});
 
+	it("reads the design when the answer of its save is lost, and says that it is saved when it is", async () => {
+		renderPage();
+		const link = await screen.findByRole("link", { name: "Download pass" });
+		type("Organization", "Mine");
+		api.update.mockImplementationOnce(async () => {
+			api.config.mockResolvedValue({
+				wallet_pass_enabled: "true",
+				wallet_show_email: "false",
+				wallet_organization_name: "Mine",
+			});
+			throw new TypeError("Failed to fetch");
+		});
+		await press("Save changes");
+		await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+		expect(toast.success.mock.calls[0]?.[0]).toBe("Changes saved");
+		expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+		expect(link).not.toHaveAccessibleDescription();
+		expect(api.update).toHaveBeenCalledTimes(1);
+	});
+
+	it("says at the download that it doesn't know what is saved, until a load has answered", async () => {
+		renderPage();
+		const link = await screen.findByRole("link", { name: "Download pass" });
+		type("Organization", "Mine");
+		api.update.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		// The read before the save works; the one after it fails.
+		api.config.mockReset();
+		api.config
+			.mockResolvedValueOnce({ wallet_pass_enabled: "true" })
+			.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+			.mockResolvedValue({ wallet_pass_enabled: "true" });
+		await press("Save changes");
+		await screen.findByRole("button", { name: "Try again" });
+		expect(link).toHaveAccessibleDescription(
+			"Couldn't check whether your last changes were saved. Look at the file before you send it to anyone. The file may have the email you sign in with.",
+		);
+		await reload();
+		expect(link).toHaveAccessibleDescription(/^You have unsaved changes\. The file has your last/);
+	});
+
+	it.each(["Discard", "a new field"])(
+		"still says that the file may have the sign-in email after %s, when an empty second row may be saved",
+		async (next) => {
+			const stored = {
+				wallet_pass_enabled: "true",
+				wallet_secondary_fields: JSON.stringify([{ key: "a", label: "Role", value: "Owner" }]),
+			};
+			api.config.mockReset().mockResolvedValue(stored);
+			renderPage();
+			const link = await screen.findByRole("link", { name: "Download pass" });
+			await press("More actions for Role");
+			await act(async () => {
+				fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+			});
+			// The read before the save works; the one after it fails.
+			api.config
+				.mockResolvedValueOnce(stored)
+				.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+			api.update.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+			await press("Save changes");
+			await screen.findByRole("button", { name: "Try again" });
+			const mayHave = /The file may have the email you sign in with\.$/;
+			expect(link).toHaveAccessibleDescription(mayHave);
+			await press(next === "Discard" ? "Discard" : "Add Second row field");
+			expect(link).toHaveAccessibleDescription(mayHave);
+			await reload();
+			expect(link).not.toHaveAccessibleDescription(/email you sign in with/);
+		},
+	);
+
+	/** A removed signing key whose save and the read after it got no answer. Then the mask is put back. */
+	const loseRemoval = async () => {
+		renderPage();
+		await downloads();
+		api.updateKeys.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		api.keys.mockRejectedValue(new TypeError("Failed to fetch"));
+		await press("Remove Signing key");
+		await press("Save changes");
+		await screen.findByRole("button", { name: "Try again" });
+		await waitFor(() => expect(api.keys).toHaveBeenCalledTimes(2));
+		await press("Undo the change to Signing key");
+		expect(screen.getByLabelText("Signing key")).toHaveValue(SECRET_MASK);
+	};
+
+	it("never says that a key is saved while nobody knows what is stored", async () => {
+		await loseRemoval();
+		await press("Try again");
+		await waitFor(() => expect(api.keys).toHaveBeenCalledTimes(3));
+		expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+		expect(toast.success).not.toHaveBeenCalled();
+
+		// The removal had arrived.
+		api.keys.mockResolvedValue({ ...savedKeys, hasSignerKey: false });
+		await press("Try again");
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+		expect(screen.getByLabelText("Signing key")).toHaveValue("");
+		expect(screen.queryByText("Unsaved changes")).toBeNull();
+		expect(api.updateKeys).toHaveBeenCalledTimes(1);
+	});
+
+	it("waits for what is stored when Try again comes before the first read has answered", async () => {
+		renderPage();
+		await downloads();
+		api.updateKeys.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		const answers: Array<(keys: object) => void> = [];
+		api.keys.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+		type("Team ID", "NEWTEAM123");
+		await press("Remove Signing key");
+		await press("Save changes");
+		await screen.findByRole("button", { name: "Try again" });
+		await waitFor(() => expect(answers).toHaveLength(1));
+		await press("Undo the change to Signing key");
+		await press("Try again");
+		await waitFor(() => expect(answers).toHaveLength(2));
+		expect(toast.success).not.toHaveBeenCalled();
+		// Both had arrived, so nothing is left to send.
+		const arrived = { ...savedKeys, hasSignerKey: false, teamId: "NEWTEAM123" };
+		await act(async () => answers[1]?.(arrived));
+		await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+		await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+		// The refresh after it has not answered, so this is from the read before it.
+		expect(screen.getByLabelText("Signing key")).toHaveValue("");
+		expect(screen.queryByRole("button", { name: "Undo the change to Signing key" })).toBeNull();
+		expect(api.updateKeys).toHaveBeenCalledTimes(1);
+	});
+
+	it("reads the keys before it sends another change beside a key that may be gone", async () => {
+		await loseRemoval();
+		type("Team ID", "NEWTEAM123");
+		await press("Try again");
+		await waitFor(() => expect(api.keys).toHaveBeenCalledTimes(3));
+		expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+		expect(api.updateKeys).toHaveBeenCalledTimes(1);
+
+		// The removal had not arrived.
+		api.keys.mockResolvedValue(savedKeys);
+		await press("Try again");
+		await waitFor(() => expect(api.updateKeys).toHaveBeenCalledTimes(2));
+		expect(api.updateKeys.mock.calls[1]?.[0]).toEqual({ teamId: "NEWTEAM123" });
+		expect(screen.getByLabelText("Signing key")).toHaveValue(SECRET_MASK);
+	});
+
+	it.each(["design", "keys"])(
+		"keeps its own late read after a lost save out of the toast for failed refreshes (%s)",
+		async (half) => {
+			const quiet: unknown[] = [];
+			client.getQueryCache().config.onError = (_, query) => quiet.push(query.meta?.skipErrorToast);
+			renderPage();
+			await downloads();
+			const read = half === "design" ? api.config : api.keys;
+			const write = half === "design" ? api.update : api.updateKeys;
+			let fail!: () => void;
+			write.mockImplementationOnce(async () => {
+				read.mockImplementationOnce(
+					() =>
+						new Promise((_, reject) => {
+							fail = () => reject(new TypeError("Failed to fetch"));
+						}),
+				);
+				throw new TypeError("Failed to fetch");
+			});
+			type(half === "design" ? "Organization" : "Team ID", "NEWTEAM123");
+			await press("Save changes");
+			await waitFor(() => expect(fail).toBeDefined());
+			// Drawn again while the read runs.
+			type("Description", "My words");
+			await act(async () => fail());
+			await waitFor(() => expect(quiet).toEqual([true]));
+
+			// A refresh nobody here asked for still says that it failed.
+			read.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+			await act(() =>
+				client.invalidateQueries({ queryKey: ["wallet", half === "design" ? "config" : "keys"] }),
+			);
+			expect(quiet).toEqual([true, false]);
+		},
+	);
+
+	it("doesn't read again when the server refused the save", async () => {
+		renderPage();
+		await downloads();
+		type("Organization", "Mine");
+		api.update.mockRejectedValueOnce({ message: "No.", data: { httpStatus: 400 } });
+		await press("Save changes");
+		await screen.findByRole("button", { name: "Try again" });
+		expect(api.config).toHaveBeenCalledTimes(2);
+	});
+
 	it("says Changes saved on Try again when a load showed that the failed save arrived", async () => {
 		await failDesign();
 		api.config.mockResolvedValue({ wallet_organization_name: "Mine" });
@@ -1215,7 +1464,7 @@ describe("One save", () => {
 				}),
 		);
 		fireEvent.click(await downloads());
-		await waitFor(() => expect(api.config).toHaveBeenCalledTimes(3));
+		await waitFor(() => expect(api.config).toHaveBeenCalledTimes(4));
 		await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
 		// It had arrived.
 		await act(async () => {

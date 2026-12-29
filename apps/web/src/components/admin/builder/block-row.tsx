@@ -16,7 +16,15 @@ import {
 	TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
-import { memo, type ReactNode, useId } from "react";
+import {
+	memo,
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useRef,
+} from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +40,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { FULL_PAGE } from "./block-messages";
 import { type BlockChip, blockDetail, blockName, blockStatus, type Settings } from "./block-status";
-import { type Block, blockTypeIcon, blockTypeLabel, TYPE_CHIP } from "./builder-constants";
+import { type Block, blockTypeIcon, blockTypeLabel } from "./builder-constants";
 
 export type BlockMove = "up" | "down" | "top" | "bottom";
 
@@ -56,8 +64,8 @@ interface BlockRowProps {
 	now?: Date;
 	isFirst?: boolean;
 	isLast?: boolean;
-	/** The list shows only some of the blocks, so the order can't be changed. */
-	isFiltered?: boolean;
+	/** The list shows only some of the blocks. Why, and how to change the order again. */
+	orderNote?: string | null;
 	/** The page can't hold another block. */
 	isFull?: boolean;
 	/** It is on its way to the page. */
@@ -67,6 +75,37 @@ interface BlockRowProps {
 }
 
 const QUIET = "text-muted-foreground";
+/** The place of the dot between two parts of the second line. */
+const DOT = "inline-block w-[1em] shrink-0 text-center whitespace-pre";
+
+/** The focus is in the element, in the sheet around it, or in the open menu of a row in it. */
+function holdsFocus(element: HTMLElement): boolean {
+	const active = document.activeElement;
+	if ((element.closest("[role=dialog]") ?? element).contains(active)) return true;
+	// A menu is drawn outside its row.
+	return (
+		!!active?.closest("[role=menu]") &&
+		element.querySelector('[data-block-menu][aria-expanded="true"]') !== null
+	);
+}
+
+/** Calls back when `element` leaves the page with the focus inside. */
+export function useFocusedLeave<T extends HTMLElement>(
+	element: RefObject<T | null>,
+	onLeave: (element: T) => void,
+) {
+	const latest = useRef(onLeave);
+	useEffect(() => {
+		latest.current = onLeave;
+	});
+	useLayoutEffect(() => {
+		const node = element.current;
+		// Runs while the element is still in the page.
+		return () => {
+			if (node && holdsFocus(node)) latest.current(node);
+		};
+	}, [element]);
+}
 
 const joinIds = (...ids: Array<string | false | null>) =>
 	ids.filter(Boolean).join(" ") || undefined;
@@ -79,11 +118,11 @@ export const BlockRow = memo(function BlockRow({
 	onAction,
 	...row
 }: BlockRowProps & { onAction: (id: string, action: BlockRowAction) => void }) {
-	const { block, isFiltered } = row;
+	const { block, orderNote } = row;
 	const act = (action: BlockRowAction) => onAction(block.id, action);
 	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
 		id: block.id,
-		disabled: isFiltered,
+		disabled: !!orderNote,
 		transition: { duration: 180, easing: "cubic-bezier(0, 0, 0.2, 1)" },
 	});
 	return (
@@ -99,7 +138,7 @@ export const BlockRow = memo(function BlockRow({
 				{...row}
 				act={act}
 				handle={
-					isFiltered ? null : (
+					orderNote ? null : (
 						<button
 							type="button"
 							{...attributes}
@@ -145,7 +184,7 @@ function BlockRowView({
 	now,
 	isFirst = false,
 	isLast = false,
-	isFiltered = false,
+	orderNote = null,
 	isFull = false,
 	isAdding = false,
 	isCopying = false,
@@ -162,7 +201,7 @@ function BlockRowView({
 	/** Only the icon says what kind of block it is. */
 	const hidesType = isHeading || (name !== typeLabel && detail !== typeLabel);
 	const hasLine = states.length > 0 || detail !== null;
-	const startsSection = isHeading && !isFirst && !isFiltered;
+	const startsSection = isHeading && !isFirst && !orderNote;
 
 	return (
 		<div
@@ -218,8 +257,8 @@ function BlockRowView({
 				<span
 					className={cn(
 						// In the narrowest rows the words need its room.
-						"flex size-8 shrink-0 items-center justify-center rounded-md @max-[20rem]/block-row:hidden",
-						isHeading ? QUIET : TYPE_CHIP,
+						"shrink-0 @max-[20rem]/block-row:hidden",
+						QUIET,
 					)}
 					aria-hidden="true"
 				>
@@ -263,28 +302,44 @@ function BlockRowView({
 						<span
 							id={`${id}-line`}
 							className={cn(
-								"flex min-w-0 flex-wrap text-helper @min-[30rem]/block-row:col-start-1",
+								"block min-w-0 overflow-x-clip text-helper @min-[30rem]/block-row:col-start-1",
 								QUIET,
 							)}
 						>
-							{states.length > 0 && (
-								<span className="min-w-0 text-foreground">
-									{states.join(" · ")}
-									{detail && <span className="whitespace-pre"> · </span>}
-								</span>
-							)}
-							{hidesType && detail && block.type !== "link" && (
-								// For the narrowest rows, which have no icon. The description says it already.
-								<span aria-hidden="true" className="hidden @max-[20rem]/block-row:block">
-									{typeLabel}
-									<span className="whitespace-pre"> · </span>
-								</span>
-							)}
-							{detail && (
-								<span dir="auto" className="max-w-full min-w-0 truncate">
-									{detail}
-								</span>
-							)}
+							{/* Each part starts with a 1em place for the dot. The first place of every line lies
+							    outside the box and is cut off, so no line starts or ends with a dot. */}
+							<span className="-ms-[1em] flex min-w-0 flex-wrap">
+								{states.map((state, index) => (
+									<span key={state} className="flex max-w-full min-w-0 text-foreground">
+										<span className={DOT}>{index > 0 && " · "}</span>
+										<span className="min-w-0">{state}</span>
+									</span>
+								))}
+								{hidesType && detail && block.type !== "link" && (
+									// For the narrowest rows, which have no icon. The description says it already.
+									<span aria-hidden="true" className="hidden @max-[20rem]/block-row:block">
+										<span className={DOT}>{states.length > 0 && " · "}</span>
+										{typeLabel}
+									</span>
+								)}
+								{detail && (
+									<span className="flex max-w-full min-w-0">
+										{states.length > 0 ? (
+											<span className={DOT}> · </span>
+										) : (
+											<span
+												aria-hidden="true"
+												className={cn(DOT, "@min-[20rem]/block-row:invisible")}
+											>
+												{hidesType && block.type !== "link" && "·"}
+											</span>
+										)}
+										<span dir="auto" className="min-w-0 truncate">
+											{detail}
+										</span>
+									</span>
+								)}
+							</span>
 						</span>
 					)}
 				</div>
@@ -306,7 +361,7 @@ function BlockRowView({
 						act={act}
 						isFirst={isFirst}
 						isLast={isLast}
-						isFiltered={isFiltered}
+						orderNote={orderNote}
 						isFull={isFull}
 						isAdding={isAdding}
 						isCopying={isCopying}
@@ -319,8 +374,14 @@ function BlockRowView({
 	);
 }
 
+interface ChipProps {
+	id: string;
+	chip: BlockChip;
+	className: string;
+}
+
 /** Status in words. A feature that is off links to its switch. */
-function Chip({ id, chip, className }: { id: string; chip: BlockChip; className: string }) {
+function Chip({ id, chip, className }: ChipProps) {
 	const isWarning = chip.kind === "needs" || chip.kind === "feature";
 	const badge = (
 		<Badge
@@ -343,7 +404,29 @@ function Chip({ id, chip, className }: { id: string; chip: BlockChip; className:
 		);
 	}
 	return (
+		<FeatureLink id={id} chip={chip} className={className}>
+			{badge}
+		</FeatureLink>
+	);
+}
+
+function FeatureLink({
+	id,
+	chip,
+	className,
+	children,
+}: ChipProps & { chip: Extract<BlockChip, { kind: "feature" }>; children: ReactNode }) {
+	const link = useRef<HTMLAnchorElement>(null);
+	// The feature was turned on in another tab.
+	useFocusedLeave(link, (element) =>
+		element
+			.closest("[data-block-id]")
+			?.querySelector<HTMLElement>("[data-edit-block]")
+			?.focus({ preventScroll: true }),
+	);
+	return (
 		<Link
+			ref={link}
 			id={id}
 			href={chip.href}
 			aria-label={chip.name}
@@ -355,7 +438,7 @@ function Chip({ id, chip, className }: { id: string; chip: BlockChip; className:
 				className,
 			)}
 		>
-			{badge}
+			{children}
 		</Link>
 	);
 }
@@ -367,7 +450,7 @@ function RowMenu({
 	act,
 	isFirst,
 	isLast,
-	isFiltered,
+	orderNote,
 	isFull,
 	isAdding,
 	isCopying,
@@ -407,13 +490,11 @@ function RowMenu({
 				</DropdownMenuItem>
 				<DropdownMenuSeparator />
 				<DropdownMenuGroup>
-					{isFiltered && (
-						<DropdownMenuLabel>Show all blocks to change the order.</DropdownMenuLabel>
-					)}
+					{orderNote && <DropdownMenuLabel>{orderNote}</DropdownMenuLabel>}
 					{MOVES.map(({ to, label, icon: Icon }) => (
 						<DropdownMenuItem
 							key={to}
-							disabled={isFiltered || (to === "up" || to === "top" ? isFirst : isLast)}
+							disabled={orderNote !== null || (to === "up" || to === "top" ? isFirst : isLast)}
 							onClick={() => act({ kind: "move", to })}
 						>
 							<Icon aria-hidden="true" />

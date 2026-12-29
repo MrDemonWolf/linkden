@@ -16,7 +16,12 @@ const ROUTES = [
 	["/admin/links/social", "Social links", "Icons that link to your accounts.", "Page"],
 	["/admin/design", "Theme", "Colors and layout for your page.", "Design"],
 	["/admin/design/banner", "Banner", "The image or pattern at the top of your page.", "Design"],
-	["/admin/design/branding", "Branding", "Site name, logo, footer and privacy.", "Design"],
+	[
+		"/admin/design/branding",
+		"Branding",
+		"Site name, logo, footer, privacy and contact card.",
+		"Design",
+	],
 	["/admin/design/seo", "Sharing", "How your page looks in search and when shared.", "Design"],
 	["/admin/inbox", "Inbox", "Messages from your contact form.", null],
 	["/admin/settings", "Account", "Your sign-in and time zone.", "Settings"],
@@ -30,7 +35,7 @@ const ROUTES = [
 	[
 		"/admin/settings/wallet",
 		"Wallet pass",
-		"Design and download a contact card for Apple Wallet.",
+		"Design and download your Apple Wallet pass.",
 		"Settings",
 	],
 	["/admin/settings/data", "Data", "Back up, restore or delete your content.", "Settings"],

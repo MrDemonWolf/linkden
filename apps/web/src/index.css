@@ -664,7 +664,7 @@ body [data-sonner-toaster][data-sonner-theme="light"] {
 
 /* Public page root: a size container (so `@4xl:` on the page reacts to the
    frame it sits in — the admin preview stays single-column) that paints the
-   resolved theme background plus an ambient glow in the page's own primary. */
+   resolved theme background. */
 .ld-page {
   /* The owner's theme colours the page, so shared controls add no editor tint. */
   --state-hover: transparent;
@@ -672,11 +672,6 @@ body [data-sonner-toaster][data-sonner-theme="light"] {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   container-type: inline-size;
   background-color: var(--ld-background);
-  background-image: radial-gradient(
-    900px 500px at 50% -10%,
-    color-mix(in srgb, var(--ld-primary) 12%, transparent),
-    transparent 60%
-  );
 }
 
 /* Light and dark on the public page. The wrapper holds both palettes as

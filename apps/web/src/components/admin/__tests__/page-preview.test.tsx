@@ -263,6 +263,19 @@ describe("around the picture", () => {
 		await waitFor(() => expect(drawn.mode).toBe("dark"));
 	});
 
+	it.each([
+		["rail", "min-h-80"],
+		["sheet", "basis-[160px]"],
+	] as const)("keeps the caption and the note whole in the %s", async (place, height) => {
+		mount({}, place);
+		const caption = await screen.findByText(/^Example links/);
+		expect(caption.className).toContain("shrink-0");
+		expect(screen.getByText(/^Your page as it looks on a phone/).className).toContain("shrink-0");
+		expect(screen.getByRole("region", { name: "Page preview" }).parentElement?.className).toContain(
+			height,
+		);
+	});
+
 	it("puts a plain caption on the scrolling box", async () => {
 		mount();
 		const caption = await screen.findByText(/^Example links/);

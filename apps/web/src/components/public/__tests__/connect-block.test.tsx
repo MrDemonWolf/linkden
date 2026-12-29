@@ -192,6 +192,18 @@ describe("ContactForm errors", () => {
 		expect(last.closest(".relative")?.contains(error)).toBe(false);
 	});
 
+	it("errors start where their label does", () => {
+		form();
+		send();
+		const error = (control: HTMLElement) =>
+			document.getElementById(control.getAttribute("aria-describedby")!)!;
+		const first = error(field("First name"));
+		// Not when the label stands above the box, at its edge.
+		expect(first.firstElementChild).toHaveClass("ps-4", "@max-[11rem]/field:ps-0");
+		expect(first).toHaveClass("@container/field");
+		expect(error(screen.getByRole("checkbox")).firstElementChild).toHaveClass("ms-6");
+	});
+
 	it("says the same words again on a second press, in a new element", () => {
 		form();
 		send();
@@ -499,7 +511,7 @@ describe("the boxes that hold the form's place", () => {
 				grid: [...el.classList].filter((c) => /^(grid|gap|@|sm:)/.test(c)),
 				size: (el as HTMLElement).style.height,
 				controls: [el, ...el.querySelectorAll("*")].filter((c) =>
-					c.matches(".rounded-xl.border.px-4"),
+					c.matches(".rounded-md.border.px-4"),
 				).length,
 				// Each field, with the label that stands above it when it is narrow.
 				labels: [...el.querySelectorAll(".\\@container\\/field")].map(
@@ -515,6 +527,7 @@ describe("the boxes that hold the form's place", () => {
 		const all = { ...props, config: inline, ...extra };
 		const boxes = renderToStaticMarkup(<ContactFormPlaceholder {...all} />);
 		expect(rows(boxes)).toEqual(rows(renderToStaticMarkup(<ContactForm {...all} />)));
+		expect(rows(boxes).some((row) => row.controls > 0)).toBe(true);
 		expect(boxes).not.toMatch(/<(input|select|textarea|button|a|form)\b|tabindex/);
 		expect(boxes).toMatch(/^<div aria-hidden="true"/);
 	});
@@ -587,7 +600,7 @@ describe("ConnectBlock", () => {
 			);
 			fireEvent.click(screen.getByRole("button", { name: "Contact me" }));
 			const dialog = await screen.findByRole("dialog");
-			expect(dialog).toHaveClass(has, "[--ld-form-side:min(1.5rem,7.5vw)]");
+			expect(dialog).toHaveClass(has, "p-[min(1rem,5vw)]", "[--ld-form-side:min(1rem,5vw)]");
 			expect(dialog).not.toHaveClass(not);
 			cleanup();
 		}

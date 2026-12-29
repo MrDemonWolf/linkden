@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TableBox } from "../table-box";
+import { tableParts } from "../table-parts";
 
 let measure = () => {};
 let width = 0;
@@ -40,4 +41,27 @@ it("is a named Tab stop only while the table is cut off", () => {
 	width = 600;
 	act(() => measure());
 	expect(screen.getByRole("region", { name: "Table: Limits" }).tabIndex).toBe(0);
+});
+
+it("writes its roles out, so stacked rows stay a table", () => {
+	width = 300;
+	const { thead: Head, tbody: Body, tr: Row, th: Heading, td: Cell } = tableParts;
+	const { container } = render(
+		<TableBox>
+			<Head>
+				<Row>
+					<Heading>Name</Heading>
+				</Row>
+			</Head>
+			<Body>
+				<Row>
+					<Cell>blocks.create</Cell>
+				</Row>
+			</Body>
+		</TableBox>,
+	);
+	const roles = [...container.querySelectorAll("table, table *")].map((part) =>
+		part.getAttribute("role"),
+	);
+	expect(roles).toEqual(["table", "rowgroup", "row", "columnheader", "rowgroup", "row", "cell"]);
 });

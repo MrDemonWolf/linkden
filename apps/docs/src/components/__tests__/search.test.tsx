@@ -183,4 +183,26 @@ describe("search dialog", () => {
 		expect(client.from.at(-1)).toBe("/api/search?retry=1");
 		expect(document.activeElement).toBe(screen.getByRole("combobox"));
 	});
+
+	it("gives the focus to the search button that is there when the opener is gone", () => {
+		const button = (className: string) => {
+			const element = document.body.appendChild(document.createElement("button"));
+			element.className = className;
+			return element;
+		};
+		const dialog = (open: boolean) => (
+			<FrameworkProvider {...framework}>
+				<DocsSearchDialog open={open} onOpenChange={() => {}} />
+			</FrameworkProvider>
+		);
+		const icon = button("ld-search-icon");
+		icon.focus();
+		const { rerender } = render(dialog(true));
+		icon.remove();
+		const field = button("ld-search-field");
+		rerender(dialog(false));
+		wait(0);
+		expect(document.activeElement).toBe(field);
+		field.remove();
+	});
 });

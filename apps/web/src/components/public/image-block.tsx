@@ -49,7 +49,7 @@ export function ImageBlock({ block, config, eager }: ImageBlockProps) {
 
 	const picture = (
 		<span
-			className="relative block min-w-0 w-full overflow-hidden rounded-xl border shadow-card"
+			className="relative block min-w-0 w-full overflow-hidden rounded-2xl border shadow-card"
 			style={{ borderColor: palette.border, backgroundColor: palette.card, aspectRatio }}
 		>
 			<img
@@ -75,7 +75,7 @@ export function ImageBlock({ block, config, eager }: ImageBlockProps) {
 					href={href}
 					target="_blank"
 					rel="noopener noreferrer"
-					className="block rounded-xl transition-transform duration-[220ms] ease-out hover:-translate-y-px active:scale-[.985] focus-visible:outline-2 focus-visible:outline-offset-2"
+					className="block rounded-2xl transition-transform duration-[220ms] ease-out hover:-translate-y-px active:scale-[.985] focus-visible:outline-2 focus-visible:outline-offset-2"
 					style={{ outlineColor: palette.ring }}
 				>
 					{picture}

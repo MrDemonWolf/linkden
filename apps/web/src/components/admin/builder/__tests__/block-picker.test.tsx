@@ -126,6 +126,15 @@ describe("BlockPicker", { timeout: 30_000 }, () => {
 		const row = field().parentElement as HTMLElement;
 		expect(row.classList.contains("flex-col")).toBe(true);
 		expect(row.classList.contains("@min-[20rem]/picker:flex-row")).toBe(true);
+		// With large text there is no room for the whole example, and it is never cut.
+		expect(field().className).toContain("@max-[11rem]/picker:placeholder:text-transparent");
+		expect(field().placeholder).toBe("https://example.com");
+	});
+
+	it("stands its groups further apart than their choices", () => {
+		show();
+		const picker = field().closest("[data-block-picker]");
+		expect(picker?.classList.contains("space-y-6")).toBe(true);
 	});
 
 	it("forgets a wrong address when a type is chosen", () => {
@@ -164,6 +173,7 @@ describe("BlockPicker", { timeout: 30_000 }, () => {
 		const icon = tile.firstElementChild;
 		expect(tile.className).toContain("@max-[12rem]/picker:px-[12px]");
 		expect(icon?.className).toContain("@max-[12rem]/picker:hidden");
+		expect(icon?.className).not.toContain("bg-");
 		// At normal text size a 320px phone is under 20rem too, and keeps the icon.
 		expect(tile.className + icon?.className).not.toContain("20rem");
 	});

@@ -187,7 +187,7 @@ export function CheckEmailView({
 					Send it again
 				</Button>
 				{!canRepeat && (
-					<p id="resend-wait" className="mt-1.5 text-helper text-muted-foreground">
+					<p id="resend-wait" className="mt-2 text-helper text-muted-foreground">
 						{repeats > 0
 							? "Asked for another link. You can ask again in 30 seconds."
 							: "You can ask for another link in 30 seconds."}

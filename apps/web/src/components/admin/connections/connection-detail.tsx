@@ -94,7 +94,7 @@ export function ConnectionDetail({
 
 	return (
 		<article aria-labelledby={`${id}-name`}>
-			<div className="flex items-start gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
+			<div className="flex items-start gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
 				<span
 					aria-hidden="true"
 					// With very large text on a phone the name and address need its place.
@@ -138,7 +138,7 @@ export function ConnectionDetail({
 			</div>
 
 			{/* Under 384px the three actions fit one line with less space around the words. */}
-			<div className="flex flex-wrap gap-2 px-4 pt-4 max-[24rem]:gap-1.5 max-[14rem]:px-2 max-[24rem]:*:px-2.5 max-[14rem]:*:px-1.5 sm:px-5">
+			<div className="flex flex-wrap gap-2 px-4 pt-4 max-[24rem]:gap-1.5 max-[14rem]:px-2 max-[24rem]:*:px-2.5 max-[14rem]:*:px-1.5 sm:px-6">
 				<a
 					href={replyHref(connection)}
 					aria-describedby={`${id}-reply`}
@@ -166,13 +166,13 @@ export function ConnectionDetail({
 			</div>
 			<p
 				id={`${id}-reply`}
-				className="max-w-[60ch] px-4 pt-2 pb-4 text-helper text-pretty text-muted-foreground sm:px-5"
+				className="max-w-[60ch] px-4 pt-2 pb-4 text-helper text-pretty text-muted-foreground sm:px-6"
 			>
 				Reply opens your email app, and you send your answer from there. If nothing opens, copy the
 				email address above.
 			</p>
 
-			<div className="space-y-2 border-t border-border px-4 py-5 sm:px-5">
+			<div className="space-y-2 border-t border-border p-4 sm:p-6">
 				{connection.subject?.trim() && (
 					<h3 dir="auto" className="max-w-[50ch] text-ui font-medium">
 						{connection.subject}
@@ -192,7 +192,7 @@ export function ConnectionDetail({
 			</div>
 
 			{details.length > 0 && (
-				<div className="space-y-3 border-t border-border px-4 py-5 sm:px-5">
+				<div className="space-y-3 border-t border-border p-4 sm:p-6">
 					<h3 className="text-ui font-medium">Other details</h3>
 					<dl className="grid max-w-[58ch] gap-x-4 gap-y-3 text-ui sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-baseline">
 						{details.map(({ label, value }) => (

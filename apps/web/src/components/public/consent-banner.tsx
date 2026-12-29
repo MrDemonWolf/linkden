@@ -80,7 +80,7 @@ const rowClass = "flex min-h-11 items-center gap-2 py-1 text-small md:pointer-fi
 // Accept and reject carry the same visual weight (same fill, size and
 // padding) so neither is the "default" a visitor is nudged towards.
 const choiceBtnClass =
-	"min-h-[44px] rounded-lg px-[min(1rem,5vw)] py-[6px] text-small font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2";
+	"min-h-[44px] rounded-md px-[min(1rem,5vw)] py-[6px] text-small font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2";
 const choiceBtnStyle: React.CSSProperties = {
 	backgroundColor: palette.primary,
 	color: palette.onPrimary,
@@ -215,7 +215,7 @@ export function ConsentBanner({
 							type="button"
 							onClick={(e) => togglePreferences(e.currentTarget)}
 							aria-expanded={showPreferences}
-							className="min-h-[44px] rounded-lg border px-[min(1rem,5vw)] py-[6px] text-small font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+							className="min-h-[44px] rounded-md border px-[min(1rem,5vw)] py-[6px] text-small font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
 							style={{
 								// The edge is all that shows this is a button: 3:1 on the banner.
 								borderColor: palette.fieldEdge,
@@ -268,7 +268,7 @@ export function ConsentBanner({
 							<button
 								type="button"
 								onClick={() => answer(functional)}
-								className="min-h-[44px] rounded-lg border px-[min(1rem,5vw)] py-[6px] text-small font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+								className="min-h-[44px] rounded-md border px-[min(1rem,5vw)] py-[6px] text-small font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
 								style={{
 									color: palette.choiceInk,
 									borderColor: palette.choiceEdge,

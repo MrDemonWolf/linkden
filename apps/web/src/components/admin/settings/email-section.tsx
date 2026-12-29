@@ -55,7 +55,7 @@ export function EmailSection({ state, saved, onChange, errors, touch }: EmailSec
 	/** Resend is picked here, and not saved yet. */
 	const isSwitching = isResend(state.emailProvider);
 	return (
-		<div className="space-y-5">
+		<div className="space-y-4">
 			{isResend(saved.emailProvider) ? (
 				<p className="text-ui">
 					{isEmailSetUp(saved)

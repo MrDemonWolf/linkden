@@ -198,7 +198,7 @@ it("keeps the space around the text in px, and wraps footer labels on phones", (
 		const classes = (part: string) =>
 			document.querySelector(`[data-slot="${kind}-${part}"]`)?.className.split(/\s+/);
 		expect(classes("content"), kind).toEqual(
-			expect.arrayContaining(["p-[20px]", "max-w-[calc(100%-32px)]"]),
+			expect.arrayContaining(["p-[16px]", "max-w-[calc(100%-32px)]"]),
 		);
 		expect(classes("footer"), kind).toContain("max-sm:*:[button]:whitespace-normal");
 		unmount();

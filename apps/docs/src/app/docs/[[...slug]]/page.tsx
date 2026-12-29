@@ -22,7 +22,7 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
 			<main id="main-content" tabIndex={-1} className="flex min-w-0 flex-col gap-4">
 				<DocsTitle>{page.data.title}</DocsTitle>
 				<DocsDescription>{page.data.description}</DocsDescription>
-				<DocsBody>
+				<DocsBody data-page={page.slugs.join("/")}>
 					<MDX components={getMDXComponents({ a: createRelativeLink(source, page) })} />
 				</DocsBody>
 			</main>

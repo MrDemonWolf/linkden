@@ -4,9 +4,9 @@ import { BlockConflictDialog } from "../block-conflict-dialog";
 
 afterEach(cleanup);
 
-function open(fields?: string[]) {
+function open(fields?: string[], replacesLinks?: boolean) {
 	const answers = { onKeepEditing: vi.fn(), onUseOther: vi.fn(), onSaveMine: vi.fn() };
-	render(<BlockConflictDialog open fields={fields} {...answers} />);
+	render(<BlockConflictDialog open fields={fields} replacesLinks={replacesLinks} {...answers} />);
 	return answers;
 }
 const description = () => {
@@ -32,6 +32,13 @@ describe("BlockConflictDialog", () => {
 		await waitFor(() => expect(document.activeElement).toBe(keep));
 		fireEvent.keyDown(keep, { key: "Escape" });
 		expect(answers.onKeepEditing).toHaveBeenCalledOnce();
+	});
+
+	it("says so when the whole list of links would be replaced", () => {
+		open(["Links"], true);
+		expect(description().at(-1)).toBe(
+			'"Save my version" replaces only what you changed here, but your whole list of links counts as one change. Links added or changed in the other version are lost, and links removed there come back.',
+		);
 	});
 
 	it("passes on the two other answers", () => {

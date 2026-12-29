@@ -72,6 +72,17 @@ it("names a field without a label by its group and number", () => {
 	);
 });
 
+it("keeps the handle and the menu level with the input", () => {
+	render(<Editor start={[PHONE]} />);
+	for (const button of [
+		screen.getByRole("button", { name: "Reorder Phone" }),
+		menuButton("Phone"),
+	]) {
+		expect(button).toHaveClass("mt-7");
+		expect(button).not.toHaveClass("mt-6.5");
+	}
+});
+
 describe("the More actions menu", () => {
 	it.each([
 		["Move up", "Email", ["email", "phone", "site"], 1],

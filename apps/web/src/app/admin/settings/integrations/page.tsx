@@ -219,11 +219,7 @@ export default function SpamProtectionPage() {
 				void save();
 			}}
 		>
-			<SectionCard
-				icon={Shield}
-				title="Spam protection"
-				description="A quick check for visitors before they send a message"
-			>
+			<SectionCard icon={Shield} title="Contact form check">
 				<CaptchaSection
 					state={state}
 					saved={saved}

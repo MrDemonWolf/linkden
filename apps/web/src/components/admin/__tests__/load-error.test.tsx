@@ -22,6 +22,11 @@ it("adds the server hint after three failures", () => {
 	expect(screen.getByText(`Check your connection. ${HELP}`)).toBeTruthy();
 });
 
+it("stands clear of what is around it on a page", () => {
+	render(<LoadError title="x" size="page" />);
+	expect(screen.getByRole("alert").classList.contains("py-12")).toBe(true);
+});
+
 it("keeps focus on the button while it tries, and ignores more presses", () => {
 	const onRetry = vi.fn();
 	const { rerender } = render(<LoadError title="x" onRetry={onRetry} />);

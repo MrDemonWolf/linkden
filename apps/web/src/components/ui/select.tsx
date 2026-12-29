@@ -48,7 +48,7 @@ const scrollArrow =
  * nothing changes at the normal size.
  */
 const wrapsWhenLarge =
-	"@max-[calc(1000rem-16000px)]/select-value:line-clamp-5 @max-[calc(1000rem-16000px)]/select-value:break-words @max-[calc(1000rem-16000px)]/select-value:whitespace-normal";
+	"@max-[calc(1000rem-16000px)]/select-value:break-words @max-[calc(1000rem-16000px)]/select-value:whitespace-normal";
 
 /**
  * Single-value select built on Base UI. It wears the same `fieldControl` look as
@@ -145,10 +145,17 @@ export function Select({
 				</SelectPrimitive.Icon>
 			</SelectPrimitive.Trigger>
 			<SelectPrimitive.Portal>
-				<SelectPrimitive.Positioner sideOffset={4} className="z-50">
+				{/* Beside the field, not over it: a finger, a mouse and the keyboard get the same list. */}
+				<SelectPrimitive.Positioner
+					alignItemWithTrigger={false}
+					align="start"
+					sideOffset={4}
+					className="z-50"
+				>
 					<SelectPrimitive.Popup
 						data-slot="select-content"
-						className="max-w-(--available-width) min-w-[var(--anchor-width)] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-overlay focus-ring-inset duration-base ease-out data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:fade-out-0 data-closed:duration-fast data-instant:duration-0 dark:border-input-border"
+						// `relative` keeps the scroll arrows inside the border and its round corners.
+						className="relative max-w-(--available-width) min-w-[var(--anchor-width)] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-overlay focus-ring-inset duration-base ease-out data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:fade-out-0 data-closed:duration-fast data-instant:duration-0 dark:border-input-border"
 					>
 						<SelectPrimitive.ScrollUpArrow className={cn(scrollArrow, "top-0")}>
 							<ChevronUp className="size-4" aria-hidden="true" />

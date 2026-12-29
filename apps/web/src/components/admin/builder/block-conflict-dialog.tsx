@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 export function BlockConflictDialog({
 	open,
 	fields = [],
+	replacesLinks = false,
 	onKeepEditing,
 	onUseOther,
 	onSaveMine,
@@ -24,6 +25,8 @@ export function BlockConflictDialog({
 	open: boolean;
 	/** Names of the fields changed in both places. */
 	fields?: string[];
+	/** "Save my version" replaces the other list of links as a whole. */
+	replacesLinks?: boolean;
 	/** Also Escape. */
 	onKeepEditing: () => void;
 	onUseOther: () => void;
@@ -47,7 +50,11 @@ export function BlockConflictDialog({
 							"Use the other version" drops your changes. You can undo that until your next edit or
 							save.
 						</p>
-						<p>"Save my version" replaces only what you changed here.</p>
+						<p>
+							{replacesLinks
+								? '"Save my version" replaces only what you changed here, but your whole list of links counts as one change. Links added or changed in the other version are lost, and links removed there come back.'
+								: '"Save my version" replaces only what you changed here.'}
+						</p>
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter className="sm:flex-wrap">

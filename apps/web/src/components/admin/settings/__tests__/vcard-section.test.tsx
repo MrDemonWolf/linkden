@@ -323,6 +323,17 @@ describe("VCardSection", () => {
 		expect(document.activeElement).toBe(add());
 	});
 
+	it("keeps Remove level with the address box: the label's 20px line and the field's own gap", async () => {
+		renderSection();
+		await screen.findByLabelText("Full name");
+		fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+		const box = field("Link 1 address").closest("[data-slot=form-field]");
+		const gap = Number(/(?:^| )gap-([\d.]+)/.exec(box?.className ?? "")?.[1]);
+		expect(screen.getByRole("button", { name: "Remove link 1" }).classList).toContain(
+			`mt-${5 + gap}`,
+		);
+	});
+
 	it("says so once before it replaces a field that changed elsewhere, and keeps the others", async () => {
 		renderSection();
 		type(await screen.findByLabelText("Full name"), "Mine");
@@ -578,6 +589,20 @@ describe("VCardSection", () => {
 		expect(field("Link 2 label").value).toBe("My sh");
 		expect(field("Link 3 label").value).toBe("My blog");
 		expect(field("Link 4 label").value).toBe("News");
+	});
+
+	it("keeps a link added elsewhere when a label here is now that of another link", async () => {
+		const saved = [
+			{ label: "Work", url: "https://work.example" },
+			{ label: "Shop", url: "https://shop.example" },
+		];
+		api.getConfig.mockResolvedValue(withLinks(saved));
+		renderSection();
+		await screen.findByRole("button", { name: "Add a link" });
+		type(field("Link 1 label"), "Shop");
+		api.getConfig.mockResolvedValue(withLinks([...saved, BLOG]));
+		expect(await save()).toBe(true);
+		expect(sentLinks()).toEqual([{ ...saved[0], label: "Shop" }, saved[1], BLOG]);
 	});
 
 	it("asks when the links added in both places are more than a card holds", async () => {

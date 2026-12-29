@@ -281,6 +281,36 @@ describe("blocks.reorder", () => {
 		expect(await positions()).toEqual({ a: 0, b: 1, c: 2 });
 	});
 
+	it("keeps an order that another tab made and this one never saw", async () => {
+		await db.insert(block).values([draft("d", { position: 3 }), draft("e", { position: 4 })]);
+		await caller.blocks.delete({ id: "a" });
+		// Tab one read B1 C2 D3 E4. Tab two swaps D and E.
+		await caller.blocks.reorder([
+			{ id: "e", position: 3, from: 4 },
+			{ id: "d", position: 4, from: 3 },
+		]);
+		// Tab one, "Move to bottom" on B, from its old list: every row it passes is in the request.
+		await expect(
+			caller.blocks.reorder([
+				{ id: "c", position: 1, from: 2 },
+				{ id: "d", position: 2, from: 3 },
+				{ id: "e", position: 3, from: 4 },
+				{ id: "b", position: 4, from: 1 },
+			]),
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "The order of your blocks changed somewhere else. Check it, then try again.",
+		});
+		expect(await positions()).toEqual({ b: 1, c: 2, e: 3, d: 4 });
+		// "Move down" on B passes C only, so it goes through and D and E stay as tab two put them.
+		await caller.blocks.reorder([
+			{ id: "c", position: 1, from: 2 },
+			{ id: "b", position: 2, from: 1 },
+			{ id: "gone", position: 9, from: 0 },
+		]);
+		expect(await positions()).toEqual({ c: 1, b: 2, e: 3, d: 4 });
+	});
+
 	it("moves the listed blocks, ignores deleted ones and leaves the rest alone", async () => {
 		await caller.blocks.reorder([
 			{ id: "a", position: 1 },

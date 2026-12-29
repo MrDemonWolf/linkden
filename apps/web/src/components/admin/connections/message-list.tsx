@@ -198,7 +198,7 @@ export function MessageList(props: MessageListProps) {
 						)}
 						<p
 							role="status"
-							className="flex items-center gap-1.5 text-helper text-muted-foreground tabular-nums"
+							className="flex items-center gap-2 text-helper text-muted-foreground tabular-nums"
 						>
 							{olderFailed && (
 								<CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden="true" />

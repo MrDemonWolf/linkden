@@ -311,7 +311,7 @@ function ChoicesStep({
 
 	return (
 		<form onSubmit={run} noValidate className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-			<div className="space-y-1 rounded-md bg-muted px-3 py-2.5 text-helper wrap-anywhere">
+			<div className="space-y-1 rounded-md bg-muted p-3 text-helper wrap-anywhere">
 				<p className="font-medium">Found in this file:</p>
 				<ul className="list-disc ps-5">
 					<li>{`${linkCount} ${linkCount === 1 ? "link" : "links"}`}</li>
@@ -387,7 +387,7 @@ function ChoicesStep({
 							: "There is no theme in this file."}
 				</Choice>
 				{error && (
-					<p id="linkstack-choices-error" className="flex gap-1.5 text-helper text-destructive">
+					<p id="linkstack-choices-error" className="flex gap-2 text-helper text-destructive">
 						<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 						{error}
 					</p>

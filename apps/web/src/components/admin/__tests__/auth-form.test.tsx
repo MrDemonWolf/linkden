@@ -95,6 +95,12 @@ describe("AuthFrame", () => {
 		expect(container.innerHTML).toContain("max-w-[420px]");
 		expect(container.innerHTML).toContain("lg:max-w-[960px]");
 	});
+
+	it("has 24px around its content from 640px, 16px on phones", () => {
+		render(<AuthFrame logoUrl={null}>x</AuthFrame>);
+		const classes = [...screen.getByRole("main").classList];
+		expect(classes).toEqual(expect.arrayContaining(["p-4", "sm:p-6"]));
+	});
 });
 
 describe("AuthView focus", () => {

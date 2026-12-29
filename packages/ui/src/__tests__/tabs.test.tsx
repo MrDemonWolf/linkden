@@ -24,6 +24,12 @@ describe("TabsList", () => {
 		},
 	);
 
+	it("keeps 8px between icon and name", () => {
+		const classes = tabTriggerClass.split(" ");
+		expect(classes).toContain("gap-2");
+		expect(classes).not.toContain("gap-1.5");
+	});
+
 	it("a real link styled as a tab shows the same selected look", () => {
 		const classes = tabTriggerClass.split(" ");
 		for (const look of ["border-primary", "text-foreground"]) {

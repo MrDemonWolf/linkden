@@ -64,7 +64,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 			{
 				href: "/admin/design/branding",
 				label: "Branding",
-				description: "Site name, logo, footer and privacy.",
+				description: "Site name, logo, footer, privacy and contact card.",
 				saves: "form",
 			},
 			{
@@ -111,7 +111,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 			{
 				href: "/admin/settings/wallet",
 				label: "Wallet pass",
-				description: "Design and download a contact card for Apple Wallet.",
+				description: "Design and download your Apple Wallet pass.",
 			},
 			{
 				href: "/admin/settings/data",

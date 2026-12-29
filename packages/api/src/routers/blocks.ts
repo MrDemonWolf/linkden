@@ -270,6 +270,8 @@ export const blocksRouter = router({
 					sql`${block.id} in (select value ->> 'id' from json_each(${rows}))`,
 					// Someone else's block on one of these places means the list was out of date.
 					sql`not exists (select 1 from ${block} as other, json_each(${rows}) as target where other.position = target.value ->> 'position' and other.id not in (select value ->> 'id' from json_each(${rows})))`,
+					// So does a block that no longer stands where the sender saw it.
+					sql`not exists (select 1 from ${block} as seen, json_each(${rows}) as target where seen.id = target.value ->> 'id' and seen.position <> target.value ->> 'from')`,
 				),
 			)
 			.returning({ id: block.id });

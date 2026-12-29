@@ -118,8 +118,8 @@ function Page({ dirty = false }: { dirty?: boolean }) {
 		</>
 	);
 }
-function PageWithPreview() {
-	usePreviewSlot({ preview: <p>a pass</p> });
+function PageWithPreview({ size }: { size?: "wide" }) {
+	usePreviewSlot({ preview: <p>a pass</p>, size });
 	return <h1>Wallet pass</h1>;
 }
 
@@ -580,6 +580,19 @@ describe("the frame", () => {
 		renderShell({ page: <PageWithPreview /> });
 		await settled();
 		expect(screen.queryByRole("button", { name: "Show preview" })).toBeNull();
+	});
+
+	it.each([
+		[undefined, "xl:max-w-[1182px]"],
+		["wide", "xl:max-w-[1217px]"],
+	] as const)("keeps the preview 32px from the work column (%s)", async (size, width) => {
+		mockSession([SIGNED_IN]);
+		renderShell({ page: <PageWithPreview size={size} /> });
+		await settled();
+		const grid = screen.getByRole("heading", { level: 1 }).parentElement?.parentElement;
+		expect([...(grid?.classList ?? [])]).toEqual(
+			expect.arrayContaining(["lg:gap-6", "xl:gap-8", width]),
+		);
 	});
 
 	it("closes the preview on browser Back", async () => {

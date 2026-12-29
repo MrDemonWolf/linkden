@@ -6,6 +6,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	Sidebar,
+	SidebarMenuBadge,
 	SidebarMenuButton,
 	SidebarProvider,
 	SidebarRail,
@@ -190,6 +191,20 @@ describe("SidebarRail", () => {
 		for (const old of ["sm:flex", "w-4", "ltr:-translate-x-1/2"])
 			expect(classes).not.toContain(old);
 		expect(strip.tabIndex).toBe(-1);
+	});
+});
+
+describe("SidebarMenuBadge", () => {
+	it("keeps the count clear of the icon on the rail", () => {
+		render(<SidebarMenuBadge>42</SidebarMenuBadge>);
+		const classes = [...screen.getByText("42").classList];
+		expect(classes).toEqual(
+			expect.arrayContaining([
+				"group-data-[collapsible=icon]:left-10",
+				"group-data-[collapsible=icon]:h-4",
+			]),
+		);
+		expect(classes).not.toContain("group-data-[collapsible=icon]:left-9");
 	});
 });
 

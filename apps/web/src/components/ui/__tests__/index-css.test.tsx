@@ -8,6 +8,13 @@ import { StickySaveBar } from "@/components/admin/sticky-save-bar";
 /** Selectors in src/index.css that depend on another file's markup. */
 const css = readFileSync(resolve(__dirname, "../../../index.css"), "utf8");
 
+it("the public page's root paints a color and no picture", () => {
+	const [, rest = ""] = css.split("\n.ld-page {");
+	const root = rest.slice(0, rest.indexOf("\n}"));
+	expect(root).toContain("background-color: var(--ld-background);");
+	expect(root).not.toContain("background-image");
+});
+
 describe("index.css hooks", () => {
 	it("the toaster's save-bar offset still matches the StickySaveBar", () => {
 		const selectors = [

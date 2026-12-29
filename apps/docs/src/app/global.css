@@ -39,6 +39,11 @@
   --ld-primary-hover: #0a3d70;
   --ld-primary-pressed: #082f57;
   --ld-control-radius: 8px;
+  --ld-gutter: 1rem;
+}
+
+@media (min-width: 768px) {
+  :root { --ld-gutter: 2rem; }
 }
 
 /* The landing page's navy bands, its header and the skip link over that header use the dark
@@ -118,13 +123,30 @@ h1, h2, h3 {
   transform: translateY(-200%);
 }
 
-/* The skip link's target takes focus but is not a control, so it draws no ring. */
+/* The skip link's target. The page's `main` is a landing place, not a control, so it draws no ring.
+   On the landing page and the 404 page `main` holds the header too, so the target is a part of it
+   and draws its ring inside its edge. */
 #main-content {
   scroll-margin-top: 3rem;
 }
 
-#main-content:focus {
+main#main-content:focus {
   outline: none;
+}
+
+#main-content:not(main):focus-visible {
+  position: relative;
+  outline-offset: -2px;
+}
+
+#main-content:not(main):focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  outline: inherit;
+  outline-offset: -2px;
+  pointer-events: none;
 }
 
 ::selection {
@@ -146,7 +168,7 @@ pre code {
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  padding: 0.75rem 1.375rem;
+  padding: 0.75rem 1rem;
   border: 1px solid var(--ld-control-edge);
   border-radius: var(--ld-control-radius);
   color: var(--color-fd-foreground);
@@ -325,7 +347,7 @@ pre code {
 .ld-brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.5rem;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -348,10 +370,10 @@ pre code {
   display: flex;
   align-items: center;
   gap: 1.5rem;
-  max-width: 77rem;
+  max-width: 76rem;
   min-height: 56px;
   margin-inline: auto;
-  padding-inline: clamp(1.25rem, 4vw, 2.5rem);
+  padding-inline: var(--ld-gutter);
 }
 
 .ld-header .ld-brand {
@@ -368,7 +390,7 @@ pre code {
   display: inline-flex;
   align-items: center;
   min-height: 36px;
-  padding-inline: 0.625rem;
+  padding-inline: 0.75rem;
   border-radius: var(--ld-control-radius);
   color: var(--color-fd-muted-foreground);
 }
@@ -418,17 +440,17 @@ pre code {
   display: grid;
   gap: 1rem;
   max-height: calc(100dvh - 56px);
-  padding: 1rem clamp(1.25rem, 4vw, 2.5rem) 1.5rem;
+  padding: 1rem var(--ld-gutter) 1.5rem;
   overflow-y: auto;
   border-bottom: 1px solid var(--color-fd-border);
   background: var(--color-fd-background);
-  box-shadow: 0 16px 32px -8px rgb(4 10 24 / 0.6);
+  box-shadow: 0 4px 12px -2px rgb(10 22 51 / 0.14);
 }
 
 .ld-menu a {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.5rem;
   min-height: 48px;
   border-radius: var(--ld-control-radius);
   font-weight: 500;
@@ -467,6 +489,7 @@ pre code {
 .ld-search {
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
+  box-shadow: 0 16px 32px -8px rgb(10 22 51 / 0.24);
 }
 
 @media (width >= 48rem) {
@@ -505,7 +528,7 @@ pre code {
   min-height: 44px;
   padding-inline: 0.75rem;
   border-color: var(--ld-control-edge);
-  border-radius: var(--ld-control-radius);
+  border-radius: calc(12px - 0.5rem);
   color: var(--color-fd-foreground);
   font-family: var(--font-sans);
   font-size: 0.875rem;
@@ -554,7 +577,7 @@ pre code {
   display: grid;
   gap: 1rem;
   justify-items: center;
-  padding: 2.5rem 1.5rem;
+  padding: 3rem 1.5rem;
   color: var(--color-fd-foreground);
   font-size: 0.9375rem;
   line-height: 1.5;
@@ -573,7 +596,7 @@ pre code {
 
 :is(.ld-search-message, .ld-picker-status) button {
   min-height: 44px;
-  padding-inline: 1.25rem;
+  padding-inline: 1rem;
   border: 1px solid var(--ld-control-edge);
   border-radius: var(--ld-control-radius);
   font-weight: 500;
@@ -621,7 +644,7 @@ pre code {
 }
 
 .ld-docs #nd-page {
-  padding-block: 2.5rem 4rem;
+  padding-block: 3rem;
 }
 
 .ld-docs #nd-page > main {
@@ -654,7 +677,7 @@ pre code {
 }
 
 .ld-docs #nd-page .prose h2 {
-  margin-block: 2.5rem 1rem;
+  margin-block: 3rem 1rem;
   font-size: 1.375rem;
   font-weight: 700;
   line-height: 1.3;
@@ -662,7 +685,7 @@ pre code {
 }
 
 .ld-docs #nd-page .prose h3 {
-  margin-block: 1.75rem 0.75rem;
+  margin-block: 2rem 0.75rem;
   font-size: 1.0625rem;
   font-weight: 700;
   line-height: 1.4;
@@ -726,7 +749,7 @@ pre code {
   display: inline-flex;
   align-items: center;
   min-height: 36px;
-  padding-inline: 0.625rem;
+  padding-inline: 0.75rem;
   border-radius: var(--ld-control-radius);
   color: var(--color-fd-muted-foreground);
   font-size: 0.875rem;
@@ -762,6 +785,7 @@ pre code {
 }
 
 .ld-table {
+  container-type: inline-size;
   margin-block: 1.5rem;
   overflow-x: auto;
   border: 1px solid var(--color-fd-border);
@@ -780,6 +804,50 @@ pre code {
   min-width: 7rem;
   padding: 0.75rem;
   border-color: var(--color-fd-border);
+  vertical-align: top;
+}
+
+/* The API tables have four columns, the last one long. In a narrow box each row becomes three lines:
+   the name, then type and access, then the description at full width. The header row does the same. */
+@container (width < 36rem) {
+  [data-page="reference/api"] table:has(th:nth-child(4):last-child),
+  [data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(thead, tbody) {
+    display: block;
+  }
+
+  [data-page="reference/api"] table:has(th:nth-child(4):last-child) tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  [data-page="reference/api"] table:has(th:nth-child(4):last-child) tbody tr {
+    border-top: 1px solid var(--color-fd-border);
+  }
+
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(th, td) {
+    min-width: 0;
+    padding: 0 0.75rem 0.25rem;
+    border: 0;
+  }
+
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(th, td):first-child {
+    flex: 0 0 100%;
+    padding-top: 0.75rem;
+  }
+
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(th, td):nth-child(2) {
+    padding-inline-end: 0.25rem;
+  }
+
+  /* Grows, so the fill of the header row has no gap. */
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(th, td):nth-child(3) {
+    flex: 1 1 auto;
+  }
+
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(4):last-child) :is(th, td):last-child {
+    flex: 0 0 100%;
+    padding-bottom: 0.75rem;
+  }
 }
 
 /* Long code breaks rather than widening the table. The first column holds the names people look
@@ -922,14 +990,15 @@ html:not(.dark) .shiki span[style*="--shiki-light:#E36209" i] {
 /* Footer */
 .ld-footer {
   border-top: 1px solid var(--color-fd-border);
-  padding-block: 2.5rem 2rem;
+  padding-block: 3rem 2rem;
   color: var(--color-fd-muted-foreground);
   font-size: 0.875rem;
 }
 
 .ld-footer nav {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two columns on a phone, one with large text. */
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
   gap: 2rem;
 }
 
@@ -979,9 +1048,9 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 
 .ld-wrap {
   width: 100%;
-  max-width: 77rem;
+  max-width: 76rem;
   margin-inline: auto;
-  padding-inline: clamp(1.25rem, 4vw, 2.5rem);
+  padding-inline: var(--ld-gutter);
 }
 
 .ld-home :is(h2, h3) {
@@ -989,14 +1058,15 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 .ld-home h1 {
-  font-size: clamp(2.25rem, 1.25rem + 4.2vw, 4.25rem);
+  /* With large text the longest word still fits a phone. */
+  font-size: min(14.5vw, clamp(2.25rem, 1.25rem + 4.2vw, 4.25rem));
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.035em;
 }
 
 .ld-home h2 {
-  font-size: clamp(1.875rem, 1.25rem + 2.2vw, 2.875rem);
+  font-size: min(14.5vw, clamp(1.875rem, 1.25rem + 2.2vw, 2.875rem));
   font-weight: 700;
   line-height: 1.12;
   letter-spacing: -0.03em;
@@ -1053,17 +1123,6 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   margin-top: 2rem;
 }
 
-.ld-card {
-  padding: clamp(1.25rem, 2.5vw, 2rem);
-  border: 1px solid var(--color-fd-border);
-  border-radius: 16px;
-  background: var(--color-fd-card);
-}
-
-.ld-card p {
-  margin-top: 0.5rem;
-}
-
 /* Doorway: a lit, round-topped opening with the product standing in it. */
 .ld-door {
   --ld-door-frame: 12px;
@@ -1092,13 +1151,9 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   color: var(--ld-ice);
 }
 
-/* The light stays inside the band: past its edge it would tint the next section. */
-.ld-hero {
-  overflow: clip;
-}
-
 .ld-hero > .ld-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ld-hero-copy {
@@ -1113,7 +1168,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 .ld-hero .ld-actions {
-  margin-top: 1.25rem;
+  margin-top: 1.5rem;
 }
 
 .ld-hero-needs {
@@ -1128,15 +1183,14 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   margin: 1.5rem auto 0;
   /* 56px from the top of the arch, with its frame, to the page inside it. */
   padding-top: calc(56px - var(--ld-door-frame));
-  box-shadow: 0 1.5rem 7rem rgb(58 174 227 / 0.28);
 }
 
 .ld-hero-more {
   position: relative;
   display: grid;
   gap: 0.5rem;
-  margin-inline: calc(clamp(1.25rem, 4vw, 2.5rem) * -1);
-  padding: 1.25rem clamp(1.25rem, 4vw, 2.5rem) 1.5rem;
+  margin-inline: calc(var(--ld-gutter) * -1);
+  padding: 1.5rem var(--ld-gutter);
   border-top: 1px solid var(--color-fd-border);
   background: var(--ld-navy);
   font-size: 0.875rem;
@@ -1151,7 +1205,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 @keyframes ld-lights-on {
-  from { background-color: var(--ld-smoke); box-shadow: 0 1.5rem 7rem transparent; }
+  from { background-color: var(--ld-smoke); }
 }
 
 .ld-address {
@@ -1183,7 +1237,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 .ld-reasons > div {
-  padding-top: 1.25rem;
+  padding-top: 1rem;
   border-top: 1px solid var(--color-fd-border);
 }
 
@@ -1217,15 +1271,14 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 .ld-shot-phone {
-  width: min(100%, 22rem);
+  width: min(100%, 25rem);
   aspect-ratio: 4 / 5;
-  margin-inline: auto;
 }
 
 /* Theme picker: each doorway takes the chosen theme's primary color. */
 .ld-picker {
   display: grid;
-  gap: 1.75rem;
+  gap: 1.5rem;
 }
 
 .ld-picker > * {
@@ -1241,8 +1294,8 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   position: relative;
   display: flex;
   gap: 0.5rem;
-  margin-inline: calc(clamp(1.25rem, 4vw, 2.5rem) * -1);
-  padding: 4px clamp(1.25rem, 4vw, 2.5rem) 0.75rem;
+  margin-inline: calc(var(--ld-gutter) * -1);
+  padding: 4px var(--ld-gutter) 0.75rem;
   overflow-x: auto;
   scroll-snap-type: x proximity;
 }
@@ -1252,7 +1305,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.5rem;
   min-height: 48px;
   padding-inline: 0.75rem 1rem;
   border: 1px solid var(--ld-control-edge);
@@ -1384,12 +1437,12 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 
 .ld-blocks {
   display: grid;
-  gap: 1.25rem 2.5rem;
+  gap: 1.5rem 2rem;
 }
 
 .ld-blocks li {
   display: flex;
-  gap: 0.875rem;
+  gap: 0.75rem;
 }
 
 /* Muted, so the links and buttons are the only blue things to press. */
@@ -1417,22 +1470,25 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 
 .ld-people {
   display: grid;
-  gap: 1rem;
+  gap: 3rem 2rem;
 }
 
-.ld-people > .ld-card {
+.ld-people > div {
   display: grid;
-  align-content: space-between;
-  gap: 2rem;
+  align-content: start;
+  gap: 1.5rem;
+}
+
+.ld-people p {
+  margin-top: 0.5rem;
 }
 
 /* The captures have a strip of page color around the card, so the frame crops to its edge. */
 .ld-stage {
   overflow: hidden;
   width: min(100%, 25rem);
-  margin-inline: auto;
   border: 1px solid var(--color-fd-border);
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 .ld-stage img {
@@ -1442,7 +1498,6 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 .ld-stage-pass {
   width: min(100%, 23rem);
   border: 0;
-  border-radius: 20px;
 }
 
 .ld-band {
@@ -1487,7 +1542,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   justify-items: center;
   gap: 0.75rem;
   width: 100%;
-  padding: 1.25rem;
+  padding: 1rem;
   border: 2px solid var(--ld-sky);
   border-radius: 16px;
 }
@@ -1500,8 +1555,8 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 .ld-map-account > div:not(.ld-map-stores),
 .ld-map-stores > div {
   width: 100%;
-  padding: 0.875rem 1rem;
-  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  border-radius: var(--ld-control-radius);
   background: var(--ld-smoke);
 }
 
@@ -1519,7 +1574,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 
 .ld-safeguards {
   display: grid;
-  gap: 1.75rem 2.5rem;
+  gap: 1.5rem 2rem;
   align-content: center;
 }
 
@@ -1531,7 +1586,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 .ld-suits {
   display: grid;
   gap: 2rem;
-  padding: clamp(1.25rem, 2.5vw, 2rem);
+  padding: 1rem;
   border-radius: 16px;
   background: var(--color-fd-card);
 }
@@ -1587,11 +1642,12 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 .ld-steps p code {
   font-family: var(--font-mono);
   font-size: 0.875em;
+  overflow-wrap: anywhere;
 }
 
 .ld-commands {
   display: grid;
-  gap: 1.25rem;
+  gap: 1.5rem;
   align-content: start;
 }
 
@@ -1604,7 +1660,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  padding: 0.5rem 0.5rem 0.5rem 1.25rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
   border: 1px solid var(--color-fd-border);
   border-radius: 12px;
   background: var(--ld-navy);
@@ -1626,7 +1682,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--ld-control-radius);
+  border-radius: calc(12px - 0.5rem);
   color: var(--color-fd-muted-foreground);
 }
 
@@ -1659,8 +1715,9 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   margin: 0;
 }
 
+/* Whole on its own line first; only a word wider than the block breaks. */
 .ld-command span {
-  white-space: nowrap;
+  display: inline-block;
 }
 
 .dark .ld-command > div {
@@ -1710,17 +1767,16 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 
 .ld-faq details p {
   max-width: 42rem;
-  padding-bottom: 1.25rem;
+  padding-bottom: 1rem;
 }
 
 .ld-closing {
-  overflow: clip;
   margin-top: clamp(4.5rem, 9vw, 8rem);
 }
 
 .ld-closing > .ld-wrap {
   display: grid;
-  gap: 2.5rem;
+  gap: 3rem;
 }
 
 .ld-closing > .ld-wrap > div:first-child {
@@ -1737,7 +1793,6 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   width: 9rem;
   height: 11rem;
   margin-inline: auto;
-  box-shadow: 0 1.5rem 7rem rgb(58 174 227 / 0.28);
 }
 
 @media (max-width: 639px) {
@@ -1796,17 +1851,17 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   .ld-hero-more {
     grid-area: more;
     align-content: start;
-    margin: 1.25rem 0 0;
+    margin: 1.5rem 0 0;
     padding: 0 0 3rem;
     border: 0;
     background: none;
   }
-  .ld-hero-door { grid-area: door; align-self: end; height: clamp(30rem, 48vw, 40rem); margin-top: 2.5rem; padding-top: 5.5rem; }
+  .ld-hero-door { grid-area: door; align-self: end; height: clamp(30rem, 48vw, 40rem); margin-top: 2rem; padding-top: 5.5rem; }
   .ld-reasons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .ld-suits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem; }
+  .ld-suits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem; padding: 1.5rem; }
   .ld-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ld-steps > li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ld-closing > .ld-wrap { grid-template-columns: minmax(0, 1fr) auto; gap: 4rem; }
+  .ld-closing > .ld-wrap { grid-template-columns: minmax(0, 1fr) auto; }
   .ld-closing > .ld-wrap > div:first-child { padding-bottom: clamp(3rem, 7vw, 5rem); }
   .ld-closing-door { align-self: end; width: 13rem; height: 16rem; margin-inline: 0 2rem; }
 }
@@ -1826,9 +1881,10 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   .ld-picker label { min-height: 44px; }
   .ld-build { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 3rem; align-items: center; }
   .ld-blocks { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-  .ld-hosting { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 5rem; }
+  .ld-hosting { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+  .ld-suits { padding: 2rem; }
   .ld-needs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .ld-faq { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: 4rem; }
+  .ld-faq { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: 3rem; }
   .ld-faq .ld-intro { align-content: start; }
 }
 
@@ -1852,7 +1908,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   .ld-docs :is(#nd-subnav, #nd-sidebar) a[aria-label="GitHub"],
   .shiki button { width: 44px; height: 44px; }
 
-  .ld-home :is(.ld-hero-more, .ld-after, .ld-card, .ld-intro, .ld-faq) p a { padding-block: 0.625rem; }
+  .ld-home :is(.ld-hero-more, .ld-after, .ld-people, .ld-intro, .ld-faq) p a { padding-block: 0.625rem; }
 
   .ld-docs #nd-toc a,
   [data-toc-popover-content] a { display: flex; align-items: center; }

@@ -36,7 +36,8 @@ export function TableBox(props: ComponentProps<"table">) {
 			className="ld-table"
 			{...(name ? { role: "region", tabIndex: 0, "aria-label": name } : {})}
 		>
-			<table {...props} />
+			{/* biome-ignore lint/a11y/noRedundantRoles: global.css changes the display of some tables, which can drop the role. */}
+			<table {...props} role="table" />
 		</div>
 	);
 }

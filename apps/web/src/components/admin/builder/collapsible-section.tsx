@@ -97,7 +97,7 @@ export function CollapsibleSection({
 			>
 				{/* The content bleeds 4px so this clip doesn't cut its focus rings. */}
 				<div className={cn("overflow-hidden", flush && "-mx-1 -mb-1")}>
-					<div className={cn("space-y-4 pt-1", flush ? "px-1 pb-1" : "px-4 pb-5")}>
+					<div className={cn("space-y-4 pt-1", flush ? "px-1 pb-1" : "px-4 pb-4")}>
 						{!lazyMount || hasOpened ? children : null}
 					</div>
 				</div>

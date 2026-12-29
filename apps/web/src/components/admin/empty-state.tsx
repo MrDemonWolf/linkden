@@ -39,7 +39,7 @@ export function EmptyState({
 	action,
 }: EmptyStateProps) {
 	if (kind === "pane") {
-		return <p className="px-4 py-10 text-center text-ui text-muted-foreground">{title}</p>;
+		return <p className="px-4 py-12 text-center text-ui text-muted-foreground">{title}</p>;
 	}
 	const variant = (action?.primary ?? kind === "first-run") ? "default" : "outline";
 	return (

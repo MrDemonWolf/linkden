@@ -6,11 +6,12 @@ import { Check } from "lucide-react";
 import { type AriaAttributes, createContext, type ReactNode, useContext, useId } from "react";
 import { cn } from "@/lib/utils";
 
+/** In rem, so large text gets one column before a title breaks inside a word. */
 const COLUMNS = {
 	1: "grid-cols-1",
-	2: "grid-cols-2",
-	3: "grid-cols-2 @lg/choices:grid-cols-3",
-	4: "grid-cols-2 @lg/choices:grid-cols-4",
+	2: "grid-cols-2 @max-[15rem]/choices:grid-cols-1",
+	3: "grid-cols-2 @max-[15rem]/choices:grid-cols-1 @lg/choices:grid-cols-3",
+	4: "grid-cols-2 @max-[15rem]/choices:grid-cols-1 @lg/choices:grid-cols-4",
 } as const;
 
 /** The tiles of an invalid group take the red edge themselves. */
@@ -126,8 +127,14 @@ function ChoiceTile({ value, media, title, description, disabled, className }: C
 					{media}
 				</span>
 			) : null}
-			{/* The check has its own room, so nothing moves when it appears. */}
-			<span className={cn("flex min-w-0 flex-col gap-0.5", !media && "pe-7")}>
+			{/* The check has its own room, so nothing moves when it appears: beside the
+			    words, or above them in a group under 15rem. */}
+			<span
+				className={cn(
+					"flex min-w-0 flex-col gap-0.5",
+					!media && "pe-7 @max-[15rem]/choices:pe-0 @max-[15rem]/choices:pt-6",
+				)}
+			>
 				<span id={`${id}-title`} className="text-ui font-medium">
 					{title}
 				</span>

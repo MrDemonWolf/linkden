@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FormField } from "../form-field";
 import { SegmentedControl } from "../segmented-control";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group";
 
@@ -153,6 +154,38 @@ it("a disabled chip still shows that it is pressed", () => {
 		]),
 	);
 	expect(screen.getByRole("button", { name: "Drafts" }).getAttribute("aria-pressed")).toBe("false");
+});
+
+it("segments and chips keep 8px between icon and word", () => {
+	render(
+		<>
+			<Example />
+			<ToggleGroup defaultValue={["all"]}>
+				<ToggleGroupItem value="all">All</ToggleGroupItem>
+			</ToggleGroup>
+		</>,
+	);
+	expect(screen.getByRole("radio", { name: "Light" }).classList).toContain("gap-2");
+	expect(screen.getByRole("button", { name: "All" }).classList).toContain("gap-2");
+});
+
+it("stands in one column in a group field with little room for large text", () => {
+	render(
+		<FormField id="mode" label="Mode" group>
+			{(control) => (
+				<SegmentedControl {...control} value="light" onValueChange={vi.fn()} options={OPTIONS} />
+			)}
+		</FormField>,
+	);
+	const track = screen.getByRole("radiogroup", { name: "Mode" });
+	expect(track.closest('[data-slot="form-field"]')?.classList).toContain("@container/field");
+	expect(track.className.split(/\s+/)).toEqual(
+		expect.arrayContaining([
+			"@max-[15rem]/field:grid-flow-row",
+			"@max-[15rem]/field:h-auto",
+			"@max-[15rem]/field:auto-rows-(--control-height)",
+		]),
+	);
 });
 
 it("cannot be left without a name", () => {

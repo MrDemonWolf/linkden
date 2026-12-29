@@ -77,9 +77,9 @@ describe("phone tabs", () => {
 			expect(link.innerHTML).not.toContain("truncate");
 			expect(link.className).toContain("px-[4px] pt-[max(0px,1rem-16px)]");
 		}
-		// Above the icon as text grows, so it stays inside the Inbox tab.
+		// Beside the icon, and above it as text grows, so it stays inside the Inbox tab.
 		const badge = screen.getByText("2").className;
-		expect(badge).toContain("-translate-x-1/2");
+		expect(badge).toContain("translate-x-[max(-50%,90px-6rem)]");
 		expect(badge).toContain("bottom-[calc(100%-max(3px,28px-1rem,22px-0.6875rem))]");
 		expect(badge).not.toContain("left-[28px]");
 		const design = screen.getByRole("link", { name: "Design" });

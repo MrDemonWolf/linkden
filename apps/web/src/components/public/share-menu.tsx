@@ -28,7 +28,7 @@ const surface: React.CSSProperties = {
 // The highlight fill alone is invisible on the presets where `muted` equals
 // `card` (most dark ones), so the roving focus also draws a 2px outline.
 const itemClass =
-	"flex min-h-11 cursor-default select-none items-center gap-2.5 rounded-lg px-3 text-small outline-none data-[highlighted]:bg-(--ld-muted) data-[highlighted]:outline-solid data-[highlighted]:outline-2 data-[highlighted]:-outline-offset-2";
+	"flex min-h-11 cursor-default select-none items-center gap-2 rounded-lg px-3 text-small outline-none data-[highlighted]:bg-(--ld-muted) data-[highlighted]:outline-solid data-[highlighted]:outline-2 data-[highlighted]:-outline-offset-2";
 const itemStyle: React.CSSProperties = { outlineColor: palette.ring };
 
 /** Base UI's popup focuses itself; a keyboard press wants an item (SPEC 5.13). */
@@ -148,7 +148,7 @@ export function ShareMenu({ title, open, focus, onClose, buttonRef }: ShareMenuP
 					aria-label="Link"
 					defaultValue={window.location.href}
 					onFocus={(e) => e.currentTarget.select()}
-					className="min-h-11 w-full rounded-lg border px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 md:pointer-fine:text-sm"
+					className="min-h-11 w-full rounded-md border px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 md:pointer-fine:text-sm"
 					style={{
 						backgroundColor: palette.fieldFill,
 						borderColor: palette.fieldEdge,
@@ -197,7 +197,7 @@ function PageDialog({
 				style={surface}
 			>
 				<DialogTitle
-					className="pe-[max(2.5rem,calc(3.5rem-20px))]"
+					className="pe-[max(2.5rem,calc(3.5rem-16px))]"
 					style={{ color: palette.cardFg }}
 				>
 					{title}

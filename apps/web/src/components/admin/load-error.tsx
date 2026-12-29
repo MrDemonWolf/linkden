@@ -72,7 +72,7 @@ export function LoadError({
 			role="alert"
 			className={cn(
 				"flex flex-col items-center justify-center gap-3 px-4 text-center",
-				size === "page" ? "min-h-64 py-10" : "py-6",
+				size === "page" ? "min-h-64 py-12" : "py-6",
 				className,
 			)}
 		>

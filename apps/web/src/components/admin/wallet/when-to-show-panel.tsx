@@ -8,11 +8,12 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { DateTimeInput } from "./date-time-input";
 import { newPlace, type Place } from "./wallet-form";
 import { PLACE_TEXT_MAX, type PlaceField, placeName } from "./wallet-validation";
 
 interface WhenToShowPanelProps {
-	/** A `datetime-local` value, "" when there is none. */
+	/** A `datetime-local` value, "" when there is none, UNFINISHED_DATE when a part is missing. */
 	date: string;
 	places: Place[];
 	onDateChange: (value: string) => void;
@@ -170,13 +171,12 @@ export function WhenToShowPanel({
 				>
 					{(control) => (
 						<div className="flex max-w-[480px] items-center gap-2">
-							<Input
+							<DateTimeInput
 								{...control}
 								ref={dateInput}
 								data-field="relevantDate"
-								type="datetime-local"
 								value={date}
-								onChange={(event) => onDateChange(event.target.value)}
+								onValueChange={onDateChange}
 								className="min-w-0 flex-1"
 							/>
 							{date !== "" && (

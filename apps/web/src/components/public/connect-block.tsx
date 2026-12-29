@@ -44,7 +44,7 @@ export function ConnectBlock({ block, config, level = 2, inkFor, ...rest }: Conn
 		return (
 			<div className="ld-connect-block ld-contact-block" data-ld-print="hide">
 				<div
-					className="rounded-2xl border p-[min(1.25rem,6.25vw)] [--ld-form-side:calc(min(1.25rem,6.25vw)+1px+min(1rem,5vw))] backdrop-blur-xl"
+					className="rounded-2xl border p-[min(1rem,5vw)] [--ld-form-side:calc(min(1rem,5vw)+1px+min(1rem,5vw))] backdrop-blur-xl"
 					style={{
 						backgroundColor: palette.formCard,
 						color: palette.cardFg,

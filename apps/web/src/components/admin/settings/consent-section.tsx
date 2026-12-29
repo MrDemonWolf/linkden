@@ -65,7 +65,7 @@ export function ConsentSection({
 }: ConsentSectionProps) {
 	return (
 		<div className="space-y-6">
-			<div className="space-y-1.5">
+			<div className="space-y-2">
 				<SwitchRow
 					label="Show privacy banner"
 					description={
@@ -93,7 +93,7 @@ export function ConsentSection({
 						<SettingList>
 							<SwitchRow
 								label="Essential"
-								description="Remembers the choice a visitor makes here"
+								description="Always on. Remembers the choice a visitor makes here."
 								checked
 								disabled
 							/>

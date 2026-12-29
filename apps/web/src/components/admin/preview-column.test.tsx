@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ReactNode, useContext, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LG_QUERY } from "@/hooks/use-media-query";
 import { PreviewFrameContext } from "./page-preview-viewport";
 import { PreviewColumn } from "./preview-column";
 import { type PreviewRegistration, PreviewSlotState } from "./preview-slot";
@@ -52,7 +53,7 @@ function mount(first: PreviewRegistration | null) {
 beforeEach(() => {
 	localStorage.clear();
 	vi.stubGlobal("matchMedia", (query: string) => ({
-		matches: query === "(min-width: 1024px)",
+		matches: query === LG_QUERY,
 		addEventListener: () => {},
 		removeEventListener: () => {},
 	}));

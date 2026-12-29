@@ -124,7 +124,7 @@ export function FileButton({
 	};
 
 	return (
-		<div className="min-w-0 space-y-1.5">
+		<div className="min-w-0 space-y-2">
 			<Button
 				ref={button}
 				variant="outline"
@@ -150,7 +150,7 @@ export function FileButton({
 				onChange={(event) => void choose(event)}
 			/>
 			{error && (
-				<p id={`${id}-error`} className="flex gap-1.5 text-helper text-destructive">
+				<p id={`${id}-error`} className="flex gap-2 text-helper text-destructive">
 					<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 					<span className="min-w-0">{error}</span>
 				</p>
@@ -484,7 +484,7 @@ export function BackupSection() {
 	return (
 		<>
 			<div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
-				<div className="min-w-0 space-y-1.5">
+				<div className="min-w-0 space-y-2">
 					<Button
 						variant="outline"
 						className={WRAPS}

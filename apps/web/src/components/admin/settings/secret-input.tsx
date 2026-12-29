@@ -31,8 +31,9 @@ type SecretInputProps = Omit<InputProps, "value" | "onChange"> & {
  * Input for a write-only secret (API key, CAPTCHA secret). The server returns a
  * saved secret as SECRET_MASK and ignores the mask on save; this keeps any edit
  * from saving the mask glued to a new value. No key has a space at its ends, and one
- * that came along with a paste would be saved as part of it. Put it in a `FormField`
- * with `secretHint` as the hint.
+ * that came along with a paste would be saved as part of it. Spaces alone, pasted, dropped
+ * or typed, change nothing: only deleting the text or a Remove button empties the field.
+ * Put it in a `FormField` with `secretHint` as the hint.
  */
 export function SecretInput({ value, onValueChange, onFocus, type, ...props }: SecretInputProps) {
 	return (
@@ -48,7 +49,12 @@ export function SecretInput({ value, onValueChange, onFocus, type, ...props }: S
 				if (event.currentTarget.value === SECRET_MASK) event.currentTarget.select();
 				onFocus?.(event);
 			}}
-			onChange={(event) => onValueChange(editMaskedSecret(value, event.target.value).trim())}
+			onChange={(event) => {
+				const entry = editMaskedSecret(value, event.target.value);
+				// React puts the old value back in the field.
+				if (entry && !entry.trim()) return;
+				onValueChange(entry.trim());
+			}}
 		/>
 	);
 }

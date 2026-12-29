@@ -52,14 +52,14 @@ export default function ContactDialog({
 						initialFocus={initialFocus}
 						finalFocus={openerRef}
 						data-ld-print="hide"
-						className={`ld-connect-dialog fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl p-[min(1.5rem,7.5vw)] [--ld-form-side:min(1.5rem,7.5vw)] shadow-2xl focus-ring-inset transition-none duration-200 data-[open]:animate-in data-[open]:fade-in-0 data-[open]:zoom-in-95 [html[data-keyboard]_&]:top-[calc((100dvh-var(--keyboard-inset,0px))/2)] [html[data-keyboard]_&]:max-h-[calc(100dvh-var(--keyboard-inset,0px)-2rem)] ${form.captcha.required ? "w-[max(calc(100%-min(2rem,10vw)),min(100%,300px))]" : "w-[calc(100%-min(2rem,10vw))]"}`}
+						className={`ld-connect-dialog fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl p-[min(1rem,5vw)] [--ld-form-side:min(1rem,5vw)] shadow-2xl focus-ring-inset transition-none duration-200 data-[open]:animate-in data-[open]:fade-in-0 data-[open]:zoom-in-95 [html[data-keyboard]_&]:top-[calc((100dvh-var(--keyboard-inset,0px))/2)] [html[data-keyboard]_&]:max-h-[calc(100dvh-var(--keyboard-inset,0px)-2rem)] ${form.captcha.required ? "w-[max(calc(100%-min(2rem,10vw)),min(100%,300px))]" : "w-[calc(100%-min(2rem,10vw))]"}`}
 						style={{
 							backgroundColor: palette.card,
 							color: palette.cardFg,
 							outlineColor: palette.fieldFocus,
 						}}
 					>
-						<div className="mb-5 flex items-start justify-between gap-3">
+						<div className="mb-4 flex items-start justify-between gap-3">
 							<Dialog.Title className="min-w-0 pt-2 text-lg font-semibold">
 								<span {...ownerWords(formProps.blockTitle, title)} />
 							</Dialog.Title>

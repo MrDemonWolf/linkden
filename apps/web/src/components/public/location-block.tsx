@@ -22,7 +22,7 @@ export function LocationBlock({ block, config }: LocationBlockProps) {
 	const mapUrl = getMapUrl(linkType, address, coordinates, customLinkUrl);
 	const style: React.CSSProperties = { color: palette.mutedFg, transition: "color 0.5s ease" };
 	const content = (
-		<span className="inline-flex items-center gap-1.5">
+		<span className="inline-flex items-center gap-2">
 			<PinIcon className="h-4 w-4 shrink-0" style={{ color: palette.mutedFg }} />
 			<span data-ld-print-url={mapUrl ?? undefined} dir="auto">
 				{address}
@@ -37,12 +37,12 @@ export function LocationBlock({ block, config }: LocationBlockProps) {
 					href={mapUrl}
 					target="_blank"
 					rel="noopener noreferrer"
-					className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2 text-small underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-2 focus-visible:outline-offset-2"
+					className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-small underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-2 focus-visible:outline-offset-2"
 					style={{ ...style, outlineColor: palette.ring }}
 				>
 					{content}
 					{/* Persistent affordance so a linked address is visibly distinct from a static one */}
-					<OpenOutsideIcon className="h-3.5 w-3.5 shrink-0 opacity-70" />
+					<OpenOutsideIcon className="h-4 w-4 shrink-0 opacity-70" />
 					<span className="sr-only" lang="en">
 						(opens in new tab)
 					</span>

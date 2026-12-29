@@ -409,7 +409,7 @@ export function PagePreview({
 				</div>
 			)}
 			{/* One line is kept free, so the frame doesn't move when the words arrive. */}
-			<p id={captionId} className="mb-3 min-h-5 text-helper text-muted-foreground">
+			<p id={captionId} className="mb-3 min-h-5 shrink-0 text-helper text-muted-foreground">
 				{!isLoading && caption}
 			</p>
 			<PagePreviewViewport
@@ -425,7 +425,7 @@ export function PagePreview({
 				{data && <PublicPagePreview data={data} mode={previewMode} />}
 			</PagePreviewViewport>
 			{frame && (
-				<p className="mt-2 text-helper text-muted-foreground">
+				<p className="mt-2 shrink-0 text-helper text-muted-foreground">
 					Your page as it looks on a phone. Links, forms and embeds work there, not here.
 					{/* The sheet covers the header, which has this link too. */}
 					{frame.place === "sheet" && (

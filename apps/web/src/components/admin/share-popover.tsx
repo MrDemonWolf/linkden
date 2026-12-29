@@ -88,7 +88,7 @@ export function SharePopover({ className }: { className?: string }) {
 						/>
 					}
 				>
-					<Share2 className="size-[20px] md:size-3.5" aria-hidden="true" />
+					<Share2 className="size-[20px] md:size-4" aria-hidden="true" />
 					<span className="max-md:hidden">Share</span>
 				</TooltipTrigger>
 				<TooltipContent side="bottom">{NAME}</TooltipContent>

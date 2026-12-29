@@ -153,6 +153,3 @@ export function blockTypeIcon(type: string) {
 	const found = BLOCK_TYPES.find((t) => t.type === type);
 	return found ? found.icon : LinkIcon;
 }
-
-/** One tint for every block type: the icon already says which type it is. */
-export const TYPE_CHIP = "bg-accent text-accent-foreground";

@@ -622,7 +622,7 @@ export default function InboxPage() {
 										/>
 									) : (
 										<LoadingRegion label="Loading the message…">
-											<div className="flex gap-3 p-4 sm:p-5">
+											<div className="flex gap-3 p-4 sm:p-6">
 												<Skeleton className="size-10 shrink-0 rounded-full" />
 												<div className="min-w-0 flex-1 space-y-2">
 													<Skeleton className="h-5 w-2/5" />

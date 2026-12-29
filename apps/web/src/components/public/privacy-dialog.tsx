@@ -26,6 +26,7 @@ export function PrivacyDialog({ open, onClose, text, openerRef }: PrivacyDialogP
 				textLang={lang}
 				container={pagePortal()}
 				finalFocus={openerRef}
+				className="rounded-2xl"
 				style={{
 					backgroundColor: palette.card,
 					color: palette.cardFg,

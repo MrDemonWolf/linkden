@@ -45,6 +45,15 @@ it("says so when the banner is on but there is nothing to show", () => {
 	}
 });
 
+it("keeps its fields closer than two cards", () => {
+	render(banner({}));
+	const fields = screen
+		.getByRole("switch", { name: "Show banner" })
+		.closest("[data-slot=form-field]")?.parentElement;
+	expect(fields?.querySelectorAll(":scope > [data-slot=form-field]")).toHaveLength(3);
+	expect(fields?.classList).toContain("space-y-4");
+});
+
 describe("the Banner page", () => {
 	beforeEach(() => resetServer());
 	const shown = () => screen.getByRole("switch", { name: "Show banner" });
