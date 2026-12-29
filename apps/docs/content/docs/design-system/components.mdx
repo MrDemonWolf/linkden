@@ -126,8 +126,8 @@ Import the existing component from its owning module. Do not install another com
   <Screenshot
     light={topBarActionsLight}
     dark={topBarActionsDark}
-    alt="Top bar actions: a rounded publishing status button, a share icon button and an outline View page button with an arrow."
-    caption="Top bar: the publishing status (outline sm, rounded-full), Share (an icon button) and View page (a link styled as an outline sm button)."
+    alt="Top bar actions: a rounded publishing status button, and outline Share and View page buttons, each with an icon."
+    caption="Top bar: the publishing status (outline sm, rounded-full), Share (outline sm, only its icon when there is little room) and View page (a link styled as an outline sm button)."
     maxWidth={360}
   />
   <Screenshot
@@ -245,8 +245,8 @@ import { Input } from "@/components/ui/input";
 <Screenshot
   light={selectOpenLight}
   dark={selectOpenDark}
-  alt="The Deliver messages to select opened: Inbox only has a check mark, Inbox and email is highlighted with a blue tint and outline, Email only is plain."
-  caption="Settings → Email, Deliver messages to. The selected item carries a check; the highlighted item uses bg-accent and focus-ring-inset."
+  alt="The Service select opened: None has a check mark, Cloudflare Turnstile is highlighted with a blue tint and outline, Google reCAPTCHA v2 and hCaptcha are plain."
+  caption="Settings → Spam protection, Service. The selected item carries a check; the highlighted item uses bg-accent and focus-ring-inset."
 />
 
 | Prop | Type | Notes |
@@ -322,7 +322,7 @@ Some switches save at once and confirm with a toast: Inbox "Accept messages" (`c
 <Screenshot
   light={colorPassLight}
   dark={colorPassDark}
-  alt="The Primary color field with a hex value and a matching swatch, and a line with a green check: Easy to read on your light and dark backgrounds."
+  alt="The Primary color field with a hex value and a matching swatch, and a line with a green check: Easy to read on your background."
   caption="A color that passes: one line with a check, and no number."
   maxWidth={360}
 />
@@ -330,8 +330,8 @@ Some switches save at once and confirm with a toast: Inbox "Accept messages" (`c
 <Screenshot
   light={colorStatesLight}
   dark={colorStatesDark}
-  alt="Four color fields. Primary is hard to read on one background and shows the ratio and a Use button, Accent contains the word teal with a red border and an error, and Secondary and Background are empty with the words Theme color."
-  caption="Design → Theme. Primary is hard to read and offers a color that isn't. Accent holds a wrong value. Secondary and Background are empty and use the theme's colors."
+  alt="Four color fields. Primary is hard to read on one background and shows the ratio, Accent contains the word teal with a red border and an error, and Secondary and Background are empty with the words Theme color."
+  caption="Design → Theme. Primary is hard to read on one of the theme's two backgrounds. Accent holds a wrong value. Secondary and Background are empty and use the theme's colors."
 />
 
 | Prop | Type | Notes |
@@ -477,7 +477,7 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
 <Screenshot
   light={pageHeaderLinksLight}
   dark={pageHeaderLinksDark}
-  alt="The header of the Page destination: a large Blocks heading with a description, a blue Add block button at the right, and a tab strip with Blocks underlined and Profile and Social links muted."
+  alt="The header of the Page destination: a large Blocks heading with a description, a tab strip with Blocks underlined and Profile and Social links muted, and under it a blue Add block button beside the filters."
   caption="Page → Blocks. The section is the h1, and Blocks is the current tab."
 />
 
@@ -709,7 +709,7 @@ Overlays are Base UI primitives, so they keep focus inside, close on Escape and 
   <Screenshot
     light={dangerDialogLight}
     dark={dangerDialogDark}
-    alt="A Reset LinkDen? dialog with lists of what is deleted and what is kept, a Download a backup first button, a field labeled Type RESET to confirm holding RES, Cancel, and a muted reset button."
+    alt="A Reset LinkDen? dialog with a list of what is deleted and lines on what stays for a while, a Download a backup first button, a field labeled Type RESET to confirm holding RES, Cancel, and a muted reset button."
     caption="DangerConfirmDialog on Settings → Data. The action stays disabled until the typed word matches RESET."
   />
 </ScreenshotGrid>

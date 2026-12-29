@@ -1,7 +1,7 @@
 "use client";
 
 import { PanelRightClose, PanelRightOpen } from "lucide-react";
-import { isValidElement, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	LazyPagePreview,
 	PreviewFrameContext,
@@ -27,27 +27,32 @@ export function PreviewColumn() {
 	return reg && isLg ? <PreviewRail reg={reg} /> : null;
 }
 
+/** Whether the column was hidden. Storage can throw (site data blocked), and this is the layout. */
+function isRemembered(): boolean {
+	try {
+		return localStorage.getItem(COLLAPSED_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+
 /**
  * As tall as the window under the 64px header, less 32px above and 24px below, and
  * sticky there: one 44px row, then the caption, the frame and the note, which
  * `PagePreview` draws. In a window under 640px tall it scrolls with the page and the
- * frame is 320px. Hiding it is remembered.
+ * frame is 320px. Hiding it is remembered. It reaches 24px into the padding under the
+ * columns, or the page footer would push its first row under the header at the end of
+ * the page.
  */
 function PreviewRail({ reg }: { reg: PreviewRegistration }) {
-	const [collapsed, setCollapsed] = useState(false);
+	// Drawn only in the browser: a registration comes from an effect.
+	const [collapsed, setCollapsed] = useState(isRemembered);
 	const [mode, setMode] = usePreviewMode(reg);
 	const { showsAlt, control: viewControl } = usePreviewView(reg);
 	const showButton = useRef<HTMLButtonElement>(null);
 	const hideButton = useRef<HTMLButtonElement>(null);
 	const wasToggled = useRef(false);
 
-	useEffect(() => {
-		// Storage can throw (site data blocked); this column sits in the layout,
-		// where a throw would take down the whole console.
-		try {
-			setCollapsed(localStorage.getItem(COLLAPSED_KEY) === "1");
-		} catch {}
-	}, []);
 	// The pressed button goes away: its counterpart gets the focus.
 	useEffect(() => {
 		if (!wasToggled.current) return;
@@ -62,25 +67,13 @@ function PreviewRail({ reg }: { reg: PreviewRegistration }) {
 		} catch {}
 	};
 
-	// `panel` is the old place of the block editor, which moves to the work column.
-	// It goes in the closing pass. Peek belongs to one panel: opening another block,
-	// or closing the editor, ends it.
-	const panelKey = reg.panel
-		? isValidElement(reg.panel) && reg.panel.key != null
-			? reg.panel.key
-			: "panel"
-		: null;
-	const [peekFor, setPeekFor] = useState<string | null>(null);
-	if (panelKey === null && peekFor !== null) setPeekFor(null);
-	const showsPanel = panelKey !== null && peekFor !== panelKey;
-
-	const showsPage = !showsPanel && !showsAlt && !reg.preview;
+	const showsPage = !showsAlt && !reg.preview;
 
 	return (
 		<aside
 			aria-label="Preview"
 			className={cn(
-				"sticky top-24 h-[calc(100dvh-7.5rem)] shrink-0 overflow-clip [overflow-clip-margin:6px] transition-[width] duration-base ease-out [@media(max-height:639.98px)]:static [@media(max-height:639.98px)]:h-auto",
+				"sticky top-24 -mb-6 h-[calc(100dvh-7.5rem)] shrink-0 overflow-clip [overflow-clip-margin:6px] transition-[width] duration-base ease-out [@media(max-height:639.98px)]:static [@media(max-height:639.98px)]:mb-0 [@media(max-height:639.98px)]:h-auto",
 				collapsed
 					? "w-10 pointer-coarse:w-11"
 					: reg.size === "wide"
@@ -101,27 +94,12 @@ function PreviewRail({ reg }: { reg: PreviewRegistration }) {
 					</button>
 				</TooltipHint>
 			)}
-			{/* Hidden, not removed, while collapsed: the panel holds unsaved text. */}
 			<div className={cn("flex h-full min-w-0 flex-col", collapsed && "hidden")}>
 				<div className="flex min-h-11 shrink-0 items-center gap-2">
-					<h2
-						className={cn(
-							"min-w-0 flex-1 font-display text-heading",
-							viewControl && !showsPanel && "sr-only",
-						)}
-					>
+					<h2 className={cn("min-w-0 flex-1 font-display text-heading", viewControl && "sr-only")}>
 						Preview
 					</h2>
-					{!showsPanel && viewControl && <div className="min-w-0 flex-1">{viewControl}</div>}
-					{reg.panel && (
-						<Button
-							variant="ghost"
-							size="sm"
-							onClick={() => setPeekFor(showsPanel ? panelKey : null)}
-						>
-							{showsPanel ? "Show preview" : "Back to editor"}
-						</Button>
-					)}
+					{viewControl && <div className="min-w-0 flex-1">{viewControl}</div>}
 					{showsPage && <PreviewModeControl mode={mode} onModeChange={setMode} />}
 					<TooltipHint content="Hide preview" side="left">
 						<Button
@@ -135,12 +113,7 @@ function PreviewRail({ reg }: { reg: PreviewRegistration }) {
 						</Button>
 					</TooltipHint>
 				</div>
-				{reg.panel && (
-					<div className={showsPanel ? "min-h-80 flex-1 overflow-y-auto pt-1" : "hidden"}>
-						{reg.panel}
-					</div>
-				)}
-				{!collapsed && !showsPanel && (
+				{!collapsed && (
 					<div
 						className={cn(
 							"min-h-0 flex-1 pt-1",

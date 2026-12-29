@@ -379,6 +379,35 @@ it("gives focus to the page when the field before it can't take it", async () =>
 	expect(document.activeElement?.id).toBe("main-content");
 });
 
+describe.each([
+	["StickySaveBar", StickySaveBar],
+	["SaveStatus", SaveStatus],
+])("when Save goes away in %s", (_, Surface) => {
+	const page = (props: object) => (
+		<>
+			<input aria-label="Title" />
+			<Surface {...base} {...props} />
+		</>
+	);
+	const fail = async (focused: () => HTMLElement) => {
+		const { rerender } = render(page({}));
+		focused().focus();
+		rerender(page({ isSaving: true }));
+		rerender(page({ saveError: { ...FAILED, canRetry: false } }));
+		await act(async () => {});
+	};
+
+	it("gives the focus to Discard", async () => {
+		await fail(save);
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Discard" }));
+	});
+
+	it("leaves a focus that is in a field", async () => {
+		await fail(() => screen.getByLabelText("Title"));
+		expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+	});
+});
+
 it("reports how far it reaches up the screen while it shows, so toasts clear it", () => {
 	const reach = () => document.body.style.getPropertyValue("--save-bar-reach");
 	const props = { isSaving: false, onSave: vi.fn(), onDiscard: vi.fn() };

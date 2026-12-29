@@ -17,7 +17,13 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { type CaptureContext, type ContextOptions, env, openPage, type Scheme } from "../lib";
-import { publishingDialog, withPublishingStatus } from "./patterns";
+import {
+	overrideTrpc,
+	publishingDialog,
+	publishingStatus,
+	viewPage,
+	withPublishingStatus,
+} from "./_shared";
 
 const SECTIONS = [
 	"buttons",
@@ -93,12 +99,11 @@ async function parkMouse(page: Page): Promise<void> {
 	await page.mouse.move(700, 880);
 }
 
-/** "View page": a plain anchor styled with `buttonVariants` (link role, not button). */
-const viewLive = (page: Page): Locator =>
-	page.locator("header").getByRole("link", { name: "View page" });
-
-const card = (page: Page, text: string): Locator =>
-	page.locator('[data-slot="card"]', { hasText: text }).first();
+/** A card by its own heading. Its text would also match another card that uses the word. */
+const card = (page: Page, title: string): Locator =>
+	page
+		.locator('[data-slot="card"]')
+		.filter({ has: page.getByRole("heading", { name: title, exact: true }) });
 
 // ─── Buttons ─────────────────────────────────────────────────────────────────
 
@@ -111,8 +116,8 @@ async function buttons(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 		description: `Settings → Data, Delete section with Delete page content… and Reset LinkDen…, ${scheme}`,
 	});
 
-	const pill = page.getByRole("button", { name: /^Publish(ing)?:/ });
-	const live = viewLive(page);
+	const pill = publishingStatus(page);
+	const live = viewPage(page);
 	await parkMouse(page);
 	await ctx.shot(page, {
 		name: `top-bar-actions-${scheme}`,
@@ -145,28 +150,35 @@ async function fields(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 		description: `Settings → Email: SectionCard with FieldGroup columns={2}, SecretInput (Resend API key) and Input (From address), ${scheme}`,
 	});
 
-	// Delivery is now a radio group.
-	await email.getByRole("radio", { name: "Inbox and email" }).hover();
-	await ctx.prepare(email, { keepFocus: true, settleMs: 150 });
-	await ctx.shot(card(email, "New messages"), {
-		name: `select-open-${scheme}`,
-		description: `Send new messages to with Inbox and email highlighted, ${scheme}`,
-	});
-	// Invalid value: aria-invalid border + FieldError, and the save bar's error mode.
+	// Invalid value: aria-invalid border + field error. The save bar counts wrong fields
+	// only after a try to save, and a form with a wrong field sends nothing.
+	// The viewport is taller than the page, so the save bar rests at the end of the form.
+	await email.setViewportSize({ width: 1440, height: 1300 });
 	const from = email.getByLabel("From address");
 	await from.fill("studio@");
-	await from.blur();
-	await email
-		.getByText(/^\d+ fields? needs? fixing$/)
-		.first()
-		.waitFor();
-	await email.waitForTimeout(900); // FieldError appears after its 700ms debounce.
+	const bar = email.locator("[data-save-surface]");
+	await bar.getByRole("button", { name: "Save changes" }).click();
+	await bar.getByText("1 field needs fixing").filter({ visible: true }).first().waitFor();
 	await ctx.prepare(email);
 	await parkMouse(email);
-	const column = email.locator("main .space-y-6").first();
-	await ctx.shot(column, {
+	await ctx.shot(email.locator("main"), {
 		name: `field-error-save-bar-${scheme}`,
-		description: `Invalid From address: destructive border and FieldError, save bar with a field error count, ${scheme}`,
+		description: `Invalid From address after a try to save: destructive border, the error under the field, and a save bar that says 1 field needs fixing, ${scheme}`,
+		padding: 0,
+	});
+
+	// An open Select, with one item highlighted.
+	const spam = await admin(ctx, scheme, "/admin/settings/integrations");
+	const select = spam.locator('[role="combobox"]').first();
+	await select.click();
+	const list = spam.getByRole("listbox");
+	await list.waitFor();
+	await spam.keyboard.press("ArrowDown");
+	await ctx.prepare(spam, { keepFocus: true, settleMs: 150 });
+	await ctx.shot(spam, {
+		name: `select-open-${scheme}`,
+		description: `Settings → Integrations, the Service select opened: a check on the saved item, the next item highlighted, ${scheme}`,
+		clip: await unionClip(spam, [spam.getByText("Service", { exact: true }).first(), select, list]),
 	});
 
 	// Account: Switch off / disabled, secondary Badge, outline buttons.
@@ -226,36 +238,38 @@ async function fields(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 
 async function color(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const page = await admin(ctx, scheme, "/admin/design");
+	// As tall as the page, so the save bar rests at its end and covers no field.
+	await page.setViewportSize({ width: 1440, height: 2800 });
 	const primary = page.locator("#color-primary");
 	const accent = page.locator("#color-accent");
-	const grid = primary.locator('xpath=ancestor::div[contains(@class,"grid")][1]');
+	const background = page.locator("#color-bg");
 
-	// The guard compares against the preset background of the previewed mode, so
-	// "passes" and "fails" need a different sample colour per scheme.
-	const sample =
-		scheme === "light"
-			? { pass: "#1D4ED8", fail: "#0FACED" }
-			: { pass: "#7DD3FC", fail: "#1D4ED8" };
-	await primary.fill(sample.pass);
+	// No color is easy to read on both of a theme's backgrounds: it takes one background
+	// for light and dark.
+	await background.fill("#FFFFFF");
+	await primary.fill("#1D4ED8");
 	await primary.blur();
+	await page.getByText("Easy to read on your background.").waitFor();
 	await ctx.prepare(page);
 	await parkMouse(page);
-	await ctx.shot(primary.locator('xpath=ancestor::div[contains(@class,"space-y-1.5")][1]'), {
+	await ctx.shot(primary.locator('xpath=ancestor::div[contains(@class,"@container/color")][1]'), {
 		name: `color-field-pass-${scheme}`,
-		description: `ColorField with a passing contrast guard (ratio vs background, passes AA), ${scheme}`,
+		description: `ColorField with a color that is easy to read on a background of one's own, ${scheme}`,
 		padding: 12,
 	});
 
-	await primary.fill(sample.fail);
+	await background.fill("");
+	await primary.fill("#0FACED");
 	await primary.blur();
 	await accent.fill("teal");
 	await accent.blur();
-	await page.getByText("Enter a hex color with 3 or 6 digits").waitFor();
+	// The save bar's hidden line repeats the error after the field's name.
+	await page.getByText(/^Enter a hex color with 3 or 6 digits/).waitFor();
 	await ctx.prepare(page);
 	await parkMouse(page);
-	await ctx.shot(grid, {
+	await ctx.shot(page.locator('[data-slot="card"]').filter({ has: primary }), {
 		name: `color-field-states-${scheme}`,
-		description: `ColorField grid: Primary fails AA with a suggested color, Accent shows the invalid-hex error, Secondary/Background empty with preset placeholders, ${scheme}`,
+		description: `Colors card: Primary is hard to read on one background and shows the ratio, Accent shows the invalid-hex error, Secondary and Background are empty, ${scheme}`,
 	});
 }
 
@@ -272,9 +286,10 @@ async function uploads(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	});
 
 	const banner = await admin(ctx, scheme, "/admin/design/banner");
-	await ctx.shot(banner.getByRole("button", { name: "Replace Banner image" }).locator("xpath=.."), {
+	const replace = banner.getByRole("button", { name: "Replace Banner image" });
+	await ctx.shot(banner.locator('[data-slot="form-field"]').filter({ has: replace }).last(), {
 		name: `image-upload-banner-${scheme}`,
-		description: `Banner ImageUploadField with an uploaded image in a dashed input-border frame and its Replace/Crop/Remove actions, ${scheme}`,
+		description: `Banner ImageUploadField with an uploaded image in its frame and the Replace, Crop and Remove buttons, ${scheme}`,
 		padding: 12, // 16 would include the bottom edge of the control above.
 	});
 
@@ -296,19 +311,21 @@ async function uploads(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await dialog.waitFor({ state: "hidden" });
 
-	// A non-image file is rejected client-side with an error toast.
-	await input.setInputFiles({
-		name: "notes.txt",
-		mimeType: "text/plain",
-		buffer: Buffer.from("not an image"),
+	// An error toast that needs no server: this browser refuses to write to the clipboard.
+	await profile.evaluate(() => {
+		Object.defineProperty(navigator, "clipboard", {
+			value: { writeText: () => Promise.reject(new Error("refused")) },
+		});
 	});
+	await profile.getByRole("button", { name: "Share your page" }).click();
+	await profile.getByRole("button", { name: "Copy link" }).click();
 	const toast = profile.locator("[data-sonner-toast]").first();
 	await toast.waitFor();
 	await ctx.prepare(profile, { settleMs: 400 });
 	await parkMouse(profile);
 	await ctx.shot(toast, {
 		name: `toast-error-${scheme}`,
-		description: `Sonner error toast (richColors) after choosing a non-image file, ${scheme}`,
+		description: `Error toast after a copy the browser refused: red octagon icon, one sentence and a dismiss button, ${scheme}`,
 		padding: 8,
 	});
 }
@@ -357,11 +374,11 @@ async function headers(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(links);
 	await ctx.shot(links, {
 		name: `page-header-links-${scheme}`,
-		description: `PageHeader h1, SubTabs (Blocks active), block filter ToggleGroup and the "Add 1 draft to page" button, ${scheme}`,
+		description: `Page → Blocks header: the h1 with its description, the section tabs with Blocks current, and under them Add block beside the filters, ${scheme}`,
 		clip: await unionClip(links, [
-			links.getByRole("heading", { level: 1, name: "Blocks" }),
+			links.locator("main header").first(),
 			links.getByRole("navigation", { name: "Page sections" }),
-			links.getByRole("button", { name: "Add 1 draft to page" }),
+			links.locator("main").getByRole("button", { name: "Add block" }),
 		]),
 	});
 
@@ -369,16 +386,7 @@ async function headers(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(inbox);
 	await ctx.shot(inbox.locator("main header").first(), {
 		name: `page-header-inbox-${scheme}`,
-		description: `Inbox PageHeader with actions: message filters, Select and Mark all as read, ${scheme}`,
-	});
-
-	const settings = await admin(ctx, scheme, "/admin/settings/email");
-	await parkMouse(settings);
-	const nav = settings.getByRole("navigation", { name: "Settings sections" }).last();
-	await ctx.shot(settings, {
-		name: `settings-nav-${scheme}`,
-		description: `Settings sections with Email selected, ${scheme}`,
-		clip: await unionClip(settings, [nav], 12),
+		description: `Inbox DestinationHeader: title, description and one action, the Accept messages switch that saves at once, ${scheme}`,
 	});
 }
 
@@ -386,20 +394,20 @@ async function headers(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 
 async function nav(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const page = await admin(ctx, scheme, "/admin/links");
+	// Low enough that the account button at the bottom stands near the last item.
+	await page.setViewportSize({ width: 1440, height: 560 });
 	const header = page.locator('[data-sidebar="header"]').first();
-	const mainNav = page.locator('[data-sidebar="sidebar"] nav[aria-label="Main navigation"]');
+	const footer = page.locator('[data-sidebar="footer"]').first();
 	await page.getByRole("link", { name: "Design", exact: true }).first().hover();
 	await ctx.prepare(page, { settleMs: 150 });
 	await ctx.shot(page, {
 		name: `sidebar-${scheme}`,
-		description: `Sidebar: brand row, active Page, hovered Design, Inbox unread badge, ${scheme}`,
-		clip: await unionClip(page, [header, mainNav], 0),
+		description: `Sidebar: brand row, active Page, hovered Design, Inbox unread badge, account button, ${scheme}`,
+		clip: await unionClip(page, [header, footer], 0),
 	});
 
 	// account menu (dropdown) from the sidebar footer.
-	const accountButton = page.locator('[data-sidebar="footer"]').getByRole("button", {
-		name: "account menu",
-	});
+	const accountButton = footer.getByRole("button", { name: /account menu$/ });
 	await accountButton.click();
 	const menu = page.getByRole("menu");
 	await menu.waitFor();
@@ -421,7 +429,7 @@ async function nav(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await ctx.shot(page, {
 		name: `sidebar-collapsed-${scheme}`,
 		description: `Collapsed icon rail: active Page and hovered Inbox with labels, ${scheme}`,
-		clip: await unionClip(page, [header, mainNav], 0),
+		clip: await unionClip(page, [header, footer], 0),
 	});
 }
 
@@ -432,17 +440,10 @@ async function mobile(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const bar = tabBarFor(page);
 	await ctx.shot(bar, {
 		name: `bottom-tab-bar-${scheme}-mobile`,
-		description: `Bottom tab bar below lg: Page active, Design, Inbox and Settings, ${scheme}`,
+		description: `Bottom tab bar below 768px: Page active, Design, Inbox and Settings, ${scheme}`,
 		padding: 0,
 	});
 
-	// Design is a direct destination now.
-	const design = await admin(ctx, scheme, "/admin/design", "phone");
-	await ctx.shot(tabBarFor(design), {
-		name: `bottom-tab-more-${scheme}-mobile`,
-		description: `Bottom tab bar with Design selected, ${scheme}`,
-		padding: 0,
-	});
 	// A long form, so the sticky save bar rests above the fixed tab bar.
 	const branding = await admin(ctx, scheme, "/admin/design/branding", "phone");
 	const site = branding.getByLabel("Site name");
@@ -502,7 +503,7 @@ async function mobile(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await ctx.prepare(branding);
 	await ctx.shot(branding, {
 		name: `sticky-save-bar-${scheme}-mobile`,
-		description: `StickySaveBar on a phone: stacked message and actions, resting 8px above the 56px bottom tab bar, ${scheme}`,
+		description: `StickySaveBar on a phone: message, Discard and Save on one line, resting 8px above the 56px bottom tab bar, ${scheme}`,
 		clip: await unionClip(branding, [saveBar, tabBar], 0).then((clip) => ({
 			...clip,
 			y: Math.max(0, clip.y - 24),
@@ -528,11 +529,10 @@ async function save(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 		name: `sticky-save-bar-${scheme}`,
 		description: `StickySaveBar while a form is dirty: message, ghost Discard, default Save changes, ${scheme}`,
 	});
-	const pill = page.getByRole("button", { name: /^Publish(ing)?:/ });
 	await ctx.shot(page, {
 		name: `state-pill-unsaved-${scheme}`,
-		description: `Publication pill reading "Unsaved changes" while any form is dirty, ${scheme}`,
-		clip: await unionClip(page, [pill, viewLive(page)], 12),
+		description: `Publishing status reading "Unsaved changes" while any form is dirty, ${scheme}`,
+		clip: await unionClip(page, [publishingStatus(page), viewPage(page)], 12),
 	});
 }
 
@@ -542,7 +542,7 @@ async function pill(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const page = await open(ctx, { device: "element", scheme, signedIn: true });
 	await withPublishingStatus(page);
 	await ctx.goto(page, "/admin/links");
-	const trigger = page.getByRole("button", { name: /^Publish(ing)?:/ });
+	const trigger = publishingStatus(page);
 	await trigger.click();
 	const popover = publishingDialog(page);
 	await popover.waitFor();
@@ -550,7 +550,7 @@ async function pill(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(page);
 	await ctx.shot(page, {
 		name: `state-pill-menu-${scheme}`,
-		description: `StatePill popover: publishing status, explanation, Check status and Publish, ${scheme}`,
+		description: `StatePill popover: the publishing state as its title, the reason, See drafts link, Check status (outline) and disabled Publish, ${scheme}`,
 		clip: await unionClip(page, [trigger, popover]),
 	});
 	await page.keyboard.press("Escape");
@@ -560,10 +560,10 @@ async function pill(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 
 async function badges(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const wallet = await admin(ctx, scheme, "/admin/settings/wallet");
-	const heading = wallet.getByRole("heading", { name: "Apple Wallet pass" });
-	await ctx.shot(heading.locator("xpath=../.."), {
+	await wallet.getByText("Not set up", { exact: true }).waitFor();
+	await ctx.shot(card(wallet, "Apple Wallet pass"), {
 		name: `badge-wallet-${scheme}`,
-		description: `Outline Badge with warning text ("Not set up") beside a section heading, plus an off Switch, ${scheme}`,
+		description: `Warning Badge ("Not set up") in the header of the Apple Wallet pass card, ${scheme}`,
 		padding: 12,
 	});
 	// Shown as the page loads it: the strip starts at its first (active) tab.
@@ -576,15 +576,15 @@ async function badges(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 
 	// A message that is already read: opening it never marks anything.
 	const inbox = await admin(ctx, scheme, "/admin/inbox");
-	await inbox.getByText("Sam Okafor").first().click();
+	// A full-size button covers the row, so its text cannot take the click.
+	await inbox.getByRole("button", { name: "Sam Okafor", exact: true }).click();
 	const detail = inbox.getByRole("heading", { level: 2, name: "Sam Okafor" });
 	await detail.waitFor();
 	await ctx.prepare(inbox);
 	await parkMouse(inbox);
-	const panel = inbox.locator('[data-slot="card"]').filter({ has: detail }).first();
-	await ctx.shot(panel, {
+	await ctx.shot(card(inbox, "Sam Okafor"), {
 		name: `inbox-detail-${scheme}`,
-		description: `Inbox message detail: message body, Reply, Mark as unread and Delete, ${scheme}`,
+		description: `Inbox message detail: sender, Reply, Mark as unread and destructive Delete, then the message, ${scheme}`,
 	});
 }
 
@@ -655,42 +655,15 @@ async function feedback(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 
 // ─── Dialog, EmptyState, SkeletonRows, link button ───────────────────────────
 
-/**
- * Replace the data of some tRPC queries in the browser (batched GETs included),
- * leaving every other procedure in the batch untouched. Server state is never
- * read differently or written: only this page's copy of the response changes.
- */
-async function stubQueries(page: Page, stubs: Record<string, unknown>): Promise<void> {
-	await page.route(/\/trpc\//, async (route) => {
-		const request = route.request();
-		if (request.method() !== "GET") return route.fallback();
-		const url = new URL(request.url());
-		const procedures = decodeURIComponent(url.pathname.replace(/^.*\/trpc\//, "")).split(",");
-		if (!procedures.some((name) => name in stubs)) return route.fallback();
-		const response = await route.fetch();
-		let body = (await response.json()) as unknown;
-		if (url.searchParams.has("batch") && Array.isArray(body)) {
-			const batch = body as unknown[];
-			procedures.forEach((name, i) => {
-				if (name in stubs) batch[i] = { result: { data: stubs[name] } };
-			});
-		} else {
-			body = { result: { data: stubs[procedures[0] ?? ""] } };
-		}
-		return route.fulfill({ response, json: body });
-	});
-}
-
 async function extras(ctx: CaptureContext, scheme: Scheme): Promise<void> {
-	// Dialog: Social → "Add Behance" with an invalid URL typed (the field shows its error).
+	// Dialog: Social → "Add Behance" after a try with something that is no username or link.
 	const social = await admin(ctx, scheme, "/admin/links/social");
 	await social.getByRole("button", { name: /^Add Behance/ }).click();
 	const dialog = social.getByRole("dialog");
 	await dialog.waitFor();
-	const address = dialog.getByRole("textbox");
-	await address.fill("https://example.com/ellis");
-	await address.blur();
-	await dialog.locator('[aria-invalid="true"]').waitFor();
+	await dialog.getByLabel("Username or link").fill("not a user");
+	await dialog.getByRole("button", { name: "Add Behance" }).click();
+	await dialog.getByText("Enter a username, like ada, or your Behance link.").waitFor();
 	await ctx.prepare(social, { settleMs: 200 });
 	await parkMouse(social);
 	await ctx.shot(dialog, {
@@ -703,13 +676,13 @@ async function extras(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 
 	// EmptyState: the Inbox with its list read rewritten to an empty list.
 	const empty = await open(ctx, { device: "element", scheme, signedIn: true });
-	await stubQueries(empty, {
-		"forms.list": [],
-		"forms.count": { total: 0 },
-		"forms.unreadCount": { count: 0 },
+	await overrideTrpc(empty, {
+		"forms.list": () => [],
+		"forms.count": () => ({ total: 0 }),
+		"forms.unreadCount": () => ({ count: 0 }),
 	});
 	await ctx.goto(empty, "/admin/inbox");
-	const emptyCard = card(empty, "No messages yet");
+	const emptyCard = empty.locator('[data-slot="card"]', { hasText: "No messages yet" });
 	await emptyCard.waitFor();
 	await parkMouse(empty);
 	await ctx.shot(emptyCard, {
@@ -750,7 +723,7 @@ async function extras(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await login.getByRole("button", { name: "Back to sign-in" }).waitFor();
 	await ctx.prepare(login);
 	await parkMouse(login);
-	await ctx.shot(title.locator("xpath=.."), {
+	await ctx.shot(login.locator("main.rounded-xl").filter({ has: title }), {
 		name: `button-link-${scheme}`,
 		description: `Login "Email isn't set up" status card ending in a full-width link-variant Button ("Back to sign-in"), ${scheme}`,
 	});

@@ -441,6 +441,16 @@ describe("how the kit draws its states", () => {
 		}
 	});
 
+	it("dark: on a dialog, sheet or menu the inset fill is a step away from the ground", () => {
+		const raised = block(".dark .admin-scope .bg-popover, .admin-scope.dark .bg-popover");
+		const { opaque, atLeast, inEveryState } = palette("dark raised", { ...modes.dark, ...raised });
+		for (const fill of ["--surface-2", "--muted", "--secondary"]) {
+			// The same step as the inset fill on a card.
+			atLeast(1.15, opaque(fill), opaque("--popover"), `${fill} beside --popover`);
+			inEveryState(4.5, "--muted-foreground", fill);
+		}
+	});
+
 	it("text uses the six sizes, or the two size variables", () => {
 		for (const { name, text } of kitFiles) {
 			expect(text, name).not.toMatch(/(?<![\w-])text-(xs|sm|base|lg|xl|\dxl)(?![\w-])/);

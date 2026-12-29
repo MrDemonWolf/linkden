@@ -6,11 +6,11 @@ import { EMBED_PROVIDER_MAP } from "@linkden/validators/embed";
 import { withoutLogin } from "@linkden/validators/primitives";
 import { isBlockFeatureEnabled } from "@linkden/validators/publication";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useContext, useEffect, useId, useReducer } from "react";
+import { type ReactNode, useContext, useEffect, useId } from "react";
 import {
 	isInSchedule,
-	nextScheduleChange,
 	schedulePreviewText,
+	useScheduleNow,
 } from "@/components/admin/builder/block-schedule";
 import { blockTypeLabel } from "@/components/admin/builder/builder-constants";
 import { LoadError } from "@/components/admin/load-error";
@@ -28,9 +28,6 @@ import { useAnyUnsaved } from "@/hooks/use-unsaved-changes";
 import type { SaveEffect } from "@/lib/save-result";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/utils/trpc";
-
-/** The longest a browser timer waits, about 24 days. */
-const MAX_TIMER = 2 ** 31 - 1;
 
 /** A block of the page, with what decides whether it shows. */
 export type PreviewBlock = PageData["blocks"][number] & {
@@ -139,6 +136,7 @@ export function previewCaption({
 	outsideSchedule,
 	empty,
 	mode,
+	now,
 }: Pick<SaveEffect, "mode"> & {
 	isSample: boolean;
 	/** The block that is open in the editor. */
@@ -150,6 +148,7 @@ export function previewCaption({
 	outsideSchedule: number;
 	/** Why the picture has no block: every one is turned off, or something else. */
 	empty: "all-hidden" | "other" | null;
+	now?: Date;
 }): string {
 	if (isSample) return "Example links. Add a block to replace them.";
 	const lines: string[] = [];
@@ -163,7 +162,7 @@ export function previewCaption({
 		lines.push("Preview only. This block is hidden.");
 	} else if (open) {
 		const line =
-			schedulePreviewText(open) ?? (missingPart(open) === null ? undefined : EMPTY[open.type]);
+			schedulePreviewText(open, now) ?? (missingPart(open) === null ? undefined : EMPTY[open.type]);
 		if (line) lines.push(line);
 	}
 	if (isUnsaved) lines.push("Includes changes you haven't saved.");
@@ -199,6 +198,8 @@ function hostOf(url: string | null): string {
 
 /** What the picture shows of a block. Never the title of a Text or Divider: only the owner sees it. */
 function blockWords(block: PreviewBlock): string {
+	// Nothing is drawn, as the caption says when the block is open.
+	if (Object.hasOwn(EMPTY, block.type) && missingPart(block) !== null) return "";
 	const config = readConfig(block.config) ?? {};
 	const title = words(block.title);
 	const parts = (() => {
@@ -333,26 +334,17 @@ export function PagePreview({
 			vcard_enabled: String(!!settings?.vcardEnabled),
 		});
 	const all = withEdits(blocksQuery.data ?? [], overrides?.blocks).map(previewSafe);
+	// The picture follows the clock: drawn again when a block starts or ends.
+	const now = useScheduleNow(all);
 	const isSample = all.length === 0;
 	const isOpen = (block: PreviewBlock) => block.id === focusBlockId;
 	// On, and with its feature on: only the schedule can still keep it out.
 	const candidates = all.filter(
 		(block) => !isFeatureOff(block) && (block.isEnabled !== false || isOpen(block)),
 	);
-	const shown = candidates.filter((block) => isInSchedule(block) || isOpen(block));
+	const shown = candidates.filter((block) => isInSchedule(block, now) || isOpen(block));
 	const drafts = new Set(shown.filter((b) => b.status === "draft").map((b) => b.id));
 	const open = all.find(isOpen);
-
-	// The picture follows the clock: drawn again when a block starts or ends.
-	const [drawn, drawAgain] = useReducer((count: number) => count + 1, 0);
-	const nextChange = nextScheduleChange(all);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `drawn` sets the next timer after one that was cut short
-	useEffect(() => {
-		if (nextChange === null) return;
-		const wait = Math.max(0, nextChange - Date.now());
-		const timer = setTimeout(drawAgain, Math.min(wait, MAX_TIMER));
-		return () => clearTimeout(timer);
-	}, [nextChange, drawn]);
 
 	const caption = previewCaption({
 		isSample,
@@ -367,6 +359,7 @@ export function PagePreview({
 					? "all-hidden"
 					: "other",
 		mode: publishing,
+		now,
 	});
 
 	const data: PageData | null = isLoading
@@ -401,7 +394,14 @@ export function PagePreview({
 	}
 
 	return (
-		<div className={cn(frame && "flex h-full min-h-0 flex-col", className)}>
+		<div
+			className={cn(
+				frame && "flex h-full min-h-0 flex-col",
+				// As wide as the frame, so the caption and the note line up with it.
+				frame?.place === "sheet" && "mx-auto w-full max-w-[390px]",
+				className,
+			)}
+		>
 			{showHeader && !frame && (
 				<div className="mb-1 flex min-h-11 items-center justify-between gap-2">
 					<span className="min-w-0 font-display text-heading">{headerLabel}</span>
@@ -435,7 +435,7 @@ export function PagePreview({
 								href={env.NEXT_PUBLIC_SITE_URL}
 								target="_blank"
 								rel="noopener"
-								className="inline-flex min-h-6 items-center rounded-sm text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:min-h-11"
+								className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75"
 							>
 								View page<span className="sr-only"> (opens in a new tab)</span>
 							</a>

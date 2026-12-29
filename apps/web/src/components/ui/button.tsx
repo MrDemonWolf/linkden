@@ -156,9 +156,14 @@ function LoadingLabel({
 			<span className={cn(label, loading && "invisible")} aria-hidden={loading || undefined}>
 				{children}
 			</span>
-			{/* The spinner takes the place of the label's own icon. */}
+			{/* The spinner takes the place of the label's own icon. `wrap-normal`: beside it a short
+			    word such as "Loading…" would break in the middle on a button that wraps. */}
 			<span
-				className={cn(label, "[&>svg:not([data-slot=spinner])]:hidden", !loading && "invisible")}
+				className={cn(
+					label,
+					"wrap-normal [&>svg:not([data-slot=spinner])]:hidden",
+					!loading && "invisible",
+				)}
 				aria-hidden={!loading || undefined}
 			>
 				<LoaderCircle

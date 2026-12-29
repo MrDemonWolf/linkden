@@ -102,7 +102,7 @@ export function walletErrors(form: WalletForm): Record<string, string> {
 	// A time the clocks skip, or a half-typed year, would be saved as another one, or as none.
 	const date = form.relevantDate;
 	if (date === UNFINISHED_DATE) {
-		add("relevantDate", "Enter the whole date and time, or clear it.");
+		add("relevantDate", "Enter the whole date and time, or clear it");
 	} else if (date !== "" && isoToLocal(localToIso(date)) !== date.slice(0, 16)) {
 		const year = new Date(date).getFullYear();
 		add(

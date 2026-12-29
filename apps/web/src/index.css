@@ -443,6 +443,16 @@
   --avatar-ring: #3AAEE3;
 }
 
+/* A dialog, sheet or menu stands on the popover plane, and in dark that is the
+   color of the inset fill itself. There the fill is a well, as the fields are,
+   or a segmented control has no track and a secondary button no fill. A lighter
+   step would leave muted text under 4.5 to 1 while pressed. */
+.dark .admin-scope .bg-popover, .admin-scope.dark .bg-popover {
+  --surface-2: var(--card);
+  --muted: var(--card);
+  --secondary: var(--card);
+}
+
 /* The sidebar is navy in both modes, so every shared role that can appear in it
    takes its on-navy value even when the rest of the admin is light. */
 .admin-scope [data-slot="sidebar"] {

@@ -88,31 +88,41 @@ describe("IconPicker", { timeout: 30_000 }, () => {
 		expect(screen.getByRole("button", { name: "Icon arrow right" })).toBeTruthy();
 	});
 
-	it("shows at most 60 icons in one list, and marks the chosen one", async () => {
-		open(`lucide:${NAMES[3]?.replaceAll(" ", "-")}`);
-		const list = await screen.findByRole("listbox", { name: "Icons" });
-		expect(within(list).getAllByRole("option")).toHaveLength(60);
-		expect(status()).toBe("Showing the first 60 icons. Keep typing to see fewer.");
-		const selected = options().filter((o) => o.getAttribute("aria-selected") === "true");
-		expect(selected.map((o) => o.getAttribute("aria-label"))).toEqual([NAMES[3]]);
-		expect(options().filter((o) => o.tabIndex === 0)).toEqual(selected);
+	it("starts with common icons", async () => {
+		open();
+		await screen.findByRole("listbox", { name: "Icons" });
+		expect(options()).toHaveLength(40);
+		expect(options()[0]?.getAttribute("aria-label")).toBe("link");
+		expect(status()).toBe(
+			`Common icons. Search to see all ${NAMES.length.toLocaleString("en-US")}.`,
+		);
 		// A visible label, not only a name and an example.
 		expect(within(screen.getByRole("dialog")).getByText("Search icons").tagName).toBe("LABEL");
 		expect(searchField().getAttribute("placeholder")).toBe("arrow or mail");
 	});
 
-	it("shows the neighbours of a chosen icon further down the list", async () => {
+	it("shows at most 60 icons in one list", async () => {
+		open();
+		const list = await screen.findByRole("listbox", { name: "Icons" });
+		type("a");
+		expect(within(list).getAllByRole("option")).toHaveLength(60);
+		expect(status()).toBe("Showing the first 60 icons. Keep typing to see fewer.");
+	});
+
+	it("puts a chosen icon that is not among them first, and marks it", async () => {
 		const name = NAMES[500] ?? "";
 		open(`lucide:${name.replaceAll(" ", "-")}`);
 		await screen.findByRole("listbox");
-		expect(options()).toHaveLength(60);
-		expect(screen.getByRole("option", { name }).getAttribute("aria-selected")).toBe("true");
-		expect(status()).toBe("Showing 60 icons near the one you chose. Search to see others.");
+		expect(options()).toHaveLength(41);
+		const selected = options().filter((o) => o.getAttribute("aria-selected") === "true");
+		expect(selected).toEqual([options()[0]]);
+		expect(selected[0]?.getAttribute("aria-label")).toBe(name);
+		expect(options().filter((o) => o.tabIndex === 0)).toEqual(selected);
 	});
 
 	it("keeps one Tab stop, on the icon that has focus, and shows its name", async () => {
-		const chosen = NAMES[3] ?? "";
-		open(`lucide:${chosen.replaceAll(" ", "-")}`);
+		const chosen = "house";
+		open("lucide:house");
 		const list = await screen.findByRole("listbox");
 		const stops = () => options().filter((option) => option.tabIndex === 0);
 		const shownName = () =>
@@ -122,9 +132,9 @@ describe("IconPicker", { timeout: 30_000 }, () => {
 		expect(shownName()).toBe(chosen);
 		act(() => start?.focus());
 		for (const [key, name] of [
-			["ArrowRight", NAMES[4]],
+			["ArrowRight", "mail"],
 			["ArrowLeft", chosen],
-			["ArrowLeft", NAMES[2]],
+			["ArrowLeft", "globe"],
 		] as const) {
 			fireEvent.keyDown(list, { key });
 			expect(stops()).toEqual([document.activeElement]);

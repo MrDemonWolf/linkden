@@ -275,6 +275,7 @@ function SaveSurface({
 	scrollsText?: boolean;
 }) {
 	const surface = useRef<HTMLDivElement>(null);
+	const discard = useRef<HTMLButtonElement>(null);
 	const outcomeId = useId();
 	const failure = isSaving ? null : saveError;
 	// Signing in comes first, and trying again once this tab knows about the new session.
@@ -362,12 +363,21 @@ function SaveSurface({
 			<div className="ms-auto flex flex-wrap items-center justify-end gap-2">
 				{failure?.signIn && <SignInLink variant={mustSignIn ? "default" : "link"} />}
 				{(isDirty || failure) && (
-					<Button variant="ghost" disabled={isSaving} {...FOCUS_ON_RELEASE} onClick={onDiscard}>
+					<Button
+						ref={discard}
+						// For DiscardDialogHost, when Save leaves under its question.
+						data-save-discard=""
+						variant="ghost"
+						disabled={isSaving}
+						{...FOCUS_ON_RELEASE}
+						onClick={onDiscard}
+					>
 						Discard
 					</Button>
 				)}
 				{canSave || saveDisabled ? (
-					<Button
+					<SaveButton
+						discard={discard}
 						variant={mustSignIn ? "outline" : "default"}
 						loading={isSaving}
 						loadingText="Saving…"
@@ -386,11 +396,31 @@ function SaveSurface({
 								<span className="hidden md:inline">Save changes</span>
 							</>
 						)}
-					</Button>
+					</SaveButton>
 				) : null}
 			</div>
 		</div>
 	);
+}
+
+/**
+ * Leaves when saving can't work any more, and the focus with it: Discard gets it then. A
+ * component of its own for the reason given at `StickyFrame`.
+ */
+function SaveButton({
+	discard,
+	...props
+}: React.ComponentProps<typeof Button> & { discard: RefObject<HTMLButtonElement | null> }) {
+	const button = useRef<HTMLButtonElement>(null);
+	useLayoutEffect(() => {
+		const element = button.current;
+		return () => {
+			if (element && element === document.activeElement) {
+				queueMicrotask(() => discard.current?.focus({ preventScroll: true }));
+			}
+		};
+	}, [discard]);
+	return <Button ref={button} {...props} />;
 }
 
 function Problem({ children }: { children: React.ReactNode }) {

@@ -20,6 +20,8 @@ export interface SavedBlock {
 	time: "ended" | "ahead" | null;
 	/** "Jan 5, 9:00 AM", only when `time` is "ahead". */
 	startsText: string | null;
+	/** The end, in the same words, when `time` is "ahead" and the end is after the start. */
+	endsText?: string | null;
 }
 
 /** A `blocks.list` row, or the same fields from the open form. */
@@ -104,6 +106,10 @@ export function toSavedBlock(
 		time,
 		startsText:
 			time === "ahead" && start !== null ? formatScheduleTime(new Date(start), now) : null,
+		endsText:
+			time === "ahead" && start !== null && end !== null && end > start
+				? formatScheduleTime(new Date(end), now)
+				: null,
 	};
 }
 
@@ -161,7 +167,7 @@ export function saveOutcomeText({
 	}
 	if (!direct) return canPublish ? "After you save, publish to update your page." : CANNOT_PUBLISH;
 	return block.time === "ahead"
-		? `Visitors will see this block from ${block.startsText}.`
+		? `Visitors will see this block from ${block.startsText}${block.endsText ? ` until ${block.endsText}` : ""}.`
 		: "Saving updates your page.";
 }
 

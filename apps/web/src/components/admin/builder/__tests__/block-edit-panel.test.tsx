@@ -47,6 +47,7 @@ vi.mock("../../image-crop-dialog", () => ({
 }));
 
 import { BlockEditPanel } from "../block-edit-panel";
+import { scheduleZoneText } from "../block-schedule";
 import type { Block } from "../builder-constants";
 
 const DIRECT = { mode: "direct", available: false, scheduler: { configured: false } };
@@ -74,7 +75,7 @@ const makeBlock = (patch: Partial<Block> = {}): Block =>
 		...patch,
 	}) as Block;
 
-function open(patch: Partial<Block> = {}, { isGuarded = true } = {}) {
+function open(patch: Partial<Block> = {}) {
 	const block = makeBlock(patch);
 	const onSave = vi.fn().mockResolvedValue({ status: "saved" });
 	const onClose = vi.fn();
@@ -84,7 +85,7 @@ function open(patch: Partial<Block> = {}, { isGuarded = true } = {}) {
 		<QueryClientProvider client={new QueryClient()}>
 			<BlockEditPanel
 				block={block}
-				savedBlock={isGuarded ? block : undefined}
+				savedBlock={block}
 				onClose={onClose}
 				onSave={onSave}
 				onChange={onChange}
@@ -157,26 +158,39 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 		fireEvent.keyDown(field("Text"), { key: "Enter" });
 		expect(onSave).not.toHaveBeenCalled();
 
-		fireEvent.keyDown(field("Title"), { key: "Enter" });
+		fireEvent.keyDown(field(/^Title/), { key: "Enter" });
 		await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
 		await settle();
-		fireEvent.keyDown(field("Title"), { key: "s", ctrlKey: true });
+		fireEvent.keyDown(field(/^Title/), { key: "s", ctrlKey: true });
 		await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
 	});
 
-	it("wraps a long description and still saves with Enter", async () => {
-		const { onSave } = open();
-		expect(field(DESCRIPTION).tagName).toBe("TEXTAREA");
-		type(DESCRIPTION, "One\ntwo");
-		expect(field(DESCRIPTION).value).toBe("One two");
+	it.each([
+		["link", DESCRIPTION],
+		["connect", "Thank-you text"],
+		["image", "Description for people who can't see it"],
+		["image", "Caption (optional)"],
+	])("wraps a sentence of a %s block (%s) and still saves with Enter", async (kind, label) => {
+		const { onSave } = open({ type: kind });
+		expect(field(label).tagName).toBe("TEXTAREA");
+		expect(field(label).getAttribute("enterkeyhint")).toBe("done");
+		type(label, "One\ntwo");
+		expect(field(label).value).toBe("One two");
 		// A line break pasted before " world": the caret stays behind the pasted text.
-		fireEvent.change(field(DESCRIPTION), {
+		fireEvent.change(field(label), {
 			target: { value: "hello A\nB world", selectionEnd: 9 },
 		});
-		expect(field(DESCRIPTION).value).toBe("hello A B world");
-		expect(field(DESCRIPTION).selectionStart).toBe(9);
-		fireEvent.keyDown(field(DESCRIPTION), { key: "Enter" });
+		expect(field(label).value).toBe("hello A B world");
+		expect(field(label).selectionStart).toBe(9);
+		fireEvent.keyDown(field(label), { key: "Enter" });
 		await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+	});
+
+	it("names the phone's key after what Enter does", () => {
+		open({ type: "text" });
+		expect(field(/^Title/).getAttribute("enterkeyhint")).toBe("done");
+		// Here it makes a new line.
+		expect(field("Text").getAttribute("enterkeyhint")).toBeNull();
 	});
 
 	it("sends the edited fields with their old values, then closes", async () => {
@@ -347,7 +361,7 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 		save();
 		await waitFor(() =>
 			expect(footer()).toContain(
-				"Couldn't save. This block was deleted in another tab or on another device. Copy any text you need.",
+				"Couldn't save. This block was deleted in another tab or on another device. Copy any text you want to keep, then choose Discard.",
 			),
 		);
 		expect(
@@ -360,15 +374,13 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 	});
 
 	it("works with a page that answers nothing", async () => {
-		const { onSave, onClose } = open({}, { isGuarded: false });
+		const { onSave, onClose } = open();
 		onSave.mockReturnValue(undefined);
 		type("Title", "Work");
 		save();
 		await settle();
 		expect(onSave.mock.lastCall?.[0]).toMatchObject({ id: "a", title: "Work", config: "{}" });
 		expect(onClose).not.toHaveBeenCalled();
-		fireEvent.click(screen.getByRole("button", { name: "Back to blocks" }));
-		expect(onClose).toHaveBeenCalledOnce();
 	});
 });
 
@@ -513,6 +525,32 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 });
 
 describe("BlockEditPanel closing", { timeout: 30_000 }, () => {
+	it("asks on Escape from the busy Save button once the save is slow", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+			const { onSave, onClose } = open();
+			const answer = hold(onSave);
+			type("Title", "Work");
+			const button = saveButton();
+			button.focus();
+			save();
+			fireEvent.keyDown(button, { key: "Escape" });
+			await act(() => vi.advanceTimersByTimeAsync(20_500));
+			expect(confirm).not.toHaveBeenCalled();
+			fireEvent.keyDown(button, { key: "Escape" });
+			await act(() => vi.advanceTimersByTimeAsync(10));
+			expect(confirm).toHaveBeenCalledOnce();
+			expect(onClose).not.toHaveBeenCalled();
+			await answer({
+				status: "failed",
+				failure: { text: "Couldn't save.", canRetry: true, signIn: false },
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("closes at once without edits", async () => {
 		const confirm = vi.spyOn(window, "confirm");
 		const { onClose } = open();
@@ -658,6 +696,123 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		save();
 		expect(screen.getByText("Take out the part before the @ in this link.")).toBeTruthy();
 		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	/** jsdom has no `badInput`: a browser gives it, with the value "", while a part is missing. */
+	const erase = (name: string, badInput = true) => {
+		Object.defineProperty(field(name), "validity", { configurable: true, value: { badInput } });
+		if (field(name).value) type(name, "");
+		fireEvent.keyUp(field(name));
+	};
+	const UNFINISHED = "Enter the whole date and time, or clear it";
+	const TIMES = { scheduledStart: new Date(2027, 0, 2, 9), scheduledEnd: new Date(2027, 0, 3, 9) };
+
+	it.each([
+		["Starts", "edit-start", TIMES],
+		["Ends", "edit-end", TIMES],
+		["Starts", "edit-start", {}],
+		["Ends", "edit-end", {}],
+	])("never saves an unfinished %s as none (%s)", async (label, id, times) => {
+		const { onSave } = open(times);
+		fireEvent.click(group(/^Schedule/));
+		erase(label);
+		type("Title", "Work");
+		fireEvent.click(group(/^Schedule/));
+		save();
+		await waitFor(() => expect(document.activeElement?.id).toBe(id));
+		expect(isOpen(/^Schedule/)).toBe(true);
+		expect(onSave).not.toHaveBeenCalled();
+		expect(field(label).getAttribute("aria-invalid")).toBe("true");
+		const described = field(label).getAttribute("aria-describedby")?.split(" ") ?? [];
+		expect(described.map((part) => document.getElementById(part)?.textContent)).toContain(
+			UNFINISHED,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Clear schedule" }));
+		erase(label, false);
+		save();
+		await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+		expect(lastRequest(onSave).changes).toEqual({
+			title: "Work",
+			...("scheduledEnd" in times && { scheduledStart: null, scheduledEnd: null }),
+		});
+	});
+
+	it("reads out an unfinished time when the field is left", async () => {
+		open(TIMES);
+		fireEvent.click(group(/^Schedule/));
+		erase("Ends");
+		fireEvent.blur(field("Ends"));
+		await waitFor(() =>
+			expect(document.querySelector('[data-save-surface] [role="status"]')?.textContent).toBe(
+				`Ends: ${UNFINISHED}`,
+			),
+		);
+	});
+
+	it("brings the stored time back with Undo in the place of an unfinished one", async () => {
+		const { block, onSave } = open(TIMES);
+		fireEvent.click(group(/^Schedule/));
+		const reply = hold(onSave);
+		type("Title", "Mine");
+		save();
+		erase("Ends");
+		await reply({ status: "conflict", newest: { ...block, title: "Theirs" } });
+		await screen.findByRole("alertdialog");
+		fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+		expect(field("Ends").value).toBe("2027-01-03T09:00");
+		fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+		await waitFor(() => expect(field("Title").value).toBe("Mine"));
+		expect(field("Ends").value).toBe("2027-01-03T09:00");
+	});
+
+	it("asks for a service at its field before an embed address is saved", async () => {
+		const { onSave } = open({ type: "embed", url: null });
+		type("Link to the video, playlist or page", "https://youtu.be/dQw4w9WgXcQ");
+		save();
+		await waitFor(() => expect(document.activeElement?.id).toBe("edit-embed-type"));
+		expect(screen.getByText("Choose a service for this link")).toBeTruthy();
+		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["leaves it behind", false, ""],
+		["Undo brings it back", true, "nope nope"],
+	])("a wrong map link and Use the other version: %s", async (_, undoes, value) => {
+		const { onSave } = withConfig({ linkType: "custom" }, { type: "location", url: null });
+		const choose = async (name: string) => {
+			fireEvent.keyDown(screen.getByRole("combobox", { name: "Map" }), { key: "ArrowDown" });
+			fireEvent.keyDown(await screen.findByRole("option", { name }), { key: "Enter" });
+			await waitFor(() => expect(screen.queryAllByRole("option")).toHaveLength(0));
+		};
+		type("Your own link", "nope nope");
+		await choose("Google");
+		type(/^Title/, "Mine");
+		const config = '{"linkType":"google"}';
+		onSave.mockResolvedValueOnce({
+			status: "conflict",
+			newest: makeBlock({ type: "location", url: null, title: "Theirs", config }),
+		});
+		save();
+		await screen.findByRole("alertdialog");
+		fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		if (undoes) fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+		await choose("Your own link");
+		expect(field("Your own link").value).toBe(value);
+	});
+
+	it("says that the fields are locked, and gives the feature notice its role", async () => {
+		server.settings = { ...ON, contact_form_enabled: "false" };
+		open({ type: "connect", url: null });
+		expect((await screen.findByRole("note")).textContent).toContain("Messages are off");
+		fireEvent.click(group(/^Advanced/));
+		type(ADVANCED, "{");
+		fireEvent.blur(field(ADVANCED));
+		await waitFor(() =>
+			expect(
+				screen.getByText(/^The fields below are locked/).closest("[role=status]"),
+			).toBeTruthy(),
+		);
 	});
 
 	it("keeps a time typed while a save ran, also when it is none yet", async () => {
@@ -858,7 +1013,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 			],
 		],
 		["header", "Edit heading", {}, ["Title", "Heading level"]],
-		["text", "Edit text", { body: "" }, ["Text", "Alignment", "Title"]],
+		["text", "Edit text", { body: "" }, ["Text", "Alignment", "Title (optional)"]],
 		[
 			"image",
 			"Edit image",
@@ -877,7 +1032,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 				...["Shape", "Width"],
 			],
 		],
-		["divider", "Edit divider", {}, ["Style", "Spacing", "Title"]],
+		["divider", "Edit divider", {}, ["Style", "Spacing", "Title (optional)"]],
 		[
 			"connect",
 			"Edit contact form",
@@ -897,7 +1052,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 				...["Work", "Organization", "Job title", "Department"],
 				...["Contact", "Personal email", "Work email", "Personal phone", "Work phone", "Address"],
 				...["Links", "Link 1 label", "Link 1 address"],
-				...[...look, "Title"],
+				...[...look, "Title (optional)"],
 			],
 		],
 		[
@@ -1011,6 +1166,52 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		expect(hintOf("edit-embed-url")).toBe(hint);
 		expect(hintOf("edit-embed-type")).toBe(
 			"For YouTube, Spotify, or SoundCloud, choose its name. For any other site, choose Custom.",
+		);
+	});
+
+	it("says what the button of a contact card really shows", () => {
+		withConfig({}, { type: "vcard", title: "Save my card" });
+		expect(field("Button text").value).toBe("");
+		expect(field("Button text").placeholder).toBe("Save my card");
+		expect(hintOf("edit-button-text")).toBe("If you leave this blank, the button shows the title.");
+		expect(hintOf("edit-title")).toBe("Visitors see this on the button.");
+		type("Title (optional)", " ");
+		expect(field("Button text").placeholder).toBe("Save contact");
+		type("Button text", "Keep in touch");
+		expect(hintOf("edit-title")).toBe("Only you see this title.");
+	});
+
+	it("shows the page's own words for a cleared contact form", () => {
+		const cleared = { preset: "rsvp", buttonText: "", successMessage: "" };
+		withConfig(cleared, { type: "connect" });
+		expect(field("Button text").placeholder).toBe("Contact me");
+		expect(field("Thank-you text").placeholder).toBe("Thanks. Your message was sent.");
+		expect(hintOf("edit-title")).toBe(
+			'Visitors see this above the form. If you leave it blank, they see "Contact me".',
+		);
+	});
+
+	it.each([
+		["thumbnail", "/api/images/block_thumbnail/up.webp", true],
+		["thumbnail", "", false],
+		["featured", "/api/images/block_image/up.webp", false],
+	])("says when a thumbnail replaces the icon (%s, %s)", async (variant, thumbnail, isReplaced) => {
+		const { onSave } = withConfig({ variant, thumbnail }, { icon: "lucide:star" });
+		expect(hintOf("edit-icon")).toBe(
+			isReplaced
+				? "The thumbnail replaces the icon. Remove the thumbnail to show the icon."
+				: "Shows on the left of the button.",
+		);
+		save();
+		await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+		expect(onSave.mock.lastCall?.[0].icon).toBe("lucide:star");
+	});
+
+	it("says that the photo of a contact card has to be online already", () => {
+		withConfig({}, { type: "vcard" });
+		expect(field("Photo link").getAttribute("aria-describedby")).toContain("vc-photo-hint");
+		expect(hintOf("vc-photo")).toBe(
+			"Paste the address of a picture that is already online. You can't upload one here.",
 		);
 	});
 
@@ -1206,19 +1407,51 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 describe("BlockEditPanel schedule", { timeout: 30_000 }, () => {
 	const START = { scheduledStart: new Date(Date.now() + 86_400_000) };
 	const notes = () => document.getElementById("edit-schedule-notes")?.textContent ?? "";
-	const DEVICE = Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ");
 	const PUBLISH_AGAIN = "Publish again at each time. Your page won't change by itself.";
 	const PUBLISH_AFTER =
 		"Publish after you save. A scheduled change can show later than the time you set.";
 
 	it("names this device's zone, and the saved one only when it differs", async () => {
 		open();
-		expect(notes()).toBe(`Times are in ${DEVICE}, this device's time zone.`);
+		expect(notes()).toBe(scheduleZoneText(undefined));
 		expect(field("Starts").getAttribute("aria-describedby")).toContain("edit-schedule-notes");
 		cleanup();
 		server.settings = { ...ON, timezone: "Pacific/Kiritimati" };
 		open();
-		await waitFor(() => expect(notes()).toContain("Your editor is set to Pacific/Kiritimati."));
+		await waitFor(() => expect(notes()).toContain("The time zone in Settings, "));
+		expect(notes()).toBe(scheduleZoneText("Pacific/Kiritimati"));
+	});
+
+	it.each([
+		[
+			"end",
+			"Ends",
+			["Schedule Until Jan 4, 12:01 PM", "Saving updates your page."],
+			["Schedule Ended Jan 4", "The end time has passed. Saving won't show this block."],
+		],
+		[
+			"start",
+			"Starts",
+			["Schedule Starts Jan 4, 12:01 PM", "Visitors will see this block from"],
+			["Schedule Started Jan 4", "Saving updates your page."],
+		],
+	])("says so when an unsaved %s passes while nobody types", async (_, label, before, after) => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+		vi.setSystemTime(new Date(2027, 0, 4, 12, 0, 30));
+		try {
+			open();
+			await act(() => vi.advanceTimersByTimeAsync(10));
+			fireEvent.click(group(/^Schedule/));
+			type(label, "2027-01-04T12:01");
+			fireEvent.click(group(/^Schedule/));
+			expect(group(/^Schedule/).textContent).toBe(before[0]);
+			expect(footer()).toContain(before[1]);
+			await act(() => vi.advanceTimersByTimeAsync(31_000));
+			expect(group(/^Schedule/).textContent).toBe(after[0]);
+			expect(footer()).toContain(after[1]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("says what keeps the times from working", async () => {

@@ -242,9 +242,10 @@ describe("around the picture", () => {
 
 	it("leaves the header to the column and to the sheet, and links to the page in the sheet", async () => {
 		mount({}, "rail");
-		await screen.findByText(
+		const note = await screen.findByText(
 			"Your page as it looks on a phone. Links, forms and embeds work there, not here.",
 		);
+		expect(note.parentElement?.className).not.toContain("max-w-");
 		expect(screen.queryByRole("radiogroup")).toBeNull();
 		expect(screen.queryByRole("link", { name: /View page/ })).toBeNull();
 		await waitFor(() => expect(drawn.mode).toBe("dark"));
@@ -252,6 +253,11 @@ describe("around the picture", () => {
 		mount({}, "sheet");
 		const link = await screen.findByRole("link", { name: /^View page ?\(opens in a new tab\)$/ });
 		expect(link.getAttribute("href")).toBe("https://public.example");
+		// One column with the frame, and a tall target that leaves the lines of the note together.
+		expect(link.parentElement?.parentElement?.classList).toContain("max-w-[390px]");
+		expect(link.classList).toContain("py-1.25");
+		expect(link.classList).toContain("pointer-coarse:py-3.75");
+		expect(link.classList).not.toContain("inline-flex");
 	});
 
 	it("takes no header, a height, a mode and a class from a page of its own", async () => {
@@ -264,7 +270,7 @@ describe("around the picture", () => {
 	});
 
 	it.each([
-		["rail", "min-h-80"],
+		["rail", "min-h-[320px]"],
 		["sheet", "basis-[160px]"],
 	] as const)("keeps the caption and the note whole in the %s", async (place, height) => {
 		mount({}, place);
@@ -333,6 +339,27 @@ describe("around the picture", () => {
 			"Link: Talks. 2026, open in the editor",
 		]);
 	});
+
+	it.each([true, false])(
+		"says nothing of an embed without its link (Show title: %s)",
+		async (showTitle) => {
+			const clip = (embedUrl: string) =>
+				row("clip", {
+					...fixture("embed", {
+						title: "Clip",
+						embedType: "youtube",
+						embedUrl,
+						config: { showTitle },
+					}),
+					id: "clip",
+				});
+			api.blocks.mockResolvedValue([clip("https://youtu.be/Ex4mpleVid0")]);
+			mount({ focusBlockId: "clip", overrides: { blocks: [clip("")] } });
+			await screen.findByText("In this preview, from top to bottom:");
+			const last = () => document.querySelector("ol > li:last-child")?.textContent;
+			expect(last()).toBe("Embed, open in the editor");
+		},
+	);
 });
 
 describe("two previews at once", () => {

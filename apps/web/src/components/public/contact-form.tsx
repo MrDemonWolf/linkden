@@ -416,7 +416,7 @@ function WhereMetSelect({ form }: { form: ContactFormState }) {
 							value={other ? "Other" : values.whereMet}
 							onChange={(e) => chooseWhereMet(e.target.value)}
 							// The longest answer fits; 16px at least, as in controlClasses.
-							className={`${fieldClasses} appearance-none pt-5 @max-[11rem]/field:ps-2 @max-[11rem]/field:pe-7 @max-[11rem]/field:pt-2 @max-[11rem]/field:text-[max(16px,0.875rem)]`}
+							className={`${fieldClasses} appearance-none pt-5 @max-[11rem]/field:ps-2 @max-[11rem]/field:pe-7 @max-[11rem]/field:pt-2 @max-[11rem]/field:text-[max(16px,0.875rem)] @max-[11rem]/field:leading-6`}
 							style={{
 								...fieldStyle,
 								...solid,

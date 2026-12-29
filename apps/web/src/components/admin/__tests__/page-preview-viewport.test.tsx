@@ -44,7 +44,7 @@ const resize = (...entries: ResizeObserverEntry[]) =>
 	act(() => observer(entries, { observe() {}, unobserve() {}, disconnect() {} }));
 
 const parts = () => {
-	const picture = screen.getByRole("img", { name: "Page preview" });
+	const picture = screen.getByRole("img", { name: "Picture of your page" });
 	const content = screen.getByText("Public content").parentElement;
 	if (!content) throw new Error("Missing the page");
 	return { picture, content, scroller: screen.getByRole("region", { name: "Page preview" }) };
@@ -116,7 +116,7 @@ describe("page preview geometry", () => {
 			</PagePreviewViewport>,
 		);
 		expect(screen.queryByRole("status")).toBeNull();
-		expect(screen.getByRole("img", { name: "Page preview" })).toBeTruthy();
+		expect(screen.getByRole("img", { name: "Picture of your page" })).toBeTruthy();
 	});
 });
 
@@ -129,14 +129,14 @@ describe("the open block", () => {
 			offsetHeight: { value: height },
 		});
 	const scrollTo = vi.fn();
-	const page = (focusBlockId?: string) => (
+	const page = (focusBlockId?: string, height = 60) => (
 		<PagePreviewViewport focusBlockId={focusBlockId}>
 			<div
 				ref={(element) => {
 					if (element)
 						for (const id of ["a", "b"]) {
 							const block = element.querySelector<HTMLElement>(`[data-ld-block=${id}]`);
-							if (block) place(block, id === "a" ? 100 : 900, 60);
+							if (block) place(block, id === "a" ? 100 : 900, height);
 						}
 				}}
 				className="ld-page"
@@ -167,6 +167,15 @@ describe("the open block", () => {
 		rerender(page("b"));
 		expect(scrollTo).toHaveBeenCalledTimes(1);
 		expect(document.activeElement).toBe(document.body);
+	});
+
+	it("draws no outline around a block that shows nothing, and still scrolls to its place", () => {
+		vi.stubGlobal("matchMedia", () => ({ matches: false }));
+		HTMLElement.prototype.scrollTo = scrollTo;
+		scrollTo.mockClear();
+		const { container } = render(page("b", 0));
+		expect(container.querySelector("[data-open-block]")).toBeNull();
+		expect(scrollTo).toHaveBeenCalledWith({ top: expect.any(Number), behavior: "smooth" });
 	});
 
 	it("comes back at the same place after it was hidden", () => {

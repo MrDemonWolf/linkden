@@ -22,6 +22,8 @@ const TOAST_BUTTON =
 const EDITOR_TOAST = {
 	toast:
 		"cn-toast text-ui! border! border-border! shadow-overlay! focus-ring! outline-ring! dark:border-input-border!",
+	// Sonner fixes this box at 16px, and the icon grows with the text.
+	icon: "size-4!",
 	actionButton: TOAST_BUTTON,
 	cancelButton: TOAST_BUTTON,
 	// In the row instead of on the corner, where it was 20px and half outside.

@@ -86,6 +86,8 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
 	return (
 		<DialogPrimitive.Backdrop
 			data-slot="dialog-overlay"
+			// Base UI leaves it out for a dialog opened inside another one.
+			forceRender
 			className={cn(
 				"fixed inset-0 isolate z-50 bg-scrim duration-base ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:duration-fast",
 				className,

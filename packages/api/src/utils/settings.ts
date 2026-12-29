@@ -77,14 +77,15 @@ export async function assertMagicLinkAllowed(
 	if (!transport || transport.apiKey === SECRET_MASK) {
 		throw new TRPCError({
 			code: "BAD_REQUEST",
-			message: "Set up Resend with an API key and sender address before enabling magic links",
+			message:
+				"Set up Resend with an API key and a sender address before you turn on sign-in links",
 		});
 	}
 	const [admin] = await db.select({ twoFactorEnabled: user.twoFactorEnabled }).from(user).limit(1);
 	if (admin?.twoFactorEnabled) {
 		throw new TRPCError({
 			code: "BAD_REQUEST",
-			message: "Magic links can't be used while two-factor authentication is on",
+			message: "Sign-in links can't be used while two-factor sign-in is on",
 		});
 	}
 }

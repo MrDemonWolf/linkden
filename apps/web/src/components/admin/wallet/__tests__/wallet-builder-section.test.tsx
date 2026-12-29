@@ -380,7 +380,7 @@ describe("WalletBuilderSection", () => {
 			leave(input, true);
 			await save();
 			expect(input).toHaveAttribute("aria-invalid", "true");
-			expect(input).toHaveAccessibleDescription(/Enter the whole date and time, or clear it\.$/);
+			expect(input).toHaveAccessibleDescription(/Enter the whole date and time, or clear it$/);
 			await waitFor(() => expect(document.activeElement).toBe(input));
 			expect(api.updateConfig).not.toHaveBeenCalled();
 

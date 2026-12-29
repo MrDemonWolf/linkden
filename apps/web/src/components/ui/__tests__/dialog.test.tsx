@@ -205,6 +205,32 @@ it("keeps the space around the text in px, and wraps footer labels on phones", (
 	}
 });
 
+it("dims what is under it, also a sheet", () => {
+	const onSheet = (content: React.ReactNode) =>
+		render(
+			<BottomSheet open onOpenChange={() => {}} title="Edit link">
+				{content}
+			</BottomSheet>,
+		);
+	onSheet(
+		<AlertDialog open>
+			<AlertDialogContent>
+				<AlertDialogTitle>Delete this?</AlertDialogTitle>
+			</AlertDialogContent>
+		</AlertDialog>,
+	);
+	expect(document.querySelectorAll('[data-slot="alert-dialog-overlay"]')).toHaveLength(1);
+	cleanup();
+	onSheet(
+		<Dialog open>
+			<DialogContent>
+				<DialogTitle>Adjust image</DialogTitle>
+			</DialogContent>
+		</Dialog>,
+	);
+	expect(document.querySelectorAll('[data-slot="dialog-overlay"]')).toHaveLength(1);
+});
+
 it("an alert dialog's buttons wrap a long label", () => {
 	render(
 		<AlertDialog open>

@@ -10,12 +10,11 @@ test("public page renders with live data", async ({ page }) => {
 	// server renders the PageLoadError card instead of the page.
 	const res = await page.goto("/");
 	expect(res?.status()).toBe(200);
-	await expect(page.locator("body")).toBeVisible();
-	await expect(page.getByText(/load this page/i)).toHaveCount(0);
+	await expect(page.getByText(/this page didn't load/i)).toHaveCount(0);
 	// Fresh DB: "/" redirects to the setup wizard. Configured: the profile
-	// page. Either renders real content, never a blank body.
-	await expect(page.locator("body")).not.toBeEmpty();
+	// page. Both have one heading that says where you are.
 	await expect(page.getByRole("main")).toBeVisible();
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
 test("public.getPage answers through the API", async ({ request }) => {
@@ -63,7 +62,7 @@ test("the web API bridge preserves tRPC body limits", async ({ request }) => {
 		headers: { "Sec-Fetch-Site": "same-origin" },
 	});
 	expect(res.status()).toBe(413);
-	expect(await res.text()).toBe("Payload Too Large");
+	expect(await res.json()).toEqual({ error: "Payload Too Large" });
 });
 
 test("/og is served by Next, not proxied to the API", async ({ request }) => {
@@ -124,7 +123,11 @@ test("setup wizard or login is reachable", async ({ page }) => {
 	const res = await page.goto("/admin/setup");
 	expect(res?.status()).toBeLessThan(400);
 	await expect(page).toHaveURL(/\/admin\/(setup|login)/);
-	await expect(page.locator("body")).toContainText(/LinkDen|Sign in|Create/i);
+	// The wizard asks the server first, and tries again when that doesn't work at once.
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+		/^(Sign in|Create your account)$/,
+		{ timeout: 15_000 },
+	);
 });
 
 test("the emailed reset-password link is not bounced to login", async ({ page }) => {
@@ -132,7 +135,11 @@ test("the emailed reset-password link is not bounced to login", async ({ page })
 	// shell must both let it through with its ?token= intact.
 	await page.context().clearCookies();
 	await page.goto("/admin/reset-password?token=x");
-	await page.waitForLoadState("networkidle");
+	// The page's own code is running once a field keeps what is typed.
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	const field = page.getByRole("textbox", { name: "New password", exact: true });
+	await field.fill("a new password");
+	await expect(field).toHaveValue("a new password");
 	const url = new URL(page.url());
 	expect(url.pathname).toBe("/admin/reset-password");
 	expect(url.searchParams.get("token")).toBe("x");

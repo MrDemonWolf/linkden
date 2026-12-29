@@ -245,7 +245,7 @@ export function StatePill({ className }: { className?: string }) {
 			{unsaved && (isDirect || !isKnown) && (
 				<span
 					className={cn(
-						"hidden items-center gap-1.5 text-helper font-medium whitespace-nowrap text-warning md:inline-flex",
+						"hidden items-center gap-2 text-helper font-medium whitespace-nowrap text-warning md:inline-flex",
 						className,
 					)}
 				>
@@ -293,7 +293,7 @@ export function StatePill({ className }: { className?: string }) {
 					</Tooltip>
 					<PopoverContent align="end" sideOffset={8} className="w-80 gap-3 p-4">
 						<div className="flex flex-col gap-1">
-							<PopoverTitle className={cn("flex items-center gap-1.5", LOOKS[state].tone)}>
+							<PopoverTitle className={cn("flex items-center gap-2", LOOKS[state].tone)}>
 								<StateIcon state={state} still={hasStopped} />
 								{label}
 							</PopoverTitle>

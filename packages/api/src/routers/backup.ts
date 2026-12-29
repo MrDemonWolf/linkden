@@ -126,7 +126,7 @@ export const backupRouter = router({
 			version: "1.0",
 			exportedAt: new Date().toISOString(),
 			notes:
-				"Uploaded images are not included — only their /api/images/ URLs (listed in `images`). " +
+				"Uploaded images are not included, only their /api/images/ URLs (listed in `images`). " +
 				"Keep the originals: after a reset, the daily cleanup deletes images that nothing uses once they are at least 24 hours old.",
 			images: [
 				...extractImageKeys([

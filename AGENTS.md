@@ -113,11 +113,14 @@ and update stale documentation in the same change.
   overrides the web origin, `PW_API_URL` (default `http://127.0.0.1:3000`) the API origin for the
   direct `public.getPage` check). Its local web server runs `next dev` on `127.0.0.1` with the
   public URLs on the web origin and `INTERNAL_SERVER_URL` pointed at the API, so browser calls go
-  through the filesystem API bridge. The signed-in admin specs (`e2e/admin-layout.spec.ts`,
-  `e2e/block-editor.spec.ts`, `e2e/block-list.spec.ts`) are skipped unless you run
+  through the filesystem API bridge. The signed-in specs are skipped unless you run
   `PW_ADMIN_REVIEW=1 PW_BASE_URL=http://localhost:3001 bun run test:e2e` against a loopback stack
-  with `DEV_LOGIN=true` and an existing admin. `PW_BASE_URL` must match `BETTER_AUTH_URL` and
-  `CORS_ORIGIN`; see `docs/dev-tunnel-testing.md`.
+  with `DEV_LOGIN=true` and an existing admin. They save nothing: `e2e/editor-api.ts` answers the
+  API from the test. Only `e2e/main-job.spec.ts` writes (its own two blocks, deleted at the end),
+  and only with `PW_ADMIN_WRITES=1` too. `PW_SEED_ADMIN=1` makes the admin on an empty database.
+  `PW_BASE_URL` must match `BETTER_AUTH_URL` and `CORS_ORIGIN`; see `docs/dev-tunnel-testing.md`.
+  `e2e/public-page.spec.ts` needs no stack: `e2e/public-page.build.ts` builds its pages with the
+  real public components, and the test serves them from the disk.
   CI runs no Playwright, so run it yourself before a UI change is done.
 - `bun run test:all` — Vitest then Playwright
 - `bun run db:generate` — Generate Drizzle migrations (no credentials needed; contributors only).

@@ -51,6 +51,7 @@ import { ImageUploadField } from "../image-upload-field";
 import { FieldGroup } from "../settings/field-group";
 import { SwitchRow } from "../settings/switch-row";
 import { SaveStatus, useToastClearance } from "../sticky-save-bar";
+import { DateTimeInput } from "../wallet/date-time-input";
 import { BlockConflictDialog } from "./block-conflict-dialog";
 import { BlockEditFrameContext } from "./block-edit-sheet";
 import {
@@ -79,7 +80,7 @@ import {
 	tidyBlockValues,
 	withTypedTimes,
 } from "./block-edit-state";
-import { scheduleNotes, scheduleSummary, scheduleZoneText } from "./block-schedule";
+import { scheduleNotes, scheduleSummary, scheduleZoneText, useScheduleNow } from "./block-schedule";
 import { type Block, blockTypeLabel, EMBED_URL_PATTERNS } from "./builder-constants";
 import { CollapsibleSection } from "./collapsible-section";
 
@@ -116,7 +117,7 @@ const IconPicker = dynamic<ComponentProps<typeof import("./icon-picker").IconPic
 
 const TEXT_MAX = 2000;
 const DELETED: SaveFailure = {
-	text: "Couldn't save. This block was deleted in another tab or on another device. Copy any text you need.",
+	text: "Couldn't save. This block was deleted in another tab or on another device. Copy any text you want to keep, then choose Discard.",
 	canRetry: false,
 	signIn: false,
 };
@@ -153,7 +154,7 @@ interface Outcome {
 	/** The block as someone else saved it, while the question about it is open. */
 	newest: Block | null;
 	/** Set after "Use the other version": the edits it dropped. */
-	dropped: { base: Block; values: BlockValues } | null;
+	dropped: { base: Block; values: BlockValues; parked: Session["parked"] } | null;
 	/** The last settings that could be read, for the fields while Advanced holds half an edit. */
 	readable: string;
 }
@@ -193,24 +194,22 @@ type SaveAnswer = void | Promise<BlockSaveResult | void>;
 interface BlockEditPanelProps {
 	/** The block with the edits made so far. Read when the editor opens. */
 	block: Block;
-	/** With `savedBlock` the editor has asked about unsaved changes already: just close. */
+	/** The editor has asked about unsaved changes already: just close. */
 	onClose: () => void;
 	/** Answers what happened. Without edits `request.changes` is empty: send nothing. */
 	onSave: (data: Partial<Block>, request: BlockSaveRequest) => SaveAnswer;
 	/** Adds "Delete block" after the fields. */
 	onDelete?: () => void;
 	isSaving: boolean;
-	/** @deprecated Not used. */
-	socialNetworks?: Array<{ slug: string; name: string; url: string; hex: string; svgPath: string }>;
 	/** Every edit, for the preview. */
 	onChange?: (data: Partial<Block>) => void;
 	/**
-	 * The block as it was when the editor opened. With it the editor guards unsaved
-	 * changes itself: the page asks nothing and adds no Back step of its own. Pass
-	 * the same values until `onRebase` gives others: other values move what the edits
-	 * are compared with, and leave the text alone.
+	 * The block as it was when the editor opened. The editor guards unsaved changes
+	 * itself: the page asks nothing and adds no Back step of its own. Pass the same
+	 * values until `onRebase` gives others: other values move what the edits are
+	 * compared with, and leave the text alone.
 	 */
-	savedBlock?: Block;
+	savedBlock: Block;
 	/** The stored block the edits now stand on: after a conflict, or a save while typing went on. */
 	onRebase?: (saved: Block) => void;
 }
@@ -255,7 +254,6 @@ function BlockEditor({
 }: BlockEditPanelProps) {
 	const frame = useContext(BlockEditFrameContext);
 	const isInSheet = frame !== null;
-	const isGuarded = savedBlock !== undefined;
 	const boxRef = useRef<HTMLDivElement>(null);
 	const fieldsRef = useRef<HTMLFormElement>(null);
 	const footerRef = useRef<HTMLDivElement>(null);
@@ -265,12 +263,12 @@ function BlockEditor({
 	useToastClearance(footerRef, true, setIsInFlow);
 
 	const [values, setValues] = useState(() => blockValues(block));
-	const [base, setBase] = useState(savedBlock ?? block);
+	const [base, setBase] = useState(savedBlock);
 	const [passedBase, setPassedBase] = useState(savedBlock);
-	if (savedBlock && savedBlock !== passedBase) {
+	if (savedBlock !== passedBase) {
 		setPassedBase(savedBlock);
 		// A copy with the same values is not another version.
-		if (hasBlockEditChanges(passedBase ?? null, savedBlock)) setBase(savedBlock);
+		if (hasBlockEditChanges(passedBase, savedBlock)) setBase(savedBlock);
 	}
 	const [isSending, setIsSending] = useState(false);
 	const [isClosed, setIsClosed] = useState(false);
@@ -328,6 +326,7 @@ function BlockEditor({
 	}).data?.scheduler;
 
 	const columns = blockColumns(values, base);
+	const now = useScheduleNow([columns]);
 	const isBroken = parseConfig(values.config) === null;
 	const [readable, setReadable] = useState(isBroken ? (base.config ?? "{}") : values.config);
 	if (!isBroken && readable !== values.config) setReadable(values.config);
@@ -339,6 +338,7 @@ function BlockEditor({
 	const saved = toSavedBlock(
 		{ ...columns, type: block.type, status: block.status, isEnabled: block.isEnabled },
 		{ messages: isFeatureOn("connect"), contactCards: isFeatureOn("vcard") },
+		now,
 	);
 
 	// A save and an upload come back after other fields may have changed.
@@ -430,7 +430,7 @@ function BlockEditor({
 	};
 
 	// ── Closing ─────────────────────────────────────────────────────────────
-	useUnsavedChanges(isGuarded && !isClosed && (isDirty || isSaving));
+	useUnsavedChanges(!isClosed && (isDirty || isSaving), isSaving);
 	const close = () => {
 		setIsClosed(true);
 		latest.current.session.isClosed = true;
@@ -438,11 +438,10 @@ function BlockEditor({
 		else onClose();
 	};
 	const leave = async () => {
-		if (!isGuarded) return onClose();
-		// The request may still write, so "Discard changes" can't be promised now.
 		if (isLocked || isClosed) return;
 		const { session } = latest.current;
-		if (await requestDiscard("block")) session.panel?.close();
+		// A request may still write, so "Discard changes" can't be promised then.
+		if (await requestDiscard(session.isSending ? "saving" : "block")) session.panel?.close();
 	};
 	// A save that ends while a question about leaving is open closes the editor under it. Nothing is
 	// left to lose then, and a new request with nothing unsaved answers the open one with "stay".
@@ -457,7 +456,7 @@ function BlockEditor({
 			});
 		};
 	}, [isClosed]);
-	useBackToClose(isGuarded && !isClosed, () => {
+	useBackToClose(!isClosed, () => {
 		if (!unsavedEditSnapshot().dirty) {
 			close();
 			return true;
@@ -545,7 +544,10 @@ function BlockEditor({
 		if (!newest) return;
 		setNewest(null);
 		clear();
-		setDropped({ base, values });
+		const { session } = latest.current;
+		// The controls show the other version from here, so an unfinished time is gone.
+		setDropped({ base, values: withTypedTimes(values, values, base), parked: session.parked });
+		session.parked = {};
 		setDiscards((count) => count + 1);
 		rebase(newest);
 		setValues(blockValues(newest));
@@ -555,18 +557,22 @@ function BlockEditor({
 		// This button goes away with the line it stands in.
 		footerRef.current?.querySelector<HTMLElement>("[aria-keyshortcuts]")?.focus();
 		setDropped(null);
+		latest.current.session.parked = dropped.parked;
 		setValues(moveValues(dropped.values, dropped.base, base));
 	};
 
 	// ── Focus ───────────────────────────────────────────────────────────────
 	const returnTo = useRef<string | null>(null);
+	const restoreTimes = useEffectEvent((typed: BlockValues) =>
+		withTypedTimes(latest.current.values, typed, base),
+	);
 	useLayoutEffect(() => {
 		latest.current.groups = openGroups;
 	}, [openGroups]);
 	useLayoutEffect(() => {
 		if (lastPlace?.block === block.id) {
 			const { field, groups, session, outcome } = lastPlace;
-			const values = withTypedTimes(latest.current.values, lastPlace.values);
+			const values = restoreTimes(lastPlace.values);
 			returnTo.current = field;
 			setOpenGroups(groups);
 			setValues(values);
@@ -651,11 +657,12 @@ function BlockEditor({
 	const isOwnKey = (event: React.KeyboardEvent) =>
 		event.target instanceof Element &&
 		event.currentTarget.contains(event.target) &&
-		!event.defaultPrevented &&
+		// Base UI prevents every key but Tab on a button that is busy.
+		(!event.defaultPrevented || !!event.target.closest('button[aria-busy="true"]')) &&
 		!event.nativeEvent.isComposing;
 	const leaveOnEscape = (event: React.KeyboardEvent) => {
 		// The sheet has its own Escape.
-		if (event.key !== "Escape" || !isGuarded || isInSheet || !isOwnKey(event)) return;
+		if (event.key !== "Escape" || isInSheet || !isOwnKey(event)) return;
 		event.preventDefault();
 		void leave();
 	};
@@ -696,6 +703,17 @@ function BlockEditor({
 	const missing = saved.isDraft && saved.missing ? <Missing saved={saved} /> : null;
 	const fade = frame?.fades && "duration-fast motion-safe:animate-in motion-safe:fade-in-0";
 
+	const titleHint = () => {
+		if (block.type === "text" || block.type === "divider") return "Only you see this title.";
+		if (block.type === "vcard") {
+			return form.text("buttonText").trim()
+				? "Only you see this title."
+				: "Visitors see this on the button.";
+		}
+		if (block.type === "connect") {
+			return 'Visitors see this above the form. If you leave it blank, they see "Contact me".';
+		}
+	};
 	const titleField = (
 		<TextField
 			form={form}
@@ -704,10 +722,8 @@ function BlockEditor({
 			value={values.title}
 			onChange={(title) => form.set({ title })}
 			max={200}
-			optional={block.type === "image" || block.type === "embed" || block.type === "connect"}
-			hint={
-				block.type === "text" || block.type === "divider" ? "Only you see this title." : undefined
-			}
+			optional={["image", "embed", "connect", "text", "divider", "vcard"].includes(block.type)}
+			hint={titleHint()}
 		/>
 	);
 
@@ -724,7 +740,7 @@ function BlockEditor({
 		>
 			{isBroken && visibleErrors["edit-config"] && (
 				<div className={cn("px-4", isInSheet ? "pt-3" : "pt-4")}>
-					<Alert variant="warning">
+					<Alert variant="warning" role="status">
 						<CircleAlert aria-hidden="true" />
 						<AlertDescription className="space-y-2">
 							<p>The fields below are locked until the block settings under Advanced work again.</p>
@@ -804,7 +820,7 @@ function BlockEditor({
 
 			<CollapsibleSection
 				label="Schedule"
-				summary={scheduleSummary(columns)}
+				summary={scheduleSummary(columns, now)}
 				{...group("schedule")}
 			>
 				<p className="text-helper text-muted-foreground">
@@ -825,12 +841,11 @@ function BlockEditor({
 							onBlur={() => form.leave(id, label)}
 						>
 							{(control) => (
-								<Input
+								<DateTimeInput
 									{...control}
 									ref={name === "scheduledStart" ? startRef : undefined}
-									type="datetime-local"
 									value={values[name]}
-									onChange={(event) => form.set({ [name]: event.target.value })}
+									onValueChange={(value) => form.set({ [name]: value })}
 									aria-describedby={[control["aria-describedby"], "edit-schedule-notes"]
 										.filter(Boolean)
 										.join(" ")}
@@ -1049,7 +1064,7 @@ function Missing({ saved }: { saved: ReturnType<typeof toSavedBlock> }) {
 function FeatureOff({ feature }: { feature: "messages" | "contact cards" }) {
 	const isMessages = feature === "messages";
 	return (
-		<Alert variant="warning">
+		<Alert variant="warning" role="note">
 			<CircleAlert aria-hidden="true" />
 			<AlertDescription>
 				{isMessages
@@ -1084,7 +1099,10 @@ interface TextFieldProps {
 	hint?: ReactNode;
 	max?: number;
 	optional?: boolean;
-	/** A sentence that may be longer than the field: it wraps. Still one line of text, and Enter saves. */
+	/**
+	 * A sentence that may be longer than the field: it wraps. Still one line of text: Enter saves,
+	 * and a phone's key says Done.
+	 */
 	wraps?: boolean;
 }
 
@@ -1133,6 +1151,7 @@ function TextField({
 						}}
 						placeholder={placeholder}
 						autoComplete="off"
+						enterKeyHint="done"
 						rows={2}
 					/>
 				) : (
@@ -1143,6 +1162,7 @@ function TextField({
 						onChange={(event) => onChange(event.target.value)}
 						placeholder={placeholder}
 						autoComplete="off"
+						enterKeyHint="done"
 					/>
 				)
 			}
@@ -1213,7 +1233,7 @@ function ConfigSegments({ form, id, label, name, fallback, options, hint }: Conf
 
 // ── Fields by type ──────────────────────────────────────────────────────────
 
-const BAR = "block rounded-xs bg-muted-foreground/40";
+const BAR = "block rounded-xs bg-input-border";
 /** Small drawings of the three card styles. */
 const CARD_STYLES = [
 	{
@@ -1310,7 +1330,16 @@ function LinkFields({ form }: { form: Form }) {
 					onUploadComplete={(url) => form.setConfig({ thumbnail: url || undefined })}
 				/>
 			)}
-			<FormField id="edit-icon" label="Icon" optional hint="Shows on the left of the button.">
+			<FormField
+				id="edit-icon"
+				label="Icon"
+				optional
+				hint={
+					variant === "thumbnail" && form.text("thumbnail").trim()
+						? "The thumbnail replaces the icon. Remove the thumbnail to show the icon."
+						: "Shows on the left of the button."
+				}
+			>
 				{(control) => (
 					<IconFieldContext value={{ id: control.id, value: form.values.icon }}>
 						<IconPicker
@@ -1405,6 +1434,7 @@ function ImageFields({ form }: { form: Form }) {
 				name="alt"
 				placeholder="A red bicycle outside a cafe"
 				max={200}
+				wraps
 				hint={
 					isUndescribed ? (
 						<Warning>
@@ -1424,6 +1454,7 @@ function ImageFields({ form }: { form: Form }) {
 				name="caption"
 				max={200}
 				optional
+				wraps
 			/>
 			<ConfigSelect
 				form={form}
@@ -1485,6 +1516,7 @@ function EmbedFields({ form, title }: { form: Form; title: ReactNode }) {
 				id="edit-embed-type"
 				label="Service"
 				hint={`For ${SERVICE_NAMES}, choose its name. For any other site, choose Custom.`}
+				error={form.errors["edit-embed-type"]}
 			>
 				{(control) => (
 					<Select
@@ -1557,7 +1589,18 @@ function DividerFields({ form }: { form: Form }) {
 	);
 }
 
-function ButtonFields({ form, fallback }: { form: Form; fallback: string }) {
+function ButtonFields({
+	form,
+	fallback,
+	blank = fallback,
+	hint,
+}: {
+	form: Form;
+	fallback?: string;
+	/** What the button says while the field is blank. */
+	blank?: string;
+	hint?: string;
+}) {
 	return (
 		<>
 			<ConfigField
@@ -1566,7 +1609,8 @@ function ButtonFields({ form, fallback }: { form: Form; fallback: string }) {
 				label="Button text"
 				name="buttonText"
 				fallback={fallback}
-				placeholder={fallback}
+				placeholder={blank}
+				hint={hint}
 				max={80}
 			/>
 			<FieldGroup columns={2}>
@@ -1592,7 +1636,8 @@ function ButtonFields({ form, fallback }: { form: Form; fallback: string }) {
 
 function ConnectFields({ form, title }: { form: Form; title: ReactNode }) {
 	const preset = form.text("preset", "contact");
-	const start = FORM_TYPES[preset] ?? FORM_TYPES.contact;
+	// The page's own words for a blank field, for every form type.
+	const blank = FORM_TYPES.contact;
 	const isInline = form.config.displayMode === "inline";
 	return (
 		<>
@@ -1624,14 +1669,14 @@ function ConnectFields({ form, title }: { form: Form; title: ReactNode }) {
 				)}
 			</FormField>
 			{title}
-			{!isInline && <ButtonFields form={form} fallback={start?.buttonText ?? ""} />}
+			{!isInline && <ButtonFields form={form} fallback={blank?.buttonText} />}
 			<ConfigField
 				form={form}
 				id="edit-success-msg"
 				label="Thank-you text"
 				name="successMessage"
-				fallback={start?.successMessage}
-				placeholder={start?.successMessage}
+				fallback={blank?.successMessage}
+				placeholder={blank?.successMessage}
 				max={200}
 				wraps
 			/>
@@ -1662,7 +1707,11 @@ function CardFields({ form }: { form: Form }) {
 	};
 	return (
 		<>
-			<ButtonFields form={form} fallback="Save contact" />
+			<ButtonFields
+				form={form}
+				blank={form.values.title.trim() || "Save contact"}
+				hint="If you leave this blank, the button shows the title."
+			/>
 			<p className="text-helper text-muted-foreground">
 				Add at least one of these: a name, an organization, an email or a phone number. Everything
 				else is optional.
@@ -1685,6 +1734,7 @@ function CardFields({ form }: { form: Form }) {
 						name="photo"
 						type="url"
 						placeholder="https://example.com/photo.jpg"
+						hint="Paste the address of a picture that is already online. You can't upload one here."
 					/>
 				</FieldGroup>
 			</Group>

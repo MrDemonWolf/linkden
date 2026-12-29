@@ -279,6 +279,34 @@ describe("requestDiscard", () => {
 		window.history.replaceState(null, "", before);
 	});
 
+	it("asks about a running save, not a loss, for the same link while the block saves", async () => {
+		const before = window.location.href;
+		window.history.replaceState(null, "", "/admin/links");
+		function Editor({ isSaving }: { isSaving: boolean }) {
+			useUnsavedChanges(true, isSaving);
+			return <a href="/admin/links?filter=drafts">See drafts</a>;
+		}
+		const page = (isSaving: boolean) => (
+			<>
+				<Host />
+				<Editor isSaving={isSaving} />
+				<a href="/admin/design">Design</a>
+			</>
+		);
+		const kind = (link: string) => {
+			fireEvent.click(screen.getByText(link));
+			return screen.getByRole("alertdialog").firstChild?.textContent;
+		};
+		const { rerender } = render(page(true));
+		expect(kind("See drafts")).toBe("saving");
+		await press("Keep");
+		expect(kind("Design")).toBe("page");
+		await press("Keep");
+		rerender(page(false));
+		expect(kind("See drafts")).toBe("block");
+		window.history.replaceState(null, "", before);
+	});
+
 	it("opens the address itself when the menu that held the link has closed", async () => {
 		const { rerender } = render(
 			<>

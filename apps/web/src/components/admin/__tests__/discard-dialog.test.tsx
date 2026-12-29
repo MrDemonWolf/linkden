@@ -6,6 +6,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 import { type DiscardKind, requestDiscard, useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { DiscardDialogHost } from "../discard-dialog";
+import { SaveStatus, StickySaveBar } from "../sticky-save-bar";
 
 function Page() {
 	useUnsavedChanges(true);
@@ -53,6 +54,12 @@ describe("DiscardDialogHost", () => {
 			"Your changes to it will be lost.",
 			"Discard changes",
 		],
+		[
+			"saving",
+			"Close this block now?",
+			"A save may still finish. Changes it doesn't save will be lost.",
+			"Close block",
+		],
 	] as const)("asks about the %s", async (kind, title, body, leave) => {
 		render(<Page />);
 		const answer = ask(kind);
@@ -81,6 +88,45 @@ describe("DiscardDialogHost", () => {
 		const second = ask();
 		await press("Keep editing");
 		await expect(second).resolves.toBe(false);
+	});
+
+	it.each([
+		["bar", StickySaveBar],
+		["footer", SaveStatus],
+	])("gives focus to Discard when Save left the %s under the question", async (_, Surface) => {
+		const props = { isDirty: true, isSaving: false, onSave: vi.fn(), onDiscard: vi.fn() };
+		const page = (now: Partial<React.ComponentProps<typeof SaveStatus>>) => (
+			<>
+				<Page />
+				<Surface {...props} {...now} />
+			</>
+		);
+		const { rerender } = render(page({}));
+		screen.getByText("Design").focus();
+		button("Save changes").focus();
+		rerender(page({ isSaving: true }));
+		const answer = ask("saving");
+		await waitFor(() => expect(document.activeElement).toBe(button("Keep editing")));
+		const saveError = { text: "This block was deleted.", canRetry: false, signIn: false };
+		rerender(page({ saveError }));
+		await press("Keep editing");
+		await expect(answer).resolves.toBe(false);
+		await waitFor(() => expect(document.activeElement).toBe(button("Discard")));
+	});
+
+	it("leaves the focus where it has gone while the question closed", async () => {
+		render(<Page />);
+		const link = screen.getByText("Design");
+		const main = document.body.appendChild(document.createElement("button"));
+		link.focus();
+		const answer = ask("block");
+		await waitFor(() => expect(document.activeElement).toBe(button("Keep editing")));
+		void answer?.then(() => main.focus());
+		await press("Discard changes");
+		await waitFor(() => expect(dialog()).toBeNull());
+		await act(async () => {});
+		expect(document.activeElement).toBe(main);
+		main.remove();
 	});
 
 	it("follows a held link once", async () => {

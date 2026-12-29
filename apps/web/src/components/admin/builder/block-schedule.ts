@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { formatScheduleTime, type SaveEffect } from "@/lib/save-result";
 
 /** The one place that says when a block shows: row chips, editor footer and preview caption. */
@@ -46,6 +47,26 @@ export function nextScheduleChange(blocks: Schedule[], now: Date = new Date()): 
 	return ahead.length > 0 ? Math.min(...ahead) : null;
 }
 
+/** The longest a browser timer waits, about 24 days. */
+const MAX_TIMER = 2 ** 31 - 1;
+
+/**
+ * Now, as a value that moves on when one of these blocks starts or ends. Pass it on to every text
+ * about time: a clock read while drawing can be kept by the React Compiler.
+ */
+export function useScheduleNow(blocks: Schedule[]): Date {
+	const [now, setNow] = useState(() => new Date());
+	const next = nextScheduleChange(blocks, now);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `now` sets the next timer after one that was cut short
+	useEffect(() => {
+		if (next === null) return;
+		const wait = Math.min(Math.max(0, next - Date.now()), MAX_TIMER);
+		const timer = setTimeout(() => setNow(new Date()), wait);
+		return () => clearTimeout(timer);
+	}, [next, now]);
+	return now;
+}
+
 /** "Jan 3". The year only when it isn't this year. */
 function dayText(date: Date, now: Date): string {
 	return date.toLocaleDateString("en-US", {
@@ -71,10 +92,18 @@ export function scheduleChipText(block: Schedule, now: Date = new Date()): strin
 	}
 }
 
-/** Beside the closed Schedule group: the chip's words, or "Started Jan 3". */
+/**
+ * Beside the closed Schedule group: the chip's words, "Started Jan 3", or both times while the
+ * start is still ahead.
+ */
 export function scheduleSummary(block: Schedule, now: Date = new Date()): string | undefined {
 	const start = dateOf(block.scheduledStart);
-	if (start && scheduleState(block, now) === "open") return `Started ${dayText(start, now)}`;
+	const end = dateOf(block.scheduledEnd);
+	const state = scheduleState(block, now);
+	if (start && state === "open") return `Started ${dayText(start, now)}`;
+	if (start && end && end > start && state === "ahead") {
+		return `${formatScheduleTime(start, now)} to ${formatScheduleTime(end, now)}`;
+	}
 	return scheduleChipText(block, now) ?? undefined;
 }
 
@@ -104,15 +133,27 @@ function zoneName(zone: string | null | undefined): string | null {
 
 const readable = (zone: string) => zone.replaceAll("_", " ");
 
+/** "Central Time (Chicago)". The plain name where a zone has no words of its own, like UTC. */
+function zoneWords(zone: string): string {
+	const city = zone.split("/").slice(1).at(-1);
+	try {
+		const name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" })
+			.formatToParts()
+			.find(({ type }) => type === "timeZoneName")?.value;
+		if (name && city && !name.startsWith("GMT")) return `${name} (${readable(city)})`;
+	} catch {}
+	return readable(zone);
+}
+
 /** Names the zone the two time fields use: always this device's. */
 export function scheduleZoneText(
 	savedZone: string | null | undefined,
 	deviceZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
 ): string {
 	const saved = zoneName(savedZone);
-	const text = `Times are in ${readable(deviceZone)}, this device's time zone.`;
+	const text = `Times are in ${zoneWords(deviceZone)}, this device's time zone.`;
 	return saved && saved !== zoneName(deviceZone)
-		? `${text} Your editor is set to ${readable(saved)}.`
+		? `${text} The time zone in Settings, ${zoneWords(saved)}, isn't used here.`
 		: text;
 }
 

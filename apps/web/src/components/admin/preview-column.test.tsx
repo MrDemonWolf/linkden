@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useContext } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LG_QUERY } from "@/hooks/use-media-query";
 import { PreviewFrameContext } from "./page-preview-viewport";
@@ -64,7 +64,16 @@ afterEach(() => {
 });
 
 describe("PreviewColumn", () => {
-	// First: nothing has asked for the page preview yet.
+	// These two first: nothing has asked for the page preview yet.
+	it("starts hidden when it was hidden before, and downloads no page preview", async () => {
+		localStorage.setItem("admin.preview.collapsed", "1");
+		mount({});
+		expect(screen.getByRole("button", { name: "Show preview" })).toBeTruthy();
+		// Long enough for the download to start.
+		await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+		expect(loaded.preview).toBe(false);
+	});
+
 	it("downloads the page preview only once a page registers one", async () => {
 		const register = mount(null);
 		expect(screen.queryByRole("complementary")).toBeNull();
@@ -122,45 +131,11 @@ describe("PreviewColumn", () => {
 		expect(screen.getByText("wallet pass")).toBeTruthy();
 		expect(screen.queryByRole("radiogroup")).toBeNull();
 	});
-});
 
-/** Stands in for BlockEditPanel: local, unsaved field state. */
-function Editor({ label }: { label: string }) {
-	const [title, setTitle] = useState("");
-	return <input aria-label={label} value={title} onChange={(e) => setTitle(e.target.value)} />;
-}
-
-const withPanel = (id: string): PreviewRegistration => ({
-	panel: <Editor key={id} label={`Title ${id}`} />,
-});
-
-// The old place of the block editor, until the closing pass takes `panel` out.
-describe("PreviewColumn with a panel", () => {
-	it("keeps the editor's unsaved fields across Show preview / Back to editor", async () => {
-		mount(withPanel("a"));
-		fireEvent.change(screen.getByLabelText("Title a"), { target: { value: "Draft title" } });
-
-		act(() => fireEvent.click(screen.getByRole("button", { name: "Show preview" })));
-		expect(await screen.findByText(/page in rail/)).toBeTruthy();
-		act(() => fireEvent.click(screen.getByRole("button", { name: "Back to editor" })));
-
-		expect((screen.getByLabelText("Title a") as HTMLInputElement).value).toBe("Draft title");
-	});
-
-	it("opens the next edited block in the editor, not the preview", () => {
-		const register = mount(withPanel("a"));
-		act(() => fireEvent.click(screen.getByRole("button", { name: "Show preview" })));
-		register(withPanel("b"));
-		expect(screen.getByRole("button", { name: "Show preview" })).toBeTruthy();
-		expect(screen.queryByText(/page in rail/)).toBeNull();
-	});
-
-	it("reopens the same block in the editor after the editor was closed mid-peek", () => {
-		const register = mount(withPanel("a"));
-		act(() => fireEvent.click(screen.getByRole("button", { name: "Show preview" })));
-		register({});
-		register(withPanel("a"));
-		expect(screen.getByRole("button", { name: "Show preview" })).toBeTruthy();
-		expect(screen.queryByText(/page in rail/)).toBeNull();
+	it("stays clear of the header at the end of the page", () => {
+		mount({});
+		const { classList } = screen.getByRole("complementary");
+		expect(classList).toContain("-mb-6");
+		expect(classList).toContain("[@media(max-height:639.98px)]:mb-0");
 	});
 });

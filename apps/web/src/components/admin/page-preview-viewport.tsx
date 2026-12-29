@@ -150,7 +150,13 @@ export function LazyPagePreview(props: PagePreviewProps) {
 	if (state === "loading") {
 		// The shape of what is coming: the caption's line, then the frame.
 		return (
-			<div className={cn(frame && "flex h-full min-h-0 flex-col", props.className)}>
+			<div
+				className={cn(
+					frame && "flex h-full min-h-0 flex-col",
+					frame?.place === "sheet" && "mx-auto w-full max-w-[390px]",
+					props.className,
+				)}
+			>
 				<p className="mb-3 min-h-5 shrink-0" />
 				<PagePreviewViewport isLoading fill={!!frame} maxHeight={props.maxHeight} />
 			</div>
@@ -313,7 +319,7 @@ export function PagePreviewViewport({
 				"relative mx-auto w-full overflow-hidden rounded-xl border border-border bg-background",
 				fill && "flex flex-col",
 				// A basis of 0% would let the page inside decide the height.
-				fill && (place === "sheet" ? "shrink-0 grow basis-[160px]" : "min-h-80 flex-1"),
+				fill && (place === "sheet" ? "shrink-0 grow basis-[160px]" : "min-h-[320px] flex-1"),
 				// In a short window the rail has no height of its own to fill.
 				place === "rail" &&
 					"[@media(max-height:639.98px)]:h-80 [@media(max-height:639.98px)]:flex-none",
@@ -342,7 +348,7 @@ export function PagePreviewViewport({
 					ref={pictureRef}
 					className="public-scope overflow-hidden"
 					role="img"
-					aria-label="Page preview"
+					aria-label="Picture of your page"
 					aria-hidden={isLoading || undefined}
 					style={{ height: isLoading ? 0 : contentHeight * scale }}
 				>
@@ -361,7 +367,8 @@ export function PagePreviewViewport({
 					</div>
 				</div>
 				{!isLoading && textVersion}
-				{!isLoading && openBox && (
+				{/* A block that shows nothing has no height, and its rings would draw a bar. */}
+				{!isLoading && openBox && openBox.height > 0 && (
 					<div
 						aria-hidden="true"
 						data-open-block=""

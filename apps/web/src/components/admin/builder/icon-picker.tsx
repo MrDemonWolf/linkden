@@ -20,6 +20,50 @@ import { cn } from "@/lib/utils";
 /** Every lucide icon name, in kebab case. Each drawing loads when it is shown. */
 const LUCIDE_NAMES = Object.keys(dynamicIconImports) as IconName[];
 
+/** What the picker offers before a search. */
+const COMMON: IconName[] = [
+	"link",
+	"globe",
+	"house",
+	"mail",
+	"phone",
+	"message-circle",
+	"calendar",
+	"map-pin",
+	"user",
+	"users",
+	"briefcase",
+	"file-text",
+	"download",
+	"book-open",
+	"newspaper",
+	"pen-line",
+	"image",
+	"camera",
+	"video",
+	"play",
+	"music",
+	"headphones",
+	"mic",
+	"podcast",
+	"radio",
+	"gamepad-2",
+	"shopping-cart",
+	"shopping-bag",
+	"gift",
+	"ticket",
+	"heart",
+	"star",
+	"sparkles",
+	"coffee",
+	"utensils",
+	"plane",
+	"graduation-cap",
+	"code",
+	"rss",
+	"hand-heart",
+];
+
 /** The most icons drawn at once. */
 const MAX_RESULTS = 60;
 
@@ -85,12 +129,12 @@ function search(tab: Tab, query: string): Choice[] {
 	);
 }
 
-/** At most 60: the first ones, or before a search the ones around the chosen icon. */
-function visiblePart(choices: Choice[], chosen: string, isSearching: boolean) {
-	const index = isSearching ? -1 : choices.findIndex((choice) => choice.value === chosen);
-	const isFar = index >= MAX_RESULTS;
-	const start = isFar ? Math.min(choices.length, index + MAX_RESULTS / 2) - MAX_RESULTS : 0;
-	return { shown: choices.slice(start, start + MAX_RESULTS), isFar };
+/** At most 60. Before a search of the icons: the common ones, after the chosen one if it is another. */
+function visiblePart(tab: Tab, choices: Choice[], chosen: string, isSearching: boolean): Choice[] {
+	if (isSearching || tab === "brands") return choices.slice(0, MAX_RESULTS);
+	const common = COMMON.map(iconChoice);
+	const own = choices.find((choice) => choice.value === chosen);
+	return own && !common.some((choice) => choice.value === chosen) ? [own, ...common] : common;
 }
 
 /**
@@ -241,7 +285,7 @@ function IconChoices({
 	const [tab, setTab] = useState<Tab>(value.startsWith("brand:") ? "brands" : "icons");
 	const isSearching = query.trim() !== "";
 	const found = search(tab, query);
-	const { shown, isFar } = visiblePart(found, value, isSearching);
+	const shown = visiblePart(tab, found, value, isSearching);
 	/** The icon that has the focus. The one Tab stop goes with it, or Tab would stop here twice. */
 	const [focused, setFocused] = useState<string | null>(null);
 	const indexOf = (wanted: string | null) => shown.findIndex((choice) => choice.value === wanted);
@@ -250,9 +294,9 @@ function IconChoices({
 
 	let status = `${found.length} ${noun(tab, found.length)}`;
 	if (found.length === 0) status = `No ${noun(tab, 0)} match "${query.trim()}".`;
-	else if (isFar)
-		status = `Showing ${MAX_RESULTS} ${noun(tab, MAX_RESULTS)} near the one you chose. Search to see others.`;
-	else if (found.length > MAX_RESULTS) {
+	else if (!isSearching && tab === "icons") {
+		status = `Common icons. Search to see all ${found.length.toLocaleString("en-US")}.`;
+	} else if (found.length > MAX_RESULTS) {
 		status = `Showing the first ${MAX_RESULTS} ${noun(tab, MAX_RESULTS)}. Keep typing to see fewer.`;
 	}
 

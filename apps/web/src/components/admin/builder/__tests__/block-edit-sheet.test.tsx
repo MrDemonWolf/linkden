@@ -283,6 +283,31 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		expect(isShown(preview)).toBe(true);
 	});
 
+	it.each([true, false])(
+		"never clears a stored time that was unfinished at 1024px (%s)",
+		async (isLg) => {
+			const stored = block.scheduledEnd;
+			block.scheduledEnd = new Date(2027, 0, 3, 9);
+			try {
+				// Strict as in development, where React takes each new panel away and puts it back.
+				const { rerender } = render(page(isLg), { reactStrictMode: true });
+				fireEvent.click(screen.getByRole("button", { name: /^Schedule/ }));
+				Object.defineProperty(field("Ends"), "validity", { value: { badInput: true } });
+				type("Ends", "");
+				rerender(page(!isLg));
+				await settle();
+				expect(field("Ends").value).toBe("2027-01-03T09:00");
+				fireEvent.blur(field("Ends"));
+				type("Title", "Work");
+				press("Save changes");
+				await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+				expect(onSave.mock.lastCall?.[1].changes).toEqual({ title: "Work" });
+			} finally {
+				block.scheduledEnd = stored;
+			}
+		},
+	);
+
 	const footer = () => document.querySelector("[data-save-surface]")!;
 	const outcomes: Record<string, { answer: unknown; check: () => void }> = {
 		failed: {
@@ -371,8 +396,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 	});
 
 	describe("with the question about leaving open", () => {
-		const question = () =>
-			screen.queryByRole("alertdialog", { name: "Close this block without saving?" });
+		const question = () => screen.queryByRole("alertdialog", { name: /^Close this block/ });
 		/** Saves, waits past the 20 seconds and asks to leave. */
 		async function ask(isLg: boolean) {
 			const view = render(
@@ -421,10 +445,12 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 
 		it("a failure leaves it open, because the changes can still be lost", async () => {
 			const { answer } = await ask(true);
+			// While the save runs nothing can be said to be lost.
+			expect(question()?.textContent).toContain("A save may still finish.");
 			await answer(FAILED);
 			await settle();
 			expect(question()).toBeTruthy();
-			press("Discard changes");
+			press("Close block");
 			await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
 		});
 	});

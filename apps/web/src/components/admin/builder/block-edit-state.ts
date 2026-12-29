@@ -11,6 +11,7 @@ import type { SaveFailure } from "@/components/admin/settings/mutation-error";
 import { shouldAskWhereMet } from "@/lib/contact-form";
 import { isoToLocal } from "@/lib/format";
 import { configErrors, fieldError, normalizeHex, normalizeUrl } from "@/lib/validate";
+import { UNFINISHED_DATE } from "../wallet/date-time-input";
 import { type Block, validateEmbedUrl } from "./builder-constants";
 
 const text = (value: unknown) => (value ? String(value) : null);
@@ -113,7 +114,10 @@ const localTime = (value: Date | string | null | undefined) => {
 
 const TIMES = ["scheduledStart", "scheduledEnd"] as const;
 
-/** The form as text, the way its controls hold it. The times are local, as `datetime-local` has them. */
+/**
+ * The form as text, the way its controls hold it. The times are local, as `datetime-local` has
+ * them, or UNFINISHED_DATE while a part is missing.
+ */
 export type BlockValues = Record<EditableField, string>;
 
 export function blockValues(block: Partial<Block>): BlockValues {
@@ -184,11 +188,19 @@ export function moveValues(values: BlockValues, from: Block, stored: Block): Blo
 	return next;
 }
 
-/** `values` came through dates. Puts back each time in `typed` that a date can't hold. */
-export function withTypedTimes(values: BlockValues, typed: BlockValues): BlockValues {
+/**
+ * `values` for another control, with the times as they were typed: `values` may have come through
+ * dates, which can't hold every text. The parts of an unfinished time are lost with their control,
+ * so there the time of `saved` comes back: a blank control would clear it.
+ */
+export function withTypedTimes(
+	values: BlockValues,
+	typed: BlockValues,
+	saved: Partial<Block>,
+): BlockValues {
 	const next = { ...values };
 	for (const field of TIMES) {
-		if (Number.isNaN(instant(typed[field], null)?.getTime())) next[field] = typed[field];
+		next[field] = typed[field] === UNFINISHED_DATE ? localTime(saved[field]) : typed[field];
 	}
 	return next;
 }
@@ -207,6 +219,13 @@ function mergedConfig(
 		if (JSON.stringify(normalize(was[key])) === JSON.stringify(normalize(now[key]))) continue;
 		if (now[key] === undefined) delete next[key];
 		else next[key] = key === "urls" ? mergedLinks(was.urls, now.urls, theirs.urls) : now[key];
+	}
+	// The measures belong to the picture, also one that is the same as before.
+	if (!sameValue(was.src, now.src)) {
+		for (const key of ["width", "height"]) {
+			if (now[key] === undefined) delete next[key];
+			else next[key] = now[key];
+		}
 	}
 	return JSON.stringify(next, null, 2);
 }
@@ -563,13 +582,16 @@ export const TITLE_LAST: ReadonlySet<string> = new Set([
 /** Null for a time that can be saved, and for the stored one: it stays as it is. */
 function timeError(local: string, saved: Date | string | null | undefined): string | null {
 	if (!local || local === localTime(saved)) return null;
+	if (local === UNFINISHED_DATE) return "Enter the whole date and time, or clear it";
 	const date = new Date(local);
 	const year = date.getFullYear();
 	// Also when it is no date at all: the browser takes years of up to six digits.
-	if (!(year >= 1000 && year <= 9999)) return "Enter a year with four digits.";
-	return localTime(date) === local.slice(0, 16)
-		? null
-		: "The clocks skip this time that day. Choose another time.";
+	if (!(year >= 1000 && year <= 9999)) return "Enter a year with four digits";
+	if (localTime(date) !== local.slice(0, 16)) {
+		return "The clocks skip this time that day. Choose another time.";
+	}
+	// The last evening of 9999 is already the year 10000 in UTC, which can't be stored.
+	return date.getUTCFullYear() > 9999 ? "Choose an earlier time" : null;
 }
 
 /**
@@ -609,6 +631,11 @@ export function blockErrors(
 	const addUrl = () => add("edit-url", addressError(values.url, { url: values.url }));
 	if (type === "link") addUrl();
 	if (type === "embed") {
+		// Without a service the page would frame the address as it is, and most sites refuse that.
+		const isStored = !saved?.embedType && !!saved?.embedUrl && saved.embedUrl === values.embedUrl;
+		if (values.embedUrl && !values.embedType && !isStored) {
+			add("edit-embed-type", "Choose a service for this link");
+		}
 		add("edit-embed-url", embedError());
 		addTitle();
 	}
@@ -669,7 +696,8 @@ interface FormType {
 	old: { buttonText?: string; successMessage?: string };
 }
 
-export const FORM_TYPES: Record<string, FormType> = {
+/** Without a prototype, so a stored type like "constructor" finds nothing. */
+export const FORM_TYPES: Record<string, FormType> = Object.assign(Object.create(null), {
 	contact: {
 		label: "Contact form",
 		buttonText: "Contact me",
@@ -698,7 +726,7 @@ export const FORM_TYPES: Record<string, FormType> = {
 		asksWhereMet: false,
 		old: { successMessage: "Your RSVP has been received!" },
 	},
-};
+} satisfies Record<string, FormType>);
 
 /**
  * What changes with the form type. The words and the question move to the new

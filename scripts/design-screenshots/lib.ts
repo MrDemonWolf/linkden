@@ -227,7 +227,20 @@ let cachedCookies: Cookies | null = null;
 
 const SESSION_CACHE_COOKIE = /session_data(?:\.\d+)?$/;
 const SESSION_TOKEN_COOKIE = /session_token$/;
-const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+export const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** Retries a call the stack's rate limiter refused (429), waiting out the 60s window. */
+export async function patiently<T>(label: string, attempt: () => Promise<T>): Promise<T> {
+	for (let tries = 0; ; tries++) {
+		try {
+			return await attempt();
+		} catch (error) {
+			if ((error as { status?: number }).status !== 429 || tries >= 2) throw error;
+			console.log(`  ${label}: rate limited, waiting 61s`);
+			await sleep(61_000);
+		}
+	}
+}
 
 /** Seconds to wait from a 429's Retry-After / X-Retry-After header (2–30s). */
 function retryDelayMs(headers: Record<string, string>): number {

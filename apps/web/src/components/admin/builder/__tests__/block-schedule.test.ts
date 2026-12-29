@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import {
 	isInSchedule,
 	nextScheduleChange,
@@ -7,6 +8,7 @@ import {
 	schedulePreviewText,
 	scheduleSummary,
 	scheduleZoneText,
+	useScheduleNow,
 } from "../block-schedule";
 
 const now = new Date(2027, 0, 4, 12, 0);
@@ -20,6 +22,14 @@ describe("schedule words", () => {
 			{ scheduledStart: at(5) },
 			"Starts Jan 5, 9:00 AM",
 			"Starts Jan 5, 9:00 AM",
+			"Preview only. This block starts Jan 5, 9:00 AM.",
+			false,
+		],
+		[
+			"a start and an end ahead",
+			{ scheduledStart: at(5), scheduledEnd: at(9, 17) },
+			"Starts Jan 5, 9:00 AM",
+			"Jan 5, 9:00 AM to Jan 9, 5:00 PM",
 			"Preview only. This block starts Jan 5, 9:00 AM.",
 			false,
 		],
@@ -73,17 +83,38 @@ describe("nextScheduleChange", () => {
 	});
 });
 
-describe("scheduleZoneText", () => {
-	const device = "Times are in America/New York, this device's time zone.";
+describe("useScheduleNow", () => {
+	it("moves its value on at the next start or end, and not before", () => {
+		vi.useFakeTimers({ now });
+		try {
+			const block = { scheduledEnd: new Date(now.getTime() + 60_000) };
+			const { result } = renderHook(() => useScheduleNow([block]));
+			act(() => vi.advanceTimersByTime(59_000));
+			expect(result.current).toEqual(now);
+			act(() => vi.advanceTimersByTime(2_000));
+			expect(isInSchedule(block, result.current)).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
 
-	it("names the device's zone, with spaces", () => {
-		expect(scheduleZoneText(undefined, "America/New_York")).toBe(device);
+describe("scheduleZoneText", () => {
+	const device = "Times are in Eastern Time (New York), this device's time zone.";
+
+	it.each([
+		["America/New_York", device],
+		// These have no words of their own.
+		["UTC", "Times are in UTC, this device's time zone."],
+		["Etc/GMT+5", "Times are in Etc/GMT+5, this device's time zone."],
+	])("names the device's zone %s", (zone, text) => {
+		expect(scheduleZoneText(undefined, zone)).toBe(text);
 	});
 
 	it("adds the saved zone only when it differs", () => {
 		expect(scheduleZoneText("America/New_York", "America/New_York")).toBe(device);
 		expect(scheduleZoneText("Asia/Tokyo", "America/New_York")).toBe(
-			`${device} Your editor is set to Asia/Tokyo.`,
+			`${device} The time zone in Settings, Japan Standard Time (Tokyo), isn't used here.`,
 		);
 	});
 

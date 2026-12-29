@@ -12,7 +12,7 @@ const SLOW: Record<string, number> = {
 	"apps/public/__tests__/og.test.ts": 132,
 	"apps/web/src/app/admin/design/branding/__tests__/page.test.tsx": 95,
 	"apps/web/src/app/admin/inbox/__tests__/page.test.tsx": 86,
-	"apps/web/src/components/admin/builder/__tests__/block-edit-panel.test.tsx": 75,
+	"apps/web/src/components/admin/builder/__tests__/block-edit-panel.test.tsx": 92,
 	"apps/web/src/app/admin/settings/wallet/__tests__/page.test.tsx": 63,
 	"apps/web/src/app/admin/inbox/__tests__/page-actions.test.tsx": 37,
 	"apps/web/src/app/admin/settings/__tests__/settings-ui.test.tsx": 34,

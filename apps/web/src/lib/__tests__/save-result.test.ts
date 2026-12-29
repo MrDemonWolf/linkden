@@ -20,6 +20,7 @@ const live: SavedBlock = {
 	missing: null,
 	time: null,
 	startsText: null,
+	endsText: null,
 };
 const PUBLISH = "Changes saved. Publish to update your page.";
 const CANNOT = "Changes saved. Publishing isn't ready. Open the publishing status to see why.";
@@ -128,6 +129,14 @@ describe("saveOutcomeText", () => {
 			NOT_READY,
 			null,
 		]);
+		expect(
+			line({ time: "ahead", startsText: "Jan 5, 9:00 AM", endsText: "Jan 9, 5:00 PM" }),
+		).toEqual([
+			"Visitors will see this block from Jan 5, 9:00 AM until Jan 9, 5:00 PM.",
+			AFTER,
+			NOT_READY,
+			null,
+		]);
 		expect(line({})).toEqual(["Saving updates your page.", AFTER, NOT_READY, null]);
 	});
 });
@@ -168,6 +177,21 @@ describe("toSavedBlock", () => {
 		expect(
 			toSavedBlock({ ...row, scheduledStart: new Date(2028, 0, 5, 9, 0) }, on, now).startsText,
 		).toBe("Jan 5, 2028, 9:00 AM");
+	});
+
+	it("writes the end too, but not one before the start", () => {
+		const ends = (day: number) =>
+			toSavedBlock(
+				{
+					...row,
+					scheduledStart: new Date(2027, 0, 5, 9, 0),
+					scheduledEnd: new Date(2027, 0, day, 17, 0),
+				},
+				on,
+				now,
+			);
+		expect(ends(9)).toMatchObject({ time: "ahead", endsText: "Jan 9, 5:00 PM" });
+		expect(ends(3)).toMatchObject({ time: "ahead", endsText: null });
 	});
 
 	it("reads the end first, and ignores a half-typed time", () => {

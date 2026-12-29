@@ -17,6 +17,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { type CaptureContext, env, type Scheme } from "../lib";
+import { blockRow } from "./_shared";
 
 const SCHEMES: Scheme[] = ["light", "dark"];
 
@@ -27,7 +28,7 @@ const only = (env("FOUNDATIONS_ONLY") ?? "")
 const wanted = (name: string) =>
 	only.length === 0 || only.some((prefix) => name.startsWith(prefix));
 
-/** Presets rendered in the catalogue (labels as the Theme Presets card names them). */
+/** Presets rendered in the catalogue (labels as the Themes card names them). */
 const PRESET_SHOTS = [
 	{ label: "Classic", slug: "classic" },
 	{ label: "Graphite", slug: "graphite" },
@@ -76,6 +77,12 @@ const frames = (page: Page) =>
 		() =>
 			new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
 	);
+
+/** The Search result card, the first one of Design → Sharing. */
+const searchCard = (page: Page): Locator =>
+	page.locator('[data-slot="card"]', {
+		has: page.getByRole("heading", { name: "Search result" }),
+	});
 
 /**
  * Scroll so the union of `parts` sits in the middle of the viewport, then
@@ -406,16 +413,11 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		const sidebar = page.locator('[data-slot="sidebar-inner"]');
 		const active = sidebar.locator('[aria-current="page"]');
 		const inboxBadge = sidebar.locator('[data-slot="sidebar-menu-badge"]');
-		const topBar = page
-			.locator("header")
-			.filter({ has: page.locator('[data-slot="sidebar-trigger"]') });
+		const topBar = page.locator("header.z-30");
 		const heading = main.getByRole("heading", { level: 1 }).first();
-		const chips = main.getByRole("group", { name: "Filter blocks" });
-		const pressed = chips.locator('[aria-pressed="true"]');
-		const apply = main.getByRole("button", { name: /Apply \d+ new/ });
-		const row1 = main.getByRole("button", { name: "Reorder Latest work" }).locator("xpath=..");
-		const row3 = main.getByRole("button", { name: "Reorder Portfolio" }).locator("xpath=..");
-		const subtitle = row1.locator("span.text-micro");
+		const row1 = blockRow(page, "Latest work");
+		const row3 = blockRow(page, "Portfolio");
+		const subtitle = row3.getByText("example.com/portfolio", { exact: true });
 		const toggle = row1.getByRole("switch");
 		const rowBox = await boxOf(row1);
 		const row3Box = await boxOf(row3);
@@ -439,8 +441,8 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				target: inboxBadge,
 				kind: "token",
 				tokens: ["--sidebar-primary", "--primary"],
-				place: "left",
-				dx: -4,
+				// Below it: the item's name stands at its left.
+				place: "below-r",
 			},
 			{
 				target: topBar,
@@ -457,27 +459,12 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				at: { x: 560, y: headingBox.y + headingBox.height / 2 - 10 },
 			},
 			{
-				target: pressed,
-				kind: "token",
-				tokens: ["--surface-2", "--secondary", "--muted"],
-				place: "at",
-				at: { x: rowBox.x + 260, y: headingBox.y + headingBox.height + 104 },
-				leader: true,
-			},
-			{
-				target: apply,
-				kind: "token",
-				prop: "color",
-				tokens: ["--foreground"],
-				prefix: "text ",
-				place: "left",
-			},
-			{
 				target: row3,
 				kind: "token",
 				tokens: ["--card"],
 				place: "at",
-				at: { x: rowBox.x + 330, y: row3Box.y + row3Box.height / 2 - 10 },
+				// On the row between the two, which has no other label.
+				at: { x: rowBox.x + 330, y: (rowBox.y + rowBox.height + row3Box.y) / 2 - 10 },
 				suffix: " · hairlines --border",
 			},
 			{
@@ -491,7 +478,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 			{
 				target: toggle,
 				kind: "token",
-				tokens: ["--primary"],
+				tokens: ["--accent"],
 				place: "left",
 			},
 		]);
@@ -499,7 +486,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		const bottom = row3Box.y + row3Box.height + 16;
 		await ctx.shot(page, {
 			name,
-			description: `Profile page → Blocks at 1440px (${scheme}) with token labels resolved from the computed styles: sidebar, top bar, ground, card rows, pressed chip, primary actions and muted text`,
+			description: `Page → Blocks at 1440px (${scheme}) with token labels resolved from the computed styles: sidebar, current item, Inbox count, top bar, ground, block rows, a switch that is on and muted text`,
 			clip: {
 				x: 0,
 				y: 0,
@@ -537,7 +524,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		});
 	}
 
-	// ── Admin typography in context (Design → SEO) ──────────────────────────
+	// ── Admin typography in context (Design → Sharing) ──────────────────────
 	for (const scheme of SCHEMES) {
 		const name = `type-admin-${scheme}`;
 		if (!wanted(name)) continue;
@@ -545,14 +532,12 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		await ctx.goto(page, "/admin/design/seo");
 		const main = page.locator("main");
 		const heading = main.getByRole("heading", { level: 1 }).first();
-		const card = main.locator('[data-slot="card"]').first();
-		const cardTitle = card.getByText("SEO & Open Graph", { exact: true });
-		const cardDescription = card.getByText("How your page appears", { exact: false });
-		const rule = card.getByRole("heading", { name: "Meta Tags" });
-		const label = card.getByText("Page Title", { exact: true });
-		const input = card.getByRole("textbox", { name: "Page Title" });
-		const helper = card.getByText("Shown in browser tab", { exact: false });
-		const counter = card.getByText(/^\d+\/70$/);
+		const card = searchCard(page);
+		const cardTitle = card.getByRole("heading", { name: "Search result" });
+		const cardDescription = card.getByText("What people see before", { exact: false });
+		const label = card.locator('label[for="s-seo-title"]');
+		const input = card.getByRole("textbox", { name: "Title" });
+		const helper = card.getByText("Shown in the browser tab", { exact: false });
 		const cardBox = await boxOf(card);
 		const clip = await regionClip(page, [heading, helper], 20, {
 			left: cardBox.x - 20,
@@ -562,61 +547,14 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 			{ target: heading, kind: "font", place: "text-right", dx: 6 },
 			{ target: cardTitle, kind: "font", place: "text-right" },
 			{ target: cardDescription, kind: "font", place: "text-right" },
-			{ target: rule, kind: "font", place: "text-right", dx: 90 },
 			{ target: label, kind: "font", place: "text-right" },
 			{ target: input, kind: "font", place: "inside-r" },
 			{ target: helper, kind: "font", place: "text-right" },
-			{ target: counter, kind: "font", place: "below-r", dy: 2, suffix: " · tabular-nums" },
 		]);
 		log(name, labels);
 		await ctx.shot(page, {
 			name,
-			description: `Design → SEO (${scheme}) with computed type labels: Montserrat page title, card title and section rule; Roboto description, label, field text, helper and tabular counter`,
-			clip: { ...clip, height: clip.height + 18 },
-		});
-		await clearAnnotations(page);
-	}
-
-	// ── Numeric text: JetBrains Mono counts in the block filter chips ───────────
-	for (const scheme of SCHEMES) {
-		const name = `type-mono-${scheme}`;
-		if (!wanted(name)) continue;
-		const page = await ctx.page({ device: "element", scheme, signedIn: true });
-		await ctx.goto(page, "/admin/links");
-		const filters = page.getByRole("group", { name: "Filter blocks" });
-		const apply = page.getByRole("button", { name: /Apply \d+ new/ });
-		const addBlock = page.locator("main").getByRole("button", { name: "Add block", exact: true });
-		const firstChip = filters.getByRole("button").first();
-		const count = firstChip.locator("span.font-mono");
-		const clip = await regionClip(page, [filters, apply, addBlock], 16);
-		const chipBox = await boxOf(firstChip);
-		const chipsBox = await boxOf(filters);
-		const tagX = chipsBox.x + chipsBox.width + 40;
-		const labels = await annotate(page, [
-			// Both tags sit between the Hidden chip and Apply, clear of Add block. Their
-			// leaders run above and below the chips, so they cross no chip text.
-			{
-				target: firstChip,
-				kind: "font",
-				place: "at",
-				at: { x: tagX, y: chipBox.y - 13 },
-				bracket: true,
-				ownText: true,
-				prefix: "label ",
-			},
-			{
-				target: count,
-				kind: "font",
-				place: "at",
-				at: { x: tagX, y: chipBox.y + chipBox.height - 8 },
-				bracket: true,
-				prefix: "count ",
-			},
-		]);
-		log(name, labels);
-		await ctx.shot(page, {
-			name,
-			description: `Profile page → Blocks filter chips (${scheme}): Roboto chip labels with JetBrains Mono tabular counts, beside the compact outline Apply button and the primary Add block button`,
+			description: `Design → Sharing (${scheme}) with computed type labels: Montserrat page title and card title; Roboto description, label, field text and hint`,
 			clip,
 		});
 		await clearAnnotations(page);
@@ -670,7 +608,8 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 					prefix: "name ",
 				},
 				{ target: header, kind: "font", place: "text-right", dx: 60 },
-				{ target: featuredDesc, kind: "font", place: "text-right", dx: -5 },
+				// Its one line leaves no room at the right.
+				{ target: featuredDesc, kind: "font", place: "above", leader: true },
 				{ target: portfolioTitle, kind: "font", place: "text-right" },
 				{ target: kitDesc, kind: "font", place: "text-right" },
 			],
@@ -712,24 +651,16 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		}
 	}
 
-	// ── Control sizes: fine pointer vs touch (Design → SEO) ─────────────────
+	// ── Control sizes: fine pointer vs touch (Design → Sharing) ─────────────
 	for (const device of ["element", "phone"] as const) {
 		const name = device === "phone" ? "control-sizes-mobile" : "control-sizes-desktop";
 		if (!wanted(name)) continue;
 		const page = await ctx.page({ device, scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/design/seo");
-		const main = page.locator("main");
-		const metaLabel = main.getByRole("heading", { name: "Meta Tags" });
-		const title = main.getByRole("textbox", { name: "Page Title" });
-		const description = main.getByRole("textbox", { name: "Meta Description" });
-		const template = main.getByRole("button", { name: "Template" });
-		const upload = main.getByRole("button", { name: "Upload Image" });
-		const card = main.locator('[data-slot="card"]').first();
-		const cardBox = await boxOf(card);
-		const clip = await regionClip(page, [metaLabel, upload], 20, {
-			left: cardBox.x,
-			right: cardBox.x + cardBox.width,
-		});
+		const card = searchCard(page);
+		const title = card.getByRole("textbox", { name: "Title" });
+		const description = card.getByRole("textbox", { name: "Description" });
+		const clip = await regionClip(page, [card], device === "phone" ? 12 : 20);
 		const labels = await annotate(page, [
 			{ target: title, kind: "height", outline: true, place: "above", suffix: " Input" },
 			{
@@ -737,40 +668,32 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				kind: "height",
 				outline: true,
 				place: "above",
-				suffix: device === "phone" ? " Textarea (min-h-22.5)" : " Textarea (min-h-20)",
+				suffix: " Textarea",
 			},
-			{ target: template, kind: "text", text: "", outline: true },
-			{ target: upload, kind: "height", outline: true, place: "right", dx: 4, suffix: " toggle" },
 		]);
 		log(name, labels);
 		await ctx.shot(page, {
 			name,
 			description:
 				device === "phone"
-					? "Design → SEO at 390px with a touch pointer: 44px Input and mode toggles, 16px field text, 90px Textarea minimum (measurement outlines added)"
-					: "Design → SEO at 1440px with a fine pointer: 36px Input, 32px mode toggles, 14px field text, 80px Textarea minimum (measurement outlines added)",
-			// End above the template options, which start 16px below the toggles.
-			clip: { ...clip, height: clip.height - 6 },
+					? "Design → Sharing at 390px with a touch pointer: 44px Input, 16px field text, 90px Textarea minimum (measurement outlines added)"
+					: "Design → Sharing at 1440px with a fine pointer: 36px Input, 14px field text, 80px Textarea minimum (measurement outlines added)",
+			clip,
 		});
 		await clearAnnotations(page);
 	}
 
-	// ── Radii: admin scale (Design → SEO) and public scale (public page) ────
+	// ── Radii: admin scale (Design → Sharing) and public scale (public page) ─
 	// Light only: corner radii do not change with the colour scheme.
 	if (wanted("radius-admin-light")) {
 		const name = "radius-admin-light";
 		const page = await ctx.page({ device: "element", scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/design/seo");
-		const main = page.locator("main");
-		const card = main.locator('[data-slot="card"]').first();
-		const title = main.getByRole("textbox", { name: "Page Title" });
-		const template = main.getByRole("button", { name: "Template" });
-		const option = main.getByRole("button", { name: /Gradient/ }).first();
-		const cardBox = await boxOf(card);
-		const clip = await regionClip(page, [card], 20, {
-			left: cardBox.x - 20,
-			right: cardBox.x + cardBox.width + 20,
-		});
+		const card = searchCard(page);
+		const title = card.getByRole("textbox", { name: "Title" });
+		const template = page.getByRole("radio", { name: "Template" });
+		const option = page.getByRole("radio", { name: "Gradient" });
+		const clip = await regionClip(page, [card, option], 20);
 		const labels = await annotate(page, [
 			{ target: card, kind: "radius", radii: ADMIN_RADII, place: "inside-tr", prefix: "Card " },
 			{ target: title, kind: "radius", radii: ADMIN_RADII, place: "inside-r", prefix: "Input " },
@@ -781,24 +704,24 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				outline: true,
 				place: "right",
 				dx: 140,
-				prefix: "mode toggle ",
+				prefix: "choice ",
 			},
 			{
 				target: option,
 				kind: "radius",
 				radii: ADMIN_RADII,
 				outline: true,
-				place: "below",
-				dy: 8,
-				prefix: "template option ",
+				place: "inside-tl",
+				prefix: "template tile ",
 			},
 		]);
 		log(name, labels);
 		await ctx.shot(page, {
 			name,
 			description:
-				"Design → SEO card with computed corner radii on the admin scale: card, Input, mode toggle and template option",
-			clip: { ...clip, height: Math.min(clip.height + 24, 900 - clip.y) },
+				"Design → Sharing with computed corner radii on the admin scale: card, Input, a share image choice and a template tile",
+			// End above the second row of tiles.
+			clip: { ...clip, height: clip.height - 14 },
 		});
 		await clearAnnotations(page);
 	}
@@ -855,7 +778,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 					radii: PUBLIC_RADII,
 					place: "right",
 					dx: 8,
-					prefix: "title pill ",
+					prefix: "featured title ",
 				},
 				{
 					target: review,
@@ -881,7 +804,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		await ctx.shot(page, {
 			name,
 			description:
-				"Public page in a 1000px window (Classic) with computed corner radii on the public scale: profile card, social icon, featured link, title pill and link cards",
+				"Public page in a 1000px window (Classic) with computed corner radii on the public scale: profile card, social icon, featured link, featured title and link cards",
 			clip: {
 				x: 0,
 				y: 0,
@@ -898,10 +821,10 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		if (!wanted(name)) continue;
 		const page = await ctx.page({ device: "element", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/design/seo");
-		const main = page.locator("main");
-		const title = main.getByRole("textbox", { name: "Page Title" });
-		const titleLabel = main.getByText("Page Title", { exact: true });
-		const helper = main.getByText("Shown in browser tab", { exact: false });
+		const card = searchCard(page);
+		const title = card.getByRole("textbox", { name: "Title" });
+		const titleLabel = card.locator('label[for="s-seo-title"]');
+		const helper = card.getByText("Shown in the browser tab", { exact: false });
 		// A focused text field always matches :focus-visible, so no key press is
 		// needed. (End would start an animated page scroll on macOS and move the
 		// field out of the measured clip.)
@@ -912,7 +835,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		if (!focusVisible) console.warn(`    ${name}: input is not :focus-visible`);
 		await ctx.shot(page, {
 			name,
-			description: `Page Title Input with keyboard focus (${scheme}): --ring border plus a solid 2px --ring ring, offset 2px`,
+			description: `Title Input with keyboard focus (${scheme}): a solid 2px --ring outline, 2px outside the field`,
 			clip,
 		});
 	}
@@ -922,9 +845,9 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		if (!wanted(name)) continue;
 		const page = await ctx.page({ device: "element", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/settings");
-		const card = page.locator('[data-slot="card"]', { hasText: "Login & Security" });
-		const changes = card.getByRole("button", { name: /^Change/ });
-		const first = changes.first();
+		const card = page.locator('[data-slot="card"]', { hasText: "Sign-in and security" });
+		// Change email is off while the stack can't send email.
+		const first = card.getByRole("button", { name: "Change password" });
 		const toggles = card.getByRole("switch");
 		const cardBox = await boxOf(card);
 		const clip = await regionClip(page, [first, toggles.last()], 16, {
@@ -939,7 +862,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		if (!focusVisible) console.warn(`    ${name}: button is not :focus-visible`);
 		await ctx.shot(page, {
 			name,
-			description: `Settings → Account (${scheme}): the first outline Change Button with keyboard focus (--ring border, 2px ring at 50% opacity, no offset) above an unfocused one, the secondary badge and Switches`,
+			description: `Settings → Account (${scheme}): the first outline Change Button with keyboard focus (a solid 2px --ring outline, 2px outside the button) above an unfocused one and the Switches`,
 			clip,
 		});
 	}
@@ -952,7 +875,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		const page = await ctx.page({ device: "element", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/design");
 		const card = page.locator('[data-slot="card"]', {
-			has: page.getByRole("heading", { name: "Theme presets" }),
+			has: page.getByRole("heading", { name: "Themes", exact: true }),
 		});
 		if (wanted(pickerName)) {
 			// Scroll by hand: the shell's scroll-padding (top bar, tab bar) would
@@ -961,17 +884,17 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 			await ctx.shot(page, {
 				clip,
 				name: pickerName,
-				description: `Design → Theme Presets card (${scheme}): all eleven presets, each tile split diagonally into its light and dark ground, card, primary and accent; Classic selected`,
+				description: `Design → Themes card (${scheme}): all eleven themes, each tile with a light half and a dark half; Classic selected`,
 			});
 		}
-		const img = page.getByRole("img", { name: "Live preview of your page" });
+		const img = page.getByRole("img", { name: "Picture of your page" });
 		const scroller = img.locator("xpath=..");
 		const frame = img.locator("xpath=../..");
 		try {
 			for (const preset of PRESET_SHOTS) {
 				const name = `preset-${preset.slug}-${scheme}`;
 				if (!wanted(name)) continue;
-				await card.getByRole("button", { name: preset.label, exact: true }).click();
+				await card.getByRole("radio", { name: preset.label, exact: true }).click();
 				await ctx.prepare(page, { settleMs: 400 });
 				// Start the visible window at the social row: hero card edge, signal
 				// header, featured card and the primary-filled highlighted link.
@@ -997,7 +920,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				});
 			}
 		} finally {
-			const discard = page.getByRole("button", { name: "Discard" });
+			const discard = page.getByRole("button", { name: "Discard", exact: true });
 			if (await discard.isVisible().catch(() => false)) {
 				await discard.click();
 				await ctx.prepare(page);

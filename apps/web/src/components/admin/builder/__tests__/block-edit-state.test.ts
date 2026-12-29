@@ -1,5 +1,6 @@
 import { blockTypeSchema, updateBlockSchema } from "@linkden/validators/blocks";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { UNFINISHED_DATE } from "../../wallet/date-time-input";
 import {
 	applyBlockEdits,
 	type BlockSaveRequest,
@@ -16,6 +17,7 @@ import {
 	replacesLinks,
 	switchFormType,
 	tidyBlockValues,
+	withTypedTimes,
 } from "../block-edit-state";
 import type { Block } from "../builder-constants";
 
@@ -213,8 +215,32 @@ describe("times", () => {
 
 	it("refuses a year with five digits", () => {
 		expect(blockErrors("link", { ...values, scheduledEnd: "12026-01-01T00:00" })).toEqual({
-			"edit-end": "Enter a year with four digits.",
+			"edit-end": "Enter a year with four digits",
 		});
+	});
+
+	it("refuses an unfinished time, and never takes it for none", () => {
+		const saved = { ...block, scheduledEnd: new Date("2026-10-01T12:00:00Z") };
+		const edited = { ...blockValues(saved), scheduledEnd: UNFINISHED_DATE };
+		expect(blockErrors("link", edited, saved)).toEqual({
+			"edit-end": "Enter the whole date and time, or clear it",
+		});
+		const { changes } = changedBlockFields(saved, blockColumns(edited, saved));
+		expect(changes.scheduledEnd).not.toBeNull();
+		// Another control can't show the parts, so the stored time comes back.
+		expect(withTypedTimes({ ...edited, scheduledEnd: "" }, edited, saved).scheduledEnd).toBe(
+			blockValues(saved).scheduledEnd,
+		);
+	});
+
+	it("refuses the last evening of 9999, which is the year 10000 in UTC", () => {
+		const late = "9999-12-31T23:30";
+		expect(blockErrors("link", { ...values, scheduledEnd: late })).toEqual({
+			"edit-end": "Choose an earlier time",
+		});
+		expect(blockErrors("link", { ...values, scheduledEnd: "9999-12-31T17:59" })).toEqual({});
+		const scheduledEnd = new Date(late).toISOString();
+		expect(updateBlockSchema.safeParse({ id: "a", scheduledEnd }).success).toBe(false);
 	});
 
 	it("refuses an end equal to the start", () => {
@@ -247,6 +273,18 @@ describe("applyBlockEdits", () => {
 			newTab: false,
 			variant: "thumbnail",
 		});
+	});
+
+	it("takes a new picture with its own measures, also one that did not change", () => {
+		const put = (src: string, width: number, height?: number) => ({
+			...block,
+			type: "image",
+			config: JSON.stringify({ src, width, height }),
+		});
+		const [saved, newest] = [put("/a", 1, 2), put("/c", 9, 8)];
+		const config = (mine: Block) => JSON.parse(applyBlockEdits(saved, mine, newest).config ?? "");
+		expect(config(put("/b", 3, 2))).toEqual({ src: "/b", width: 3, height: 2 });
+		expect(config(put("/b", 1))).toEqual({ src: "/b", width: 1 });
 	});
 
 	it.each<[string, string[], string[], string[], string[]]>([
@@ -454,6 +492,19 @@ describe("blockErrors", () => {
 		expect(blockErrors("text", { ...values, config: '{"body":""}' })).toEqual({});
 	});
 
+	it("asks for the service of a new embed address", () => {
+		const embedUrl = "https://youtube.com/watch?v=dQw4w9WgXcQ";
+		const chosen = { "edit-embed-type": "Choose a service for this link" };
+		expect(blockErrors("embed", { ...values, embedUrl })).toEqual(chosen);
+		expect(blockErrors("embed", { ...values, embedUrl, embedType: "youtube" })).toEqual({});
+		// Taken away from a stored block it is asked for again.
+		const youtube = { embedType: "youtube", embedUrl } as Partial<Block>;
+		expect(blockErrors("embed", { ...values, embedUrl }, youtube)).toEqual(chosen);
+		// One that was stored without a service is on the page as it is, and stays.
+		const stored = { embedType: null, embedUrl } as Partial<Block>;
+		expect(blockErrors("embed", { ...values, title: "New", embedUrl }, stored)).toEqual({});
+	});
+
 	it("names each control in form order", () => {
 		expect(
 			Object.keys(
@@ -657,6 +708,14 @@ describe("switchFormType", () => {
 				"feedback",
 			),
 		).toEqual({ preset: "feedback" });
+	});
+
+	it.each(["constructor", "toString", "__proto__"])("repairs the unknown type %s", (preset) => {
+		expect(switchFormType({ preset, buttonText: "Join" }, "feedback")).toEqual({
+			preset: "feedback",
+			successMessage: "Thanks for your feedback.",
+			showWhereMet: false,
+		});
 	});
 
 	it("compares each text only with its own old start", () => {

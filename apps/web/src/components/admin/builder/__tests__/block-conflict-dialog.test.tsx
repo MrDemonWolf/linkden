@@ -21,7 +21,7 @@ describe("BlockConflictDialog", () => {
 			screen.getByRole("alertdialog", { name: "This block changed somewhere else" }),
 		).toBeTruthy();
 		expect(description()).toEqual([
-			"It was saved in another tab or on another device after you opened it. Your changes are still here.",
+			'It was saved in another tab or on another device after you opened it. Your changes are still here. "Keep editing" changes nothing, and the next save asks again.',
 			"Changed in both places: Title, Links.",
 			'"Use the other version" drops your changes. You can undo that until your next edit or save.',
 			'"Save my version" replaces only what you changed here.',

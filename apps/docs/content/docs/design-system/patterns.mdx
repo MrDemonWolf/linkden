@@ -243,7 +243,7 @@ Under the frame one line sets the expectation: "Your page as it looks on a phone
 
 `PagePreview` draws the real `PublicPage` inside `PublicPagePreview`, which turns off the parts that only work on the live page. Do not write block markup again for the preview. Blocks come from `blocks.list`, so drafts appear before they are on the page. Everything else comes from `public.getPage`. The feature switches of the live page apply here too: a contact form is left out while messages are off, and a contact card while contact cards are off. If a request fails, `LoadError` ("Couldn't load the preview") takes the place of the frame.
 
-`PagePreviewViewport` draws the page 390px wide and scales it down to fit. It never scales it up. The frame is a plain bordered window with no phone body, clock or notch, and the page's entrance animation is off inside it. The page is `inert` and named as one picture, "Page preview", with a hidden text version for a screen reader. The scrolling part is outside the inert content, so the wheel still works. The page measures `.ld-page`, so a narrow preview never takes on the editor's own width. Use View page to try the page for real.
+`PagePreviewViewport` draws the page 390px wide and scales it down to fit. It never scales it up. The frame is a plain bordered window with no phone body, clock or notch, and the page's entrance animation is off inside it. The page is `inert` and named as one picture, "Picture of your page", with a hidden text version for a screen reader. The scrolling part is outside the inert content, so the wheel still works. The page measures `.ld-page`, so a narrow preview never takes on the editor's own width. Use View page to try the page for real.
 
 ### Preview sheet
 
@@ -264,7 +264,7 @@ With static publishing set up, saving and publishing are separate steps. A save 
 <Screenshot
   light={unsavedLight}
   dark={unsavedDark}
-  alt="Design, Theme after choosing Forest: the Forest tile is selected, the preview is drawn in green, the top bar says Unsaved changes, and a bar at the foot of the work column says You have unsaved changes, with Discard and Save changes."
+  alt="Design, Theme after choosing Forest: the Forest tile is selected, the preview is drawn in green, the top bar says Unsaved changes, and a bar at the foot of the work column says Unsaved changes, with Discard and Save changes."
   caption="One unsaved edit. The preview already shows the change, and the save bar stays at the foot of the work column."
 />
 
@@ -277,7 +277,7 @@ New data from the server moves the saved values and every field you have not edi
 
 <Screenshot
   light={saveBarLight}
-  alt="The save bar: a rounded card with a soft shadow, You have unsaved changes on the left, and Discard and a filled Save changes button on the right."
+  alt="The save bar: a rounded card with a soft shadow, Unsaved changes on the left, and Discard and a filled Save changes button on the right."
   caption="StickySaveBar at 2x."
 />
 

@@ -18,7 +18,21 @@
 // PATTERNS_ONLY=shell,preview,… limits a run to some sections (see SECTIONS).
 
 import type { Locator, Page } from "@playwright/test";
-import { type CaptureContext, type ContextOptions, env, openPage, type Scheme } from "../lib";
+import {
+	type CaptureContext,
+	type ContextOptions,
+	env,
+	openPage,
+	type Scheme,
+	signIn,
+} from "../lib";
+import {
+	hideDevLogin,
+	overrideTrpc,
+	publishingDialog,
+	publishingStatus,
+	withPublishingStatus,
+} from "./_shared";
 
 const SECTIONS = [
 	"shell",
@@ -43,51 +57,6 @@ function wanted(section: Section): boolean {
 
 const open = (ctx: CaptureContext, options: ContextOptions): Promise<Page> =>
 	openPage(ctx, options);
-
-type Override = (data: unknown) => unknown;
-
-/**
- * Rewrite the data of some tRPC queries in the browser (GET only; batched or
- * not). Registered after `readOnly`, so it runs first and hands every other
- * request back to it.
- */
-async function overrideTrpc(page: Page, overrides: Record<string, Override>): Promise<void> {
-	await page.route(/\/trpc\//, async (route) => {
-		const request = route.request();
-		if (request.method() !== "GET") return route.fallback();
-		const url = new URL(request.url());
-		const paths = decodeURIComponent(url.pathname.replace(/^.*\/trpc\//, "")).split(",");
-		if (!paths.some((path) => path in overrides)) return route.fallback();
-		const response = await route.fetch();
-		const body: unknown = await response.json();
-		const batch = url.searchParams.has("batch");
-		const items = (batch ? body : [body]) as Array<{ result?: { data: unknown } } | undefined>;
-		paths.forEach((path, i) => {
-			const fn = overrides[path];
-			const item = items[i];
-			if (fn && item?.result) items[i] = { result: { data: fn(item.result.data) } };
-		});
-		await route.fulfill({ response, json: batch ? items : items[0] });
-	});
-}
-
-// Direct mode has no status button. Show the unconfigured static state in this browser only.
-export async function withPublishingStatus(page: Page): Promise<void> {
-	await overrideTrpc(page, {
-		"publication.status": (data) =>
-			data && typeof data === "object" && "mode" in data && data.mode === "direct"
-				? {
-						...data,
-						mode: "static",
-						available: false,
-						unavailableReason: "Publishing isn't set up on this server. See the hosting guide.",
-					}
-				: data,
-	});
-}
-
-export const publishingDialog = (page: Page): Locator =>
-	page.getByRole("dialog").filter({ has: page.getByRole("button", { name: /^Publish(ing…)?$/ }) });
 
 /**
  * Fail one tRPC query in the browser with an INTERNAL_SERVER_ERROR item (other
@@ -201,7 +170,7 @@ async function shotUnion(
 /** Wait until the preview viewport finished loading the public page. */
 async function previewReady(page: Page): Promise<void> {
 	await page
-		.getByRole("img", { name: "Page preview" })
+		.getByRole("img", { name: "Picture of your page" })
 		.first()
 		.waitFor({ state: "visible", timeout: 30_000 });
 	await page.waitForTimeout(400);
@@ -251,7 +220,7 @@ async function shell(ctx: CaptureContext): Promise<void> {
 		await ctx.shot(page.locator("header.sticky").first(), {
 			name: "top-bar-light",
 			description:
-				"64px top bar on Design → Sharing: sidebar trigger, breadcrumb Design › Sharing, StatePill, Share your page, View page",
+				"64px top bar on Design → Sharing: sidebar trigger, breadcrumb Design › Sharing, Share your page, View page",
 			padding: 0,
 		});
 		await ctx.goto(page, "/admin/design/branding");
@@ -269,7 +238,7 @@ async function shell(ctx: CaptureContext): Promise<void> {
 		);
 	}
 
-	// Phone: top bar + bottom tab bar, and the account menu.
+	// Phone: top bar + bottom tab bar.
 	for (const scheme of SCHEMES) {
 		const page = await open(ctx, { device: "phone", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/links");
@@ -277,16 +246,6 @@ async function shell(ctx: CaptureContext): Promise<void> {
 		await ctx.shot(page, {
 			name: `admin-shell-mobile-${scheme}`,
 			description: `Page on a 390px phone: compact top bar, page content and the 56px bottom tab bar (${scheme})`,
-		});
-	}
-	for (const scheme of SCHEMES) {
-		const page = await open(ctx, { device: "phone", scheme, signedIn: true });
-		await ctx.goto(page, "/admin/links");
-		await page.getByRole("button", { name: "account menu" }).click();
-		await ctx.prepare(page, { keepFocus: true, settleMs: 300 });
-		await ctx.shot(page, {
-			name: `bottom-nav-more-mobile-${scheme}`,
-			description: `Bottom tab bar with the account menu open (${scheme})`,
 		});
 	}
 }
@@ -377,7 +336,7 @@ async function save(ctx: CaptureContext): Promise<void> {
 		await withPublishingStatus(page);
 		await ctx.goto(page, "/admin/design");
 		await previewReady(page);
-		const pill = page.getByRole("button", { name: /^Publish(ing)?:/ });
+		const pill = publishingStatus(page);
 		await page.getByRole("radio", { name: preset, exact: true }).click();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 500 });
@@ -390,21 +349,15 @@ async function save(ctx: CaptureContext): Promise<void> {
 			description: "StatePill reading Unsaved changes while any form is dirty",
 			padding: 12,
 		});
-		// Discard returns the form to its saved baseline; the bar disappears.
-		await page.getByRole("button", { name: "Discard" }).click();
-		await parkPointer(page);
-		await ctx.prepare(page, { settleMs: 300 });
-		await ctx.shot(pill, {
-			name: "state-pill-after-discard-light",
-			description: "StatePill after Discard: back to the publication label",
-			padding: 12,
-		});
+		// Discard returns the form to its saved baseline, so the popover shows the publishing state.
+		await page.getByRole("button", { name: "Discard", exact: true }).click();
 		await pill.click();
+		await parkPointer(page);
 		await ctx.prepare(page, { keepFocus: true, settleMs: 600 });
-		const popover = publishingDialog(page);
-		await ctx.shot(popover, {
+		await ctx.shot(publishingDialog(page), {
 			name: "state-pill-popover-light",
-			description: "Publishing status and explanation with Check status and Publish",
+			description:
+				"StatePill popover titled with the publishing state (Publishing not set up), with the reason, See drafts, Check status and Publish",
 		});
 	}
 
@@ -440,40 +393,11 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		await page.locator("#edit-title").focus();
 		await ctx.shot(page, {
 			name: `block-editor-xl-${scheme}`,
-			description: `Block editor at 1440px: the panel tops the rail with its Save changes footer pinned, with an unsaved title; the preview follows below the fold (${scheme})`,
+			description: `Block editor at 1440px: it takes the place of the list in the work column, with an unsaved title and its Save changes footer; the preview stays beside it (${scheme})`,
 		});
 	}
 
-	// Rail scrolled to the seam: editor footer above, page preview below (2x).
-	{
-		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
-		await ctx.goto(page, "/admin/links");
-		await previewReady(page);
-		await page.getByRole("button", { name: `Edit ${block}` }).click();
-		await page.getByRole("heading", { name: "Edit link" }).waitFor();
-		await parkPointer(page);
-		await ctx.prepare(page, { settleMs: 400 });
-		// Scroll after `prepare`, so nothing it waits on can move the rail back.
-		const scrolled = await rail(page).evaluate(async (aside) => {
-			const save = aside.querySelector("[data-save-surface]");
-			if (!save) return -1;
-			const offset = save.getBoundingClientRect().bottom - aside.getBoundingClientRect().top;
-			aside.scrollTop += offset - 240;
-			await new Promise<void>((done) =>
-				requestAnimationFrame(() => requestAnimationFrame(() => done())),
-			);
-			return aside.scrollTop;
-		});
-		if (scrolled <= 0) throw new Error("block-editor-xl-seam-light: the rail did not scroll");
-		await shotRail(
-			ctx,
-			page,
-			"block-editor-xl-seam-light",
-			"Preview rail scrolled to the seam: the editor fields in view and the editor footer above the page preview",
-		);
-	}
-
-	// 1024–1279px: the panel takes the preview's place, with Show preview.
+	// 1024–1279px: the same two columns, with a narrower preview.
 	{
 		const page = await open(ctx, {
 			device: "desktop",
@@ -490,11 +414,11 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		await ctx.shot(page, {
 			name: "block-editor-lg-light",
 			description:
-				"Block editor at 1200px: the panel, with its pinned footer, replaces the preview; Show preview peeks at the page",
+				"Block editor at 1200px: in the work column, with the narrower preview beside it",
 		});
 	}
 
-	// Phone: the editor opens in a 90dvh bottom sheet.
+	// Phone: the editor opens in a tall sheet.
 	{
 		const page = await open(ctx, { device: "phone", scheme: "light", signedIn: true });
 		await ctx.goto(page, "/admin/links");
@@ -504,7 +428,7 @@ async function editor(ctx: CaptureContext): Promise<void> {
 		await ctx.shot(page, {
 			name: "block-editor-mobile-light",
 			description:
-				"Block editor below 1024px: a 90dvh bottom sheet over the block list, Preview at the top and Save changes pinned at the bottom",
+				"Block editor below 1024px: a tall sheet over the block list with one header row (Edit link, Preview, Close) and the save footer at the bottom",
 		});
 	}
 
@@ -609,18 +533,18 @@ async function settings(ctx: CaptureContext): Promise<void> {
 
 // ─── Inbox ───────────────────────────────────────────────────────────────────
 
-/** Only already-read messages are opened: opening an unread one marks it read. */
-const READ_MESSAGE = "Sam Okafor";
+/**
+ * Only an already-read message is opened: opening an unread one marks it read. A
+ * full-size button covers each row, so the row's text cannot take the click.
+ */
+const openReadMessage = (page: Page): Promise<void> =>
+	page.getByRole("button", { name: "Sam Okafor", exact: true }).click();
 
 async function inbox(ctx: CaptureContext): Promise<void> {
 	for (const scheme of SCHEMES) {
 		const page = await open(ctx, { device: "desktop", scheme, signedIn: true });
 		await ctx.goto(page, "/admin/inbox");
-		await page
-			.getByRole("region", { name: "Message list" })
-			.getByText(READ_MESSAGE)
-			.first()
-			.click();
+		await openReadMessage(page);
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 500 });
 		await ctx.shot(page, {
@@ -651,15 +575,11 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 			name: "inbox-mobile-light",
 			description: "Inbox list on a phone",
 		});
-		await page
-			.getByRole("region", { name: "Message list" })
-			.getByText(READ_MESSAGE)
-			.first()
-			.click();
+		await openReadMessage(page);
 		await ctx.prepare(page, { settleMs: 600 });
 		await ctx.shot(page, {
 			name: "inbox-detail-mobile-light",
-			description: "Inbox message with Back to Inbox on a phone",
+			description: "Inbox message in place of the list below 1024px, with Back to Inbox",
 		});
 	}
 }
@@ -747,37 +667,12 @@ async function empty(ctx: CaptureContext): Promise<void> {
 
 const SETUP_PROGRESS_KEY = "linkden_setup_progress";
 
-/** Crop the wizard column from the brand row to the bottom of the step card. */
-async function shotWizard(
-	ctx: CaptureContext,
-	page: Page,
-	name: string,
-	description: string,
-): Promise<void> {
-	const rect = await page.evaluate(() => {
-		const column = document.querySelector("main > div");
-		const card = column?.querySelector(":scope > div.min-w-0 > div.rounded-xl");
-		const brand = column?.firstElementChild;
-		if (!column || !card || !brand) return null;
-		const c = column.getBoundingClientRect();
-		const top = brand.getBoundingClientRect().top + window.scrollY;
-		const bottom = card.getBoundingClientRect().bottom + window.scrollY;
-		return { x: c.left, y: top, width: c.width, height: bottom - top };
-	});
-	if (!rect) throw new Error(`${name}: wizard column not found`);
-	const pad = 16;
-	await ctx.shot(page, {
-		name,
-		description,
-		fullPage: true,
-		clip: {
-			x: Math.max(0, Math.floor(rect.x - pad)),
-			y: Math.max(0, Math.floor(rect.y - pad)),
-			width: Math.ceil(rect.width + 2 * pad),
-			height: Math.ceil(rect.height + 2 * pad),
-		},
-	});
-}
+/** The card of a sign-in or setup screen (AuthFrame), which is the page's `main`. */
+const authCard = (page: Page): Locator => page.locator("main.rounded-xl");
+
+/** Crop a wizard step: the card and the theme control under it. */
+const shotWizard = (ctx: CaptureContext, page: Page, name: string, description: string) =>
+	ctx.shot(authCard(page).locator(".."), { name, description });
 
 /**
  * Answer the wizard's account creation locally: the request never reaches the
@@ -846,7 +741,8 @@ async function openWizard(
 		await page.getByLabel("Name").fill("Rowan Ellis");
 		await page.getByLabel("Email").fill("rowan@example.com");
 		await page.locator("#setup-password").fill("not-a-real-password");
-
+		// The later steps read the saved page as its owner. The account made here is not real.
+		await signIn(page.context());
 		await page.getByRole("button", { name: "Create account" }).click();
 		await page.getByRole("heading", { name: WIZARD_HEADINGS[2] }).waitFor();
 	}
@@ -871,7 +767,7 @@ async function setup(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			`setup-account-${scheme}`,
-			`Setup step 1: step indicator and the Create your account card (${scheme})`,
+			`Setup step 1 of 3: the Create your account card with the theme control under it (${scheme})`,
 		);
 	}
 	{
@@ -880,16 +776,17 @@ async function setup(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			"setup-profile-light",
-			"Setup step 2: What should your page say?, with Skip for now and no Back",
+			"Setup step 2 of 3: What should your page say?, with Skip for now and no Back",
 		);
 	}
 	{
 		const page = await openWizard(ctx, { device: "element", scheme: "light" }, 3, profile);
+		await previewReady(page);
 		await shotWizard(
 			ctx,
 			page,
 			"setup-theme-light",
-			"Setup step 3: Pick a look, with Back, Skip for now and Finish setup",
+			"Setup step 3 of 3: Pick a look, with Back, Skip for now and Finish setup",
 		);
 	}
 	{
@@ -898,35 +795,21 @@ async function setup(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			"setup-launch-light",
-			"Setup step 4: the launch card, without the step indicator",
+			"Setup, the finish screen: the page's address, Copy link and the ways on, without the step line",
 		);
 	}
-	// Phone: below sm the column starts under the top-right theme toggle (pt-20).
 	{
 		const page = await openWizard(ctx, { device: "phone", scheme: "light" });
 		await ctx.shot(page, {
 			name: "setup-account-mobile-light",
 			fullPage: true,
 			description:
-				"Setup step 1 on a 390px phone: theme toggle at the top right, brand row below it, step indicator and the account card",
+				"Setup step 1 on a 390px phone: the account card at full width less its margins, with the theme control under it",
 		});
 	}
 }
 
 // ─── Login ───────────────────────────────────────────────────────────────────
-
-/** The development-only bypass button is not part of the deployed login page. */
-async function hideDevLogin(page: Page): Promise<void> {
-	await page
-		.getByRole("button", { name: "Dev login (bypass)" })
-		.waitFor({ timeout: 5_000 })
-		.catch(() => {});
-	await page.evaluate(() => {
-		for (const button of document.querySelectorAll("button")) {
-			if (button.textContent?.trim() === "Dev login (bypass)") button.style.display = "none";
-		}
-	});
-}
 
 async function login(ctx: CaptureContext): Promise<void> {
 	for (const scheme of SCHEMES) {
@@ -956,7 +839,7 @@ async function login(ctx: CaptureContext): Promise<void> {
 		await ctx.goto(page, "/admin/login");
 		await page.getByRole("button", { name: "Forgot password?" }).click();
 		await ctx.prepare(page, { settleMs: 300 });
-		await ctx.shot(page.locator("main .rounded-xl").first(), {
+		await ctx.shot(authCard(page), {
 			name: `login-forgot-${scheme}`,
 			description: `Forgot password without email configured: Email isn't set up card (${scheme})`,
 		});
@@ -970,10 +853,10 @@ async function login(ctx: CaptureContext): Promise<void> {
 		await page.locator("#password").fill("not-a-real-password");
 		await page.getByRole("button", { name: "Sign in", exact: true }).click();
 		await page.getByRole("heading", { name: "Enter your code" }).waitFor();
-		// The click left the pointer over "Use a backup code instead", which underlines it.
+		// The click left the pointer over the card, where a button could show its hover look.
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
-		await ctx.shot(page.locator("main .rounded-xl").first(), {
+		await ctx.shot(authCard(page), {
 			name: `login-two-factor-${scheme}`,
 			description: `Enter your code after a password sign-in: code field, 30-day trust, backup-code switch (${scheme})`,
 		});

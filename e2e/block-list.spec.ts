@@ -1,47 +1,17 @@
 import { expect, type Page, test } from "@playwright/test";
-import { devLogin } from "./dev-login";
+import { devLogin, screenSize } from "./dev-login";
+import { ApiError, answerApi, blocksInMemory } from "./editor-api";
 
 /**
- * Serves the block list from memory and answers reorder and delete from it, so
- * nothing is written to the developer's database. Every other write stays blocked.
+ * Serves the block list from memory and answers its writes from it, so nothing
+ * is written to the developer's database. Every other write stays blocked.
  */
 async function mockBlocks(page: Page, titles: string[]) {
-	let blocks = titles.map((title, position) => ({
-		id: title.toLowerCase(),
-		title,
-		type: "header",
-		position,
-		isEnabled: true,
-		status: "published",
-		config: "{}",
-	}));
-	await page.route("**/trpc/**", async (route) => {
-		const request = route.request();
-		const procedures = new URL(request.url()).pathname.split("/").pop()?.split(",") ?? [];
-		if (request.method() === "GET") {
-			if (!procedures.includes("blocks.list")) return route.continue();
-			// A list asked for on its own is answered at once, as fast as a refetch can be.
-			if (procedures.length === 1) return route.fulfill({ json: [{ result: { data: blocks } }] });
-			const response = await route.fetch();
-			const body = await response.json();
-			body[procedures.indexOf("blocks.list")] = { result: { data: blocks } };
-			return route.fulfill({ response, json: body });
-		}
-		const input = request.postDataJSON()?.["0"];
-		if (procedures.join() === "blocks.reorder") {
-			for (const moved of input as Array<{ id: string; position: number }>) {
-				const block = blocks.find((b) => b.id === moved.id);
-				if (block) block.position = moved.position;
-			}
-			blocks.sort((a, b) => a.position - b.position);
-		} else if (procedures.join() === "blocks.delete") {
-			blocks = blocks.filter((b) => b.id !== input.id);
-		} else {
-			return route.abort();
-		}
-		return route.fulfill({ json: [{ result: { data: { success: true } } }] });
-	});
-	return () => blocks.map((b) => b.id);
+	const blocks = blocksInMemory(
+		titles.map((title) => ({ id: title.toLowerCase(), title, type: "header" })),
+	);
+	await answerApi(page, blocks.answers);
+	return blocks;
 }
 
 const shown = (page: Page) =>
@@ -51,19 +21,28 @@ const shown = (page: Page) =>
 		.evaluateAll((rows) => rows.map((row) => row.getAttribute("data-block-id")));
 
 /** How far the dragged copy of a row reaches above the list, in pixels. */
-const copyAboveList = (page: Page, handle: string) =>
-	page.evaluate((handle) => {
+const copyAboveList = (page: Page) =>
+	page.evaluate(() => {
 		const list = document.querySelector("ul[aria-label='Page blocks']");
-		const copy = Array.from(document.querySelectorAll(`button[aria-label="${handle}"]`)).find(
-			(button) => !list?.contains(button),
-		);
+		const copy = document.querySelector("[data-drag-copy]");
 		if (!list || !copy) return Number.NaN;
 		return list.getBoundingClientRect().top - copy.getBoundingClientRect().top;
-	}, handle);
+	});
+
+/** Opens More on a row and picks from it, all by keyboard. */
+async function choose(page: Page, title: string, item: string) {
+	await page.getByRole("button", { name: `More actions for ${title}` }).press("Enter");
+	const wanted = page.getByRole("menuitem", { name: item, exact: true });
+	await expect(page.getByRole("menuitem").first()).toBeFocused();
+	for (let i = 0; i < 12 && !(await wanted.evaluate((el) => el === document.activeElement)); i++)
+		await page.keyboard.press("ArrowDown");
+	await expect(wanted).toBeFocused();
+	await page.keyboard.press("Enter");
+}
 
 test("a block moves down the list by keyboard", async ({ page, baseURL }) => {
 	await devLogin(page, baseURL);
-	const saved = await mockBlocks(page, ["First", "Second", "Third"]);
+	const { ids: saved } = await mockBlocks(page, ["First", "Second", "Third"]);
 	await page.goto("/admin/links");
 
 	const handle = page.getByRole("button", { name: "Reorder First" });
@@ -73,8 +52,19 @@ test("a block moves down the list by keyboard", async ({ page, baseURL }) => {
 	await handle.dispatchEvent("keydown", { key: "Enter", code: "Enter", repeat: true });
 	await expect(handle).not.toHaveAttribute("aria-pressed", "true");
 	await page.keyboard.press("Space");
-	await expect(status("moved to position 1 of 3")).toBeAttached();
+	await expect(status("Picked up First, position 1 of 3")).toBeAttached();
 	// dnd-kit starts listening for arrow keys on a timer set at pick-up. A timer set now runs after it.
+	await page.evaluate(() => new Promise((done) => setTimeout(done)));
+	await page.keyboard.press("ArrowDown");
+	await expect(status("moved to position 2 of 3")).toBeAttached();
+	// Escape puts it back.
+	await page.keyboard.press("Escape");
+	await expect(status("Reordering canceled. First stays at position 1 of 3")).toBeAttached();
+	await expect(handle).toBeFocused();
+	expect(await shown(page)).toEqual(["first", "second", "third"]);
+
+	await page.keyboard.press("Space");
+	await expect(status("Picked up First, position 1 of 3")).toBeAttached();
 	await page.evaluate(() => new Promise((done) => setTimeout(done)));
 	await page.keyboard.press("ArrowDown");
 	await expect(status("moved to position 2 of 3")).toBeAttached();
@@ -88,7 +78,7 @@ test("a block moves down the list by keyboard", async ({ page, baseURL }) => {
 test("a block moves up the list by mouse", async ({ page, baseURL, isMobile }) => {
 	test.skip(isMobile, "Touch dragging needs a real long press");
 	await devLogin(page, baseURL);
-	const saved = await mockBlocks(page, ["First", "Second", "Third"]);
+	const { ids: saved } = await mockBlocks(page, ["First", "Second", "Third"]);
 	await page.goto("/admin/links");
 
 	const from = await page.getByRole("button", { name: "Reorder Third" }).boundingBox();
@@ -98,7 +88,7 @@ test("a block moves up the list by mouse", async ({ page, baseURL, isMobile }) =
 	await page.mouse.down();
 	// Well above the list: the dragged copy stops at the list's top edge.
 	await page.mouse.move(to.x + to.width / 2, 5, { steps: 12 });
-	await expect.poll(() => copyAboveList(page, "Reorder Third")).toBeLessThan(4);
+	await expect.poll(() => copyAboveList(page)).toBeLessThan(4);
 	await page.mouse.up();
 
 	await expect.poll(() => shown(page)).toEqual(["third", "first", "second"]);
@@ -106,22 +96,53 @@ test("a block moves up the list by mouse", async ({ page, baseURL, isMobile }) =
 	await page.unrouteAll({ behavior: "wait" });
 });
 
-test("deleting a block keeps keyboard focus in the list", async ({ page, baseURL }) => {
+test("a block moves without dragging, and stays put when the save fails", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
 	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(isMobile));
+	const blocks = await mockBlocks(page, ["First", "Second", "Third"]);
+	await page.goto("/admin/links");
+	await choose(page, "First", "Move down");
+	await expect.poll(() => shown(page)).toEqual(["second", "first", "third"]);
+	await expect.poll(blocks.ids).toEqual(["second", "first", "third"]);
+	await expect(page.getByRole("button", { name: "More actions for First" })).toBeFocused();
+	await expect(page.getByRole("status").filter({ hasText: /First.*2 of 3/ })).toBeAttached();
+
+	// One tap each, with the same answer.
+	await page.getByRole("button", { name: "More actions for Third" }).click();
+	await page.getByRole("menuitem", { name: "Move to top" }).click();
+	await expect.poll(blocks.ids).toEqual(["third", "second", "first"]);
+
+	await answerApi(page, {
+		"blocks.reorder": () => {
+			throw new ApiError("INTERNAL_SERVER_ERROR");
+		},
+	});
+	await choose(page, "Third", "Move to bottom");
+	await expect(page.getByText("Couldn't save the new order. Try again.")).toBeVisible();
+	await expect.poll(() => shown(page)).toEqual(["third", "second", "first"]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("deleting a block keeps keyboard focus in the list", async ({ page, baseURL, isMobile }) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(isMobile));
 	await mockBlocks(page, ["First", "Second", "Third"]);
 	await page.goto("/admin/links");
 
 	const dialog = page.getByRole("alertdialog");
-	const confirmDelete = dialog.getByRole("button", { name: "Delete" });
+	const confirmDelete = dialog.getByRole("button", { name: "Delete block" });
 	// Cancelling hands focus back to the button that asked.
-	const askThird = page.getByRole("button", { name: "Delete Third" });
-	await askThird.press("Enter");
+	await choose(page, "Third", "Delete");
 	await dialog.getByRole("button", { name: "Cancel" }).press("Enter");
 	await expect(dialog).toBeHidden();
-	await expect(askThird).toBeFocused();
+	await expect(page.getByRole("button", { name: "More actions for Third" })).toBeFocused();
 
 	// Enter held past the key-repeat delay must not open the block focus lands on.
-	await page.getByRole("button", { name: "Delete First" }).press("Enter");
+	await choose(page, "First", "Delete");
 	await confirmDelete.focus();
 	await page.keyboard.down("Enter");
 	const next = page.getByRole("button", { name: "Edit Second" });
@@ -132,12 +153,36 @@ test("deleting a block keeps keyboard focus in the list", async ({ page, baseURL
 	await expect(next).toBeFocused();
 	await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveCount(0);
 
-	// The last row hands focus to the row before it, and the last block to Add block.
-	await askThird.press("Enter");
+	// The last row hands focus to the row before it, and the last block to the empty page.
+	await choose(page, "Third", "Delete");
 	await confirmDelete.press("Enter");
 	await expect(next).toBeFocused();
-	await page.getByRole("button", { name: "Delete Second" }).press("Enter");
+	await choose(page, "Second", "Delete");
 	await confirmDelete.press("Enter");
-	await expect(page.getByRole("button", { name: "Add block" })).toBeFocused();
+	await expect(page.getByRole("heading", { name: "Add your first link" })).toBeFocused();
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("Undo is still there a minute after a delete, and works", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(isMobile));
+	const blocks = await mockBlocks(page, ["First", "Second", "Third"]);
+	await page.clock.install();
+	await page.goto("/admin/links");
+	await page.getByRole("button", { name: "More actions for Second" }).click();
+	await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Delete block" }).click();
+	await expect.poll(blocks.ids).toEqual(["first", "third"]);
+	// Nothing hovered, nothing focused.
+	await page.mouse.move(0, 0);
+	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+	await page.clock.runFor(61_000);
+	await page.getByRole("button", { name: "Undo" }).click();
+	await expect.poll(() => shown(page)).toEqual(["first", "second", "third"]);
+	expect(blocks.ids()).toEqual(["first", "second", "third"]);
 	await page.unrouteAll({ behavior: "wait" });
 });

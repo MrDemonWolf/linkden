@@ -10,6 +10,7 @@
 
 import type { Page } from "@playwright/test";
 import { type CaptureContext, env, type Scheme } from "../lib";
+import { fitEditorPage, withPublishingStatus } from "./_shared";
 
 const SCHEMES: readonly Scheme[] = ["light", "dark"];
 
@@ -24,7 +25,7 @@ const anyWanted = (...names: string[]) => names.some(wanted);
 
 /** Wait until the shell preview has rendered the real public page (not "Loading preview…"). */
 async function previewReady(page: Page): Promise<void> {
-	const preview = page.getByRole("img", { name: "Live preview of your page" });
+	const preview = page.getByRole("img", { name: "Picture of your page" });
 	await preview.waitFor({ state: "visible", timeout: 30_000 });
 	await page.waitForFunction(
 		() => !document.querySelector('aside[aria-label="Preview"] [aria-busy="true"]'),
@@ -142,15 +143,15 @@ const ADMIN_MARKERS: Marker[] = [
 	{ n: 1, selector: '[data-slot="sidebar-header"]', at: "rc" },
 	{ n: 2, selector: '[data-slot="sidebar-content"]', at: "tr" },
 	{ n: 3, selector: '[data-slot="sidebar-footer"]', at: "te" },
-	{ n: 4, selector: 'header.sticky nav[aria-label="breadcrumb"]', at: "rc", outset: 4 },
-	{ n: 5, selector: "header.sticky > div:last-child", at: "bl", outset: 4 },
+	{ n: 4, selector: 'header.z-30 nav[aria-label="breadcrumb"]', at: "bl", outset: 4 },
+	{ n: 5, selector: "header.z-30 > div > div:last-child", at: "bl", outset: 4 },
 	{ n: 6, selector: "main header", at: "rc", outset: 4 },
-	{ n: 7, selector: 'nav[aria-label="Profile page sections"]', at: "rc", outset: 4 },
+	{ n: 7, selector: 'nav[aria-label="Page sections"]', at: "rc", outset: 4 },
 	{ n: 8, selector: 'main [data-slot="card"]', at: "tr" },
 	{ n: 9, selector: 'aside[aria-label="Preview"]', at: "ol", outset: 4 },
 	{
 		n: 10,
-		selector: '[role="img"][aria-label="Live preview of your page"]',
+		selector: '[role="img"][aria-label="Picture of your page"]',
 		closest: ".rounded-xl",
 	},
 	{ n: 11, selector: "footer.border-t" },
@@ -179,10 +180,10 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		//    grows to the document height so the fixed sidebar reaches the footer.
 		if (anyWanted(`admin-editor-${scheme}`, `admin-anatomy-${scheme}`)) {
 			const editor = await ctx.page({ device: "desktop", scheme, signedIn: true });
+			await withPublishingStatus(editor);
 			await ctx.goto(editor, "/admin/links/profile");
 			await previewReady(editor);
-			const height = await editor.evaluate(() => document.documentElement.scrollHeight);
-			await editor.setViewportSize({ width: 1440, height: Math.max(900, height) });
+			await fitEditorPage(editor);
 			await ctx.prepare(editor);
 			if (wanted(`admin-editor-${scheme}`)) {
 				await ctx.shot(editor, {
@@ -201,8 +202,8 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 			}
 		}
 
-		// 2. Admin scope close-up: the Profile Info card (Montserrat title, Roboto fields,
-		//    8px control radius, neutral surfaces, muted heading icon).
+		// 2. Admin scope close-up: the Your profile card (Montserrat title, Roboto fields,
+		//    8px control radius, neutral surfaces).
 		// A taller viewport keeps the whole shell on screen, so the sticky preview rail is
 		// cropped where it rests instead of sliding under the top bar.
 		if (
@@ -219,10 +220,10 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				await ctx.shot(
 					adminCrop
 						.locator('[data-slot="card"]')
-						.filter({ has: adminCrop.getByRole("heading", { name: "Profile Info" }) }),
+						.filter({ has: adminCrop.getByRole("heading", { name: "Your profile" }) }),
 					{
 						name: `scope-admin-${scheme}`,
-						description: `Admin scope: the Profile Info form card with a muted heading icon, avatar actions, Display Name and Bio, ${scheme} mode`,
+						description: `Admin scope: the Your profile card with the photo and its buttons, Name and Bio, ${scheme} mode`,
 					},
 				);
 			}
@@ -232,16 +233,30 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				await previewReady(adminCrop);
 				await ctx.shot(adminCrop.locator('aside[aria-label="Preview"]'), {
 					name: `surface-preview-${scheme}`,
-					description: `Preview rail: admin toolbar (selected color mode tinted blue) and status line above the inert public page, ${scheme} mode`,
+					description: `Preview column: the Preview heading with the light and dark control and Hide preview, a status line and the page that can't be used, ${scheme} mode`,
 				});
 			}
 
 			// 4. Wallet preview: the pass card in the same rail, with its own colors and type.
 			if (wanted(`surface-wallet-${scheme}`)) {
 				await ctx.goto(adminCrop, "/admin/settings/wallet");
-				await ctx.shot(adminCrop.locator('aside[aria-label="Preview"]'), {
+				// The column is as tall as the window: end the picture under the pass.
+				const column = adminCrop.locator('aside[aria-label="Preview"]');
+				const pass = column.getByRole("group", { name: "Wallet pass preview" });
+				await pass.waitFor();
+				await ctx.prepare(adminCrop);
+				const columnBox = await column.boundingBox();
+				const passBox = await pass.boundingBox();
+				if (!columnBox || !passBox) throw new Error("the wallet preview is not visible");
+				await ctx.shot(adminCrop, {
 					name: `surface-wallet-${scheme}`,
-					description: `Settings → Wallet preview rail showing the pass card, ${scheme} mode`,
+					description: `Settings → Wallet pass: the preview column with the pass card, ${scheme} mode`,
+					clip: {
+						x: Math.floor(columnBox.x - 16),
+						y: Math.floor(columnBox.y - 8),
+						width: Math.ceil(columnBox.width + 32),
+						height: Math.ceil(passBox.y + passBox.height + 24 - columnBox.y),
+					},
 				});
 			}
 		}
@@ -267,7 +282,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 			}
 		}
 
-		// 6. Public scope close-up: the inline Connect form (Sora/DM Sans, pill controls,
+		// 6. Public scope close-up: the inline contact form (Sora/DM Sans, 12px field corners,
 		//    theme-colored submit button), and the page footer.
 		if (anyWanted(`scope-public-${scheme}`, `public-footer-${scheme}`)) {
 			const publicCrop = await ctx.page({ device: "element", scheme });
@@ -277,7 +292,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				await ctx.shot(publicCrop.locator(".ld-connect-block").first(), {
 					padding: 10,
 					name: `scope-public-${scheme}`,
-					description: `Public scope: the inline Connect form block with pill fields, consent checkbox and theme-colored Connect button, ${scheme} mode`,
+					description: `Public scope: the inline contact form with 12px field corners, consent checkbox and theme-colored Send message button, ${scheme} mode`,
 				});
 			}
 

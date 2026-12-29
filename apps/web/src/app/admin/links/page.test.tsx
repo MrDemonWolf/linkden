@@ -908,8 +908,8 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			await act(async () => vi.advanceTimersByTime(20_000));
 			vi.useRealTimers();
 			fireEvent.click(button("Close"));
-			await discardQuestion();
-			fireEvent.click(button("Discard changes"));
+			await screen.findByRole("alertdialog", { name: "Close this block now?" });
+			fireEvent.click(button("Close block"));
 			await hasFocus(() => button("Edit Block A"));
 			fireEvent.click(button("Edit Block A"));
 			await waitFor(() => expect(title().value).toBe("A saved"));

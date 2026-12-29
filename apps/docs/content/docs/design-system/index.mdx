@@ -125,7 +125,7 @@ Every signed-in admin page is the same shell around different content. The numbe
 | 7 | Section tabs | `SubTabs` | Links to the destination's sections (here Blocks, Profile, Social links) |
 | 8 | Section card | `Card` + `SectionHeader` | 16px corners (`rounded-xl` in admin), 16px padding (24px from `sm`); the heading has a muted 16px icon |
 | 9 | Preview column | `PreviewColumn` | Sticky below the top bar. 300px at `lg`, 390px at `xl`, 320px and 425px for a `wide` registration, 40px when hidden. A heading, a light and dark control and a Hide preview button, then a status line such as "Includes changes you haven't saved." |
-| 10 | Page preview | `PagePreviewViewport` | The real public page, drawn 390px wide and scaled down to fit. It fills the height of the window, is `inert`, and is exposed as one `role="img"` named "Page preview" |
+| 10 | Page preview | `PagePreviewViewport` | The real public page, drawn 390px wide and scaled down to fit. It fills the height of the window, is `inert`, and is exposed as one `role="img"` named "Picture of your page", inside a region named "Page preview" |
 | 11 | Footer | `AdminFooter` | "Powered by LinkDen" (when `admin_branding_enabled`), the version, and a Development badge in development |
 
 Where they live, under `apps/web/src/`: `components/admin/admin-shell.tsx` (shell, sidebar, top bar), `components/admin/nav-list.tsx`, `components/admin/destination-header.tsx`, `components/admin/page-header.tsx`, `components/admin/sub-tabs.tsx`, `components/ui/card.tsx`, `components/admin/section-header.tsx`, `components/admin/preview-column.tsx`, `components/admin/page-preview-viewport.tsx`, and `components/admin/admin-footer.tsx`.
@@ -207,7 +207,7 @@ Two parts of the editor show something other than the editor. Both sit in the sa
   <Screenshot
     light={surfaceWalletLight}
     dark={surfaceWalletDark}
-    alt="The preview column in Settings → Wallet pass showing a navy pass card: a logo tile, STUDIO header field, organization label, Rowan Ellis as the primary field, an avatar thumbnail, Role and Phone secondary fields, and a QR code captioned Scan to view profile."
+    alt="The preview column in Settings → Wallet pass showing a navy pass card: a logo tile, STUDIO header field, organization label, Rowan Ellis as the primary field, an avatar thumbnail, Role and Phone secondary fields, and a QR code."
     caption="Settings → Wallet pass shows the pass card itself, without a phone frame. Its colors do not follow the admin's mode. The large name is the pass's Primary field."
     maxWidth={400}
   />
@@ -225,7 +225,7 @@ Two parts of the editor show something other than the editor. Both sit in the sa
 | 404, root error, `/offline` | `BrandPage` (`components/brand-page.tsx`) puts `.admin-scope` and the admin font variables on its `<main>` |
 | Live public page (`/`) | `:root` carries the public token defaults, `body` sets Sora and DM Sans, and `.ld-theme` around the page holds the theme's colors for light and dark |
 | Static public build | `renderStaticDocument` (`components/public/static-document.tsx`) puts `.public-scope` on `<body>` and renders `StaticPage`, which wraps the same `PublicPage` |
-| Page preview | `PagePreviewViewport` wraps the page in `.public-scope`, marks it `inert`, and exposes it as one `role="img"` named "Page preview" |
+| Page preview | `PagePreviewViewport` wraps the page in `.public-scope`, marks it `inert`, and exposes it as one `role="img"` named "Picture of your page", inside a region named "Page preview" |
 | Wallet preview | `WalletPassPreview` sits in the same column and paints the pass with its own colors and the system font stack |
 | Documentation | The Fumadocs Notebook layout with its own palette in `apps/docs/src/app/global.css`; it never redefines app tokens |
 

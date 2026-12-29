@@ -119,8 +119,8 @@ will boot the dev servers itself if they're not already running.
 
 ### Signed-in admin specs
 
-`e2e/admin-layout.spec.ts`, `e2e/block-editor.spec.ts` and
-`e2e/block-list.spec.ts` sign in through dev login, so they are skipped by default. Run them with:
+The signed-in specs use dev login, so they are skipped by default. `e2e/main-job.spec.ts` also
+writes two blocks and deletes them, so it needs `PW_ADMIN_WRITES=1` as well. Run them with:
 
 ```bash
 PW_ADMIN_REVIEW=1 PW_BASE_URL=http://localhost:3001 bun run test:e2e

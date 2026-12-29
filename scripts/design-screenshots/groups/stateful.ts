@@ -29,13 +29,23 @@ import {
 	type ContextOptions,
 	env,
 	openPage,
+	patiently,
 	readOnly,
 	type Scheme,
 	SEED_ACCOUNT,
 	scratchShot,
+	sleep,
 	trpcMutation,
 	trpcQuery,
 } from "../lib";
+import {
+	blockRow,
+	fitEditorPage,
+	hideDevLogin,
+	overrideTrpc,
+	publishingDialog,
+	viewPage,
+} from "./_shared";
 
 const SECTIONS = [
 	"pills",
@@ -56,7 +66,6 @@ function wanted(section: Section): boolean {
 }
 
 const SCHEMES: readonly Scheme[] = ["light", "dark"];
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 // ─── Pages, API, settings ────────────────────────────────────────────────────
 
@@ -68,19 +77,6 @@ const open = (ctx: CaptureContext, options: ContextOptions): Promise<Page> =>
 async function adminApi(ctx: CaptureContext): Promise<APIRequestContext> {
 	const page = await open(ctx, { device: "desktop", signedIn: true });
 	return page.context().request;
-}
-
-/** Retries a call the stack's rate limiter refused (429), waiting out the 60s window. */
-async function patiently<T>(label: string, attempt: () => Promise<T>): Promise<T> {
-	for (let tries = 0; ; tries++) {
-		try {
-			return await attempt();
-		} catch (error) {
-			if ((error as { status?: number }).status !== 429 || tries >= 2) throw error;
-			console.log(`  ${label}: rate limited, waiting 61s`);
-			await sleep(61_000);
-		}
-	}
 }
 
 type Saved = Record<string, string | undefined>;
@@ -155,7 +151,7 @@ async function fromTopOf(
 /** Wait until the preview viewport finished loading the public page. */
 async function previewReady(page: Page): Promise<void> {
 	await page
-		.getByRole("img", { name: "Live preview of your page" })
+		.getByRole("img", { name: "Picture of your page" })
 		.first()
 		.waitFor({ state: "visible", timeout: 30_000 });
 	await page.waitForTimeout(400);
@@ -163,34 +159,6 @@ async function previewReady(page: Page): Promise<void> {
 
 const card = (page: Page, text: string): Locator =>
 	page.locator('[data-slot="card"]', { hasText: text }).first();
-
-/** "View live": a plain anchor styled with `buttonVariants` (link role, not button). */
-const viewLive = (page: Page): Locator =>
-	page.locator("header").getByRole("link", { name: "View live" });
-
-/** Rewrite the data of some tRPC GET queries in this browser only (batched or not). */
-async function overrideTrpc(
-	page: Page,
-	overrides: Record<string, (data: unknown) => unknown>,
-): Promise<void> {
-	await page.route(/\/trpc\//, async (route) => {
-		const request = route.request();
-		if (request.method() !== "GET") return route.fallback();
-		const url = new URL(request.url());
-		const paths = decodeURIComponent(url.pathname.replace(/^.*\/trpc\//, "")).split(",");
-		if (!paths.some((path) => path in overrides)) return route.fallback();
-		const response = await route.fetch();
-		const body: unknown = await response.json();
-		const batch = url.searchParams.has("batch");
-		const items = (batch ? body : [body]) as Array<{ result?: { data: unknown } } | undefined>;
-		paths.forEach((path, i) => {
-			const fn = overrides[path];
-			const item = items[i];
-			if (fn && item?.result) items[i] = { result: { data: fn(item.result.data) } };
-		});
-		await route.fulfill({ response, json: batch ? items : items[0] });
-	});
-}
 
 // ─── Publication pill (browser-side status, no saved state) ──────────────────
 
@@ -223,6 +191,8 @@ function fakeStatus(real: unknown, state: "published" | "failed"): unknown {
 	const lastGood = revision(LIVE_REVISION, "published");
 	return {
 		...(real as Record<string, unknown>),
+		// The stack answers "direct", which has no publishing status to show.
+		mode: "static",
 		status: state,
 		available: true,
 		unavailableReason: null,
@@ -239,7 +209,7 @@ function fakeStatus(real: unknown, state: "published" | "failed"): unknown {
 async function pills(ctx: CaptureContext): Promise<void> {
 	for (const scheme of SCHEMES) {
 		for (const state of ["published", "failed"] as const) {
-			const label = state === "published" ? "Published" : "Failed";
+			const label = state === "published" ? "Published" : "Publishing failed";
 			const page = await open(ctx, { device: "element", scheme, signedIn: true });
 			await readOnly(page);
 			await overrideTrpc(page, { "publication.status": (data) => fakeStatus(data, state) });
@@ -252,17 +222,17 @@ async function pills(ctx: CaptureContext): Promise<void> {
 			await ctx.prepare(page, { settleMs: 200 });
 			await ctx.shot(page, {
 				name: `state-pill-${state}-${scheme}`,
-				description: `StatePill reading ${label} beside Share and View live; publication.status rewritten in the capture browser (no publication target on the stack), ${scheme}`,
-				clip: await clipAround(page, [trigger, viewLive(page)], 12, false),
+				description: `StatePill reading ${label} beside Share and View page; publication.status rewritten in the capture browser (no publication target on the stack), ${scheme}`,
+				clip: await clipAround(page, [trigger, viewPage(page)], 12, false),
 			});
 			await trigger.click();
-			const popover = page.locator('[data-slot="popover-content"]').first();
+			const popover = publishingDialog(page);
 			await popover.waitFor();
 			await ctx.prepare(page, { keepFocus: true, settleMs: 200 });
 			await page.mouse.move(700, 880);
 			await ctx.shot(page, {
 				name: `state-pill-${state}-menu-${scheme}`,
-				description: `StatePill popover for ${label}: description, last verified revision, Refresh status and Publish; publication.status rewritten in the capture browser, ${scheme}`,
+				description: `StatePill popover titled ${label}: what it means, the live version, See drafts, Check status and Publish; publication.status rewritten in the capture browser, ${scheme}`,
 				clip: await clipAround(page, [trigger, popover], 16, false),
 			});
 		}
@@ -281,13 +251,12 @@ async function theme(ctx: CaptureContext): Promise<void> {
 			await ctx.goto(page, "/admin/links/profile");
 			await previewReady(page);
 			// Same framing as overview/admin-editor: the viewport grows to the document.
-			const height = await page.evaluate(() => document.documentElement.scrollHeight);
-			await page.setViewportSize({ width: 1440, height: Math.max(900, height) });
+			await fitEditorPage(page);
 			await parkPointer(page);
 			await ctx.prepare(page, { settleMs: 500 });
 			await ctx.shot(page, {
 				name: `theme-isolation-${scheme}`,
-				description: `Profile page with the Sunset preset saved: admin chrome unchanged, preview rail in Sunset (${scheme})`,
+				description: `Page → Profile with the Sunset preset saved: the editor unchanged, the page preview in Sunset (${scheme})`,
 			});
 		}
 	} finally {
@@ -316,7 +285,7 @@ async function layout(ctx: CaptureContext): Promise<void> {
 	}
 }
 
-// ─── Feature toggles off: "Hidden — turn on in …" rows ───────────────────────
+// ─── Features turned off: the row says why its block doesn't show ────────────
 
 async function feature(ctx: CaptureContext): Promise<void> {
 	const api = await adminApi(ctx);
@@ -327,16 +296,16 @@ async function feature(ctx: CaptureContext): Promise<void> {
 		await readOnly(page);
 		await ctx.goto(page, "/admin/links");
 		const rows = ["Get in touch", "Work with me", "Save my contact", "Studio"].map((title) =>
-			page.getByRole("group", { name: title, exact: true }),
+			blockRow(page, title),
 		);
-		await page.getByText("Hidden — turn on in Branding").waitFor();
+		await page.getByRole("link", { name: "Contact cards are off. Turn on in Branding" }).waitFor();
 		await rows[1]?.evaluate((el) => el.scrollIntoView({ block: "center" }));
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
 		await ctx.shot(page, {
 			name: "block-row-feature-hidden-light",
 			description:
-				"Block rows with vCard and the contact form turned off: warning links Hidden — turn on in Inbox / Branding",
+				"Block rows with contact cards and messages turned off: the chips Messages are off (a link to the Inbox) and Contact cards are off (a link to Branding)",
 			clip: await clipAround(page, rows),
 		});
 	} finally {
@@ -369,25 +338,28 @@ async function wallet(ctx: CaptureContext): Promise<void> {
 		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
 		await readOnly(page);
 		await ctx.goto(page, "/admin/settings/wallet");
-		const rail = page.getByRole("complementary", { name: "Preview" });
-		const cardEl = rail.locator(".rounded-\\[20px\\]").first();
-		await cardEl.waitFor({ timeout: 30_000 });
-		await rail.getByRole("button", { name: "Back ›" }).waitFor();
+		// The pass and the button under it that turns it over.
+		const pass = page
+			.getByRole("complementary", { name: "Preview" })
+			.getByRole("group", { name: "Wallet pass preview" });
+		await pass.waitFor({ timeout: 30_000 });
+		const toBack = pass.getByRole("button", { name: "Back of the pass" });
+		await toBack.waitFor();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
-		await ctx.shot(cardEl, {
+		await ctx.shot(pass, {
 			name: "wallet-pass-front-with-back",
-			description:
-				"Pass card front with back fields saved: the Back › control in its bottom-right row under the QR caption",
+			description: "Pass front with back fields saved, and the Back of the pass button under it",
 			padding: 12,
 		});
-		await rail.getByRole("button", { name: "Back ›" }).click();
-		await rail.getByRole("button", { name: "Front ›" }).waitFor();
+		await toBack.click();
+		await pass.getByRole("button", { name: "Front of the pass" }).waitFor();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
-		await ctx.shot(rail.locator(".rounded-\\[20px\\]").first(), {
+		await ctx.shot(pass, {
 			name: "wallet-pass-back",
-			description: "Pass card reverse: organization name, Front › control and three back fields",
+			description:
+				"Pass back: organization name and three back fields, with the Front of the pass button under it",
 			padding: 12,
 		});
 	} finally {
@@ -455,9 +427,10 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 		await ctx.goto(page, "/admin/inbox");
 		const more = page.getByRole("button", { name: "Load older messages" });
 		await more.waitFor();
-		const footer = more.locator("xpath=..");
-		await footer.evaluate((el) => el.scrollIntoView({ block: "center" }));
-		const items = page.getByRole("list", { name: "Messages" }).getByRole("listitem");
+		const list = page.getByRole("region", { name: "Message list" });
+		const status = list.getByText(/^Showing 50 of \d+$/);
+		await more.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		const items = list.locator("li:has([data-message])");
 		const count = await items.count();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
@@ -467,7 +440,7 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 			clip: await fromTopOf(
 				page,
 				items.nth(count - 2),
-				await clipAround(page, [items.nth(count - 2), items.nth(count - 1), footer]),
+				await clipAround(page, [items.nth(count - 2), items.nth(count - 1), more, status]),
 			),
 		});
 	} finally {
@@ -484,14 +457,17 @@ const toastLocator = (page: Page): Locator => page.locator("[data-sonner-toast]"
 
 /** Save the dirty settings form and capture the success toast (hovered, so it stays). */
 async function saveAndShootToast(ctx: CaptureContext, page: Page, scheme: Scheme): Promise<void> {
-	await page.getByRole("button", { name: "Save changes" }).click();
+	await page
+		.locator("[data-save-surface]")
+		.getByRole("button", { name: "Save changes", exact: true })
+		.click();
 	const toast = toastLocator(page);
-	await toast.filter({ hasText: "Email settings saved" }).waitFor();
+	await toast.filter({ hasText: "Changes saved" }).waitFor();
 	await toast.hover();
 	await ctx.prepare(page, { settleMs: 400 });
 	await ctx.shot(toast, {
 		name: `toast-success-${scheme}`,
-		description: `Sonner success toast (richColors) after saving Settings → Email: "Email settings saved", ${scheme}`,
+		description: `Success toast after saving Settings → Email: a green check icon and "Changes saved" on a plain surface, ${scheme}`,
 	});
 	await parkPointer(page);
 	await toast.waitFor({ state: "detached", timeout: 15_000 }).catch(() => {});
@@ -504,21 +480,21 @@ async function email(ctx: CaptureContext): Promise<void> {
 		for (const scheme of SCHEMES) {
 			const page = await open(ctx, { device: "element", scheme, signedIn: true });
 			await ctx.goto(page, "/admin/settings/email");
-			const key = page.locator("#s-email-key");
+			const key = page.locator("#emailApiKey");
 			await key.waitFor();
-			const from = page.getByLabel("From Address");
+			const from = page.locator("#emailFrom");
 			if (scheme === "light") {
 				await key.fill("re_docs_example_not_a_real_key_1");
 				await from.fill("Ellis Studio <studio@example.com>");
 				await from.blur();
 				await saveAndShootToast(ctx, page, scheme);
 			}
-			await page.getByText("Saved — type or paste a new value to replace it").waitFor();
+			await page.getByText("Saved. Paste a new key to replace it.").waitFor();
 			await parkPointer(page);
 			await ctx.prepare(page, { settleMs: 300 });
-			await ctx.shot(card(page, "Email provider"), {
+			await ctx.shot(card(page, "Sending email"), {
 				name: `secret-input-saved-${scheme}`,
-				description: `Email provider card with a saved API key: SecretInput shows the mask and the Saved hint, ${scheme}`,
+				description: `Sending email card with a saved Resend API key: SecretInput shows the mask and the Saved hint, ${scheme}`,
 			});
 			if (scheme === "dark") {
 				// Focus selects the mask; typing replaces it.
@@ -630,14 +606,6 @@ async function maskEnrollment(page: Page, onSecret: (secret: string) => void): P
 	});
 }
 
-async function hideDevLogin(page: Page): Promise<void> {
-	await page.evaluate(() => {
-		for (const button of document.querySelectorAll("button")) {
-			if (button.textContent?.trim() === "Dev login (bypass)") button.style.display = "none";
-		}
-	});
-}
-
 /** Fresh signed-out page: email + password sign-in, which answers with the 2FA step. */
 async function passwordStep(ctx: CaptureContext, scheme: Scheme): Promise<Page> {
 	const page = await open(ctx, { device: "element", scheme });
@@ -647,8 +615,7 @@ async function passwordStep(ctx: CaptureContext, scheme: Scheme): Promise<Page> 
 	await hideDevLogin(page);
 	await sleep(4_000); // Better Auth allows 3 sign-in calls per 10s.
 	await page.getByRole("button", { name: "Sign in", exact: true }).click();
-	await page.getByRole("heading", { name: "Two-factor check" }).waitFor();
-	await hideDevLogin(page);
+	await page.getByRole("heading", { name: "Enter your code" }).waitFor();
 	return page;
 }
 
@@ -706,28 +673,26 @@ async function twoFactor(ctx: CaptureContext): Promise<void> {
 	}
 	let secret = "";
 	try {
-		// 1. Enrollment dialog: password step, then QR + backup codes. Light is
-		//    cancelled (nothing turns on until a code verifies); dark verifies.
+		// 1. The dialog: password, then the QR code and one code from the app, then the
+		//    backup codes. Light is cancelled at step 2 (nothing turns on until a code
+		//    verifies); dark goes to the end.
 		for (const scheme of SCHEMES) {
 			const page = await freshAdmin(ctx, { device: "element", scheme });
 			await maskEnrollment(page, (value) => {
 				secret = value;
 			});
 			await ctx.goto(page, "/admin/settings");
-			await page.getByRole("switch", { name: "Two-factor authentication" }).click();
-			const dialog = page.getByRole("dialog");
-			await dialog.getByRole("heading", { name: "Enable two-factor" }).waitFor();
-			await dialog.getByLabel("Current password").fill(SEED_ACCOUNT.password);
+			await page.getByRole("button", { name: "Turn on two-factor sign-in" }).click();
+			const dialog = page.getByRole("dialog", { name: "Turn on two-factor sign-in" });
+			await dialog.getByLabel("Current password", { exact: true }).fill(SEED_ACCOUNT.password);
 			await ctx.prepare(page, { settleMs: 300 });
 			await ctx.shot(dialog, {
 				name: `two-factor-enable-${scheme}`,
-				description: `Enable two-factor dialog: explanation, Current password, Cancel and Continue (${scheme})`,
+				description: `Turn on two-factor sign-in, step 1 of 3: Current password, Cancel and Continue (${scheme})`,
 			});
 			await sleep(4_000);
 			await dialog.getByRole("button", { name: "Continue" }).click();
-			await dialog.getByRole("heading", { name: "Verify authenticator" }).waitFor();
-			await dialog.getByRole("img", { name: "TOTP QR code" }).waitFor();
-			await dialog.getByText("Manual entry key").click();
+			await dialog.getByRole("img", { name: "QR code for your authenticator app" }).waitFor();
 			await page
 				.locator("[data-sonner-toast]")
 				.first()
@@ -737,7 +702,7 @@ async function twoFactor(ctx: CaptureContext): Promise<void> {
 			await ctx.prepare(page, { settleMs: 300 });
 			await ctx.shot(dialog, {
 				name: `two-factor-verify-${scheme}`,
-				description: `Verify authenticator dialog: QR, manual entry key, backup codes (placeholders), verification code (${scheme})`,
+				description: `Step 2 of 3 in the same dialog: the QR code and the key (placeholders), Copy key and Code from the app (${scheme})`,
 			});
 			if (scheme === "light") {
 				await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -745,49 +710,55 @@ async function twoFactor(ctx: CaptureContext): Promise<void> {
 			}
 			if (!secret) throw new Error("two-factor/enable returned no secret");
 			await sleep(4_000);
-			await dialog.getByLabel("Verification code").fill(await freshTotp(secret));
-			await dialog.getByRole("button", { name: "Verify & activate" }).click();
-			await page.getByText("Two-factor authentication enabled").first().waitFor();
-			await dialog.waitFor({ state: "detached" });
+			await dialog.getByLabel("Code from the app").fill(await freshTotp(secret));
+			await dialog.getByRole("button", { name: "Turn on", exact: true }).click();
+			// Step 3 has its own title. Its text says when the server has answered.
+			const codes = page.getByRole("dialog", { name: "Save your backup codes" });
+			await codes.getByText("Two-factor sign-in is on.", { exact: false }).waitFor();
+			await codes.getByRole("checkbox", { name: "I saved these codes" }).click();
+			await codes.getByRole("button", { name: "Done", exact: true }).click();
+			await codes.waitFor({ state: "detached" });
 		}
 
 		// 2. Settings → Account with two-factor on (new sessions: the verify rotated it).
 		for (const scheme of SCHEMES) {
 			const page = await freshAdmin(ctx, { device: "element", scheme });
 			await ctx.goto(page, "/admin/settings");
-			const security = card(page, "Login & Security");
-			await security.getByText("Enabled", { exact: true }).waitFor();
+			const security = card(page, "Sign-in and security");
+			await security.getByRole("button", { name: "Turn off two-factor sign-in" }).waitFor();
 			await parkPointer(page);
 			await ctx.prepare(page, { settleMs: 300 });
 			await ctx.shot(security, {
 				name: `account-two-factor-on-${scheme}`,
-				description: `Login & Security with two-factor on: default Enabled badge and an on switch (${scheme})`,
+				description: `Sign-in and security with two-factor sign-in on and its Turn off button (${scheme})`,
 			});
 		}
 
 		// 3. Sign in with the password: the real TOTP step, then the backup-code step.
 		for (const scheme of SCHEMES) {
 			const page = await passwordStep(ctx, scheme);
-			const loginCard = page.locator("main .rounded-xl").first();
+			const loginCard = page.locator("main.rounded-xl");
 			await ctx.prepare(page, { settleMs: 300 });
 			// Verification only (not published): the real step matches patterns/login-two-factor.
 			await scratchShot(
 				page,
 				join(env("DESIGN_SHOTS_SCRATCH") ?? tmpdir(), `stateful-login-totp-${scheme}.png`),
 			);
-			await page.getByRole("button", { name: "Use a backup code instead" }).click();
-			await page.getByLabel("Backup code").waitFor();
+			await page.getByRole("button", { name: "Use a backup code" }).click();
+			await page.getByRole("textbox", { name: "Backup code" }).waitFor();
 			await parkPointer(page);
 			await ctx.prepare(page, { settleMs: 300 });
 			await ctx.shot(loginCard, {
 				name: `login-backup-code-${scheme}`,
-				description: `Two-factor check in backup-code mode: key icon, Backup code field (xxxxx-xxxxx), 30-day trust, Verify, switch back to the app (${scheme})`,
+				description: `Enter your code with a backup code: the Backup code field, Don't ask for a code on this device for 30 days, Verify and Use your app instead (${scheme})`,
 			});
 			if (scheme === "light") {
 				// Finish one sign-in end to end with a real code.
-				await page.getByRole("button", { name: "Use your authenticator app instead" }).click();
+				await page.getByRole("button", { name: "Use your app instead" }).click();
 				await sleep(4_000);
-				await page.getByLabel("Authentication code").fill(await freshTotp(secret));
+				await page
+					.getByRole("textbox", { name: "Code from your app" })
+					.fill(await freshTotp(secret));
 				await page.getByRole("button", { name: "Verify", exact: true }).click();
 				await page.waitForURL((url) => !url.pathname.startsWith("/admin/login"), {
 					timeout: 30_000,

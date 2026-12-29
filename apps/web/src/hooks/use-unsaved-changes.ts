@@ -10,6 +10,8 @@ const LEAVE_PROMPT = "Leave without saving? Your changes on this page will be lo
 // navigation guards hang off the same counter — installed once on 0 → 1 and
 // removed on 1 → 0 — so two dirty forms on one page still prompt once.
 let dirtyCount = 0;
+/** The dirty forms whose save has no answer yet. */
+let savingCount = 0;
 // Bumped each time a form stops being dirty (saved, discarded, closed).
 let settleCount = 0;
 const listeners = new Set<() => void>();
@@ -49,8 +51,11 @@ export function confirmDiscard() {
 	return dirtyCount === 0 || window.confirm(LEAVE_PROMPT);
 }
 
-/** What is being closed: the page, or the block editor on a page that stays. */
-export type DiscardKind = "page" | "block";
+/**
+ * What is being closed: the page, or the block editor on a page that stays. "saving" is the block
+ * editor while its save has no answer yet, so nothing can be said to be lost.
+ */
+export type DiscardKind = "page" | "block" | "saving";
 
 export interface DiscardRequest {
 	kind: DiscardKind;
@@ -63,6 +68,7 @@ let hosts = 0;
 /**
  * Asks before unsaved edits are dropped. True at once when nothing is dirty.
  * One question at a time: a second call takes over and the first gets false.
+ * "block" becomes "saving" while a form says that its save is running.
  */
 export function requestDiscard(kind: DiscardKind = "page"): Promise<boolean> {
 	request?.settle(false);
@@ -71,7 +77,7 @@ export function requestDiscard(kind: DiscardKind = "page"): Promise<boolean> {
 	if (hosts === 0) return Promise.resolve(window.confirm(LEAVE_PROMPT));
 	return new Promise((resolve) => {
 		const next: DiscardRequest = {
-			kind,
+			kind: kind === "block" && savingCount > 0 ? "saving" : kind,
 			settle: (leave) => {
 				if (request !== next) return;
 				request = null;
@@ -216,12 +222,20 @@ export function useAnyUnsaved() {
 /**
  * Warns the user before leaving the page while `isDirty`: reloads/closes,
  * in-app link clicks and (where supported) browser Back/Forward. However many
- * forms are dirty at once, the user is asked once.
+ * forms are dirty at once, the user is asked once. The block editor passes `isSaving`, so no
+ * question about it promises that a change is lost while the save may still write it.
  */
-export function useUnsavedChanges(isDirty: boolean) {
+export function useUnsavedChanges(isDirty: boolean, isSaving = false) {
 	useEffect(() => {
 		if (!isDirty) return;
 		bump(1);
 		return () => bump(-1);
 	}, [isDirty]);
+	useEffect(() => {
+		if (!isDirty || !isSaving) return;
+		savingCount += 1;
+		return () => {
+			savingCount -= 1;
+		};
+	}, [isDirty, isSaving]);
 }

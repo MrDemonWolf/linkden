@@ -19,6 +19,7 @@ const apiPort = apiUrl.port || (apiUrl.protocol === "https:" ? "443" : "80");
 export default defineConfig({
 	testDir: "./e2e",
 	outputDir: "./e2e/.results",
+	globalSetup: "./e2e/global-setup.ts",
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 2 : 0,

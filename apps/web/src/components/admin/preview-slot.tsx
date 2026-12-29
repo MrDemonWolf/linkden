@@ -18,8 +18,6 @@ export interface PreviewRegistration {
 	overrides?: PreviewOverrides;
 	mode?: ColorMode;
 	onModeChange?: (mode: ColorMode) => void;
-	/** BlockEditPanel: replaces the page preview at lg, stacks above it at xl. */
-	panel?: ReactNode;
 	/** SEO: an alternate view (OgPreviewCard) the column header can toggle to. */
 	altView?: { label: string; node: ReactNode };
 	/** Start on `altView` instead of the page. */

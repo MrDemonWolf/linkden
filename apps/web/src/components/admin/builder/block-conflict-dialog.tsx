@@ -42,8 +42,9 @@ export function BlockConflictDialog({
 					<AlertDialogTitle>This block changed somewhere else</AlertDialogTitle>
 					<AlertDialogDescription render={<div className="space-y-2" />}>
 						<p>
-							It was saved in another tab or on another device after you opened it. Your changes are
-							still here.
+							{
+								'It was saved in another tab or on another device after you opened it. Your changes are still here. "Keep editing" changes nothing, and the next save asks again.'
+							}
 						</p>
 						{fields.length > 0 && <p>Changed in both places: {fields.join(", ")}.</p>}
 						<p>

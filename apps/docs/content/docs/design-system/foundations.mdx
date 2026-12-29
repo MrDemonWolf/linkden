@@ -141,6 +141,8 @@ Both modes use the same four planes (values in the table above). Keep a surface 
 | Inset | `--surface-2` | Block type tiles, the track of a segmented control |
 | Popover | `--popover` | Select lists, menus, popovers, dialogs, toasts |
 
+In dark the popover plane has the color of the inset fill. On a dialog, sheet or menu the inset, muted and secondary fills therefore take the card color, a well like the fields, so a segmented control keeps its track.
+
 Three shadows say how far a surface is lifted. They are soft and small, and in dark the edge does most of the work:
 
 | Utility | Light | Dark | Use |
@@ -327,7 +329,7 @@ Icons are Lucide outline icons with their own 2px stroke. Only the small check m
 <ScreenshotGrid>
 	<Screenshot
 		light={controlSizesDesktop}
-		alt="The Search result card at 1440 pixels with a mouse: dashed outlines show a 36px Title input and an 80px Description textarea."
+		alt="The Search result card at 1440 pixels with a mouse: dashed outlines show a 36px Title input and an 81px Description textarea."
 		caption="Mouse from 768px: 36px fields, 32px compact buttons, 14px field text."
 	/>
 	<Screenshot

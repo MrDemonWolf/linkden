@@ -1,65 +1,264 @@
-import { expect, test } from "@playwright/test";
-import { devLogin } from "./dev-login";
+import { expect, type Page, test } from "@playwright/test";
+import { devLogin, screenSize } from "./dev-login";
+import { ApiError, answerApi, blocksInMemory, type TestBlock } from "./editor-api";
+
+/** The Blocks page over a list in memory: nothing is written to the developer's database. */
+async function openBlocks(page: Page, blocks: Partial<TestBlock>[]) {
+	const memory = blocksInMemory(blocks);
+	const writes = await answerApi(page, memory.answers);
+	await page.goto("/admin/links");
+	return { ...memory, writes };
+}
+
+const WIDE = { width: 1280, height: 900 };
+const NARROW = { width: 800, height: 900 };
+const shop = { id: "shop", title: "Shop", url: "https://example.com/shop" };
+const title = (page: Page) => page.getByRole("textbox", { name: "Title", exact: true });
+/** "Save changes" in both sizes: phones see "Save". */
+const save = (page: Page) => page.getByRole("button", { name: "Save changes" });
+const question = (page: Page) => page.getByRole("alertdialog");
 
 test("unsaved block edits survive layout changes and canceled deletion", async ({
 	page,
 	baseURL,
 }) => {
 	await devLogin(page, baseURL);
-
-	// Supply a block without writing fixtures into the developer's database.
-	await page.route("**/trpc/**", async (route) => {
-		const request = route.request();
-		const procedures = new URL(request.url()).pathname.split("/").pop()?.split(",") ?? [];
-		if (request.method() !== "GET") return route.abort();
-		if (!procedures.includes("blocks.list")) return route.continue();
-		const response = await route.fetch();
-		const body = await response.json();
-		body[procedures.indexOf("blocks.list")] = {
-			result: {
-				data: [
-					{
-						id: "layout-test",
-						title: "Layout fixture",
-						type: "header",
-						position: 0,
-						isEnabled: true,
-						status: "draft",
-						config: "{}",
-					},
-				],
-			},
-		};
-		await route.fulfill({ response, json: body });
-	});
-
-	await page.setViewportSize({ width: 1280, height: 900 });
-	await page.goto("/admin/links");
+	await page.setViewportSize(WIDE);
+	const { writes } = await openBlocks(page, [
+		{ title: "Layout fixture", type: "header", status: "draft" },
+	]);
 	await page.getByRole("button", { name: "Edit Layout fixture" }).click();
-	const title = page.getByRole("textbox", { name: "Title", exact: true });
-	await title.fill("Desktop draft");
-	await page.setViewportSize({ width: 800, height: 900 });
-	const sheet = page.getByRole("dialog", { name: "Edit block" });
+
+	// Wide: in the work column, in place of the list and outside the preview.
+	await expect(page.getByRole("heading", { name: "Edit heading", level: 2 })).toBeVisible();
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	await expect(page.getByRole("list", { name: "Page blocks" })).toHaveCount(0);
+	await expect(page.getByRole("complementary", { name: "Preview" })).toBeVisible();
+	await expect(
+		page.getByRole("complementary", { name: "Preview" }).getByRole("textbox"),
+	).toHaveCount(0);
+	await title(page).fill("Desktop draft");
+
+	await page.setViewportSize(NARROW);
+	const sheet = page.getByRole("dialog", { name: "Edit heading" });
 	await expect(sheet.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(
 		"Desktop draft",
 	);
-
-	await title.fill("Tablet draft");
+	await title(page).fill("Tablet draft");
 	await sheet.getByRole("button", { name: "Advanced" }).click();
-	const config = page.getByRole("textbox", { name: "Config JSON" });
-	await config.fill("");
+	const settings = page.getByRole("textbox", { name: "Block settings as JSON" });
+	await settings.fill("{ half typed");
 	await sheet.getByRole("button", { name: "Delete block" }).press("Enter");
-	await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
-	await expect(title).toHaveValue("Tablet draft");
-	await expect(config).toHaveValue("");
+	await question(page).getByRole("button", { name: "Cancel" }).click();
+	await expect(title(page)).toHaveValue("Tablet draft");
+	await expect(settings).toHaveValue("{ half typed");
 
-	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.setViewportSize(WIDE);
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	await expect(title(page)).toHaveValue("Tablet draft");
+	await expect(settings).toHaveValue("{ half typed");
+	expect(writes).toEqual([]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a pasted address becomes a link", async ({ page, baseURL, isMobile }) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(isMobile));
+	const { rows } = await openBlocks(page, []);
+	await expect(page.getByRole("heading", { name: "Add your first link" })).toBeVisible();
+
+	const address = page.getByRole("textbox", { name: "Paste a link" });
+	await address.fill("example.com/first");
+	await address.press("Enter");
+	await expect(page.getByRole("textbox", { name: "Address" })).toHaveValue(
+		"https://example.com/first",
+	);
+	await title(page).fill("My first link");
+	await save(page).click();
+	await expect(page.getByRole("button", { name: "Edit My first link" })).toBeVisible();
+	expect(rows()).toMatchObject([
+		{ title: "My first link", url: "https://example.com/first", status: "draft" },
+	]);
+
+	await page.getByRole("button", { name: "Add 1 draft to page" }).click();
+	await expect.poll(() => rows()[0]?.status).toBe("published");
+	await expect(page.getByRole("button", { name: /^Add \d+ drafts? to page$/ })).toHaveCount(0);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a failed save says why, keeps the text and works on the next try", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(isMobile));
+	const { rows, answers } = await openBlocks(page, [shop]);
+	await page.getByRole("button", { name: "Edit Shop" }).click();
+
+	// A wrong field comes first, and Save goes to it.
+	await title(page).fill("New shop");
+	const address = page.getByRole("textbox", { name: "Address" });
+	await address.fill("not an address");
+	await save(page).click();
+	await expect(address).toBeFocused();
+	await expect(address).toHaveAttribute("aria-invalid", "true");
+	await expect(page.getByRole("button", { name: "1 field needs fixing" })).toBeVisible();
+	await address.fill("https://example.com/new");
+
+	await answerApi(page, {
+		"blocks.update": () => {
+			throw new ApiError("INTERNAL_SERVER_ERROR");
+		},
+	});
+	await save(page).click();
 	await expect(
-		page
-			.getByRole("complementary", { name: "Preview" })
-			.getByRole("textbox", { name: "Title", exact: true }),
-	).toHaveValue("Tablet draft");
-	await page.getByRole("button", { name: "Advanced" }).click();
-	await expect(config).toHaveValue("");
+		page.getByText(/^Couldn't save\..*Your changes are still here\.$/).last(),
+	).toBeVisible();
+	await expect(title(page)).toHaveValue("New shop");
+	expect(rows()[0]?.title).toBe("Shop");
+
+	await answerApi(page, answers);
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect(page.getByRole("button", { name: "Edit New shop" })).toBeVisible();
+	expect(rows()[0]).toMatchObject({ title: "New shop", url: "https://example.com/new" });
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("leaving with changes asks first, by link, by Back and by Close", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(isMobile));
+	const { writes } = await openBlocks(page, [shop]);
+	const edit = page.getByRole("button", { name: "Edit Shop" });
+	await edit.click();
+	await title(page).fill("Unsaved title");
+	const leave = [
+		() => page.goBack(),
+		() =>
+			page
+				.getByRole("button", { name: isMobile ? "Close" : "Back to blocks", exact: true })
+				.click(),
+	];
+	for (const way of leave) {
+		await way();
+		await expect(question(page)).toBeVisible();
+		await question(page).getByRole("button", { name: "Keep editing" }).click();
+		await expect(question(page)).toHaveCount(0);
+		await expect(title(page)).toHaveValue("Unsaved title");
+	}
+	await leave[1]?.();
+	await question(page).getByRole("button", { name: "Discard changes" }).click();
+	await expect(edit).toBeFocused();
+
+	// A page form asks too, before its own links and before Back.
+	await page.getByRole("link", { name: "Profile", exact: true }).click();
+	const bio = page.getByRole("textbox", { name: "Bio" });
+	await bio.fill("Unsaved bio");
+	await page.getByRole("link", { name: "Social links" }).click();
+	await expect(question(page)).toContainText("Leave without saving?");
+	await question(page).getByRole("button", { name: "Keep editing" }).click();
+	await expect(page).toHaveURL(/\/admin\/links\/profile$/);
+	await expect(bio).toHaveValue("Unsaved bio");
+	await page.getByRole("link", { name: "Social links" }).click();
+	await question(page).getByRole("button", { name: "Leave page" }).click();
+	await expect(page).toHaveURL(/\/admin\/links\/social$/);
+	expect(writes).toEqual([]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a block changed elsewhere asks, and Save my version keeps the other changes", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(isMobile));
+	const { rows, answers, writes } = await openBlocks(page, [shop]);
+	await page.getByRole("button", { name: "Edit Shop" }).click();
+	await title(page).fill("My title");
+
+	const other = "https://example.com/other";
+	Object.assign(rows()[0] as TestBlock, { url: other });
+	let isFirst = true;
+	const later = await answerApi(page, {
+		...answers,
+		"blocks.update": (input, real) => {
+			if (!isFirst) return answers["blocks.update"]?.(input, real);
+			isFirst = false;
+			throw new ApiError("CONFLICT");
+		},
+	});
+	await save(page).click();
+	await expect(question(page)).toContainText("This block changed somewhere else");
+	expect(rows()[0]).toMatchObject({ title: "Shop", url: other });
+	await question(page).getByRole("button", { name: "Save my version" }).click();
+	await expect(page.getByRole("button", { name: "Edit My title" })).toBeVisible();
+	expect(rows()[0]).toMatchObject({ title: "My title", url: other });
+	expect(later).toHaveLength(2);
+	expect(later[1]?.input).not.toHaveProperty("url");
+	expect(writes).toEqual([]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a block deleted elsewhere says so and leaves the text to copy", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(isMobile));
+	await openBlocks(page, [shop]);
+	await page.getByRole("button", { name: "Edit Shop" }).click();
+	await title(page).fill("Typed before it went");
+	await answerApi(page, {
+		"blocks.list": () => [],
+		"blocks.update": () => {
+			throw new ApiError("NOT_FOUND");
+		},
+	});
+	await save(page).click();
+	await expect(
+		page.getByText(/^Couldn't save\. This block was deleted in another tab/).last(),
+	).toBeVisible();
+	await expect(title(page)).toHaveValue("Typed before it went");
+	await expect(save(page)).toHaveCount(0);
+	// Save is gone, so Discard gets its focus. By keyboard: on phones the dev tools' button lies on it.
+	const discard = page.getByRole("button", { name: "Discard", exact: true });
+	await expect(discard).toBeFocused();
+	await discard.press("Enter");
+	await question(page).getByRole("button", { name: "Discard changes" }).click();
+	await expect(page.getByRole("heading", { name: "Add your first link" })).toBeVisible();
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a half-typed end time is never saved as none", async ({ page, baseURL, isMobile }) => {
+	test.skip(isMobile, "A phone picks the time in its own dialog");
+	await devLogin(page, baseURL);
+	await page.setViewportSize(WIDE);
+	const { writes } = await openBlocks(page, [
+		{ ...shop, scheduledEnd: "2099-03-04T10:30:00.000Z" },
+	]);
+	await page.getByRole("button", { name: "Edit Shop" }).click();
+	await title(page).fill("New shop");
+	await page.getByRole("button", { name: "Schedule" }).click();
+	const ends = page.getByLabel(/^Ends?\b/);
+	await ends.focus();
+	await page.keyboard.press("Backspace");
+	await save(page).click();
+	await expect(ends).toBeFocused();
+	await expect(ends).toHaveAttribute("aria-invalid", "true");
+	await expect(page.getByText("Enter the whole date and time, or clear it").first()).toBeVisible();
+	expect(writes).toEqual([]);
+
+	await page.getByRole("button", { name: "Clear schedule" }).click();
+	await save(page).click();
+	await expect(page.getByRole("button", { name: "Edit New shop" })).toBeVisible();
+	expect(writes).toMatchObject([
+		{ procedure: "blocks.update", input: { title: "New shop", scheduledEnd: null } },
+	]);
 	await page.unrouteAll({ behavior: "wait" });
 });
