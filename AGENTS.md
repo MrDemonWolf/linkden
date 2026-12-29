@@ -121,7 +121,8 @@ and update stale documentation in the same change.
   `PW_BASE_URL` must match `BETTER_AUTH_URL` and `CORS_ORIGIN`; see `docs/dev-tunnel-testing.md`.
   `e2e/public-page.spec.ts` needs no stack: `e2e/public-page.build.ts` builds its pages with the
   real public components, and the test serves them from the disk.
-  CI runs no Playwright, so run it yourself before a UI change is done.
+  `.github/workflows/e2e.yml` runs the suite on a throwaway stack for every pull request. It is
+  not part of `CI OK`, so still run it yourself before a UI change is done.
 - `bun run test:all` — Vitest then Playwright
 - `bun run db:generate` — Generate Drizzle migrations (no credentials needed; contributors only).
   There is no `db:push` script: push/studio bypass the migration ledger and the 0007 trigger.

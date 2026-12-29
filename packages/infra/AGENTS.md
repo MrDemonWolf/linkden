@@ -33,7 +33,8 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
     the place of a waiting one, and `queue: max` keeps every waiting run (actionlint 1.7.12 does not
     know that key yet). `ci.yml` splits Vitest with the sequencer in `vitest.config.ts`: update its
     times when one shard gets much slower than the others. `scripts/__tests__/workflows.test.ts`
-    checks these workflow rules.
+    checks these workflow rules. `e2e.yml` runs Playwright in a workflow of its own, because the
+    deploying workflows wait for the whole CI run and a browser job must not hold them up.
   - `alchemy.run.ts` validates the deploy env before touching state (`deployEnvErrors` in
     `packages/infra/deploy-config.ts`: non-empty values, `BETTER_AUTH_SECRET` ≥ 32 chars and not
     Better Auth's default, https URLs, bare-origin `BETTER_AUTH_URL`/`CORS_ORIGIN`/

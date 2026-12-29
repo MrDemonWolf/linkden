@@ -1,0 +1,65 @@
+name: Browser tests
+
+# On its own, not in ci.yml: deploy.yml and publish-public.yml wait for the whole
+# CI run, and a browser job must not hold them up.
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  e2e:
+    name: Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Settings of a throwaway stack
+        run: |
+          {
+            echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
+            echo "BETTER_AUTH_URL=http://127.0.0.1:3001"
+            echo "CORS_ORIGIN=http://127.0.0.1:3001"
+            echo "DEV_LOGIN=true"
+          } > apps/server/.dev.vars
+
+      - name: Migrations
+        run: bun run --cwd apps/server wrangler d1 migrations apply linkden-db --local
+
+      - name: Browsers
+        run: bunx playwright install --with-deps chromium webkit firefox
+
+      # One worker: together they would reach Better Auth's limit of 100 calls in 10 seconds.
+      - name: Playwright
+        run: bun run test:e2e --workers=1
+        env:
+          PW_ADMIN_REVIEW: "1"
+          PW_ADMIN_WRITES: "1"
+          PW_SEED_ADMIN: "1"
+
+      - name: Keep the report of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            e2e/.results
+          retention-days: 7

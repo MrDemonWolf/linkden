@@ -597,12 +597,17 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 - Dependency upgrade: React 19.3.1, Base UI 1.10.0, tRPC 11.37.2,
   TanStack Query 5.108, wrangler 4.177.0, Tailwind CSS 4.3.5 and
   lucide-react 1.96 (the docs app stays on its pinned 0.577).
-- Dependency patches: one `@codemirror/view` (6.44.3), vite 7.3.8, ws 8.23.4,
+- Dependency patches: one `@codemirror/view` (6.44.5), vite 7.3.8, ws 8.23.4,
   undici 7.30.5, drizzle-orm 0.45.4, docs zod 4.6.7, `@types/node` 24,
-  dotenv 18, Biome 2.6.11, Playwright 1.66 and
-  `@paper-design/shaders-react` 0.0.84. `bun audit` went from 51 to 39
-  advisories; 2 critical and 13 high remain. Better Auth 1.7, Hono 5 and
+  dotenv 18, Biome 2.6.12, Playwright 1.66, `@hono/trpc-server` 0.4.3 and
+  `@paper-design/shaders-react` 0.0.84, plus overrides for transitive packages
+  with published fixes. `bun audit` went from 51 to 9 advisories; 2 high remain,
+  both in node-forge, whose fix (1.4.6) was under three days old. Hono 5 and
   Vitest 5 are held for a separate upgrade.
+- Better Auth 1.7.32. The link sent to a new email address now changes the
+  address for whoever opens it and signs nobody in (`change-email.test.ts`
+  pins it with two-factor on and off). Enabling two-factor answers by method,
+  and only `totp` carries the key.
 - Admin console uses four destinations and path-segment sub-tabs on the
   existing Base UI components; legacy routes 307 from `proxy.ts`.
 - First run is WordPress-style: `/` answers a 307 to `/admin/setup` while
