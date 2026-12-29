@@ -1,0 +1,26 @@
+name: Setup
+description: Bun, Node and the locked dependencies, for the jobs in ci.yml. Run actions/checkout first.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version-file: package.json
+        # The cache is saved after repo and dependency code has run, so a
+        # changed binary could reach later runs.
+        no-cache: true
+
+    # Vitest, Turbo and Next run under Node. Use the same version as deploy.yml
+    # instead of whatever the runner image happens to ship.
+    - name: Setup Node
+      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      with:
+        node-version-file: .node-version
+
+    # No cache for Bun's downloads: restoring it (436 MB, 9 s) took longer than
+    # a cold install (8 s).
+    - name: Install dependencies
+      run: bun install --frozen-lockfile
+      shell: bash

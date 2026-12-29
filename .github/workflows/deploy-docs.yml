@@ -16,10 +16,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   build:
     # Publish only main: either a manual run from it, or a commit whose CI run
@@ -47,6 +43,8 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # Nothing from a cache runs beside the published build.
+          no-cache: true
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -74,9 +72,47 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: build
+    # On this job, not the workflow: a run whose build was skipped must not take
+    # the place of a waiting one. Builds may overlap; publishing may not. `queue: max`
+    # keeps every waiting run, so an older one that arrives late cannot cancel a
+    # newer one and then be refused below.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+      queue: max
     permissions:
       pages: write
       id-token: write
+      # For the check below: compare two commits, and look up CI runs.
+      contents: read
+      actions: read
     steps:
+      # A slow or re-run older build must not replace newer docs. Checked here and
+      # not in the build job, because builds can finish out of order.
+      # shortcut: same limit as this check in deploy.yml (a re-run of the newest CI).
+      - name: Refuse a superseded commit
+        run: |
+          newest=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // empty') || newest=""
+          if [ -z "$newest" ]; then
+            echo "::error title=Could not check for a newer commit::Found no successful CI run on main (there is none, or the lookup failed: see the log above), so nothing was published. Re-run this job once CI has passed on main."
+            exit 1
+          fi
+          # Where this commit stands relative to the newest one that passed CI.
+          position=$(gh api "repos/$GITHUB_REPOSITORY/compare/$newest...$DEPLOY_SHA" --jq .status) || position=""
+          case "$position" in
+            identical | ahead) echo "No newer main commit has passed CI." ;;
+            "")
+              echo "::error title=Could not check for a newer commit::Could not compare $DEPLOY_SHA with $newest, so nothing was published. Re-run this job."
+              exit 1
+              ;;
+            *)
+              echo "::error title=Superseded::$newest is the newest main commit that passed CI, so $DEPLOY_SHA was not published. Re-run the workflow run for $newest, or push to main. To go back to older code, revert it in a new commit on main."
+              exit 1
+              ;;
+          esac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -424,7 +424,9 @@ Canonical version: [`version.json`](./version.json).
   files only in dev mode; standalone Next also loads its own env files. `deploy.yml` deploys only `push` runs from this repo's
   `main` and never cancels a running deploy.
 - `backup-db.yml` honors `LINKDEN_DB_NAME` and refuses to upload a dump
-  with no `user` row. CI runs Vitest once (`test:coverage`).
+  with no `user` row. CI runs its jobs in parallel: Vitest in four shards, with
+  the coverage floors enforced once on the merged report. Branch protection can
+  require the single check `CI OK`.
 - `bun reset:password` uses Better Auth's scrypt hash, reads the password
   from a prompt / stdin / `LINKDEN_RESET_PASSWORD`, signs every session
   out, fails when no account matches, and supports `--remote`,
@@ -915,7 +917,7 @@ Canonical version: [`version.json`](./version.json).
   `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`.
 - R2 image-serving path-traversal guard (`..` rejected).
 
-## 0.3.0 — 2026-XX-XX
+## 0.3.0
 
 ### ✨ What's new
 

@@ -1,13 +1,22 @@
 {
 	"$schema": "https://turbo.build/schema.json",
 	"ui": "tui",
-	"globalDependencies": ["version.json"],
+	"globalDependencies": [
+		"version.json",
+		"scripts/lib/public-artifacts.ts",
+		"apps/server/src/lib/origin.ts",
+		"apps/server/src/lib/upload-validation.ts",
+		"apps/web/src/lib/og-templates.ts",
+		"packages/ui/src/banner-presets.ts",
+		"packages/ui/src/social-brands.ts",
+		"packages/ui/src/themes.ts"
+	],
 	"tasks": {
 		"build": {
 			"env": ["LINKDEN_SERVING_MODE"],
 			"dependsOn": ["^build"],
 			"inputs": ["$TURBO_DEFAULT$", ".env*"],
-			"outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+			"outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"]
 		},
 		"lint": {
 			"dependsOn": ["^lint"]

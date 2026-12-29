@@ -179,6 +179,55 @@ esac`,
 	});
 });
 
+describe("an older commit never replaces a newer one", () => {
+	it.each([
+		["the newest commit that passed CI", "new", "identical", 0],
+		["a commit newer than the last green one", "new", "ahead", 0],
+		["an older commit", "new", "behind", 1],
+		["a commit no longer on main", "new", "diverged", 1],
+		["an empty list of CI runs", "", "identical", 1],
+		["a failed comparison", "new", "", 1],
+	])("handles %s", (_case, newest, position, expected) => {
+		for (const workflow of ["deploy.yml", "deploy-docs.yml"]) {
+			const { status, output } = runStep(
+				workflow,
+				"Refuse a superseded commit",
+				{
+					"bin/gh": `if [ "$1" = run ]; then echo "$NEWEST"; else [ -n "$POSITION" ] && echo "$POSITION"; fi`,
+				},
+				{
+					NEWEST: newest,
+					POSITION: position,
+					DEPLOY_SHA: "abc",
+					GITHUB_REPOSITORY: "owner/repo",
+				},
+			);
+			expect(status, output).toBe(expected);
+			if (expected) expect(output).toContain("::error title=");
+		}
+	});
+
+	it("checks before the code is deployed or published", () => {
+		const deploy = read("deploy.yml");
+		const docs = read("deploy-docs.yml");
+		const guard = "name: Refuse a superseded commit";
+		expect(deploy).toContain(guard);
+		expect(docs).toContain(guard);
+		expect(deploy.indexOf(guard)).toBeLessThan(deploy.indexOf("name: Checkout"));
+		expect(docs.indexOf(guard)).toBeLessThan(docs.indexOf("uses: actions/deploy-pages@"));
+	});
+
+	it.each(["deploy.yml", "deploy-docs.yml", "release.yml"])(
+		"%s keeps every waiting run",
+		(name) => {
+			// The default queue lets a late older run cancel a waiting newer one.
+			const concurrency = block(read(name), "concurrency:");
+			expect(concurrency).toContain("queue: max");
+			expect(concurrency).toContain("cancel-in-progress: false");
+		},
+	);
+});
+
 describe("the database copy", () => {
 	const source = read("backup-db.yml");
 
