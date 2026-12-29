@@ -110,7 +110,7 @@ export function walletErrors(form: WalletForm): Record<string, string> {
 			// The block editor's two sentences.
 			year >= 1000 && year <= 9999
 				? "The clocks skip this time that day. Choose another time."
-				: "Enter a year with four digits.",
+				: "Enter a year with four digits",
 		);
 	}
 	for (const color of COLORS) {

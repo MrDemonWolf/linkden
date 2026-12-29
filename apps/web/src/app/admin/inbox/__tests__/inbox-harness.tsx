@@ -197,13 +197,16 @@ export function renderInbox(search = "") {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
+	showInbox(client);
+	return client;
+}
+/** After `cleanup()`: the person comes back to the Inbox, and the answers are still there. */
+export const showInbox = (client: QueryClient) =>
 	render(
 		<QueryClientProvider client={client}>
 			<InboxPage />
 		</QueryClientProvider>,
 	);
-	return client;
-}
 
 export const setPanes = (count: 1 | 2) =>
 	vi.stubGlobal("matchMedia", () => ({
@@ -244,6 +247,27 @@ export const confirmDelete = async (title: string, label = "Delete message") => 
 	const dialog = await screen.findByRole("alertdialog", { name: title });
 	fireEvent.click(within(dialog).getByRole("button", { name: label }));
 	return dialog;
+};
+/** Presses Mark all as read, and Mark as read in its question. */
+export const markAllRead = async () => {
+	fireEvent.click(quickButton("Mark all as read"));
+	const dialog = await screen.findByRole("alertdialog", { name: /^Mark \d+ messages? as read\?$/ });
+	fireEvent.click(within(dialog).getByRole("button", { name: "Mark as read" }));
+	return dialog;
+};
+/** Confirms a question whose answer is slow, waits until it can be closed, and closes it. */
+export const closeSlow = async (opener: HTMLElement, title: string | RegExp, label: string) => {
+	vi.useFakeTimers();
+	try {
+		fireEvent.click(opener);
+		const dialog = screen.getByRole("alertdialog", { name: title });
+		fireEvent.click(within(dialog).getByRole("button", { name: label }));
+		await act(() => vi.advanceTimersByTimeAsync(20_500));
+		fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+		await act(() => vi.advanceTimersByTimeAsync(500));
+	} finally {
+		vi.useRealTimers();
+	}
 };
 /** The shell asks for the count every 30 seconds. */
 export const pollUnread = async (client: QueryClient) => {

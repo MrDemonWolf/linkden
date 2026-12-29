@@ -10,6 +10,7 @@ import { resolvePrivacyNotice } from "@/components/public/privacy-notice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { trpc } from "@/utils/trpc";
 import type { FormState } from "./inbox-empty";
+import { useMinute } from "./received";
 
 const LINK = "inline-flex min-h-6 items-center rounded-sm focus-ring pointer-coarse:min-h-11";
 
@@ -33,6 +34,7 @@ interface InboxNoticesProps {
 /** What the owner should know about the form, above the list and any empty state. */
 export function InboxNotices({ settings, isAccepting, form, quota }: InboxNoticesProps) {
 	const timeZone = useAdminTimeZone();
+	const now = useMinute();
 	// The reset opens a form again only when one is on the page.
 	const again = form === "live" ? "Visitors can write to you again" : "The limit resets";
 	const page = settings && resolvePublicPageSettings(settings, false);
@@ -53,7 +55,7 @@ export function InboxNotices({ settings, isAccepting, form, quota }: InboxNotice
 							{`Your page reached its limit of ${quota.limit} messages a day.`}
 							{/* Without the owner's time zone the day could be wrong. */}
 							{timeZone &&
-								` ${again} ${copyTime(quota.resetsAt, new Date(), timeZone, {
+								` ${again} ${copyTime(quota.resetsAt, new Date(now), timeZone, {
 									inSentence: true,
 								})}.`}
 						</p>

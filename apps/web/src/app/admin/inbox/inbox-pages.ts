@@ -8,7 +8,15 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import type { InboxMessage } from "@/components/admin/connections/message";
 import { trpc, trpcClient } from "@/utils/trpc";
 
@@ -32,16 +40,25 @@ interface Cursor {
 	id: string;
 }
 
+/** Two numbers of the server, and the time in which it counted, on the clock of this page. */
+interface Counts {
+	askedAt: number;
+	answeredAt: number;
+	/** How many match. Undefined when the question failed. */
+	total?: number;
+	/** How many of the form are unread. */
+	unread?: number;
+}
+
 /** One answer of the server, as it came. Nothing here ever changes it: see `createLocalChanges`. */
 export interface InboxPage<T = InboxMessage> {
 	rows: T[];
 	next: Cursor | null;
 	/** When it was asked for, on the clock of this page. */
 	askedAt: number;
-	/** The rest only on the first page. How many match, and how many of the form are unread. */
-	total?: number;
-	unread?: number;
-	/** The newest message that matched. */
+	/** The rest only on the first page. The counts are never newer than its rows. */
+	counts?: Counts;
+	/** The newest message this list knew of: under Unread also one that was read by then. */
 	newest?: Cursor | null;
 }
 
@@ -70,18 +87,6 @@ export function flattenPages<T extends Identified>(
 		for (const row of page.rows) if (!rows.has(row.id)) rows.set(row.id, row);
 	}
 	return [...rows.values()];
-}
-
-/** The row to go to when `gone` leave the list: the one after `id`, else the one before it. */
-export function neighborOf(
-	ids: readonly string[],
-	id: string,
-	gone: ReadonlySet<string>,
-): string | null {
-	const index = ids.indexOf(id);
-	if (index < 0) return null;
-	const stays = (other: string) => other !== id && !gone.has(other);
-	return ids.slice(index).find(stays) ?? ids.slice(0, index).findLast(stays) ?? null;
 }
 
 /** Ids in groups the API accepts. */
@@ -139,7 +144,7 @@ export function createLocalChanges() {
 	const changes = new Map<string, Change>();
 	/** What the server has for a message while a change to it is on its way. */
 	const held = new Map<string, boolean>();
-	let writes: Write[] = [];
+	const writes: Write[] = [];
 	let marksOfAll: { seq: number; at: number; filters: InboxFilters }[] = [];
 	const last = new Map<string, Promise<unknown>>();
 	let lastAll: Promise<unknown> | undefined;
@@ -182,9 +187,7 @@ export function createLocalChanges() {
 		}
 	};
 
-	const add = (write: Write) => {
-		writes = [...writes, write];
-	};
+	const add = (write: Write) => void writes.push(write);
 
 	return {
 		subscribe: (listener: () => void) => {
@@ -198,17 +201,23 @@ export function createLocalChanges() {
 
 		/**
 		 * A count of the server, moved on by the writes it can't know. Undefined when that
-		 * is a guess: a write that failed or was on its way, or a mark of all.
+		 * is a guess: a write that failed or ran while the server counted, or a mark of all.
 		 */
-		count(value: number | undefined, askedAt: number, filters: InboxFilters): number | undefined {
+		count(
+			value: number | undefined,
+			{ askedAt, answeredAt }: Counts,
+			filters: InboxFilters,
+		): number | undefined {
 			let left = value;
 			for (const { sentAt, at, before, after, all } of writes) {
 				if (at <= askedAt) continue;
 				if (all && filters.isRead === false && (!all.blockId || all.blockId === filters.blockId)) {
 					left = 0;
-				} else if (!before || sentAt < askedAt) left = undefined;
-				else if (left !== undefined) {
-					left += Number(!!after && matches(after, filters)) - Number(matches(before, filters));
+				} else if (!before) left = undefined;
+				else {
+					const by = Number(!!after && matches(after, filters)) - Number(matches(before, filters));
+					if (by !== 0 && sentAt < answeredAt) left = undefined;
+					else if (left !== undefined) left += by;
 				}
 			}
 			// And what is on its way.
@@ -223,18 +232,24 @@ export function createLocalChanges() {
 		/** The total under the list: down by each deleted message the answer had counted. */
 		total(pages: readonly InboxPage<Row>[], filters: InboxFilters): number | undefined {
 			const [first] = pages;
-			if (first?.total === undefined) return undefined;
+			const { counts } = first ?? {};
+			if (counts?.total === undefined) return undefined;
 			const listed = new Set(pages.flatMap((page) => page.rows.map((row) => row.id)));
-			const since = writes.filter((write) => write.at > first.askedAt);
-			let total = first.total;
-			for (const { before, after } of since) {
-				if (!before || after !== null) continue;
-				const own = since.filter((write) => write.before?.id === before.id);
-				if (own.some((write) => write.sentAt < first.askedAt)) return undefined;
+			const since = writes.filter((write) => write.at > counts.askedAt);
+			const isGuess = filters.isRead !== undefined && since.some((write) => !write.before);
+			/** The first write to each message, which has the state the server had counted. */
+			const firsts = new Map<string, { before: Row; isCrossed: boolean }>();
+			let { total } = counts;
+			for (const { before, after, sentAt } of since) {
+				if (!before) continue;
+				const own = firsts.get(before.id) ?? { before, isCrossed: false };
+				own.isCrossed ||= sentAt < counts.answeredAt;
+				firsts.set(before.id, own);
+				if (after !== null) continue;
+				if (own.isCrossed) return undefined;
 				if (listed.has(before.id)) total -= 1;
-				else if (filters.isRead !== undefined && since.some((write) => !write.before)) {
-					return undefined;
-				} else if (matches(own[0]?.before ?? before, filters)) total -= 1;
+				else if (isGuess) return undefined;
+				else if (matches(own.before, filters)) total -= 1;
 			}
 			return total;
 		},
@@ -359,14 +374,15 @@ export function createLocalChanges() {
 							let unread = 0;
 							for (const message of group) {
 								const { id, blockId } = message;
+								done.push(id);
 								const shown = now(message, seq);
-								if (shown && !shown.isRead) unread += 1;
-								const isRead = held.get(id) ?? shown?.isRead ?? message.isRead;
-								const before = { id, blockId, isRead };
+								// Another delete that was asked for before this one took it away.
+								if (!shown) continue;
+								if (!shown.isRead) unread += 1;
+								const before = { id, blockId, isRead: held.get(id) ?? shown.isRead };
 								add({ sentAt, at, before, after: null });
 								held.delete(id);
 								changes.set(id, { seq, at, row: before });
-								done.push(id);
 							}
 							onGone(unread);
 							changed();
@@ -409,7 +425,11 @@ export function createLoads() {
 	};
 }
 
-type LocalChanges = ReturnType<typeof createLocalChanges> & { unread?: number };
+type LocalChanges = ReturnType<typeof createLocalChanges> & {
+	unread?: number;
+	/** Loads the list of the Inbox that is on screen now. Unset while none is. */
+	refresh?: () => Promise<boolean>;
+};
 /** Kept as long as the answers are: a write can still run when the Inbox is opened again. */
 const byClient = new WeakMap<QueryClient, LocalChanges>();
 const localChangesOf = (client: QueryClient): LocalChanges => {
@@ -439,28 +459,47 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 		isRead: false,
 	};
 
-	/** The counts are one request with the list, so they belong to it. Without them it still shows. */
-	const askCounts = async () => {
+	/**
+	 * Asked and answered before the rows are asked for. What changes between the two is then
+	 * in the rows and not in the counts, so the next poll sees a difference and loads the list.
+	 * Asked together, the counts could know a delete that the rows do not: nothing would ever
+	 * notice that row. Without the counts the list still shows.
+	 */
+	const askCounts = async (): Promise<Counts> => {
+		const askedAt = tick();
 		const ask = (which: InboxFilters) =>
 			trpcClient.forms.count.query(which).then(
 				(answer) => answer.total,
 				() => undefined,
 			);
 		const [total, unread] = await Promise.all([ask(filters), ask(unreadFilters)]);
-		return { total, unread };
+		return { askedAt, answeredAt: tick(), total, unread };
 	};
 
 	const list = useInfiniteQuery({
 		queryKey,
 		queryFn: async ({ pageParam, signal }): Promise<InboxPage> => {
+			const counts = pageParam ? undefined : await askCounts();
+			signal.throwIfAborted();
 			const askedAt = tick();
-			const page = trpcClient.forms.list.query(
+			const request = trpcClient.forms.list.query(
 				{ ...filters, limit: INBOX_PAGE_SIZE + 1, ...(pageParam && { before: pageParam }) },
 				{ signal },
 			);
-			if (pageParam) return toPage(await page, askedAt);
-			const [rows, counts] = await Promise.all([page, askCounts()]);
-			return { ...toPage(rows, askedAt), ...counts, newest: toCursor(rows[0]) };
+			if (!counts) return toPage(await request, askedAt);
+			// Marked as unread somewhere else, a message this old is not a new one.
+			const latest =
+				filters.isRead === false
+					? trpcClient.forms.list
+							.query({ ...(filters.blockId && { blockId: filters.blockId }), limit: 1 }, { signal })
+							.then(
+								([row]) => row,
+								() => undefined,
+							)
+					: undefined;
+			const [rows, newestOfAll] = await Promise.all([request, latest]);
+			const known = newestOfAll?.isRead ? newestOfAll : rows[0];
+			return { ...toPage(rows, askedAt), counts, newest: toCursor(known) };
 		},
 		initialPageParam: null as Cursor | null,
 		getNextPageParam: (page) => page.next,
@@ -537,6 +576,17 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 			}),
 		[loads, qc, refetch],
 	);
+	useLayoutEffect(() => {
+		local.refresh = refresh;
+		return () => {
+			if (local.refresh === refresh) local.refresh = undefined;
+		};
+	}, [local, refresh]);
+	/**
+	 * For what comes after a write. The Inbox that sent it can be closed by then, and its own
+	 * refresh would stop the first load of the one that is open without asking again.
+	 */
+	const refreshShown = () => local.refresh?.() ?? Promise.resolve(true);
 	const [isLoadingOlder, setIsLoadingOlder] = useState(false);
 	const loadOlder = () => {
 		setIsLoadingOlder(true);
@@ -549,12 +599,11 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 	const newest = useQuery({
 		queryKey: [...listsKey, "newest", filters],
 		queryFn: async ({ signal }) => {
-			const askedAt = tick();
-			const [[row], counts] = await Promise.all([
-				trpcClient.forms.list.query({ ...filters, limit: 1 }, { signal }),
-				askCounts(),
-			]);
-			return { message: toCursor(row), ...counts, askedAt };
+			// The counts first here too: a message that comes in between is then offered as new.
+			const counts = await askCounts();
+			signal.throwIfAborted();
+			const [row] = await trpcClient.forms.list.query({ ...filters, limit: 1 }, { signal });
+			return { message: toCursor(row), counts };
 		},
 		enabled: pages !== undefined,
 		initialData: null,
@@ -569,26 +618,28 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 	const hasNew =
 		!!first &&
 		!!poll?.message &&
-		poll.askedAt >= first.askedAt &&
+		poll.counts.askedAt >= first.askedAt &&
 		!rows.some((row) => row.id === poll.message?.id) &&
+		poll.message.id !== first.newest?.id &&
 		!local.isTouched(poll.message.id) &&
 		(!first.newest || poll.message.createdAt >= first.newest.createdAt);
 
 	// The counts are not what the list and the changes here make them: something was read,
 	// marked or deleted in another tab or on another device. With a new message at the top
 	// that waits for "Show new messages", which loads the list too.
+	const known = first?.counts;
+	const seen = poll?.counts;
 	const isBehind =
-		!!first &&
-		!!poll &&
+		!!known &&
+		!!seen &&
 		!list.isFetching &&
-		poll.askedAt > first.askedAt &&
-		!local.isOlder(poll.askedAt) &&
+		seen.askedAt > first.askedAt &&
+		!local.isOlder(seen.askedAt) &&
 		!(hasNew && filters.isRead !== true) &&
-		((poll.total !== undefined &&
-			poll.total !== local.count(first.total, first.askedAt, filters)) ||
-			(poll.unread !== undefined &&
-				poll.unread !== local.count(first.unread, first.askedAt, unreadFilters)));
-	const asked = poll?.askedAt;
+		((seen.total !== undefined && seen.total !== local.count(known.total, known, filters)) ||
+			(seen.unread !== undefined &&
+				seen.unread !== local.count(known.unread, known, unreadFilters)));
+	const asked = seen?.askedAt;
 	const handled = useRef<number | undefined>(undefined);
 	useEffect(() => {
 		// Once for each answer, also when the refresh fails.
@@ -622,12 +673,13 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 	const deleteMany = useMutation(trpc.forms.deleteMultiple.mutationOptions());
 	const markAll = useMutation(trpc.forms.markAllRead.mutationOptions());
 
-	const moveUnread = (by: number) => {
+	const setUnread = (next: number) => {
 		// An answer that is on its way was counted before this change.
 		void qc.cancelQueries({ queryKey: unreadKey });
-		qc.setQueryData(unreadKey, (old) => old && { count: Math.max(0, old.count + by) });
+		qc.setQueryData(unreadKey, (old) => old && { count: Math.max(0, next) });
 		local.unread = qc.getQueryData(unreadKey)?.count;
 	};
+	const moveUnread = (by: number) => setUnread((qc.getQueryData(unreadKey)?.count ?? 0) + by);
 	const recount = async () => {
 		// The first count of all is not cut off by the next one, so it is cut off here.
 		await qc.cancelQueries({ queryKey: unreadKey });
@@ -655,8 +707,12 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 			.markAll(blockId ? { blockId } : {}, () =>
 				markAll.mutateAsync(blockId ? { blockId } : undefined),
 			)
+			.then(() => {
+				// A later mark that still waits has moved the count already: then the recount tells.
+				if (!blockId && !local.isBusy()) setUnread(0);
+			})
 			.finally(() => void recount());
-		await refresh();
+		await refreshShown();
 	};
 
 	const remove = async (messages: readonly InboxMessage[]): Promise<Outcome> => {
@@ -674,14 +730,15 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 
 	// Everything loaded was deleted and there are older ones: load the list again.
 	const isDrained = rows.length === 0 && list.hasNextPage;
-	const { isError: isListError } = list;
+	// Not after a failed older page: that one is not a failure of the list.
+	const { isRefetchError } = list;
 	useEffect(() => {
-		if (isDrained && !isListError) void refresh();
-	}, [isDrained, isListError, refresh]);
+		if (isDrained && !isRefetchError) void refresh();
+	}, [isDrained, isRefetchError, refresh]);
 
-	const isPollNewer = !!poll && poll.askedAt > (first?.askedAt ?? 0) && poll.unread !== undefined;
-	const counted = isPollNewer ? poll : first;
-	const formUnread = counted && local.count(counted.unread, counted.askedAt, unreadFilters);
+	const isPollNewer = !!seen && seen.askedAt > (first?.askedAt ?? 0) && seen.unread !== undefined;
+	const counted = isPollNewer ? seen : known;
+	const formUnread = counted && local.count(counted.unread, counted, unreadFilters);
 
 	return {
 		list,
@@ -691,9 +748,9 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 		message,
 		linked,
 		hasNew,
-		/** Unread messages that Mark all as read would mark. */
-		unreadHere: (filters.blockId === undefined ? unread : (formUnread ?? counted?.unread)) ?? 0,
-		refresh,
+		/** Unread messages that Mark all as read would mark. Undefined while that is not known. */
+		unreadHere: filters.blockId === undefined ? unread : formUnread && Math.max(0, formUnread),
+		refresh: refreshShown,
 		loadOlder,
 		isLoadingOlder: isLoadingOlder || list.isFetchingNextPage,
 		mark,

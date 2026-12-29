@@ -105,7 +105,7 @@ describe("walletErrors", () => {
 				relevantDate: "The clocks skip this time that day. Choose another time.",
 			});
 			for (const date of ["nonsense", "0202-03-14T03:30", "12027-03-14T03:30"]) {
-				expect(errorsOf(date)).toEqual({ relevantDate: "Enter a year with four digits." });
+				expect(errorsOf(date)).toEqual({ relevantDate: "Enter a year with four digits" });
 			}
 			expect(errorsOf("2027-03-14T03:30")).toEqual({});
 			expect(errorsOf("")).toEqual({});

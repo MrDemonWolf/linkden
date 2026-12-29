@@ -1,10 +1,10 @@
 "use client";
 
 import { Checkbox } from "@linkden/ui";
-import { useId } from "react";
-import { useAdminTimeZone } from "@/components/admin/analytics/admin-time-zone";
+import { memo, useId } from "react";
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { GoTo } from "./go-to";
 import { type InboxMessage, senderName } from "./message";
 import { receivedLabel } from "./received";
 
@@ -31,22 +31,34 @@ interface ConnectionListItemProps {
 	};
 	isSelected: boolean;
 	isChecked: boolean;
-	onSelect: () => void;
-	onCheck: (checked: boolean) => void;
+	onSelect: (id: string) => void;
+	onGoToMessage: () => void;
+	onGoToActions: () => void;
+	onCheck: (id: string, isChecked: boolean) => void;
+	/** Its checkbox was pressed last. */
+	isLastChecked: boolean;
 	/** Select mode: the row's one control is its checkbox, and nothing opens. */
 	showCheckbox: boolean;
+	timeZone: string | undefined;
+	/** The minute the time is worked out for. Read from the clock in here, the compiler would keep it. */
+	now: number;
 }
 
-export function ConnectionListItem({
+/** Drawn again only when something of its own changed: a list can hold hundreds. */
+export const ConnectionListItem = memo(function ConnectionListItem({
 	connection,
 	isSelected,
 	isChecked,
 	onSelect,
+	onGoToMessage,
+	onGoToActions,
+	isLastChecked,
 	onCheck,
 	showCheckbox,
+	timeZone,
+	now,
 }: ConnectionListItemProps) {
 	const id = useId();
-	const timeZone = useAdminTimeZone();
 	const isMarked = showCheckbox ? isChecked : isSelected;
 	const name = senderName(connection);
 	// On the accent fill muted text is too faint.
@@ -67,19 +79,26 @@ export function ConnectionListItem({
 				// biome-ignore lint/a11y/noLabelWithoutControl: it names nothing; the checkbox has its own label
 				<label htmlFor={`${id}-box`} className="absolute inset-0 cursor-pointer state-layer" />
 			) : (
-				<button
-					type="button"
-					data-message={connection.id}
-					aria-current={isSelected ? "true" : undefined}
-					aria-labelledby={connection.isRead ? `${id}-name` : `${id}-name ${id}-unread`}
-					aria-describedby={details}
-					onClick={onSelect}
-					// Focus arrives here after a delete: Enter still held on the dialog must not open this one.
-					onKeyDown={(event) => {
-						if (event.repeat && event.key === "Enter") event.preventDefault();
-					}}
-					className="absolute inset-0 cursor-pointer state-layer focus-ring-inset"
-				/>
+				<>
+					<button
+						type="button"
+						data-message={connection.id}
+						aria-current={isSelected ? "true" : undefined}
+						aria-labelledby={connection.isRead ? `${id}-name` : `${id}-name ${id}-unread`}
+						aria-describedby={details}
+						onClick={() => onSelect(connection.id)}
+						// Focus arrives here after a delete: Enter still held on the dialog must not open this one.
+						onKeyDown={(event) => {
+							if (event.repeat && event.key === "Enter") event.preventDefault();
+						}}
+						className="absolute inset-0 cursor-pointer state-layer focus-ring-inset"
+					/>
+					{isSelected && (
+						<GoTo onPress={onGoToMessage} className="focus:inset-y-2 focus:end-2 focus:h-auto">
+							Go to message
+						</GoTo>
+					)}
+				</>
 			)}
 			<div className="pointer-events-none flex min-h-16 items-center gap-[min(0.75rem,5%)] px-[min(1rem,6%)] py-2.5 pointer-coarse:min-h-18">
 				{/* The checkbox takes the place of the circle, so nothing in the row moves. */}
@@ -89,11 +108,12 @@ export function ConnectionListItem({
 							id={`${id}-box`}
 							data-message={connection.id}
 							checked={isChecked}
-							onCheckedChange={(checked) => onCheck(checked)}
+							onCheckedChange={(checked) => onCheck(connection.id, checked)}
 							aria-label={`Select message from ${name}`}
 							aria-describedby={connection.isRead ? details : `${id}-unread ${details}`}
 							className={cn(
-								"pointer-events-auto",
+								// Focus never lands behind the select bar, which stays at the top under 1024px.
+								"pointer-events-auto max-lg:scroll-mt-32",
 								isChecked &&
 									"border-accent-foreground! data-checked:not-data-disabled:hover:border-accent-foreground",
 							)}
@@ -136,14 +156,20 @@ export function ConnectionListItem({
 							dateTime={new Date(connection.createdAt).toISOString()}
 							className={cn("min-w-0 text-caption", quiet)}
 						>
-							{receivedLabel(connection.createdAt, timeZone)}
+							{receivedLabel(connection.createdAt, timeZone, new Date(now))}
 						</time>
 					</div>
-					<p id={`${id}-text`} dir="auto" className={cn("truncate text-helper", quiet)}>
+					{/* dir orders the words. The line starts under the name in every language. */}
+					<p id={`${id}-text`} dir="auto" className={cn("truncate text-left text-helper", quiet)}>
 						{preview(connection.message)}
 					</p>
 				</div>
 			</div>
+			{showCheckbox && isLastChecked && (
+				<GoTo onPress={onGoToActions} className="focus:inset-y-2 focus:end-2 focus:h-auto">
+					Go to the actions
+				</GoTo>
+			)}
 		</li>
 	);
-}
+});

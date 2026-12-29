@@ -1,10 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AcceptMessages, useAcceptMessages } from "@/components/admin/connections/accept-messages";
 import { BackToInbox, ConnectionDetail } from "@/components/admin/connections/connection-detail";
+import { GoTo } from "@/components/admin/connections/go-to";
 import { contactFormState, InboxEmpty } from "@/components/admin/connections/inbox-empty";
 import { InboxNotices, useDailyLimit } from "@/components/admin/connections/inbox-notices";
 import { InboxToolbar, type ReadFilter } from "@/components/admin/connections/inbox-toolbar";
@@ -13,7 +14,12 @@ import {
 	type InboxMessage,
 	senderInSentence,
 } from "@/components/admin/connections/message";
-import { MessageList, ShowNewButton } from "@/components/admin/connections/message-list";
+import {
+	MessageList,
+	ShowNewButton,
+	useFocusedLeave,
+} from "@/components/admin/connections/message-list";
+import { neighborOf } from "@/components/admin/connections/rows";
 import { DestinationHeader } from "@/components/admin/destination-header";
 import { EmptyState } from "@/components/admin/empty-state";
 import { LoadError } from "@/components/admin/load-error";
@@ -25,7 +31,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/utils/trpc";
-import { INBOX_ID_LENGTH, neighborOf, useInboxMessages } from "./inbox-pages";
+import { INBOX_ID_LENGTH, useInboxMessages } from "./inbox-pages";
 import {
 	isOnePane,
 	TWO_PANES_QUERY,
@@ -42,9 +48,27 @@ const FORM_LINKS = {
 	hidden: { label: "Go to your blocks", href: "/admin/links" },
 	live: undefined,
 } as const;
+const EMAIL_LINK = { label: "Email settings", href: "/admin/settings/email" } as const;
 
 const markSentence = (count: number, isRead: boolean) =>
 	`Couldn't mark the ${count === 1 ? "message" : "messages"} as ${isRead ? "read" : "unread"}. Try again.`;
+
+/** What the message pane holds. Give it a key: another content is another one of these. */
+function PaneContent({
+	onFocusedLeave,
+	children,
+}: {
+	onFocusedLeave: () => void;
+	children: ReactNode;
+}) {
+	const content = useRef<HTMLDivElement>(null);
+	useFocusedLeave(content, onFocusedLeave);
+	return (
+		<div ref={content} className="contents">
+			{children}
+		</div>
+	);
+}
 
 /** The Inbox: messages from the contact form, and the switch that turns them on. */
 export default function InboxPage() {
@@ -85,7 +109,7 @@ export default function InboxPage() {
 	const [isMarkingAll, setIsMarkingAll] = useState(false);
 	const [isLoadingNew, setIsLoadingNew] = useState(false);
 	const [deleting, setDeleting] = useState<InboxMessage | null>(null);
-	const [dialog, setDialog] = useState<"one" | "many" | null>(null);
+	const [dialog, setDialog] = useState<"one" | "many" | "all" | null>(null);
 	/** Names the question about a selection by the messages it asked about. */
 	const [bulkSubject, setBulkSubject] = useState("");
 	/** The messages that question began with, less those deleted from here since. */
@@ -96,11 +120,28 @@ export default function InboxPage() {
 	const askAgain = (subject: string) =>
 		setAnswered((old) => new Set([...old].filter((other) => other !== subject)));
 	/** How many messages the question names. Never 0: it keeps its words while it closes. */
-	const [asked, setAsked] = useState(1);
-	if (dialog === "many" && checkedIds.length > 0 && asked !== checkedIds.length) {
-		setAsked(checkedIds.length);
+	const [asked, setAsked] = useState({ count: 1, from: "" });
+	const askAbout = (ids: readonly string[]) => {
+		const only = ids.length === 1 ? rows.find((row) => row.id === ids[0]) : undefined;
+		setAsked({ count: ids.length, from: only ? senderInSentence(only) : "" });
+	};
+	if (dialog === "many" && checkedIds.length > 0 && asked.count !== checkedIds.length) {
+		askAbout(checkedIds);
 	}
-	const question = dialog === "one" ? deleting?.id : dialog === "many" ? bulkSubject : undefined;
+	/** What the question of Mark all as read is about, which stays while the question closes. */
+	const [askedAll, setAskedAll] = useState<{ count: number; formId: string | null }>({
+		count: 1,
+		formId: null,
+	});
+	/** Why the last try to mark all failed, else empty. */
+	const markAllFailure = useRef("");
+	let question: string | undefined;
+	if (dialog === "one") question = deleting?.id;
+	else if (dialog === "many") question = bulkSubject;
+	else if (dialog === "all") question = "all";
+	/** Read out, for what only shows on the screen. A new id, so the same words are said again. */
+	const [said, setSaid] = useState({ id: 0, text: "" });
+	const say = (text: string) => setSaid((old) => ({ id: old.id + 1, text }));
 	// Read when a slow delete answers. By then its question may be closed, another one
 	// may be open, or another message.
 	const now = useRef({ question, openId });
@@ -125,6 +166,9 @@ export default function InboxPage() {
 
 	/** Where focus goes as soon as it is there: a dialog or a request can still be on its way. */
 	const wanted = useRef<{ find: () => HTMLElement | null | undefined; until: number } | null>(null);
+	const isMovingFocus = useRef(false);
+	/** A closing dialog is about to give focus back: that is not the person who moves it. */
+	const isDialogReturning = useRef(false);
 	const focusNext = (find: () => HTMLElement | null | undefined) => {
 		wanted.current = { find, until: Date.now() + FOCUS_WAITS_MS };
 	};
@@ -138,13 +182,16 @@ export default function InboxPage() {
 		const element = next.find();
 		if (!element) return;
 		if (element.tabIndex < 0) element.tabIndex = -1;
+		isMovingFocus.current = true;
 		element.focus();
+		isMovingFocus.current = false;
 		if (document.activeElement === element) wanted.current = null;
 	});
 
 	/** A closing dialog gives focus back. When it has already gone where it should, it stays there. */
 	const afterDialog = () => {
 		const { activeElement } = document;
+		isDialogReturning.current = wanted.current !== null;
 		return (
 			wanted.current?.find() ??
 			(root.current?.contains(activeElement) ? (activeElement as HTMLElement) : null)
@@ -164,6 +211,12 @@ export default function InboxPage() {
 		find('[data-pane] [data-slot="empty-title"]') ??
 		find('[data-pane] [role="alert"] button');
 	const emptyHeading = () => find('[data-slot="empty-title"]');
+	const pressedFilter = () => find('[data-filter][aria-pressed="true"]') ?? emptyHeading();
+	const focusOn = (element: HTMLElement | null | undefined) => {
+		if (!element) return;
+		if (element.tabIndex < 0) element.tabIndex = -1;
+		element.focus();
+	};
 	const pageHeading = () => header.current?.querySelector<HTMLElement>("h1");
 	/** That row, else the first one that stays, else the heading that says there is none. */
 	const rowOrEmpty = (id: string | null, gone: ReadonlySet<string> = new Set()) =>
@@ -180,7 +233,13 @@ export default function InboxPage() {
 		const before = shownId.current;
 		if (before === openId) return;
 		shownId.current = openId;
+		// Back, or another address: the question about the message that was open goes with it.
+		// One whose delete runs stays, so that a failure has a place.
+		const isLeftOpen =
+			dialog === "one" && before !== null && deleting?.id === before && !answered.has(before);
+		if (isLeftOpen) setDialog(null);
 		if (!isOnePane()) {
+			if (isLeftOpen) focusNext(openId === null ? () => rowOrEmpty(before) : messageHeading);
 			const pane = openId === null ? null : find('[data-pane] [data-slot="card"]');
 			pane?.scrollTo?.(0, 0);
 			// In a low window the page scrolls instead of the pane.
@@ -203,6 +262,14 @@ export default function InboxPage() {
 	useEffect(() => {
 		const onFocusIn = (event: FocusEvent) => {
 			lastFocus.current = event.target as Element;
+			// Inside a dialog focus moves by itself while it answers and closes.
+			if (lastFocus.current.closest('[role="alertdialog"]')) return;
+			// The person went somewhere else: what still waits must not take them away from it.
+			if (!isMovingFocus.current && !isDialogReturning.current) wanted.current = null;
+			isDialogReturning.current = false;
+		};
+		const onAct = () => {
+			isDialogReturning.current = false;
 		};
 		const onFocusOut = (event: FocusEvent) => {
 			const element = event.target as Element;
@@ -210,9 +277,13 @@ export default function InboxPage() {
 		};
 		document.addEventListener("focusin", onFocusIn);
 		document.addEventListener("focusout", onFocusOut);
+		document.addEventListener("keydown", onAct, true);
+		document.addEventListener("pointerdown", onAct, true);
 		return () => {
 			document.removeEventListener("focusin", onFocusIn);
 			document.removeEventListener("focusout", onFocusOut);
+			document.removeEventListener("keydown", onAct, true);
+			document.removeEventListener("pointerdown", onAct, true);
 		};
 	}, []);
 	const isWide = useMediaQuery(TWO_PANES_QUERY, true);
@@ -227,7 +298,15 @@ export default function InboxPage() {
 
 	const openMessage = (id: string) => {
 		if (openId === null) listScroll.current = window.scrollY;
+		const pressed = rows.find((row) => row.id === id);
+		// Opened by a delete, it is still unread: this press is the first time it is asked for.
+		if (id === openId && opensUnread.current === id && pressed && !pressed.isRead) {
+			void mark([pressed], true);
+		}
+		opensUnread.current = null;
 		address.open(id);
+		// With two panes focus stays on the row, so nothing else says that it opened.
+		if (pressed && !isOnePane()) say(`Message from ${senderInSentence(pressed)} opened.`);
 	};
 
 	const mark = async (messages: readonly InboxMessage[], isRead: boolean) => {
@@ -238,6 +317,8 @@ export default function InboxPage() {
 	// Opening marks as read once, from the list, a link or Back. "Mark as unread"
 	// then holds until the message is opened again.
 	const readOnce = useRef<string | null>(null);
+	/** The message that a delete opened, until someone presses its row or marks it. */
+	const opensUnread = useRef<string | null>(null);
 	useLayoutEffect(() => {
 		if (openId === null) readOnce.current = null;
 		if (openId === null || !message || readOnce.current === openId) return;
@@ -257,23 +338,45 @@ export default function InboxPage() {
 	};
 
 	// ─── Actions ────────────────────────────────────────────────────────
+	const allMarked = formId
+		? "All messages from this form marked as read"
+		: "All messages marked as read";
+	const markAllFailureText = (error: unknown) =>
+		failureText(error, "Couldn't mark all messages as read. Try again.");
 	const markAllRead = async () => {
+		if (dialog !== "all" || askedAll.formId !== formId) return;
+		markAllFailure.current = "";
 		setIsMarkingAll(true);
 		try {
 			await inbox.markAllRead();
-			notify.success(
-				formId ? "All messages from this form marked as read" : "All messages marked as read",
-			);
+			notify.success(allMarked);
+			if (now.current.question === "all") focusNext(pressedFilter);
 		} catch (error) {
-			notify.error(failureText(error, "Couldn't mark all messages as read. Try again."));
+			markAllFailure.current = markAllFailureText(error);
+			throw error;
 		} finally {
 			setIsMarkingAll(false);
 		}
 	};
+	// Back or Forward chose another form, which the question did not ask about. Or nothing
+	// is left to mark: it was read somewhere else, or only the answer was lost.
+	useEffect(() => {
+		if (dialog !== "all" || isMarkingAll) return;
+		const isOtherForm = askedAll.formId !== formId;
+		if (!isOtherForm && inbox.unreadHere !== 0) return;
+		if (markAllFailure.current) {
+			if (isOtherForm) notify.error(markAllFailure.current);
+			else notify.success(allMarked);
+		}
+		markAllFailure.current = "";
+		focusNext(pressedFilter);
+		setDialog(null);
+	});
 
 	const markSelected = async (isRead: boolean) => {
 		const messages = rows.filter((row) => selection.isChecked(row.id));
 		const session = selection.session();
+		if (messages.some((row) => row.id === opensUnread.current)) opensUnread.current = null;
 		setMarking(isRead);
 		const { done, error } = await inbox.mark(messages, isRead);
 		if (error) {
@@ -292,6 +395,13 @@ export default function InboxPage() {
 		setMarking(null);
 	};
 
+	/** The message, or its "Try again", left while focus was in it, and nothing else asked for focus. */
+	const afterPane = () => {
+		if (wanted.current) return;
+		const id = openId;
+		focusNext(() => messageHeading() ?? rowControl(id));
+	};
+
 	/** The open message was deleted somewhere else, and the pane says so. */
 	const isOpenGone = openId !== null && message === null;
 	useEffect(() => {
@@ -301,7 +411,8 @@ export default function InboxPage() {
 	});
 
 	const deleteOpen = async () => {
-		if (!deleting || (isOpenGone && deleting.id === openId)) return;
+		// A question that is closing sends nothing.
+		if (dialog !== "one" || !deleting || (isOpenGone && deleting.id === openId)) return;
 		const gone = new Set([deleting.id]);
 		const isListed = rowIds.includes(deleting.id);
 		const nextId = neighborOf(rowIds, deleting.id, gone);
@@ -318,6 +429,9 @@ export default function InboxPage() {
 		focusNext(goTo);
 		if (now.current.openId !== deleting.id) return;
 		if (isListed && nextId && !isOnePane() && !isSelecting) {
+			// Nobody asked to read it: it stays unread.
+			readOnce.current = nextId;
+			opensUnread.current = nextId;
 			address.open(nextId);
 		} else {
 			if (isOnePane()) returnTo.current = goTo;
@@ -369,7 +483,7 @@ export default function InboxPage() {
 		focusNext(() => rowOrEmpty(nextId, gone));
 	};
 
-	const left = answered.has(bulkSubject) ? 0 : bulkIds.length - asked;
+	const left = answered.has(bulkSubject) ? 0 : bulkIds.length - asked.count;
 	let leftText = "";
 	if (left === 1) leftText = "1 message you selected isn't in the list anymore.";
 	else if (left > 1) leftText = `${left} messages you selected aren't in the list anymore.`;
@@ -386,7 +500,9 @@ export default function InboxPage() {
 	// ─── What shows ─────────────────────────────────────────────────────
 	const hasRows = rows.length > 0;
 	// A retry puts the query back to "pending", but the error stays while it runs.
-	const listFailed = !list.data ? list.errorUpdateCount > 0 : inbox.isDrained && list.isError;
+	const listFailed = !list.data
+		? list.errorUpdateCount > 0
+		: inbox.isDrained && list.isRefetchError;
 	// A refresh that failed keeps what was known: the data counts, not the last request.
 	const isEmpty = list.data !== undefined && !hasRows && !inbox.isDrained;
 	// Why it is empty depends on these two. Wait for them instead of guessing.
@@ -400,6 +516,11 @@ export default function InboxPage() {
 	const many = checkedIds.length;
 	// New messages are unread. A tab that gets focus again loads the list by itself.
 	const showsNew = isLoadingNew || (inbox.hasNew && filter !== "read" && !list.isRefetching);
+	const isEmailOnly =
+		accept.isAccepting &&
+		form !== "none" &&
+		form !== "hidden" &&
+		settings?.contact_delivery === "email";
 	const onShowNewGone = () => focusNext(() => rowControls()[0]);
 
 	return (
@@ -409,8 +530,19 @@ export default function InboxPage() {
 					actions={
 						<AcceptMessages
 							isAccepting={accept.isAccepting}
-							hint={accept.hint}
-							formLink={hasRows && accept.isAccepting ? FORM_LINKS[form ?? "live"] : undefined}
+							// Without messages the empty state says this.
+							hint={
+								hasRows && isEmailOnly
+									? `${accept.hint} New messages go to your email.`
+									: accept.hint
+							}
+							link={
+								hasRows && accept.isAccepting
+									? isEmailOnly
+										? EMAIL_LINK
+										: FORM_LINKS[form ?? "live"]
+									: undefined
+							}
 							onChange={(isOn) => void accept.change(isOn)}
 							isLoaded={settings !== undefined}
 							hasFailed={settingsQuery.isError && !settings}
@@ -434,15 +566,25 @@ export default function InboxPage() {
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: Escape is a shortcut for the Done button */}
 			<div
 				ref={root}
-				className="space-y-3 [--inbox-pane:max(24rem,calc(100dvh-17.5rem))]"
+				className="@container space-y-3 [--inbox-pane:max(24rem,calc(100dvh-17.5rem))]"
 				onKeyDown={(event) => {
 					// Not from a dialog: its events come through here as well.
 					if (event.key !== "Escape" || !isSelecting || event.defaultPrevented) return;
 					if (event.currentTarget.contains(event.target as Node)) stopSelecting();
 				}}
 			>
+				<p role="status" className="sr-only">
+					<span key={said.id}>{said.text}</span>
+				</p>
 				{hasToolbar && (
-					<div data-list-side="" className={cn(isOpen && "max-lg:hidden")}>
+					<div
+						data-list-side=""
+						className={cn(
+							isOpen && "max-lg:hidden",
+							isSelecting &&
+								"max-lg:z-20 max-lg:-mx-4 max-lg:-mt-2 max-lg:mb-1 max-lg:bg-background max-lg:px-4 max-lg:py-2 sm:max-lg:-mx-6 sm:max-lg:px-6 @min-[17rem]:max-lg:sticky max-lg:top-(--shell-header-height,65px) max-lg:short:top-0",
+						)}
+					>
 						<InboxToolbar
 							filter={filter}
 							onFilter={(next) => changeFilters({ filter: next === "all" ? null : next })}
@@ -451,13 +593,15 @@ export default function InboxPage() {
 							formId={formId}
 							onForm={(next) => changeFilters({ form: next })}
 							hasRows={hasRows}
-							canMarkAll={inbox.unreadHere > 0 || isMarkingAll}
+							canMarkAll={(inbox.unreadHere ?? 0) > 0 || isMarkingAll}
 							isMarkingAll={isMarkingAll}
-							onMarkAll={() => void markAllRead()}
-							onMarkAllGone={() =>
-								// The filter that is pressed now: it can change while the request runs.
-								focusNext(() => find('[data-filter][aria-pressed="true"]') ?? emptyHeading())
-							}
+							onMarkAll={() => {
+								markAllFailure.current = "";
+								setAskedAll({ count: inbox.unreadHere ?? 1, formId });
+								setDialog("all");
+							}}
+							// The filter that is pressed now: it can change while the request runs.
+							onMarkAllGone={() => focusNext(pressedFilter)}
 							isSelecting={isSelecting}
 							onStart={() => {
 								selection.start();
@@ -476,7 +620,7 @@ export default function InboxPage() {
 							onDelete={() => {
 								setBulkSubject(`selected:${checkedIds.join()}`);
 								setBulkIds(checkedIds);
-								setAsked(checkedIds.length);
+								askAbout(checkedIds);
 								setDialog("many");
 							}}
 						/>
@@ -495,7 +639,7 @@ export default function InboxPage() {
 						className={cn("min-w-0", isOpen && "max-lg:hidden")}
 					>
 						<p role="status" className="sr-only">
-							{showsNew ? "New messages arrived." : ""}
+							{inbox.hasNew && filter !== "read" ? "New messages arrived." : ""}
 						</p>
 						{showsNew && isEmptyKnown && (
 							<ShowNewButton
@@ -540,6 +684,8 @@ export default function InboxPage() {
 								rows={rows}
 								openId={openId}
 								onOpen={openMessage}
+								onGoToMessage={() => focusOn(messageHeading())}
+								onGoToActions={() => focusOn(find("[data-select-actions] button"))}
 								isSelecting={isSelecting}
 								isChecked={selection.isChecked}
 								onCheck={selection.toggle}
@@ -573,8 +719,16 @@ export default function InboxPage() {
 						<section
 							aria-label="Message"
 							data-pane=""
-							className={cn("flex min-w-0 flex-col gap-3", !isOpen && "max-lg:hidden")}
+							className={cn("relative flex min-w-0 flex-col gap-3", !isOpen && "max-lg:hidden")}
 						>
+							{isOpen && (
+								<GoTo
+									onPress={() => focusOn(rowOrEmpty(openId))}
+									className="focus:start-2 focus:top-2"
+								>
+									Go to the list
+								</GoTo>
+							)}
 							{isOpen && (
 								<div data-back="" className="contents">
 									<BackToInbox onBack={address.close} />
@@ -593,7 +747,7 @@ export default function InboxPage() {
 									}}
 								/>
 							) : (
-								<Card className="gap-0 overscroll-contain py-0 sm:gap-0 sm:py-0 lg:max-h-(--inbox-pane) lg:overflow-y-auto lg:short:max-h-none">
+								<Card className="gap-0 overscroll-contain py-0 max-lg:overflow-clip sm:gap-0 sm:py-0 lg:max-h-(--inbox-pane) lg:overflow-y-auto lg:short:max-h-none">
 									{!isOpen ? (
 										<EmptyState
 											kind="pane"
@@ -604,22 +758,33 @@ export default function InboxPage() {
 											}
 										/>
 									) : message ? (
-										<ConnectionDetail
-											key={message.id}
-											connection={message}
-											onMarkRead={() => void mark([message], true)}
-											onMarkUnread={() => void mark([message], false)}
-											onDelete={() => {
-												setDeleting(message);
-												setDialog("one");
-											}}
-										/>
+										<PaneContent key={message.id} onFocusedLeave={afterPane}>
+											<ConnectionDetail
+												connection={message}
+												onMarkRead={() => {
+													say("Marked as read.");
+													opensUnread.current = null;
+													void mark([message], true);
+												}}
+												onMarkUnread={() => {
+													say("Marked as unread.");
+													opensUnread.current = null;
+													void mark([message], false);
+												}}
+												onDelete={() => {
+													setDeleting(message);
+													setDialog("one");
+												}}
+											/>
+										</PaneContent>
 									) : inbox.linked.errorUpdateCount > 0 ? (
-										<LoadError
-											title="Couldn't load this message"
-											onRetry={() => void inbox.linked.refetch()}
-											isRetrying={inbox.linked.isFetching}
-										/>
+										<PaneContent key="error" onFocusedLeave={afterPane}>
+											<LoadError
+												title="Couldn't load this message"
+												onRetry={() => void inbox.linked.refetch()}
+												isRetrying={inbox.linked.isFetching}
+											/>
+										</PaneContent>
 									) : (
 										<LoadingRegion label="Loading the message…">
 											<div className="flex gap-3 p-4 sm:p-6">
@@ -658,16 +823,33 @@ export default function InboxPage() {
 			<ConfirmDialog
 				open={dialog === "many"}
 				onOpenChange={(open) => !open && setDialog(null)}
-				title={asked === 1 ? "Delete 1 message?" : `Delete ${asked} messages?`}
+				title={asked.count === 1 ? "Delete this message?" : `Delete ${asked.count} messages?`}
 				subject={bulkSubject}
-				description={`${asked === 1 ? "You can't get it back." : "You can't get them back."} ${leftText}`.trim()}
+				description={`${asked.count === 1 ? `It's from ${asked.from}. You can't get it back.` : "You can't get them back."} ${leftText}`.trim()}
 				progress={leftText}
-				confirmLabel={asked === 1 ? "Delete message" : "Delete messages"}
+				confirmLabel={asked.count === 1 ? "Delete message" : "Delete messages"}
 				pendingLabel="Deleting…"
 				variant="destructive"
 				onConfirm={deleteSelected}
 				errorMessage={(error) => (error as Error).message}
 				finalFocus={afterDialog}
+			/>
+			<ConfirmDialog
+				open={dialog === "all"}
+				onOpenChange={(open) => !open && setDialog(null)}
+				title={
+					askedAll.count === 1
+						? "Mark 1 message as read?"
+						: `Mark ${askedAll.count} messages as read?`
+				}
+				subject="all"
+				description={`${askedAll.formId ? "This marks every unread message from this form" : "This marks every unread message"}, also those not in the list yet. You can't undo it.`}
+				confirmLabel="Mark as read"
+				pendingLabel="Marking…"
+				onConfirm={markAllRead}
+				errorMessage={markAllFailureText}
+				// After a failure the count can be unknown, and the button that asked is gone or a new one.
+				finalFocus={() => afterDialog() ?? find("[data-mark-all]") ?? pressedFilter()}
 			/>
 		</PageShell>
 	);

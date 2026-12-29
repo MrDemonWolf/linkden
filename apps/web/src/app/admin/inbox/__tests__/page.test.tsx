@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	button,
+	closeSlow,
 	confirmDelete,
 	contactForm,
 	errorToasts,
@@ -10,6 +11,7 @@ import {
 	type ListInput,
 	type Message,
 	many,
+	markAllRead,
 	matching,
 	message,
 	pollUnread,
@@ -22,6 +24,7 @@ import {
 	server,
 	setPanes,
 	settle,
+	showInbox,
 	startSelecting,
 	toast,
 } from "./inbox-harness";
@@ -55,7 +58,8 @@ describe("a read state under a filter", () => {
 		await waitFor(() => expect(server.setRead).toHaveBeenCalledOnce());
 		await waitFor(() => expect(queryRow("Ada")).toHaveAccessibleName("Ada"));
 		expect(rowNames()).toEqual(["Ada", "Sam"]);
-		expect(server.list).toHaveBeenCalledOnce();
+		// The other one, of one message, comes with a load under Unread.
+		expect(server.list.mock.calls.filter(([input]) => input.limit === 51)).toHaveLength(1);
 
 		fireEvent.click(button(/^Read$/));
 		await waitFor(() => expect(rowNames()).toEqual(["Ada"]));
@@ -149,9 +153,9 @@ describe("a linked message", () => {
 	it("shows a failed read in the message pane", async () => {
 		server.get.mockRejectedValueOnce(new Error("no"));
 		renderInbox("?message=other");
-		server.messages.push(message("other", "Otto"));
 		expect(await screen.findByText("Couldn't load this message")).toBeTruthy();
 		// The list had loaded before Otto was added.
+		server.messages.push(message("other", "Otto"));
 		fireEvent.click(button("Try again"));
 		expect(await heading("Otto")).toBeTruthy();
 	});
@@ -333,7 +337,7 @@ describe("Accept messages", () => {
 		);
 		fireEvent.click(accept());
 		expect(accept()).toHaveAccessibleDescription(
-			"Visitors can't write to you. Messages you already have stay here. Takes effect right away.",
+			"Your page doesn't show the contact form while this is off. Messages you already have stay here. Takes effect right away.",
 		);
 	});
 
@@ -356,6 +360,35 @@ describe("Accept messages", () => {
 		renderInbox();
 		await heading("Your contact form is hidden");
 		expect(screen.getAllByRole("link", { name: "Go to your blocks" })).toHaveLength(1);
+	});
+
+	it("says that new messages go to email while the list has older ones", async () => {
+		server.settings.contact_delivery = "email";
+		renderInbox();
+		await row("Sam");
+		await waitFor(() =>
+			expect(accept()).toHaveAccessibleDescription(
+				"Visitors can write to you. Takes effect right away. New messages go to your email. Email settings",
+			),
+		);
+		expect(screen.getByRole("link", { name: "Email settings" })).toHaveAttribute(
+			"href",
+			"/admin/settings/email",
+		);
+		cleanup();
+		// The missing step comes first.
+		server.blocks = [contactForm({ isEnabled: false })];
+		renderInbox();
+		await row("Sam");
+		await waitFor(() => expect(accept()).toHaveAccessibleDescription(/Go to your blocks$/));
+		expect(accept()).not.toHaveAccessibleDescription(/email/);
+		cleanup();
+		// The empty state says it itself.
+		server.blocks = [contactForm()];
+		server.messages = [];
+		renderInbox();
+		await heading("Messages go to your email");
+		expect(accept()).not.toHaveAccessibleDescription(/email/);
 	});
 
 	it("asks for the hidden form to be shown, not for a second one", async () => {
@@ -474,11 +507,20 @@ describe("Accept messages", () => {
 		await waitFor(() => expect(errorToasts()).toEqual(["Couldn't check whether messages are on."]));
 		const action: unknown = vi.mocked(toast.error).mock.lastCall?.[1]?.action;
 		const retry = action as { onClick: () => void };
+		let saidAt = 0;
+		vi.mocked(toast.success).mockImplementationOnce(() => {
+			saidAt = performance.now();
+			return "said";
+		});
+		const pressedAt = performance.now();
 		await act(async () => retry.onClick());
 		// The answer is there, but the pressed toast is still leaving and would take this one along.
 		expect(toast.success).not.toHaveBeenCalled();
 		await waitFor(() => expect(accept()).not.toBeChecked());
 		expect(toast.success).toHaveBeenCalledWith("Visitors can't write to you", expect.anything());
+		// Sonner takes 200ms and two animation frames (33ms each on a slow screen) to remove a
+		// pressed toast, and everything with its id.
+		expect(saidAt - pressedAt).toBeGreaterThan(300);
 		expect(server.update).toHaveBeenCalledTimes(1);
 	});
 
@@ -620,7 +662,11 @@ describe("filters", () => {
 		renderInbox("?form=form-1");
 		await row("Ada");
 		expect(screen.getByRole("combobox", { name: "Filter by form" })).toHaveTextContent("Contact");
-		fireEvent.click(button("Mark all as read"));
+		const dialog = await markAllRead();
+		expect(dialog).toHaveAccessibleName("Mark 1 message as read?");
+		expect(dialog).toHaveAccessibleDescription(
+			"This marks every unread message from this form, also those not in the list yet. You can't undo it.",
+		);
 		await waitFor(() => expect(server.markAllRead).toHaveBeenCalledWith({ blockId: "form-1" }));
 		await waitFor(() => expect(button("Ada")).toBeTruthy());
 		expect(server.messages.map((m) => m.isRead)).toEqual([true, false]);
@@ -659,21 +705,136 @@ describe("filters", () => {
 	it("loads the list again after Mark all as read, and keeps focus on the filter", async () => {
 		renderInbox("?filter=unread");
 		await row("Ada");
-		const all = button("Mark all as read");
-		all.focus();
-		fireEvent.click(all);
+		button("Mark all as read").focus();
+		await markAllRead();
 		expect(await heading("No unread messages")).toBeTruthy();
 		await waitFor(() => expect(button("Unread")).toHaveFocus());
 	});
 
-	it("says when marking all fails", async () => {
+	it("asks before it marks all", async () => {
+		server.messages = many(3, { isRead: false });
+		renderInbox();
+		await row("Sender 1");
+		const all = button("Mark all as read");
+		all.focus();
+		fireEvent.click(all);
+		const dialog = await screen.findByRole("alertdialog", { name: "Mark 3 messages as read?" });
+		expect(dialog).toHaveAccessibleDescription(
+			"This marks every unread message, also those not in the list yet. You can't undo it.",
+		);
+		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(() => expect(all).toHaveFocus());
+		expect(server.markAllRead).not.toHaveBeenCalled();
+	});
+
+	it("says in the question when marking all fails", async () => {
 		server.markAllRead.mockRejectedValue(new Error("no"));
 		renderInbox();
 		await row("Ada");
-		fireEvent.click(button("Mark all as read"));
-		await waitFor(() =>
-			expect(errorToasts()).toEqual(["Couldn't mark all messages as read. Try again."]),
+		const dialog = await markAllRead();
+		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+			"Couldn't mark all messages as read. Try again.",
 		);
+		await settle();
+		expect(screen.getByRole("alertdialog")).toBe(dialog);
+		expect(errorToasts()).toEqual([]);
+	});
+
+	it("puts focus on the filter on Cancel when a failure took Mark all as read away", async () => {
+		server.markAllRead.mockRejectedValueOnce(new Error("no"));
+		renderInbox("?form=form-1");
+		await row("Ada");
+		const all = button("Mark all as read");
+		all.focus();
+		fireEvent.click(all);
+		const dialog = await screen.findByRole("alertdialog", { name: "Mark 1 message as read?" });
+		// Focus is in the question by the time a person answers it.
+		await waitFor(() =>
+			expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
+		);
+		fireEvent.click(within(dialog).getByRole("button", { name: "Mark as read" }));
+		await waitFor(() => expect(dialog).toHaveTextContent("Couldn't mark all messages as read."));
+		await settle();
+		expect(quickButton("Mark all as read")).toBeUndefined();
+		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(() => expect(button("All")).toHaveFocus());
+	});
+
+	/** The list of all forms, then that of one form with its question open. */
+	const askInForm = async () => {
+		server.messages = [
+			...many(3, { isRead: false, blockId: "form-1" }),
+			message("sam", "Sam", { isRead: false }),
+		];
+		renderInbox();
+		await row("Sam");
+		act(() => window.history.pushState(null, "", "/admin/inbox?form=form-1"));
+		await waitFor(() => expect(queryRow("Sam")).toBeNull());
+		await row("Sender 1");
+		fireEvent.click(button("Mark all as read"));
+		return screen.findByRole("alertdialog", { name: "Mark 3 messages as read?" });
+	};
+	const goBack = async () => {
+		act(() => window.history.back());
+		await waitFor(() => expect(window.location.search).toBe(""));
+		await row("Sam");
+	};
+
+	it("closes the question when Back chooses another form", async () => {
+		await askInForm();
+		await goBack();
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(() => expect(button("All")).toHaveFocus());
+		expect(server.markAllRead).not.toHaveBeenCalled();
+		expect(errorToasts()).toEqual([]);
+	});
+
+	it("keeps the words while it marks a form that Back left, and says when that fails", async () => {
+		let fail = () => {};
+		server.markAllRead.mockImplementation(
+			() => new Promise((_, reject) => (fail = () => reject(new Error("no")))),
+		);
+		const dialog = await askInForm();
+		fireEvent.click(within(dialog).getByRole("button", { name: "Mark as read" }));
+		await waitFor(() => expect(server.markAllRead).toHaveBeenCalledWith({ blockId: "form-1" }));
+		await goBack();
+		expect(dialog).toHaveAccessibleDescription(/from this form/);
+		await act(async () => fail());
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(errorToasts()).toEqual(["Couldn't mark all messages as read. Try again."]);
+		expect(server.markAllRead).toHaveBeenCalledOnce();
+	});
+
+	it("closes the question when only the answer was lost", async () => {
+		const save = server.markAllRead.getMockImplementation() as () => void;
+		server.markAllRead.mockImplementation(() => {
+			save();
+			throw new TypeError("Failed to fetch");
+		});
+		renderInbox();
+		await row("Ada");
+		button("Mark all as read").focus();
+		await markAllRead();
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+			"All messages marked as read",
+			expect.anything(),
+		);
+		await waitFor(() => expect(button("All")).toHaveFocus());
+		expect(errorToasts()).toEqual([]);
+	});
+
+	it("takes the number away when all are marked, before the count answers", async () => {
+		server.messages = many(3, { isRead: false });
+		renderInbox();
+		await row("Sender 1");
+		await waitFor(() => expect(button(/^Unread, ?3$/)).toBeTruthy());
+		server.unreadCount.mockReturnValue(new Promise(() => {}));
+		await markAllRead();
+		await waitFor(() => expect(button("Unread")).toBeTruthy());
+		expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull();
 	});
 });
 
@@ -792,7 +953,7 @@ describe("notices", () => {
 			"live",
 			[contactForm()],
 			"Visitors can write to you again on January 1 at 6:00 PM.",
-			"Messages are on, but your page reached its daily limit. Takes effect right away.",
+			"Messages are on, but your page reached its daily limit.",
 		],
 		[
 			"hidden",
@@ -821,21 +982,38 @@ describe("notices", () => {
 		},
 	);
 
-	it("does not say that visitors can write when messages are turned on at the limit", async () => {
-		server.settings.contact_form_enabled = "false";
-		server.quota.mockReturnValue({ limit: 7, reached: true, resetsAt: "2026-01-02T00:00:00.000Z" });
-		renderInbox();
-		await row("Sam");
-		const accept = screen.getByRole("switch", { name: "Accept messages" });
-		await waitFor(() => expect(accept).not.toHaveAttribute("aria-disabled", "true"));
-		fireEvent.click(accept);
-		await waitFor(() =>
-			expect(toast.success).toHaveBeenCalledExactlyOnceWith(
-				"Messages are on, but your page reached its daily limit",
-				expect.anything(),
-			),
-		);
-	});
+	it.each([
+		["on a direct page", ""],
+		["on a static page", ". Publish to update your page."],
+		["when the blocks are not known", ""],
+	])(
+		"does not say that visitors can write when messages are turned on at the limit, %s",
+		async (where, publish) => {
+			if (where === "on a static page") {
+				server.publication.mockReturnValue({ mode: "static", available: true });
+			}
+			if (where === "when the blocks are not known") {
+				server.listBlocks.mockRejectedValue(new Error("no"));
+			}
+			server.settings.contact_form_enabled = "false";
+			server.quota.mockReturnValue({
+				limit: 7,
+				reached: true,
+				resetsAt: "2026-01-02T00:00:00.000Z",
+			});
+			renderInbox();
+			await row("Sam");
+			const accept = screen.getByRole("switch", { name: "Accept messages" });
+			await waitFor(() => expect(accept).not.toHaveAttribute("aria-disabled", "true"));
+			fireEvent.click(accept);
+			await waitFor(() =>
+				expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+					`Messages are on, but your page reached its daily limit${publish}`,
+					expect.anything(),
+				),
+			);
+		},
+	);
 
 	it("says when the daily limit is reached, in the owner's time zone, above an empty state too", async () => {
 		server.messages = [];
@@ -946,6 +1124,160 @@ describe("notices", () => {
 	});
 });
 
+describe("where focus goes", () => {
+	const showTabAgain = async () => {
+		focusManager.setFocused(false);
+		act(() => focusManager.setFocused(true));
+		await settle();
+	};
+	it.each([1, 2] as const)(
+		"goes to what stands there when the open message is gone (%i)",
+		async (panes) => {
+			setPanes(panes);
+			renderInbox("?message=ada");
+			await heading("Ada Lovelace");
+			screen.getByRole("link", { name: "Reply" }).focus();
+			server.messages = server.messages.filter((m) => m.id !== "ada");
+			await showTabAgain();
+			expect(document.activeElement).toBe(await heading("This message isn't here anymore"));
+		},
+	);
+
+	it("stays where it is when that is not in the message", async () => {
+		renderInbox("?message=ada");
+		await heading("Ada Lovelace");
+		const unread = button("Unread");
+		unread.focus();
+		server.messages = server.messages.filter((m) => m.id !== "ada");
+		await showTabAgain();
+		await heading("This message isn't here anymore");
+		expect(document.activeElement).toBe(unread);
+	});
+
+	it("goes to the message when Try again loads it", async () => {
+		server.get.mockRejectedValueOnce(new Error("no"));
+		server.messages = many(60);
+		renderInbox("?message=m60");
+		const again = await screen.findByRole("button", { name: "Try again" });
+		again.focus();
+		fireEvent.click(again);
+		await waitFor(async () => expect(document.activeElement).toBe(await heading("Sender 60")));
+	});
+
+	it("does not take a person back who went on while the list loads", async () => {
+		renderInbox("?filter=unread");
+		await screen.findByText("No unread messages");
+		let answer = () => {};
+		const list = server.list.getMockImplementation() as (input: unknown) => unknown;
+		server.list.mockImplementation(
+			(input) =>
+				new Promise((done) => {
+					answer = () => done(list(input));
+				}),
+		);
+		fireEvent.click(button("Show all messages"));
+		await settle();
+		const accept = screen.getByRole("switch");
+		act(() => accept.focus());
+		answer();
+		await row("Ada Lovelace");
+		await settle();
+		expect(document.activeElement).toBe(accept);
+	});
+
+	it("leads from the checkbox that was pressed last to the actions", async () => {
+		renderInbox();
+		await startSelecting("Sam");
+		const lead = button("Go to the actions");
+		expect(lead.closest("li")).toHaveTextContent("Sam");
+		fireEvent.click(lead);
+		expect(button("Mark as read")).toHaveFocus();
+		fireEvent.click(screen.getByRole("checkbox", { name: "Select message from Ada Lovelace" }));
+		expect(button("Go to the actions").closest("li")).toHaveTextContent("Ada");
+	});
+});
+
+it("loads the rest by itself when every loaded message is deleted after an older page failed", async () => {
+	server.messages = many(55);
+	renderInbox();
+	await row("Sender 1");
+	const list = server.list.getMockImplementation() as (input: { before?: unknown }) => unknown;
+	server.list.mockImplementation((input) => {
+		if (input.before) throw new Error("no");
+		return list(input);
+	});
+	fireEvent.click(quickButton("Load older messages"));
+	await screen.findByText("Couldn't load older messages");
+	await startSelecting();
+	fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown" }));
+	fireEvent.click(quickButton("Delete"));
+	await confirmDelete("Delete 50 messages?", "Delete messages");
+	await screen.findByText("Sender 51");
+	expect(screen.queryByText("Couldn't load your messages")).toBeNull();
+});
+
+it.each(["message", "selection"] as const)(
+	"keeps a message unread that a delete opened and that was marked as unread by hand (%s)",
+	async (from) => {
+		server.messages = many(3, { isRead: false });
+		renderInbox();
+		fireEvent.click(await row("Sender 1"));
+		await heading("Sender 1");
+		fireEvent.click(button("Delete"));
+		await confirmDelete("Delete this message?");
+		await heading("Sender 2");
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		if (from === "selection") {
+			await startSelecting();
+			const actions = document.querySelector<HTMLElement>("[data-select-actions]") as HTMLElement;
+			for (const name of ["Mark as read", "Mark as unread"]) {
+				fireEvent.click(screen.getByRole("checkbox", { name: "Select message from Sender 2" }));
+				fireEvent.click(within(actions).getByRole("button", { name }));
+				await settle();
+			}
+			fireEvent.click(button("Done"));
+		} else {
+			fireEvent.click(button("Mark as read"));
+			fireEvent.click(await screen.findByRole("button", { name: "Mark as unread" }));
+		}
+		await settle();
+		const calls = server.setRead.mock.calls.length;
+		expect(server.setRead.mock.lastCall?.[0]).toEqual({ ids: ["m2"], isRead: false });
+		fireEvent.click(await screen.findByRole("button", { name: "Sender 2 unread" }));
+		await settle();
+		expect(server.setRead).toHaveBeenCalledTimes(calls);
+	},
+);
+
+it("says once that new messages arrived, also when loading them fails", async () => {
+	const client = renderInbox();
+	await row("Sam");
+	server.messages = [
+		message("new", "New", { isRead: false, createdAt: "2026-01-02T00:00:00.000Z" }),
+		...server.messages,
+	];
+	await pollUnread(client);
+	const status = await waitFor(() => {
+		const found = screen.getAllByRole("status").find((s) => s.textContent?.includes("arrived"));
+		if (!found) throw new Error("not said yet");
+		return found;
+	});
+	const heard: (string | null)[] = [];
+	const watch = new MutationObserver(() => heard.push(status.textContent));
+	watch.observe(status, { childList: true, characterData: true, subtree: true });
+	// It takes time to fail, so the page is also drawn while the list loads.
+	server.list.mockImplementation(async () => {
+		await new Promise((done) => setTimeout(done, 50));
+		throw new Error("no");
+	});
+	focusManager.setFocused(false);
+	act(() => focusManager.setFocused(true));
+	await settle(300);
+	watch.disconnect();
+	expect(heard).toEqual([]);
+	expect(status.textContent).toBe("New messages arrived.");
+});
+
 // Each of these is one order in which requests and answers can cross. `held` keeps an
 // answer back until the test lets it go.
 describe("answers that cross", () => {
@@ -961,7 +1293,7 @@ describe("answers that cross", () => {
 				}),
 		};
 	};
-	type Request = "list" | "get" | "setRead" | "delete" | "deleteMultiple";
+	type Request = "list" | "get" | "setRead" | "markAllRead" | "delete" | "deleteMultiple";
 	/** The next call works out its answer at once ("late answer") or only when it is let go. */
 	const hold = (name: Request, when: "late answer" | "late request" = "late request") => {
 		const { gate, go } = held();
@@ -985,18 +1317,19 @@ describe("answers that cross", () => {
 	const listCalls = () => server.list.mock.calls.filter(([input]) => input.limit === 51).length;
 	const selectedText = () => screen.getByText(/selected$/).textContent;
 	/** Asks to delete, waits until the question can be closed, and closes it. */
-	const closeSlowDelete = async (title: string) => {
-		vi.useFakeTimers();
-		try {
-			fireEvent.click(button("Delete"));
-			const dialog = screen.getByRole("alertdialog", { name: title });
-			fireEvent.click(within(dialog).getByRole("button", { name: "Delete message" }));
-			await act(() => vi.advanceTimersByTimeAsync(20_500));
-			fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-			await act(() => vi.advanceTimersByTimeAsync(500));
-		} finally {
-			vi.useRealTimers();
-		}
+	const closeSlowDelete = () =>
+		closeSlow(button("Delete"), "Delete this message?", "Delete message");
+	/** The same for Mark all as read, whose answer waits. */
+	const holdMarkAll = async () => {
+		const { gate, go } = held();
+		const run = server.markAllRead.getMockImplementation() as () => void;
+		server.markAllRead.mockImplementationOnce(() => gate.then(run));
+		await closeSlow(
+			quickButton("Mark all as read"),
+			/^Mark \d+ messages? as read\?$/,
+			"Mark as read",
+		);
+		return go;
 	};
 
 	it("sends Mark as unread after the read it follows", async () => {
@@ -1035,16 +1368,10 @@ describe("answers that cross", () => {
 
 	it("marks nothing back to unread when all were marked as read meanwhile", async () => {
 		server.messages[0] = message("ada", "Ada", { isRead: false });
-		const { gate, go } = held();
-		const markAll = server.markAllRead.getMockImplementation() as () => void;
-		server.markAllRead.mockImplementationOnce(async () => {
-			await gate;
-			markAll();
-		});
 		server.setRead.mockRejectedValue(new Error("no"));
 		renderInbox();
 		await row("Ada");
-		fireEvent.click(button("Mark all as read"));
+		const go = await holdMarkAll();
 		fireEvent.click(button("Ada unread"));
 		await heading("Ada");
 		await go();
@@ -1052,6 +1379,50 @@ describe("answers that cross", () => {
 		expect(savedAs("ada")).toBe(true);
 		expect(button("Ada")).toBeTruthy();
 	});
+
+	it("keeps the count of a mark as unread that waits behind Mark all as read", async () => {
+		server.messages = [message("ada", "Ada"), ...many(3, { isRead: false })];
+		renderInbox("?message=ada");
+		await heading("Ada");
+		await waitFor(() => expect(button(/^Unread, ?3$/)).toBeTruthy());
+		const go = await holdMarkAll();
+		fireEvent.click(button("Mark as unread"));
+		// Without this the next count would put a wrong 0 right.
+		server.unreadCount.mockReturnValue(new Promise(() => {}));
+		await go();
+		await waitFor(() => expect(savedAs("ada")).toBe(false));
+		await settle();
+		expect(button(/^Unread, ?4$/)).toBeTruthy();
+	});
+
+	it.each(["Mark all as read", "a delete"])(
+		"loads the filter that is open when %s from before answers",
+		async (write) => {
+			server.messages = many(3, { isRead: false });
+			const client = renderInbox();
+			await row("Sender 1");
+			let go = hold(write === "a delete" ? "delete" : "markAllRead");
+			if (write === "a delete") {
+				await startSelecting("Sender 1");
+				fireEvent.click(button("Delete"));
+				await confirmDelete("Delete this message?");
+			} else await markAllRead();
+			await settle();
+			cleanup();
+			showInbox(client);
+			await row("Sender 1");
+			const answerWrite = go;
+			go = hold("list");
+			fireEvent.click(quickButton("Unread"));
+			await settle();
+			await answerWrite();
+			await settle();
+			await go();
+			await settle();
+			if (write === "a delete") expect(rowNames()).toEqual(["Sender 2", "Sender 3"]);
+			else expect(screen.getByText("No unread messages")).toBeTruthy();
+		},
+	);
 
 	it("offers no new messages for a poll during a slow mark", async () => {
 		server.messages[0] = message("ada", "Ada", { isRead: false });
@@ -1086,7 +1457,7 @@ describe("answers that cross", () => {
 		const go = hold("delete");
 		renderInbox("?message=ada");
 		await heading("Ada");
-		await closeSlowDelete("Delete this message?");
+		await closeSlowDelete();
 		fireEvent.click(button("Sam"));
 		await heading("Sam");
 		fireEvent.click(button("Delete"));
@@ -1105,11 +1476,11 @@ describe("answers that cross", () => {
 		renderInbox();
 		await startSelecting("Sender 1");
 		// Both questions have the same words, so only the messages tell them apart.
-		await closeSlowDelete("Delete 1 message?");
+		await closeSlowDelete();
 		fireEvent.click(button("Done"));
 		await startSelecting("Sender 2");
 		fireEvent.click(button("Delete"));
-		const next = await screen.findByRole("alertdialog", { name: "Delete 1 message?" });
+		const next = await screen.findByRole("alertdialog", { name: "Delete this message?" });
 		expect(within(next).getByRole("button", { name: "Delete message" })).not.toHaveAttribute(
 			"aria-busy",
 			"true",
@@ -1117,7 +1488,7 @@ describe("answers that cross", () => {
 		await go();
 		await waitFor(() => expect(rowNames()).not.toContain("Sender 1"));
 		await settle(400);
-		expect(screen.getByRole("alertdialog", { name: "Delete 1 message?" })).toBeTruthy();
+		expect(screen.getByRole("alertdialog", { name: "Delete this message?" })).toBeTruthy();
 	});
 
 	/** Every text the page showed from now on, also for a moment. */
@@ -1144,7 +1515,7 @@ describe("answers that cross", () => {
 			await poll(client);
 			await startSelecting("Sender 1");
 			fireEvent.click(button("Delete"));
-			await screen.findByRole("alertdialog", { name: "Delete 1 message?" });
+			await screen.findByRole("alertdialog", { name: "Delete this message?" });
 			const words = watchWords();
 			server.messages.shift();
 			await pollUnread(client);
@@ -1172,13 +1543,13 @@ describe("answers that cross", () => {
 		await poll(client);
 		await startSelecting("Sender 1");
 		fireEvent.click(button("Delete"));
-		await confirmDelete("Delete 1 message?");
+		await confirmDelete("Delete this message?");
 		server.messages.shift();
 		// As when the tab gets focus again.
 		await reload(client);
 		await waitFor(() => expect(rowNames()).toEqual(["Sender 2", "Sender 3"]));
 		await settle(300);
-		expect(screen.getByRole("alertdialog", { name: "Delete 1 message?" })).toBeTruthy();
+		expect(screen.getByRole("alertdialog", { name: "Delete this message?" })).toBeTruthy();
 		await go();
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 		expect(toast.success).toHaveBeenCalledExactlyOnceWith("Message deleted", expect.anything());
@@ -1189,7 +1560,7 @@ describe("answers that cross", () => {
 		renderInbox();
 		await row("Sender 50");
 		const go = hold("list");
-		fireEvent.click(quickButton("Mark all as read"));
+		await markAllRead();
 		await waitFor(() => expect(listCalls()).toBe(2));
 		await settle();
 		const more = quickButton("Load older messages");
@@ -1214,7 +1585,7 @@ describe("answers that cross", () => {
 			const client = renderInbox("?filter=unread");
 			await row("Sender 1");
 			await poll(client);
-			fireEvent.click(button("Mark all as read"));
+			await markAllRead();
 			await heading("No unread messages");
 			await settle();
 			expectNoNew();
@@ -1230,6 +1601,22 @@ describe("answers that cross", () => {
 			await heading("No unread messages");
 			await settle();
 			expectNoNew();
+		});
+
+		it("for one that was marked as unread somewhere else, but for a newer one", async () => {
+			server.messages = many(5).map((m, i) => ({ ...m, isRead: i < 2 }));
+			const client = renderInbox("?filter=unread");
+			await row("Sender 3");
+			await poll(client);
+			(server.messages[1] as Message).isRead = false;
+			await poll(client);
+			await row("Sender 2");
+			expectNoNew();
+			server.messages.unshift(
+				message("new", "Nia", { isRead: false, createdAt: "2026-02-01T00:00:00.000Z" }),
+			);
+			await poll(client);
+			expect(await screen.findByRole("button", { name: "Show new messages" })).toBeTruthy();
 		});
 
 		it("when a refresh drops a message that was read here", async () => {
@@ -1396,7 +1783,8 @@ describe("answers that cross", () => {
 		fireEvent.click(button("Mark as unread"));
 		await waitFor(() => expect(savedAs("sam")).toBe(false));
 		server.list.mockRejectedValue(new Error("no"));
-		fireEvent.click(await screen.findByRole("button", { name: "Mark all as read" }));
+		await screen.findByRole("button", { name: "Mark all as read" });
+		await markAllRead();
 		await waitFor(() => expect(button("Ada")).toBeTruthy());
 		await settle();
 		// The open message is of the other form.
@@ -1437,7 +1825,7 @@ describe("answers that cross", () => {
 		await reloadPages(client);
 		await startSelecting("Sender 1");
 		fireEvent.click(button("Delete"));
-		await confirmDelete("Delete 1 message?");
+		await confirmDelete("Delete this message?");
 		await waitFor(() => expect(savedAs("m1")).toBeUndefined());
 		await go();
 		await settle();
@@ -1474,7 +1862,7 @@ describe("answers that cross", () => {
 		fireEvent.click(quickButton("Mark as unread"));
 		await settle();
 		fireEvent.click(quickButton("Done"));
-		fireEvent.click(quickButton("Mark all as read"));
+		await markAllRead();
 		await settle();
 		expect(server.markAllRead).not.toHaveBeenCalled();
 		await go();
@@ -1513,13 +1901,9 @@ describe("answers that cross", () => {
 
 	it("loads Unread again when Mark all as read crossed its first load", async () => {
 		server.messages = many(120, { isRead: false });
-		const { gate, go: goMark } = held();
-		const run = server.markAllRead.getMockImplementation() as () => void;
-		server.markAllRead.mockImplementationOnce(() => gate.then(run));
 		renderInbox();
 		await row("Sender 50");
-		fireEvent.click(quickButton("Mark all as read"));
-		await settle();
+		const goMark = await holdMarkAll();
 		const go = hold("list", "late answer");
 		fireEvent.click(quickButton("Unread"));
 		await settle();
@@ -1614,12 +1998,9 @@ describe("answers that cross", () => {
 
 	it("moves focus from Mark all as read to the filter that is pressed by then", async () => {
 		server.messages = many(3, { isRead: false });
-		const { gate, go } = held();
-		const run = server.markAllRead.getMockImplementation() as () => void;
-		server.markAllRead.mockImplementationOnce(() => gate.then(run));
 		renderInbox();
 		await row("Sender 1");
-		fireEvent.click(button("Mark all as read"));
+		const go = await holdMarkAll();
 		fireEvent.click(button(/^Unread/));
 		await settle();
 		quickButton("Mark all as read").focus();
@@ -1711,11 +2092,11 @@ describe("answers that cross", () => {
 		server.messages.shift();
 		await reload(client);
 		expect(
-			await screen.findByRole("alertdialog", { name: "Delete 1 message?" }),
+			await screen.findByRole("alertdialog", { name: "Delete this message?" }),
 		).toHaveAccessibleDescription(
-			"You can't get it back. 2 messages you selected aren't in the list anymore.",
+			"It's from \u2068Sender 3\u2069. You can't get it back. 2 messages you selected aren't in the list anymore.",
 		);
-		await confirmDelete("Delete 1 message?");
+		await confirmDelete("Delete this message?");
 		await waitFor(() => expect(toast.success).toHaveBeenCalled());
 		expect(toast.info).not.toHaveBeenCalled();
 	});
@@ -1746,7 +2127,7 @@ describe("answers that cross", () => {
 		await startSelecting("Sender 1");
 		button("Delete").focus();
 		fireEvent.click(button("Delete"));
-		await confirmDelete("Delete 1 message?");
+		await confirmDelete("Delete this message?");
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 		await settle(400);
 		expect(screen.getByRole("checkbox", { name: "Select message from Sender 2" })).toHaveFocus();

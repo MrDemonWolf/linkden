@@ -1,7 +1,18 @@
+import { useEffect, useState } from "react";
 import { formatInTimeZone } from "@/components/admin/analytics/admin-time-zone";
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
+
+/** The time now, new each minute. Hand it to what is drawn from it: a clock read there is cached. */
+export function useMinute(): number {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const timer = setInterval(() => setNow(Date.now()), MINUTE_MS);
+		return () => clearInterval(timer);
+	}, []);
+	return now;
+}
 
 /** Calendar days between two moments. Swedish writes dates as 2026-12-27. */
 function daysBetween(from: Date, to: Date, timeZone: string | undefined): number {
@@ -22,7 +33,7 @@ function daysBetween(from: Date, to: Date, timeZone: string | undefined): number
 export function receivedLabel(
 	createdAt: string | Date,
 	timeZone: string | undefined,
-	now = new Date(),
+	now: Date,
 ): string {
 	const date = new Date(createdAt);
 	const minutes = Math.floor((now.getTime() - date.getTime()) / MINUTE_MS);

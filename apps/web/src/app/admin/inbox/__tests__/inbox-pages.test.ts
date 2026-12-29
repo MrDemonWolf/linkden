@@ -39,18 +39,21 @@ vi.mock("@/utils/trpc", () => {
 	};
 });
 
+import { neighborOf } from "@/components/admin/connections/rows";
 import {
 	createLoads,
 	createLocalChanges,
 	flattenPages,
 	INBOX_PAGE_SIZE,
 	inGroups,
-	neighborOf,
 	toPage,
 	useInboxMessages,
 } from "../inbox-pages";
 
 afterEach(cleanup);
+
+/** What the server counted from one moment to another. */
+const counted = (askedAt: number, answeredAt = askedAt) => ({ askedAt, answeredAt });
 
 const row = (id: string, isRead = true) => ({ id, isRead, createdAt: "2026-01-01T00:00:00.000Z" });
 const rows = (count: number) => Array.from({ length: count }, (_, i) => row(`m${i}`));
@@ -191,16 +194,29 @@ describe("createLocalChanges", () => {
 	it("counts on from an answer with what was saved since, or not at all", async () => {
 		const local = createLocalChanges();
 		await local.mark([row("a", false)], true, async () => {}, vi.fn());
-		expect(local.count(5, never, { isRead: false })).toBe(4);
-		expect(local.count(5, never, {})).toBe(5);
-		expect(local.count(5, later, { isRead: false })).toBe(5);
-		expect(local.count(5, never, { isRead: false, blockId: "form" })).toBe(5);
+		expect(local.count(5, counted(never), { isRead: false })).toBe(4);
+		expect(local.count(5, counted(never), {})).toBe(5);
+		expect(local.count(5, counted(later), { isRead: false })).toBe(5);
+		expect(local.count(5, counted(never), { isRead: false, blockId: "form" })).toBe(5);
 		await local.remove([row("a"), row("b", false)], async () => {}, vi.fn());
-		expect(local.count(5, never, {})).toBe(3);
-		expect(local.count(5, never, { isRead: false })).toBe(3);
+		expect(local.count(5, counted(never), {})).toBe(3);
+		expect(local.count(5, counted(never), { isRead: false })).toBe(3);
 		await local.markAll({}, async () => {});
-		expect(local.count(5, never, { isRead: false })).toBe(0);
-		expect(local.count(5, never, {})).toBeUndefined();
+		expect(local.count(5, counted(never), { isRead: false })).toBe(0);
+		expect(local.count(5, counted(never), {})).toBeUndefined();
+	});
+
+	it("does not guess whether a count has a change that was sent while the server counted", async () => {
+		const local = createLocalChanges();
+		const crossed = counted(never, Number.POSITIVE_INFINITY);
+		await local.mark([row("a", false)], true, async () => {}, vi.fn());
+		expect(local.count(1, crossed, { isRead: false })).toBeUndefined();
+		// A mark never changes how many there are.
+		expect(local.count(5, crossed, {})).toBe(5);
+		await local.remove([row("a")], async () => {}, vi.fn());
+		const page = { rows: [row("b")], next: null, askedAt: never };
+		expect(local.total([{ ...page, counts: { ...crossed, total: 1 } }], {})).toBeUndefined();
+		expect(local.total([{ ...page, counts: { ...counted(never), total: 2 } }], {})).toBe(1);
 	});
 });
 
@@ -653,6 +669,13 @@ describe("whatever the order of requests and answers", () => {
 			if (!isOnlyHere) return;
 			const isQuiet = !net.waiting.some(net.isWrite);
 			if (isQuiet) {
+				// Under Unread or Read what was marked here stays, and the number keeps counting it.
+				const { filters } = page.props();
+				const { total } = page.inbox();
+				const real = net.match(filters).length;
+				if (filters.isRead === undefined && total !== undefined && total !== real) {
+					throw new Error(`Says ${total} of ${real}`);
+				}
 				// With no write on its way the server has what was asked for last, loaded here or
 				// not, and every row says what the server has, also after a write that failed.
 				const wrong = net.messages.find((m) => (asked.get(m.id)?.isRead ?? m.isRead) !== m.isRead);
@@ -713,6 +736,82 @@ describe("whatever the order of requests and answers", () => {
 		log.push("the tab was shown again");
 		expectFresh(net, page);
 	}
+
+	it.each([
+		["the only page", 2, {}],
+		["the first of two pages", 60, {}],
+		["the only page of a form", 9, { blockId: "a" }],
+	])(
+		"notices a delete somewhere else at any moment of the first load: %s",
+		async (_, count, filters) => {
+			for (let moment = 0; moment < 8; moment += 1) {
+				const net = world(count, () => true);
+				const page = setup(net, filters);
+				await flush();
+				for (let i = 0; i < moment; i += 1) {
+					const next = net.waiting.find((request) => !request.answer);
+					if (next) net.see(next);
+					else {
+						for (const request of [...net.waiting]) net.release(request);
+						await flush();
+					}
+				}
+				net.remove(["m2"]);
+				await page.answerAll();
+				// Nobody shows the tab again: only the question of every 30 seconds.
+				for (let i = 0; i < 2; i += 1) {
+					page.poll();
+					await page.answerAll();
+				}
+				expectFresh(net, page);
+				cleanup();
+			}
+		},
+	);
+
+	it("says no number for a form while a failed mark leaves it unknown", async () => {
+		const net = world(3, (i) => i !== 1);
+		const page = setup(net, { blockId: "a" });
+		await page.answerAll();
+		const [message] = page.inbox().rows as Rows;
+		expect(page.inbox().unreadHere).toBe(1);
+		act(() => void page.inbox().mark([message] as Rows, true));
+		await page.answerAll();
+		act(() => void page.inbox().mark(page.inbox().rows.slice(0, 1) as Rows, false));
+		await flush();
+		net.see(net.waiting.find(net.isWrite) as Waiting, "refused");
+		await page.answerAll();
+		expect(page.inbox().rows[0]?.isRead).toBe(true);
+		expect(page.inbox().unreadHere).toBeUndefined();
+		page.poll();
+		await page.answerAll();
+		expect(page.inbox().unreadHere).toBe(0);
+	});
+
+	it.each([
+		["the newest", "m1"],
+		["one that is not the newest", "m2"],
+	])(
+		"brings in an older message that is marked as unread elsewhere, and calls no message new: %s",
+		async (_, id) => {
+			const net = world(5, (i) => i < 2);
+			const page = setup(net, { isRead: false });
+			await page.answerAll();
+			net.setRead([id], false);
+			page.poll();
+			await flush();
+			while (net.waiting.length > 0) {
+				net.release(net.waiting[0] as Waiting);
+				await flush();
+				expect(page.inbox().hasNew).toBe(false);
+			}
+			expectFresh(net, page);
+			net.arrive();
+			page.poll();
+			await page.answerAll();
+			expect(page.inbox().hasNew).toBe(true);
+		},
+	);
 
 	// Without this the page hears of an answer after a timer, and 300 sequences take minutes.
 	beforeAll(() => notifyManager.setScheduler(queueMicrotask));

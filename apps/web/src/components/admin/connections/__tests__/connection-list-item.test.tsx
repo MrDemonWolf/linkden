@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionListItem, preview } from "../connection-list-item";
 
 vi.mock("@/components/admin/analytics/admin-time-zone", () => ({
-	useAdminTimeZone: () => "UTC",
 	formatInTimeZone: () => "11/5/2026",
 }));
 
@@ -29,6 +28,11 @@ function renderItem(props: Partial<React.ComponentProps<typeof ConnectionListIte
 				onSelect={onSelect}
 				onCheck={onCheck}
 				showCheckbox={false}
+				onGoToMessage={() => {}}
+				onGoToActions={() => {}}
+				isLastChecked={false}
+				timeZone="UTC"
+				now={Date.parse("2026-11-05T12:00:00.000Z")}
 				{...props}
 			/>
 		</ul>,
@@ -37,6 +41,12 @@ function renderItem(props: Partial<React.ComponentProps<typeof ConnectionListIte
 }
 
 describe("a row that opens its message", () => {
+	it("works its time out from the minute it is given, never from the clock", () => {
+		// The compiler keeps what is read from the clock in a component. Vitest runs without it.
+		renderItem({ now: Date.parse(connection.createdAt) + 6 * 60_000 });
+		expect(document.querySelector("time")?.textContent).toBe("6 min ago");
+	});
+
 	it("is one button named by the sender and the unread state", () => {
 		const { onSelect } = renderItem();
 		const button = screen.getByRole("button", { name: "Ada Lovelace unread" });
@@ -73,7 +83,10 @@ describe("a row that opens its message", () => {
 	it("shows the open message with a fill, a bar and aria-current", () => {
 		const { row } = renderItem({ isSelected: true });
 		expect(row).toHaveClass("bg-accent", "before:w-[3px]", "before:bg-accent-foreground");
-		expect(screen.getByRole("button")).toHaveAttribute("aria-current", "true");
+		const open = screen.getByRole("button", { name: "Ada Lovelace unread" });
+		expect(open).toHaveAttribute("aria-current", "true");
+		// The way to the message is the next stop of Tab.
+		expect(open.nextElementSibling).toBe(screen.getByRole("button", { name: "Go to message" }));
 		expect(row.querySelector("p")).toHaveClass("text-foreground");
 	});
 
@@ -82,7 +95,8 @@ describe("a row that opens its message", () => {
 		expect(screen.getByText("דוד לוי")).toHaveAttribute("dir", "auto");
 		const text = screen.getByText(connection.message);
 		expect(text).toHaveAttribute("dir", "auto");
-		expect(text).toHaveClass("truncate");
+		// Under the name in every language, whichever way its words run.
+		expect(text).toHaveClass("truncate", "text-left");
 	});
 });
 
@@ -107,7 +121,7 @@ it.each([false, true])("exposes its words once (select mode: %s)", (showCheckbox
 
 describe("a row in select mode", () => {
 	it("has one control, its checkbox", () => {
-		renderItem({ showCheckbox: true });
+		renderItem({ showCheckbox: true, isSelected: true });
 		expect(screen.getByRole("checkbox", { name: "Select message from Ada Lovelace" })).toBeTruthy();
 		expect(screen.queryByRole("button")).toBeNull();
 	});
@@ -127,7 +141,7 @@ describe("a row in select mode", () => {
 	it("selects once from anywhere in the row, or the checkbox itself", () => {
 		const { onSelect, onCheck, row } = renderItem({ showCheckbox: true });
 		fireEvent.click(row.querySelector("label") as HTMLElement);
-		expect(onCheck).toHaveBeenCalledExactlyOnceWith(true);
+		expect(onCheck).toHaveBeenCalledExactlyOnceWith("message-1", true);
 		fireEvent.click(screen.getByRole("checkbox"));
 		expect(onCheck).toHaveBeenCalledTimes(2);
 		expect(onSelect).not.toHaveBeenCalled();

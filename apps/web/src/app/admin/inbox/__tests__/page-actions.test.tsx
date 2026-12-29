@@ -15,12 +15,16 @@ import {
 	rowCount,
 	rowNames,
 	server,
+	setPanes,
 	settle,
 	startSelecting,
 	toast,
 } from "./inbox-harness";
 
 // The other half of page.test.tsx: one file for both holds up the whole run.
+
+/** What a screen reader was told last about what only shows on the screen. */
+const said = () => document.querySelector('[role="status"] > span') as HTMLElement;
 
 describe("opening a message", () => {
 	it("shows a message from its start, wherever the last one was left", async () => {
@@ -55,8 +59,11 @@ describe("opening a message", () => {
 		expect(button("Mark as unread")).toBeTruthy();
 		expect(button("Ada Lovelace")).toHaveAttribute("aria-current", "true");
 		await act(async () => answer());
+		expect(said()).not.toHaveTextContent("Marked as");
 		fireEvent.click(button("Mark as unread"));
 		expect(await screen.findByRole("button", { name: "Mark as read" })).toBeTruthy();
+		expect(said()).toHaveTextContent("Marked as unread.");
+		expect(toast.success).not.toHaveBeenCalled();
 		await waitFor(() => expect(server.setRead).toHaveBeenCalledTimes(2));
 		expect(server.setRead.mock.calls.map(([input]) => input)).toEqual([
 			{ ids: ["ada"], isRead: true },
@@ -76,6 +83,31 @@ describe("opening a message", () => {
 		expect(server.setRead).toHaveBeenCalledOnce();
 	});
 
+	it("goes from the row to its message and back, and says that it opened", async () => {
+		server.messages.push(message("ada2", "Ada Lovelace"));
+		renderInbox();
+		const ada = await row("Ada Lovelace");
+		ada.focus();
+		fireEvent.click(ada);
+		const name = await heading("Ada Lovelace");
+		expect(ada).toHaveFocus();
+		expect(said()).toHaveTextContent("Message from \u2068Ada Lovelace\u2069 opened.");
+		const lead = button("Go to message");
+		expect(ada.nextElementSibling).toBe(lead);
+		fireEvent.click(lead);
+		expect(name).toHaveFocus();
+		fireEvent.click(button("Go to the list"));
+		expect(ada).toHaveFocus();
+		// The same words again are a new element, so they are read out again.
+		const first = said();
+		fireEvent.click(document.querySelector('li [data-message="ada2"]') as HTMLElement);
+		await waitFor(() => expect(window.location.search).toBe("?message=ada2"));
+		expect(said()).toHaveTextContent(first.textContent as string);
+		expect(said()).not.toBe(first);
+		await startSelecting();
+		expect(screen.queryByRole("button", { name: "Go to message" })).toBeNull();
+	});
+
 	it("does not read out a sender's initials", async () => {
 		renderInbox();
 		const ada = await row("Ada Lovelace");
@@ -88,6 +120,10 @@ describe("opening a message", () => {
 			expect(circle).toHaveAttribute("aria-hidden", "true");
 			expect(circle).toHaveClass("bg-muted", "text-muted-foreground");
 		}
+		// It makes room for the name by the width it has in rem, whichever way the text got larger.
+		const open = circles.find((circle) => circle.closest("article"));
+		expect(open).toHaveClass("@max-[14rem]:hidden");
+		expect(open?.parentElement).toHaveClass("@container");
 	});
 
 	it("shows sender, actions, message and details in that order", async () => {
@@ -119,7 +155,10 @@ describe("opening a message", () => {
 		expect(reply).toHaveAccessibleDescription(
 			"Reply opens your email app, and you send your answer from there. If nothing opens, copy the email address above.",
 		);
-		expect(text).toHaveClass("max-w-[50ch]");
+		expect(text).toHaveClass("max-w-[58ch]");
+		// Under 1024px the actions stay on the screen while a long message scrolls.
+		expect(reply.parentElement).toHaveClass("bg-card", "max-lg:top-(--shell-header-height,65px)");
+		expect(reply.closest('[data-slot="card"]')).toHaveClass("max-lg:overflow-clip");
 		expect(screen.queryByText("Rating")).toBeNull();
 	});
 
@@ -164,7 +203,11 @@ describe("opening a message", () => {
 		renderInbox("?message=ada");
 		await heading("Ada");
 		expect(screen.getByText(phone).closest("a")?.getAttribute("href")).toBe(href);
-		expect(button("Copy phone number")).toBeTruthy();
+		// Taller than a line of text, they take no more room than one.
+		expect(button("Copy phone number").parentElement).toHaveClass(
+			"-my-1.5",
+			"pointer-coarse:-my-3.75",
+		);
 	});
 
 	it("keeps the times true while nothing else changes", async () => {
@@ -195,6 +238,12 @@ describe("older messages", () => {
 			expect(control).toHaveClass("h-auto", "max-w-full", "whitespace-normal");
 			expect(control).not.toHaveClass("whitespace-nowrap");
 		}
+		// Over the edge of the list and not in it, so no row moves.
+		const show = quickButton("Show new messages");
+		const list = screen.getByRole("list", { name: "Messages" });
+		expect(show.closest('[data-slot="card"]')).toBeNull();
+		expect(show.parentElement).toHaveClass("@min-[16rem]:h-0", "@min-[16rem]:sticky");
+		expect(show.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
 	it("asks for 51, shows 50, and starts after the last one loaded", async () => {
@@ -303,6 +352,15 @@ describe("select mode", () => {
 		expect(count?.querySelector('[role="status"]')).toHaveTextContent("");
 		await startSelecting("Sam");
 		expect(screen.getByText("1 of 2 selected").parentElement).toBe(count);
+	});
+
+	it("keeps the select bar on the screen under 1024px", async () => {
+		renderInbox();
+		await row("Sam");
+		const bar = document.querySelector("[data-longest]")?.closest("[data-list-side]");
+		expect(bar).not.toHaveClass("max-lg:bg-background");
+		await startSelecting();
+		expect(bar).toHaveClass("@min-[17rem]:max-lg:sticky", "max-lg:bg-background");
 	});
 
 	it("puts Select all in the column of the rows' checkboxes", async () => {
@@ -424,9 +482,78 @@ describe("deleting", () => {
 		const dialog = await confirmDelete("Delete this message?");
 		expect(dialog).toHaveTextContent("It's from \u2068Sam\u2069. You can't get it back.");
 		await heading("Zoe");
-		await waitFor(() => expect(button("Zoe")).toHaveFocus());
+		await waitFor(() => expect(button("Zoe unread")).toHaveFocus());
 		expect(window.location.search).toBe("?message=zoe");
 		expect(server.delete).toHaveBeenCalledExactlyOnceWith({ id: "sam" });
+	});
+
+	it("opens the next message without marking it, until its row is pressed", async () => {
+		server.messages = many(3, { isRead: false });
+		renderInbox();
+		fireEvent.click(await row("Sender 1"));
+		await heading("Sender 1");
+		await waitFor(() => expect(server.setRead).toHaveBeenCalledOnce());
+		fireEvent.click(button("Delete"));
+		await confirmDelete("Delete this message?");
+		await heading("Sender 2");
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await settle();
+		expect(server.setRead).toHaveBeenCalledOnce();
+		expect(button("Mark as read")).toBeTruthy();
+		fireEvent.click(button("Sender 2 unread"));
+		await waitFor(() =>
+			expect(server.setRead.mock.lastCall?.[0]).toEqual({ ids: ["m2"], isRead: true }),
+		);
+		expect(server.setRead).toHaveBeenCalledTimes(2);
+		// Marked as unread by hand, it keeps that when its row is pressed again.
+		fireEvent.click(await screen.findByRole("button", { name: "Mark as unread" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Sender 2 unread" }));
+		await settle();
+		expect(server.setRead).toHaveBeenCalledTimes(3);
+	});
+
+	it.each([1, 2] as const)(
+		"closes the question when Back leaves the message (%i)",
+		async (panes) => {
+			setPanes(panes);
+			renderInbox();
+			fireEvent.click(await row("Sam"));
+			await heading("Sam");
+			fireEvent.click(button("Delete"));
+			await screen.findByRole("alertdialog", { name: "Delete this message?" });
+			// With two panes opening adds no step, so there another address stands in for Back.
+			act(() =>
+				panes === 1
+					? window.history.back()
+					: window.history.pushState(null, "", window.location.pathname),
+			);
+			await waitFor(() => expect(window.location.search).toBe(""));
+			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+			await waitFor(() => expect(button("Sam")).toHaveFocus());
+			expect(server.delete).not.toHaveBeenCalled();
+		},
+	);
+
+	it("keeps the question of a delete that runs when Back leaves the message", async () => {
+		setPanes(1);
+		let refuse = () => {};
+		server.delete.mockImplementation(
+			() => new Promise((_, no) => (refuse = () => no(new Error("no")))),
+		);
+		renderInbox();
+		fireEvent.click(await row("Sam"));
+		await heading("Sam");
+		fireEvent.click(button("Delete"));
+		const dialog = await confirmDelete("Delete this message?");
+		await waitFor(() => expect(server.delete).toHaveBeenCalledOnce());
+		act(() => window.history.back());
+		await waitFor(() => expect(window.location.search).toBe(""));
+		await settle();
+		expect(screen.getByRole("alertdialog")).toBe(dialog);
+		await act(async () => refuse());
+		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+			"Couldn't delete the message. Try again.",
+		);
 	});
 
 	it("does not let a name turn the question around", async () => {
@@ -533,8 +660,8 @@ describe("deleting", () => {
 		renderInbox();
 		await startSelecting("Ada Lovelace");
 		fireEvent.click(button("Delete"));
-		const one = await screen.findByRole("alertdialog", { name: "Delete 1 message?" });
-		expect(one).toHaveTextContent("You can't get it back.");
+		const one = await screen.findByRole("alertdialog", { name: "Delete this message?" });
+		expect(one).toHaveTextContent("It's from \u2068Ada Lovelace\u2069. You can't get it back.");
 		expect(within(one).getByRole("button", { name: "Delete message" })).toBeTruthy();
 		fireEvent.click(within(one).getByRole("button", { name: "Cancel" }));
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());

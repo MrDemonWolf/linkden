@@ -17,8 +17,9 @@ import { failureText } from "./message";
 
 const TOAST_ID = "accept-messages";
 const UNKNOWN = "Couldn't check whether messages are on.";
-/** Sonner removes a pressed toast 200ms after the press. */
-const TOAST_LEAVES_MS = 250;
+/** Sonner removes a pressed toast after 200ms and two animation frames, and a new one with the
+ * same id along with it. */
+const TOAST_LEAVES_MS = 400;
 
 const LINK =
 	"rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75";
@@ -41,6 +42,11 @@ export function acceptHint(
 ): string {
 	if (isAccepting && (form === "none" || form === "hidden")) return FORM_STEP[form];
 	let now = "Visitors can't write to you. Messages you already have stay here.";
+	// Only here is the form on the page now, and gone as soon as this is off.
+	if (!isAccepting && form === "live" && mode === "direct") {
+		now =
+			"Your page doesn't show the contact form while this is off. Messages you already have stay here.";
+	}
 	if (isAccepting && isLimitReached) now = `${LIMIT_REACHED}.`;
 	else if (isAccepting) {
 		now =
@@ -48,7 +54,10 @@ export function acceptHint(
 				? "Visitors can write to you."
 				: "Visitors can write to you when a contact form is on your page.";
 	}
-	if (mode === "direct") return `${now} Takes effect right away.`;
+	// After the limit there is nothing that takes effect.
+	if (mode === "direct") {
+		return isAccepting && isLimitReached ? now : `${now} Takes effect right away.`;
+	}
 	if (mode === undefined) return now;
 	return canPublish
 		? `${now} Your page shows the change after you publish.`
@@ -84,7 +93,7 @@ export function useAcceptMessages(
 			notify.success(`Messages are on. ${step} so people can write to you.`, { id: TOAST_ID });
 		} else if (form === undefined || mode === "static") {
 			// A static page shows the form only after the next publish.
-			notify.saved("Messages are on", { canPublish });
+			notify.saved(isLimitReached ? LIMIT_REACHED : "Messages are on", { canPublish });
 		} else
 			notify.success(isLimitReached ? LIMIT_REACHED : "Visitors can write to you", {
 				id: TOAST_ID,
@@ -181,8 +190,8 @@ interface AcceptMessagesProps {
 	isAccepting: boolean;
 	/** From `useAcceptMessages`. */
 	hint: string;
-	/** While the list holds messages, no empty state says what to do about the form. */
-	formLink?: { label: string; href: Route };
+	/** While the list holds messages, no empty state says what to do. */
+	link?: { label: string; href: Route };
 	onChange: (isOn: boolean) => void;
 	isLoaded: boolean;
 	hasFailed: boolean;
@@ -193,7 +202,7 @@ interface AcceptMessagesProps {
 export function AcceptMessages({
 	isAccepting,
 	hint,
-	formLink,
+	link,
 	onChange,
 	isLoaded,
 	hasFailed,
@@ -218,11 +227,11 @@ export function AcceptMessages({
 							<span aria-hidden={!isLoaded || undefined} className={cn(!isLoaded && "invisible")}>
 								{hint}
 							</span>
-							{isLoaded && formLink && (
+							{isLoaded && link && (
 								<>
 									{" "}
-									<Link href={formLink.href} className={LINK}>
-										{formLink.label}
+									<Link href={link.href} className={LINK}>
+										{link.label}
 									</Link>
 								</>
 							)}

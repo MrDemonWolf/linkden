@@ -1,22 +1,15 @@
 "use client";
 
 import { ArrowUp, CircleAlert } from "lucide-react";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { neighborOf } from "@/app/admin/inbox/inbox-pages";
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useAdminTimeZone } from "@/components/admin/analytics/admin-time-zone";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { ConnectionListItem } from "./connection-list-item";
 import type { InboxMessage } from "./message";
-
-/** Draws the list again each minute, so the times stay true while nothing else changes. */
-function useMinuteTick() {
-	const [, tick] = useState(0);
-	useEffect(() => {
-		const timer = setInterval(() => tick((count) => count + 1), 60_000);
-		return () => clearInterval(timer);
-	}, []);
-}
+import { useMinute } from "./received";
+import { neighborOf } from "./rows";
 
 /** Calls `onLeave` when this leaves the page while focus is inside it. */
 export function useFocusedLeave(ref: RefObject<HTMLElement | null>, onLeave: () => void) {
@@ -41,22 +34,38 @@ export function ShowNewButton({
 	isLoading,
 	onPress,
 	onFocusedLeave,
-	className,
+	floats,
 }: {
 	isLoading: boolean;
 	onPress: () => void;
 	onFocusedLeave: () => void;
-	className?: string;
+	/** Over the top edge of the list, so no row moves when it comes or goes. */
+	floats?: "alone" | "under the select bar";
 }) {
 	const button = useRef<HTMLButtonElement>(null);
 	useFocusedLeave(button, onFocusedLeave);
 	return (
-		<div className={cn("flex justify-center p-2", className)}>
+		<div
+			className={cn(
+				"flex justify-center p-2",
+				// With very large text on a phone it would cover a whole row, so there it stands above them.
+				floats &&
+					"@min-[16rem]:pointer-events-none @min-[16rem]:sticky @min-[16rem]:z-10 @min-[16rem]:h-0 @min-[16rem]:items-start @min-[16rem]:p-0",
+				floats === "alone" && "top-[calc(var(--shell-header-height,65px)+1rem)]",
+				floats === "under the select bar" &&
+					"top-[calc(var(--shell-header-height,65px)+8rem)] lg:top-[calc(var(--shell-header-height,65px)+1rem)]",
+			)}
+		>
 			<Button
 				ref={button}
 				variant="outline"
 				size="sm"
-				className={cn(WRAPS, "min-h-(--control-height-compact)")}
+				className={cn(
+					WRAPS,
+					"min-h-(--control-height-compact)",
+					floats &&
+						"@min-[16rem]:pointer-events-auto @min-[16rem]:-mt-2 @min-[16rem]:shadow-overlay",
+				)}
 				loading={isLoading}
 				loadingText="Loading…"
 				onClick={onPress}
@@ -99,6 +108,10 @@ interface MessageListProps {
 	rows: readonly InboxMessage[];
 	openId: string | null;
 	onOpen: (id: string) => void;
+	/** Moves focus from the open message's row to the message. */
+	onGoToMessage: () => void;
+	/** Moves focus from a checkbox to what can be done with the selection. */
+	onGoToActions: () => void;
 	isSelecting: boolean;
 	isChecked: (id: string) => boolean;
 	onCheck: (id: string, isChecked: boolean) => void;
@@ -124,7 +137,22 @@ interface MessageListProps {
 /** The loaded messages, with what is newer above them and what is older below. */
 export function MessageList(props: MessageListProps) {
 	const { rows, hasOlder, olderFailed, total } = props;
-	useMinuteTick();
+	const timeZone = useAdminTimeZone();
+	const minute = useMinute();
+	const latest = useRef(props);
+	useLayoutEffect(() => {
+		latest.current = props;
+	});
+	// The same functions each time, so a row that did not change is not drawn again.
+	const open = useCallback((id: string) => latest.current.onOpen(id), []);
+	const goToMessage = useCallback(() => latest.current.onGoToMessage(), []);
+	const goToActions = useCallback(() => latest.current.onGoToActions(), []);
+	/** The row whose checkbox was pressed last has the way back to the actions above the list. */
+	const [checkedLast, setCheckedLast] = useState<string | null>(null);
+	const check = useCallback((id: string, isChecked: boolean) => {
+		setCheckedLast(id);
+		latest.current.onCheck(id, isChecked);
+	}, []);
 	const list = useRef<HTMLUListElement>(null);
 	// With its last row the whole list goes, and nothing below runs any more.
 	useFocusedLeave(list, () => props.onFocusedRowGone(null));
@@ -153,61 +181,72 @@ export function MessageList(props: MessageListProps) {
 	else status = `Showing ${rows.length} of ${Math.max(total, rows.length)}`;
 
 	return (
-		<Card className="gap-0 py-0 sm:gap-0 sm:py-0 lg:short:max-h-none lg:max-h-(--inbox-pane)">
+		<>
 			{props.showNew && (
 				<ShowNewButton
 					isLoading={props.isLoadingNew}
 					onPress={props.onShowNew}
 					onFocusedLeave={props.onShowNewGone}
-					className="border-b border-border"
+					floats={props.isSelecting ? "under the select bar" : "alone"}
 				/>
 			)}
-			<div data-inbox-scroll="" className="min-h-0 overflow-y-auto overscroll-contain">
-				<ul
-					ref={list}
-					aria-label="Messages"
-					className="divide-y divide-border"
-					onFocus={(event) => {
-						focusedId.current = (event.target as HTMLElement).dataset.message ?? null;
-					}}
-					onBlur={() => {
-						focusedId.current = null;
-					}}
-				>
-					{rows.map((row) => (
-						<ConnectionListItem
-							key={row.id}
-							connection={row}
-							isSelected={props.openId === row.id}
-							isChecked={props.isChecked(row.id)}
-							onSelect={() => props.onOpen(row.id)}
-							onCheck={(checked) => props.onCheck(row.id, checked)}
-							showCheckbox={props.isSelecting}
-						/>
-					))}
-				</ul>
-				{props.hasPages && (
-					<div className="flex flex-col items-center gap-2 border-t border-border px-4 py-4">
-						{hasOlder && (
-							<LoadOlderButton
-								isLoading={props.isLoadingOlder}
-								hasFailed={olderFailed}
-								onPress={props.onLoadOlder}
-								onFocusedLeave={props.onLastPage}
+			<Card className="gap-0 py-0 sm:gap-0 sm:py-0 lg:short:max-h-none lg:max-h-(--inbox-pane)">
+				<div data-inbox-scroll="" className="min-h-0 overflow-y-auto overscroll-contain">
+					<ul
+						ref={list}
+						aria-label="Messages"
+						className="divide-y divide-border"
+						onFocus={(event) => {
+							// Also from "Go to message", which stands in the row.
+							focusedId.current =
+								(event.target as HTMLElement)
+									.closest("li")
+									?.querySelector<HTMLElement>("[data-message]")?.dataset.message ?? null;
+						}}
+						onBlur={() => {
+							focusedId.current = null;
+						}}
+					>
+						{rows.map((row) => (
+							<ConnectionListItem
+								key={row.id}
+								connection={row}
+								isSelected={props.openId === row.id}
+								isChecked={props.isChecked(row.id)}
+								onSelect={open}
+								onGoToMessage={goToMessage}
+								onGoToActions={goToActions}
+								onCheck={check}
+								isLastChecked={row.id === checkedLast}
+								showCheckbox={props.isSelecting}
+								timeZone={timeZone}
+								now={minute}
 							/>
-						)}
-						<p
-							role="status"
-							className="flex items-center gap-2 text-helper text-muted-foreground tabular-nums"
-						>
-							{olderFailed && (
-								<CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden="true" />
+						))}
+					</ul>
+					{props.hasPages && (
+						<div className="flex flex-col items-center gap-2 border-t border-border px-4 py-4">
+							{hasOlder && (
+								<LoadOlderButton
+									isLoading={props.isLoadingOlder}
+									hasFailed={olderFailed}
+									onPress={props.onLoadOlder}
+									onFocusedLeave={props.onLastPage}
+								/>
 							)}
-							{status}
-						</p>
-					</div>
-				)}
-			</div>
-		</Card>
+							<p
+								role="status"
+								className="flex items-center gap-2 text-helper text-muted-foreground tabular-nums"
+							>
+								{olderFailed && (
+									<CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden="true" />
+								)}
+								{status}
+							</p>
+						</div>
+					)}
+				</div>
+			</Card>
+		</>
 	);
 }

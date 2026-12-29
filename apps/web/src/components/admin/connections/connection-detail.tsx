@@ -42,7 +42,8 @@ function detailsOf(message: InboxMessage): { label: string; value: ReactNode }[]
 	if (phone) {
 		const number = <bdi dir="ltr">{phone}</bdi>;
 		const value = (
-			<span className="flex items-center gap-1">
+			// The link and the button are taller than the line: the rows keep one distance.
+			<span className="-my-1.5 flex items-center gap-1 pointer-coarse:-my-3.75">
 				{PHONE_NUMBER.test(phone.trim()) ? (
 					<a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className={LINK}>
 						{number}
@@ -93,12 +94,13 @@ export function ConnectionDetail({
 	const details = detailsOf(connection);
 
 	return (
-		<article aria-labelledby={`${id}-name`}>
-			<div className="flex items-start gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
+		<article aria-labelledby={`${id}-name`} className="@container/message">
+			<div className="@container flex items-start gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
 				<span
 					aria-hidden="true"
-					// With very large text on a phone the name and address need its place.
-					className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-ui font-medium whitespace-nowrap text-muted-foreground max-[14rem]:hidden"
+					// With very large text on a phone the name and address need its place. The header's own
+					// width in rem, because a viewport query misses a larger root font size.
+					className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-ui font-medium whitespace-nowrap text-muted-foreground @max-[14rem]:hidden"
 				>
 					{initials(connection.name)}
 				</span>
@@ -138,7 +140,7 @@ export function ConnectionDetail({
 			</div>
 
 			{/* Under 384px the three actions fit one line with less space around the words. */}
-			<div className="flex flex-wrap gap-2 px-4 pt-4 max-[24rem]:gap-1.5 max-[14rem]:px-2 max-[24rem]:*:px-2.5 max-[14rem]:*:px-1.5 sm:px-6">
+			<div className="mt-2 flex flex-wrap gap-2 bg-card px-4 py-2 max-[24rem]:gap-1.5 max-[14rem]:px-2 max-[24rem]:*:px-2.5 max-[14rem]:*:px-1.5 sm:px-6 max-lg:top-(--shell-header-height,65px) max-lg:z-10 @min-[17rem]/message:max-lg:[@media(min-height:30.01rem)]:sticky">
 				<a
 					href={replyHref(connection)}
 					aria-describedby={`${id}-reply`}
@@ -166,7 +168,7 @@ export function ConnectionDetail({
 			</div>
 			<p
 				id={`${id}-reply`}
-				className="max-w-[60ch] px-4 pt-2 pb-4 text-helper text-pretty text-muted-foreground sm:px-6"
+				className="max-w-[60ch] px-4 pb-4 text-helper text-pretty text-muted-foreground sm:px-6"
 			>
 				Reply opens your email app, and you send your answer from there. If nothing opens, copy the
 				email address above.
@@ -174,7 +176,7 @@ export function ConnectionDetail({
 
 			<div className="space-y-2 border-t border-border p-4 sm:p-6">
 				{connection.subject?.trim() && (
-					<h3 dir="auto" className="max-w-[50ch] text-ui font-medium">
+					<h3 dir="auto" className="max-w-[58ch] text-ui font-medium">
 						{connection.subject}
 					</h3>
 				)}
@@ -182,8 +184,8 @@ export function ConnectionDetail({
 					dir="auto"
 					data-message-text=""
 					className={cn(
-						// "ch" is the wide "0": this keeps lines of real text under 65 characters.
-						"max-w-[50ch] text-ui whitespace-pre-wrap",
+						// "ch" is the wide "0": lines of real text are about 65 characters.
+						"max-w-[58ch] text-ui whitespace-pre-wrap",
 						!connection.message.trim() && "text-muted-foreground",
 					)}
 				>
@@ -194,7 +196,7 @@ export function ConnectionDetail({
 			{details.length > 0 && (
 				<div className="space-y-3 border-t border-border p-4 sm:p-6">
 					<h3 className="text-ui font-medium">Other details</h3>
-					<dl className="grid max-w-[58ch] gap-x-4 gap-y-3 text-ui sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-baseline">
+					<dl className="max-lg:[&_:is(a,button)]:scroll-mt-20 grid max-w-[58ch] gap-x-4 gap-y-3 text-ui sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-baseline">
 						{details.map(({ label, value }) => (
 							<div key={label} className="min-w-0 sm:contents">
 								<dt className="text-muted-foreground">{label}</dt>

@@ -49,6 +49,7 @@ function MarkAllButton({
 	return (
 		<Button
 			ref={button}
+			data-mark-all=""
 			variant="outline"
 			size="sm"
 			loading={isLoading}
@@ -199,7 +200,10 @@ export function InboxToolbar(props: InboxToolbarProps) {
 					Done
 				</Button>
 				{/* On a phone the actions have a row of their own. */}
-				<div className="flex w-full flex-wrap gap-2 sm:w-auto max-[24rem]:gap-1">
+				<div
+					data-select-actions=""
+					className="flex w-full flex-wrap gap-2 sm:w-auto max-[24rem]:gap-1"
+				>
 					{[true, false].map((isRead) => (
 						<Button
 							key={String(isRead)}
