@@ -25,9 +25,10 @@ The single-admin constraint is owned by [the database](../db/AGENTS.md). Login U
     `/api/auth/sign-in/magic-link` and `/api/auth/magic-link/*` unless `magic_link_enabled` is
     exactly `"true"`.
   - Change email is two-step (confirm from the current address, then verify the new one) and
-    returns 400 when no Resend key is configured. With 2FA on, signed-out new-email verification
-    (and a magic link issued before 2FA) cannot create a session (`databaseHooks.session.create`);
-    the signed-in owner can still finish it. Password reset revokes every session, and a password
+    returns 400 when no Resend key is configured. The second link changes the address whoever
+    opens it and signs nobody in (Better Auth 1.7; `change-email.test.ts` pins it with 2FA on and
+    off). `databaseHooks.session.create` stays as a backstop: with 2FA on, `/verify-email` and a
+    magic link issued before 2FA cannot create a session. Password reset revokes every session, and a password
     change always revokes every other one (before-hook).
   - There is no session cookie cache, so a revoked session stops working on its next read; a test
     in `cookie-config.test.ts` guards this. Magic-link and password reset tokens are stored hashed.

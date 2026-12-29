@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	cookieHeader,
 	EMAIL,
+	enableTotp,
 	PASSWORD,
 	setupAdmin,
 	signInCookie,
@@ -15,10 +16,7 @@ import {
 // challenged → TOTP or a backup code completes it.
 
 async function enable(auth: TestAuth, cookie: string) {
-	const res = await auth.api.enableTwoFactor({
-		body: { password: PASSWORD },
-		headers: new Headers({ cookie }),
-	});
+	const res = await enableTotp(auth, cookie);
 	expect(res.totpURI).toMatch(/^otpauth:\/\/totp\/LinkDen:/);
 	expect(res.backupCodes.length).toBeGreaterThan(0);
 	return res;

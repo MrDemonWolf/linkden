@@ -9,7 +9,7 @@
 		"check-types": "tsc -b"
 	},
 	"dependencies": {
-		"@hono/trpc-server": "^0.4.2",
+		"@hono/trpc-server": "^0.4.3",
 		"@linkden/api": "workspace:*",
 		"@linkden/auth": "workspace:*",
 		"@linkden/db": "workspace:*",

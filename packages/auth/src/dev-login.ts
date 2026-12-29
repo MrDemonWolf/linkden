@@ -92,7 +92,8 @@ export function devLoginPlugin(): BetterAuthPlugin {
 
 					// Single-admin instance — the sole existing user IS the admin.
 					const [admin] = await adapter.listUsers(1, 0);
-					const user = admin ?? (await adapter.createUser({ ...DEV_USER }));
+					const user =
+						admin ?? (await adapter.createUser({ ...DEV_USER }, { method: "dev-login" }));
 
 					if (!user) {
 						throw new APIError("INTERNAL_SERVER_ERROR", {

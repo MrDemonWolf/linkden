@@ -3,6 +3,7 @@ import { account, verification } from "@linkden/db/schema/auth";
 import { describe, expect, it, vi } from "vitest";
 import {
 	EMAIL,
+	enableTotp,
 	linkFrom,
 	PASSWORD,
 	setSetting,
@@ -198,10 +199,7 @@ describe("magic link sign-in", () => {
 		const staleLink = linkFrom(sent[0]);
 
 		const cookie = await signInCookie(auth);
-		const { totpURI } = await auth.api.enableTwoFactor({
-			body: { password: PASSWORD },
-			headers: new Headers({ cookie }),
-		});
+		const { totpURI } = await enableTotp(auth, cookie);
 		await auth.api.verifyTOTP({
 			body: { code: totpFromURI(totpURI) },
 			headers: new Headers({ cookie }),
@@ -220,8 +218,8 @@ describe("magic link sign-in", () => {
 		// Even a token for an unknown address (minted past the send gate) is refused.
 		const ctx = await auth.$context;
 		await ctx.internalAdapter.createVerificationValue({
-			identifier: createHash("sha256").update("forged-token").digest("base64url"),
-			value: JSON.stringify({ email: "new@elsewhere.example" }),
+			identifier: `magic-link:${createHash("sha256").update("forged-token").digest("base64url")}`,
+			value: JSON.stringify({ type: "magic-link", email: "new@elsewhere.example" }),
 			expiresAt: new Date(Date.now() + 60_000),
 		});
 		expect(await verifyError(auth, "forged-token")).toBe("new_user_signup_disabled");

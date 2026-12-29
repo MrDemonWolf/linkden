@@ -80,6 +80,16 @@ export async function signInCookie(auth: TestAuth, password = PASSWORD): Promise
 	return cookie;
 }
 
+/** Asks for a TOTP key. Better Auth 1.7 answers by method, and only "totp" carries the key. */
+export async function enableTotp(auth: TestAuth, cookie: string) {
+	const res = await auth.api.enableTwoFactor({
+		body: { password: PASSWORD },
+		headers: new Headers({ cookie }),
+	});
+	if (res.method !== "totp") throw new Error(`expected a TOTP key, got "${res.method}"`);
+	return res;
+}
+
 /** Pull the first link out of a captured email's HTML. */
 export function linkFrom(email: AuthEmail | undefined): string {
 	const m = email?.html.match(/href="([^"]+)"/);

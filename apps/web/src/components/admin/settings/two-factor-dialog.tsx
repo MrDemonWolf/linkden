@@ -213,11 +213,11 @@ function Steps({
 		const { data, error } = await authClient.twoFactor.enable({ password });
 		const fallback = "Couldn't turn on two-factor sign-in. Try again.";
 		if (error) return accountFailure(error, fallback);
-		if (!data?.totpURI) return { text: fallback, signIn: false };
+		if (data?.method !== "totp" || !data.totpURI) return { text: fallback, signIn: false };
 		// Closed before the answer: nothing is on, and the next try gets a new key.
 		if (isGone.current) return null;
 		// Nothing is on yet. The codes show once the app's first code is accepted.
-		setSetup({ uri: data.totpURI, codes: data.backupCodes ?? [] });
+		setSetup({ uri: data.totpURI, codes: data.backupCodes });
 		onStep("key");
 		return null;
 	};

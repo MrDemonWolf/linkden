@@ -37,6 +37,7 @@ function Host({ mode }: { mode: "on" | "off" }) {
 
 const SETUP = {
 	data: {
+		method: "totp",
 		totpURI: "otpauth://totp/LinkDen:admin?secret=ABCDEFGHIJ&issuer=LinkDen",
 		backupCodes: ["code-one", "code-two"],
 	},

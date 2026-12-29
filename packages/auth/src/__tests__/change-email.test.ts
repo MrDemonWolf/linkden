@@ -6,8 +6,8 @@ import { EMAIL_NOT_CONFIGURED_MESSAGE } from "../auth-options";
 import {
 	cookieHeader,
 	EMAIL,
+	enableTotp,
 	linkFrom,
-	PASSWORD,
 	setupAdmin,
 	signInCookie,
 	type TestAuth,
@@ -170,39 +170,38 @@ describe("change email", () => {
 		expect((await db.select().from(user))[0]?.email).toBe(EMAIL);
 	});
 
-	it("does not sign in through a new-email verification link when 2FA is enabled", async () => {
-		const { db, auth, sent } = await setupAdmin();
-		const cookie = await signInCookie(auth);
-		const { totpURI } = await auth.api.enableTwoFactor({
-			body: { password: PASSWORD },
-			headers: new Headers({ cookie }),
-		});
-		const { headers } = await auth.api.verifyTOTP({
-			body: { code: totpFromURI(totpURI) },
-			headers: new Headers({ cookie }),
-			returnHeaders: true,
-		});
-		const verifiedCookie = cookieHeader(headers);
-		expect(verifiedCookie).toMatch(/session_token=/);
-		expect((await db.select().from(user))[0]?.twoFactorEnabled).toBe(true);
+	// Better Auth 1.7: the second link changes the address whoever opens it, and signs nobody in.
+	it.for([true, false])(
+		"never signs in the holder of the new-mailbox link (2FA on: %s)",
+		async (hasTwoFactor) => {
+			const { db, auth, sent } = await setupAdmin();
+			let cookie = await signInCookie(auth);
+			if (hasTwoFactor) {
+				const { totpURI } = await enableTotp(auth, cookie);
+				const { headers } = await auth.api.verifyTOTP({
+					body: { code: totpFromURI(totpURI) },
+					headers: new Headers({ cookie }),
+					returnHeaders: true,
+				});
+				cookie = cookieHeader(headers);
+				expect(cookie).toMatch(/session_token=/);
+			}
+			expect(Boolean((await db.select().from(user))[0]?.twoFactorEnabled)).toBe(hasTwoFactor);
 
-		await auth.api.changeEmail({
-			body: { newEmail: NEW_EMAIL, callbackURL: "/admin/settings" },
-			headers: new Headers({ cookie: verifiedCookie }),
-		});
-		await followLink(auth, linkFrom(sent[0]), verifiedCookie);
-		const finalLink = linkFrom(sent[1]);
-		const sessionCount = (await db.select().from(session)).length;
+			await auth.api.changeEmail({
+				body: { newEmail: NEW_EMAIL, callbackURL: "/admin/settings" },
+				headers: new Headers({ cookie }),
+			});
+			await followLink(auth, linkFrom(sent[0]), cookie);
+			const finalLink = linkFrom(sent[1]);
+			const sessionCount = (await db.select().from(session)).length;
 
-		// A holder of the new mailbox link must not receive an admin session
-		// without the owner's existing session and completed second factor.
-		const signedOut = await auth.handler(new Request(finalLink));
-		expect(cookieHeader(signedOut.headers)).not.toMatch(/session_token=/);
-		expect(await db.select().from(session)).toHaveLength(sessionCount);
-		expect((await db.select().from(user))[0]?.email).toBe(EMAIL);
-
-		// The owner can still complete the two-mailbox change while signed in.
-		await followLink(auth, finalLink, verifiedCookie);
-		expect((await db.select().from(user))[0]?.email).toBe(NEW_EMAIL);
-	});
+			// Holding the new mailbox proves the address. It is not a sign-in: no session
+			// without the password and, when it is on, the second factor.
+			const signedOut = await auth.handler(new Request(finalLink));
+			expect(cookieHeader(signedOut.headers)).not.toMatch(/session_token=/);
+			expect(await db.select().from(session)).toHaveLength(sessionCount);
+			expect((await db.select().from(user))[0]?.email).toBe(NEW_EMAIL);
+		},
+	);
 });

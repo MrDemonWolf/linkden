@@ -116,6 +116,8 @@ test("a dialog", async ({ page, baseURL, isMobile }) => {
 		sent.push(route.request().postDataJSON());
 		return route.fulfill({
 			json: {
+				// Better Auth 1.7 answers by method.
+				method: "totp",
 				totpURI: "otpauth://totp/LinkDen:ada@example.com?secret=JBSWY3DPEHPK3PXP&issuer=LinkDen",
 				backupCodes: ["one-code", "two-code"],
 			},

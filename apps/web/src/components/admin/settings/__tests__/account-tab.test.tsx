@@ -373,7 +373,7 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 
 	it("keeps the backup codes on screen while the session loads again", async () => {
 		auth.enable.mockResolvedValue({
-			data: { totpURI: "otpauth://totp/x?secret=ABCD", backupCodes: ["code-one"] },
+			data: { method: "totp", totpURI: "otpauth://totp/x?secret=ABCD", backupCodes: ["code-one"] },
 			error: null,
 		});
 		const { again } = renderTab();
