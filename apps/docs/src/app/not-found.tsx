@@ -1,9 +1,8 @@
 import { DenScene } from "@linkden/ui/den-scene";
-import { HomeLayout } from "fumadocs-ui/layouts/home";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchButton } from "../components/search-button";
-import { homeOptions } from "../lib/layout.shared";
+import { HomeFrame } from "../lib/layout.shared";
 import "@linkden/ui/den-scene.css";
 
 export const metadata: Metadata = {
@@ -14,7 +13,7 @@ export const metadata: Metadata = {
 /** Exported as 404.html, which GitHub Pages serves for every missing address. */
 export default function NotFound() {
 	return (
-		<HomeLayout {...homeOptions()}>
+		<HomeFrame>
 			<div id="main-content" tabIndex={-1} className="ld-404">
 				<DenScene scene="signpost" />
 				<div>
@@ -30,6 +29,6 @@ export default function NotFound() {
 					</div>
 				</div>
 			</div>
-		</HomeLayout>
+		</HomeFrame>
 	);
 }

@@ -53,6 +53,8 @@ afterEach(cleanup);
 
 const KEYS_SAVED =
 	"Your key and from address are saved. LinkDen hasn't tested them. To check them, choose Inbox and email below, save, then send a message from your page.";
+const KEYS_SAVED_SENDS =
+	"Your key and from address are saved. LinkDen hasn't tested them. To check them, send a message from your page.";
 
 describe("supported Settings controls", () => {
 	it.each(["resend", ""])(
@@ -185,6 +187,10 @@ describe("supported Settings controls", () => {
 		[{ email_from: "me@example.com" }, NOT_SET_UP],
 		[{ email_api_key: SECRET_MASK }, NOT_SET_UP],
 		[{ email_api_key: SECRET_MASK, email_from: "me@example.com" }, KEYS_SAVED],
+		...["both", "email"].map((contact_delivery): [Record<string, string>, string] => [
+			{ email_api_key: SECRET_MASK, email_from: "me@example.com", contact_delivery },
+			KEYS_SAVED_SENDS,
+		]),
 	])("says whether email is set up, from what is saved (%j)", async (saved, words) => {
 		api.getAll.mockResolvedValue(saved);
 		renderPage(<EmailSettingsPage />);
@@ -193,8 +199,35 @@ describe("supported Settings controls", () => {
 		expect(screen.getByText(words)).toBeTruthy();
 		// How to connect Resend is for before it is connected.
 		const steps = screen.queryByRole("link", { name: /^Resend/ });
-		if (words === KEYS_SAVED) expect(steps).toBeNull();
-		else expect(steps).toBeTruthy();
+		if (words === NOT_SET_UP) expect(steps).toBeTruthy();
+		else expect(steps).toBeNull();
+		// Not from the choice that is pressed and not saved yet.
+		if (words === KEYS_SAVED_SENDS) {
+			fireEvent.click(screen.getByRole("radio", { name: /^Inbox only/ }));
+			expect(screen.getByRole("radio", { name: /^Inbox only/ })).toBeChecked();
+			expect(screen.getByText(words)).toBeTruthy();
+		}
+	});
+
+	it("says when a key is not a Resend key", async () => {
+		api.getAll.mockResolvedValue({ email_from: "me@example.com" });
+		renderPage(<EmailSettingsPage />);
+		const key = await screen.findByLabelText("Resend API key");
+		fireEvent.change(key, { target: { value: "nonsense" } });
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await waitFor(() =>
+			expect(key).toHaveAccessibleDescription(
+				/ A Resend key starts with re_\. Copy it again from Resend\.$/,
+			),
+		);
+		expect(api.updateBulk).not.toHaveBeenCalled();
+		fireEvent.change(key, { target: { value: "re_new" } });
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await waitFor(() =>
+			expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
+				{ key: "email_api_key", value: "re_new" },
+			]),
+		);
 	});
 
 	it("changes nothing when only spaces are entered, over a saved key or a new one", async () => {

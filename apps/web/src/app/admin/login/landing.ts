@@ -28,6 +28,14 @@ export function clearLanding(): void {
 	window.history.replaceState(null, "", `${url.pathname}${url.search}`);
 }
 
+/** Leaves the reset form behind, so a reload does not open it again. */
+export function clearForgot(): void {
+	const url = new URL(window.location.href);
+	if (!url.searchParams.has("forgot")) return;
+	url.searchParams.delete("forgot");
+	window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+}
+
 export const LANDING_TEXT: Record<
 	Exclude<Landing, "needs-password">,
 	{ title: string; text: string }

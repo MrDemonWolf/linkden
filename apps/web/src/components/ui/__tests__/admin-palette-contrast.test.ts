@@ -426,10 +426,8 @@ describe("how the kit draws its states", () => {
 		}
 	});
 
-	it("drops the fallback outline only where a control draws its own focus ring", () => {
-		expect(css).toMatch(
-			/@media not \(forced-colors: active\) \{\s*\[class\*="focus-visible:(ring)-"\]:focus-visible \{\s*outline-style: none;/,
-		);
+	it("never drops the fallback outline", () => {
+		expect(css).not.toMatch(/outline(-style)?:\s*(none|0)/);
 	});
 
 	it("nothing blurs its backdrop or animates every property", () => {

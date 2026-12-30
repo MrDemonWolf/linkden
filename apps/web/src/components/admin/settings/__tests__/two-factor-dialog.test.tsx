@@ -20,7 +20,7 @@ vi.mock("@/hooks/use-admin-session", () => ({ reportSignedOut: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("qrcode", () => ({ toDataURL: vi.fn(async () => "data:image/png;base64,fixture") }));
 
-import { useAnyUnsaved } from "@/hooks/use-unsaved-changes";
+import { requestDiscard, useAnyUnsaved } from "@/hooks/use-unsaved-changes";
 import { TwoFactorDialog, type TwoFactorMode } from "../two-factor-dialog";
 
 const changed = vi.fn();
@@ -445,6 +445,13 @@ describe("An answer that is late or lost", () => {
 			expect(field).not.toHaveAttribute("readonly");
 			await press(submit);
 			expect(field).toHaveAttribute("readonly");
+			// Leaving can't stop it, so the question doesn't promise that.
+			const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+			expect(await requestDiscard("page")).toBe(false);
+			expect(confirm).toHaveBeenCalledWith(
+				"Leave this page now? A save may still finish. Changes it doesn't save will be lost.",
+			);
+			confirm.mockRestore();
 			await act(async () => answer.resolve(refused(code, 401)));
 			await waitFor(() => expect(field).toHaveFocus());
 			expect(field).not.toHaveAttribute("readonly");

@@ -91,7 +91,6 @@ it("takes its height from the size tokens, so touch and the public page set thei
 	expect(buttonVariants({ size: "default" })).toContain("h-(--control-height)");
 	expect(buttonVariants({ size: "sm" })).toContain("h-(--control-height-compact)");
 	expect(buttonVariants({ size: "lg" })).toContain("h-(--control-height-large)");
-	expect(buttonVariants({ size: "xs" })).toBe(buttonVariants({ size: "sm" }));
 });
 
 describe("Button looks", () => {
@@ -104,7 +103,7 @@ describe("Button looks", () => {
 	});
 
 	it("a compact button has the same icon and gap as the default one", () => {
-		for (const size of ["default", "sm", "xs"] as const) {
+		for (const size of ["default", "sm"] as const) {
 			const look = buttonVariants({ size });
 			expect(look.split(" "), size).toContain("gap-2");
 			expect(look, size).not.toContain("size-3.5");

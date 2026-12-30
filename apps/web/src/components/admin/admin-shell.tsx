@@ -456,13 +456,16 @@ function MobilePreview() {
 		<>
 			<TooltipHint content="Show preview" side="bottom">
 				<Button
-					size="icon"
+					size="icon-sm"
 					variant="ghost"
 					// The word shows from 360px. In rem, so with larger text it is the icon alone.
 					// The icon alone too on the narrowest tablets, where Share and View page need the row.
 					className={cn(
-						HEADER_ICON,
+						// The phone header's size. From 768px it is as high as Share beside it.
+						"max-md:size-[44px]! max-md:min-h-[44px]! max-md:min-w-[44px]!",
 						"@min-[22.5rem]:w-auto! @min-[22.5rem]:gap-2 @min-[22.5rem]:px-2",
+						// Square when it is the icon alone: half a rem less the border.
+						"md:@max-[46rem]:px-[calc(0.5rem-1px)]!",
 					)}
 					aria-label="Show preview"
 					onClick={(event) => {

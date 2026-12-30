@@ -57,8 +57,7 @@ export function LookStep({
 	const [failure, setFailure] = useState<StepFailure | null>(null);
 	const isHere = useIsHere();
 
-	const submit = async (event: React.FormEvent) => {
-		event.preventDefault();
+	const submit = async () => {
 		if (isSaving) return;
 		setFailure(null);
 		setIsSaving(true);
@@ -89,7 +88,8 @@ export function LookStep({
 			focus="heading"
 			progress={<StepProgress step={3} />}
 		>
-			<form method="post" onSubmit={submit} className="flex flex-col gap-6">
+			{/* No form: the preview may hold one, and a form can't stand in a form. */}
+			<div className="flex flex-col gap-6">
 				<div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_390px] lg:gap-8">
 					<ChoiceGroup
 						aria-label="Look"
@@ -97,8 +97,9 @@ export function LookStep({
 						onValueChange={onPresetChange}
 						// The request has the choice already: another one now would never be saved.
 						disabled={isSaving}
-						// Three in a row beside the preview, so the buttons are in view. In rem, so large text keeps fewer.
-						className="@min-[30rem]/choices:grid-cols-3"
+						// Three in a row beside the preview. In rem, so large text keeps fewer.
+						// The margins keep a tile that takes the focus clear of what stays in view.
+						className="@min-[30rem]/choices:grid-cols-3 max-lg:[@media(min-height:40rem)]:*:scroll-mt-80 lg:*:scroll-mb-40"
 					>
 						{themePresets.map((option) => (
 							<ChoiceTile
@@ -109,16 +110,17 @@ export function LookStep({
 							/>
 						))}
 					</ChoiceGroup>
-					{/* Above the tiles below 1024px, so a choice shows without scrolling. */}
+					{/* Above the tiles below 1024px and in view while they scroll, so a choice shows. Not in a low window, where it would cover them. */}
 					<PagePreview
-						className="order-first [--look-preview:320px] lg:sticky lg:top-6 lg:order-none lg:self-start lg:[--look-preview:500px]"
+						className="order-first [--look-preview:240px] max-lg:z-10 max-lg:-my-3 max-lg:bg-card max-lg:py-3 max-lg:[@media(min-height:40rem)]:sticky max-lg:[@media(min-height:40rem)]:top-0 lg:sticky lg:top-6 lg:order-none lg:self-start lg:[--look-preview:500px]"
 						showHeader={false}
 						maxHeight="var(--look-preview)"
 						overrides={{ settings: { themePreset: preset } }}
 					/>
 				</div>
 
-				<div>
+				{/* From 1024px it stays at the bottom of a window that is lower than the step. */}
+				<div className="lg:sticky lg:bottom-0 lg:z-10 lg:-my-4 lg:bg-card lg:py-4">
 					<AuthFormError message={failure?.text ?? ""} signIn={failure?.signIn} />
 					<div className="flex flex-wrap items-center gap-2">
 						<Button type="button" variant="outline" size="lg" onClick={onBack}>
@@ -134,18 +136,19 @@ export function LookStep({
 							Skip for now
 						</Button>
 						<Button
-							type="submit"
+							type="button"
 							size="lg"
 							className={cn(WIDE_BUTTON, "sm:ml-auto sm:w-auto")}
 							loading={isSaving}
 							loadingText="Saving…"
+							onClick={submit}
 						>
 							Finish setup
 						</Button>
 					</div>
 					<AuthFormStatus errorCount={0} blurError={null} isBusy={isSaving} />
 				</div>
-			</form>
+			</div>
 		</AuthView>
 	);
 }

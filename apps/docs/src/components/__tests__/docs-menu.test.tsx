@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { DocsPhoneTools, DocsSidebarTop } from "../docs-menu";
 
@@ -65,4 +66,24 @@ it("stays open when Escape closes search above it", async () => {
 	fireEvent.keyDown(document.activeElement!, { key: "Escape" });
 	expect(trigger.getAttribute("aria-expanded")).toBe("false");
 	expect(screen.getByRole("button", { name: "Open menu" })).toBe(trigger);
+});
+
+it("tries again when the first try finds the drawer still hidden", async () => {
+	render(<Page />);
+	// With reduced motion the drawer stays hidden for one frame more, and a hidden button takes no focus.
+	const focus = vi.spyOn(HTMLElement.prototype, "focus").mockImplementationOnce(() => {});
+	await open();
+	expect(focus.mock.contexts[0]).toBe(document.activeElement);
+	expect(document.activeElement?.getAttribute("aria-label")).toBe("Close menu");
+	focus.mockRestore();
+});
+
+it("without JavaScript offers a link to the docs in place of the buttons", () => {
+	// React leaves the content of a noscript out in the browser, so this reads the server's page.
+	const html = renderToStaticMarkup(<DocsPhoneTools />).replaceAll("noscript>", "x-notice>");
+	const page = new DOMParser().parseFromString(html, "text/html");
+	expect(page.querySelector("x-notice a")?.getAttribute("href")).toBe("/docs");
+	const controls = [...page.querySelectorAll("button, fieldset")];
+	expect(controls).toHaveLength(2);
+	expect(controls.every((control) => control.hasAttribute("data-ld-needs-js"))).toBe(true);
 });

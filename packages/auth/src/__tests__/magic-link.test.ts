@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { inspect } from "node:util";
 import { account, verification } from "@linkden/db/schema/auth";
 import { createTestDb } from "@linkden/db/testing";
 import { betterAuth } from "better-auth";
@@ -184,7 +185,7 @@ describe("magic link sign-in", () => {
 		expect(sent[0]?.to).toBe("Admin@Example.com");
 		expect(sent[0]?.subject).toBe("Your LinkDen sign-in link");
 		for (const part of [sent[0]?.html, sent[0]?.text]) {
-			expect(part).toContain("This link works for 10 minutes.");
+			expect(part).toContain("This link works once, for 10 minutes.");
 			expect(part).toContain("share this link. Anyone who has it can sign in.");
 			// Password sign-in is always on, so this was never true.
 			expect(part).not.toContain("Nobody can sign in");
@@ -254,5 +255,65 @@ describe("magic link sign-in", () => {
 			expiresAt: new Date(Date.now() + 60_000),
 		});
 		expect(await verifyError(auth, "forged-token")).toBe("new_user_signup_disabled");
+	});
+});
+
+// Drizzle's message for a failed query repeats the bound values, and Better Auth prints errors.
+describe("a database error in the log", () => {
+	const IP = "203.0.113.9";
+	const url = (path: string) => `http://localhost:3000/api/auth${path}`;
+
+	/** Everything printed while `run` runs. */
+	async function printedBy(run: () => Promise<void>): Promise<string> {
+		const spies = (["error", "warn", "log"] as const).map((method) =>
+			vi.spyOn(console, method).mockImplementation(() => {}),
+		);
+		try {
+			await run();
+			return spies.flatMap((spy) => spy.mock.calls.map((call) => inspect(call))).join("\n");
+		} finally {
+			for (const spy of spies) spy.mockRestore();
+		}
+	}
+
+	it("holds no values when a sign-in can't be stored, and reaches the Worker", async () => {
+		const { db, auth } = await setupAdmin();
+		await db.run(
+			"CREATE TRIGGER boom BEFORE INSERT ON session BEGIN SELECT RAISE(ABORT, 'D1 storage error'); END",
+		);
+		const printed = await printedBy(async () => {
+			const answer = auth.handler(
+				new Request(url("/sign-in/email"), {
+					method: "POST",
+					headers: {
+						"content-type": "application/json",
+						origin: "http://localhost:3000",
+						"cf-connecting-ip": IP,
+					},
+					body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
+				}),
+			);
+			// The Worker's own handler answers 500 and logs it without the values.
+			await expect(answer).rejects.toThrow("Failed query");
+		});
+		expect(printed).not.toContain("params:");
+		expect(printed).not.toContain(IP);
+	});
+
+	it("names the query but not the session token when a session can't be read", async () => {
+		const { db, auth } = await setupAdmin();
+		const cookie = await signInCookie(auth);
+		const token = /session_token=([^.;]+)/.exec(cookie)?.[1];
+		if (!token) throw new Error("no session token");
+		await db.run("ALTER TABLE session RENAME TO session_gone");
+		const printed = await printedBy(async () => {
+			const response = await auth.handler(
+				new Request(url("/get-session"), { headers: { cookie, "cf-connecting-ip": IP } }),
+			);
+			expect(response.status).toBe(500);
+		});
+		expect(printed).toContain("Failed query");
+		expect(printed).not.toContain("params:");
+		expect(printed).not.toContain(token);
 	});
 });

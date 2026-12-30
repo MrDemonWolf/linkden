@@ -112,7 +112,7 @@ function InlineForm({
 				aria-busy={!Part || undefined}
 				// transition-none: the reduced-motion rule gives everything a tiny transition, and
 				// a box still changing from invisible refuses focus.
-				className={`col-start-1 row-start-1 min-w-0 rounded-md transition-none focus:outline-2 focus:outline-offset-2 ${failed ? "invisible" : waiting ? "opacity-40" : ""}`}
+				className={`col-start-1 row-start-1 min-w-0 rounded-md transition-none focus-visible:outline-2 focus-visible:outline-offset-2 ${failed ? "invisible" : waiting ? "opacity-40" : ""}`}
 				style={{ outlineColor: palette.fieldFocus }}
 			>
 				{Part ? <Part {...form} /> : children}

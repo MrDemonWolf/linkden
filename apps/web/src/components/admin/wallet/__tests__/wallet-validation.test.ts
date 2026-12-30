@@ -82,7 +82,7 @@ describe("walletErrors", () => {
 		} as WalletForm;
 		expect(walletErrors(form)).toEqual({
 			"order.primary": "Only 1 field fits here. Delete 1.",
-			labelColor: "Enter a hex color with 3 or 6 digits, like #0FACED",
+			labelColor: "Enter a color code, like #0FACED, or pick a color with the square.",
 		});
 	});
 

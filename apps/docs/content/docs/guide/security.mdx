@@ -40,7 +40,7 @@ Each link works once. Some mail services open links to check them, which uses th
 - **Changing your email** takes two confirmations: one at your current address, then one at the new address.
 - **While two-factor sign-in is on,** an emailed link can't sign you in on its own.
 
-## Getting back into your account [#account-recovery]
+## Locked out or forgot your password [#account-recovery]
 
 If email is set up, select **Forgot password?** on the sign-in page. A reset link works for 1 hour.
 
@@ -52,7 +52,9 @@ bun run reset:password -- --email you@example.com --remote --db your-database-na
 
 It asks for the new password, so the password never ends up in your command history. It signs out every device. The command doesn't read `packages/infra/.env`, so always name the database of your live site. If it says the password was reset but you still can't sign in, check that name. For a copy on your computer, leave out both `--remote` and `--db your-database-name`.
 
-**Lost your phone?** Sign in with a backup code. If you've lost those too, add `--disable-2fa` to the command. It resets your password, signs out every device and turns off two-factor sign-in. Turn it on again afterwards and save the new backup codes.
+### Lost your phone? [#lost-phone]
+
+Sign in with a backup code. If you've lost those too, add `--disable-2fa` to the command. It resets your password, signs out every device and turns off two-factor sign-in. Turn it on again afterwards and save the new backup codes.
 
 ## How your data is protected
 

@@ -18,7 +18,9 @@ import { resolveResourceNames } from "../../packages/infra/deploy-config";
 
 // Text checks on the GitHub workflows: a YAML parser is not a root dependency.
 const dir = new URL("../../.github/workflows/", import.meta.url);
-const names = readdirSync(dir).filter((name) => name.endsWith(".yml"));
+/** GitHub runs both endings. */
+const isWorkflow = (name: string) => /\.ya?ml$/.test(name);
+const names = readdirSync(dir).filter(isWorkflow);
 const read = (name: string) => readFileSync(new URL(name, dir), "utf8");
 
 /** The indented block under a key, up to the next line indented as much or less. */
@@ -34,7 +36,7 @@ function block(source: string, key: string): string {
 
 /** Every action from outside this repository, except those pinned to a full commit. */
 const unpinned = (source: string) =>
-	[...source.matchAll(/uses: (\S+)/g)]
+	[...source.matchAll(/uses:[ \t]+(\S+)/g)]
 		.map((match) => match[1]!)
 		.filter((use) => !use.startsWith("./") && !/@[0-9a-f]{40}$/.test(use));
 
@@ -66,6 +68,7 @@ function runStep(
 			cwd,
 			encoding: "utf8",
 			env: {
+				NODE_ENV: "test",
 				PATH: `${cwd}/bin:${process.env.PATH}`,
 				GITHUB_STEP_SUMMARY: join(cwd, "summary"),
 				...env,
@@ -210,6 +213,8 @@ describe("workflows that publish from main wait for CI", () => {
 	it.each([
 		["deploy.yml", "name: Refuse a superseded commit", "DEPLOY_SHA", tested],
 		["deploy.yml", "uses: actions/checkout@", "ref", tested],
+		["deploy.yml", "name: Deploy with Alchemy", "DEPLOY_SHA", tested],
+		["deploy.yml", "name: Smoke test production", "DEPLOY_SHA", tested],
 		["deploy-docs.yml", "uses: actions/checkout@", "ref", testedOrTip],
 		["deploy-docs.yml", "name: Require successful CI", "DEPLOY_SHA", "${{ github.sha }}"],
 		["deploy-docs.yml", "name: Refuse a superseded commit", "DEPLOY_SHA", testedOrTip],
@@ -543,42 +548,75 @@ describe("the deploy's first and last checks", () => {
 			);
 	});
 
-	const health = (version: string) =>
-		JSON.stringify({ status: "ok", database: "ok", auth: "ok", email: "missing", version });
-	it.each([
+	const page = '<html><div class="ld-page flex min-h-dvh flex-col"></div></html>';
+	const health = (version: string, commit = "new") =>
+		JSON.stringify({ status: "ok", database: "ok", auth: "ok", email: "missing", version, commit });
+	it.each<[string, string, string, number, string?, string?]>([
 		["the deployed version", health("1.2.0"), "", 0],
 		["a site nobody has set up", health("1.2.0"), "", 0, "307 https://links.example/admin/setup"],
 		["a redirect elsewhere", health("1.2.0"), "", 1, "302 https://other.example/"],
+		[
+			"a contact block's line for visitors without JavaScript",
+			health("1.2.0"),
+			"",
+			0,
+			"200 ",
+			page.replace("</div>", "<noscript>Then load this page again.</noscript></div>"),
+		],
+		[
+			"an answer without the page",
+			health("1.2.0"),
+			"",
+			1,
+			"200 ",
+			'<html id="__next_error__"></html>',
+		],
+		["the old commit of the same version at first", health("1.2.0", "old"), "", 0],
+		["the old commit of the same version for good", health("1.2.0", "old"), "stale", 1],
 		["the old version at first", health("1.1.0"), "", 0],
 		["the old version for good", health("1.1.0"), "stale", 1],
 		["no health answer", "", "health", 1],
 		["a share image cut off after its headers", health("1.2.0"), "og", 1],
-	])("the smoke test with %s behaves", (_case, first, broken, expected, home = "200 ") => {
-		const { status, output } = runStep(
-			"deploy.yml",
-			"Smoke test production",
-			{
-				"bin/curl": `url="\${!#}"
+	])(
+		"the smoke test with %s behaves",
+		(_case, first, broken, expected, home = "200 ", body = page) => {
+			const { status, output } = runStep(
+				"deploy.yml",
+				"Smoke test production",
+				{
+					"bin/curl": `url="\${!#}"
 echo "$url" >> calls
 case "$url" in
 */api/health)
 	[ "$BROKEN" != health ] || exit 22
 	if [ "$BROKEN" = stale ] || [ "$(grep -c health calls)" = 1 ]; then echo "$FIRST"; else echo "$NEXT"; fi ;;
 */og*) printf '200 image/png'; [ "$BROKEN" != og ] || exit 18 ;;
-*) echo '<html></html>' > home.html; printf '%s' "$HOME_REPLY" ;;
+*) echo "$HOME_BODY" > home.html; printf '%s' "$HOME_REPLY" ;;
 esac`,
-			},
-			{
-				FIRST: first,
-				NEXT: health("1.2.0"),
-				BROKEN: broken,
-				HOME_REPLY: home,
-				SITE_URL: "https://links.example",
-				SERVER_URL: "https://links.example",
-			},
-			`echo '{ "version": "1.2.0" }' > version.json`,
+				},
+				{
+					FIRST: first,
+					NEXT: health("1.2.0"),
+					BROKEN: broken,
+					HOME_REPLY: home,
+					HOME_BODY: body,
+					DEPLOY_SHA: "new",
+					SITE_URL: "https://links.example",
+					SERVER_URL: "https://links.example",
+				},
+				`echo '{ "version": "1.2.0" }' > version.json`,
+			);
+			expect(status, output).toBe(expected);
+		},
+	);
+
+	it("looks for the wrapper the public page really draws", () => {
+		const source = readFileSync(
+			new URL("../../apps/web/src/components/public/public-page-content.tsx", import.meta.url),
+			"utf8",
 		);
-		expect(status, output).toBe(expected);
+		expect(source).toContain('"ld-page flex min-h-dvh flex-col"');
+		expect(read("deploy.yml")).toContain(`grep -q 'class="ld-page' home.html`);
 	});
 });
 
@@ -611,12 +649,40 @@ describe("browser tests", () => {
 		const job = jobOf(source, "e2e");
 		expect(job).toMatch(/^ {4}name: Playwright$/m);
 		expect(job).not.toMatch(/^ {4}if:/m);
+		expect(source).toContain('PW_BUILT: "1"');
+		expect(source.indexOf("name: Build the web app")).toBeLessThan(source.indexOf("PW_BUILT"));
+	});
+
+	it("are switched on by 1 only, and delete only the two blocks they made", () => {
+		const e2e = new URL("../../e2e/", import.meta.url);
+		const source = (name: string) => readFileSync(new URL(name, e2e), "utf8");
+		// PW_ADMIN_WRITES=0 is a string too, and a string counts as true.
+		for (const name of readdirSync(e2e).filter((file) => file.endsWith(".ts")))
+			expect(source(name), name).not.toMatch(/!process\.env\.PW_/);
+		expect(source("main-job.spec.ts")).not.toContain("startsWith(");
+	});
+
+	it("fail when a test passes only on a second try", () => {
+		const config = readFileSync(new URL("../../playwright.config.ts", import.meta.url), "utf8");
+		expect(config).toContain("failOnFlakyTests: !!process.env.CI,");
+	});
+
+	it("start the built app when the workflow asks for it", () => {
+		const config = readFileSync(new URL("../../playwright.config.ts", import.meta.url), "utf8");
+		expect(config).toContain('process.env.PW_BUILT === "1" ? "start" : "dev"');
+		expect(config).toContain("next ${NEXT_COMMAND} ");
 	});
 });
 
 describe("action pins", () => {
+	it("reads a workflow with either ending", () => {
+		expect(["ci.yml", "ci.yaml", "README.md"].filter(isWorkflow)).toEqual(["ci.yml", "ci.yaml"]);
+	});
+
 	it("tells a tag from a commit", () => {
 		expect(unpinned("uses: actions/checkout@v6")).toEqual(["actions/checkout@v6"]);
+		expect(unpinned("uses:  actions/checkout@v6")).toEqual(["actions/checkout@v6"]);
+		expect(unpinned(`uses: actions/checkout@${"a".repeat(40)}`)).toEqual([]);
 	});
 
 	it("pins every action of the shared setup to a commit", () => {

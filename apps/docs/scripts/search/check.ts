@@ -15,6 +15,13 @@ export const FIRST_RESULTS = [
 	["import links", "/docs/guide/export-import"],
 	["emails not sending", "/docs/self-hosting/troubleshooting"],
 	["why are my emails not sending?", "/docs/self-hosting/troubleshooting"],
+	["upgrade", "/docs/self-hosting/cloudflare"],
+	["logo", "/docs/guide/appearance"],
+	["favicon", "/docs/guide/appearance"],
+	["avatar", "/docs/guide/appearance"],
+	["price", "/docs/reference/faq"],
+	["locked out", "/docs/guide/security"],
+	["lost my phone", "/docs/guide/security"],
 ] as const;
 
 /** Bytes the first search may download, compressed as GitHub Pages does. */

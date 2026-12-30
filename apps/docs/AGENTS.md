@@ -12,13 +12,15 @@ Search is a static English Orama index exported by `src/app/api/search/route.ts`
 
 The root layout starts with a "Skip to main content" link. Every page type must put `id="main-content"` and `tabIndex={-1}` on its content. `src/app/not-found.tsx` is exported as `404.html`, which GitHub Pages serves for every missing address. `theme-color` is navy on the landing page. Everywhere else it follows the device's light or dark setting, not the site's theme switch.
 
+A control that needs JavaScript carries `data-ld-needs-js`, and a `<noscript>` style in the root layout hides it. On phones a plain Docs link stands in for the menu button.
+
 `check-types` runs `next typegen`, then `fumadocs-mdx`, then `tsc`, in that order. Loading `next.config.mjs` starts a rewrite of `.source/` that `next typegen` does not wait for, so it can exit with `.source/server.ts` left empty, and `tsc` then fails with "is not a module" (seen in CI on 2026-12-29). `fumadocs-mdx` must be the last to write those files.
 
 `turbo.json` caches the export (`out/**`). The build reads files outside this app: list each one under `inputs` there, or a change to it will not rebuild the site.
 
 ## Landing page
 
-- `src/app/(home)/page.tsx` is the page. Its header is `src/components/home/site-header.tsx`, passed in by `homeOptions()` in `src/lib/layout.shared.tsx` and shared with the 404 page. The docs pages use `docsOptions()` from the same file. Lists and setup commands are in `src/components/home/content.tsx`; commands for two terminals never share a block. The Fumadocs home layout already renders `<main>`, so the page itself must not. The navy bands and the home nav use the dark palette in both modes through the shared selector that starts with `.dark` in `global.css`.
+- `src/app/(home)/page.tsx` is the page. Its header is `src/components/home/site-header.tsx`, drawn by `HomeFrame` in `src/lib/layout.shared.tsx`, which the 404 page shares. The docs pages use `docsOptions()` from the same file. Lists and setup commands are in `src/components/home/content.tsx`; commands for two terminals never share a block. `HomeFrame` renders `<main>` beside the header, so the page itself must not. The navy bands and the home nav use the dark palette in both modes through the shared selector that starts with `.dark` in `global.css`.
 - Every image is listed in `src/components/home/captures.ts`. Most are design-system captures, so recapturing them updates this page: keep their names and sizes, and check the `--ld-crop-*` values in `global.css` if the admin's sidebar or top bar changes size.
 - The 22 images in `src/components/home/themes/` show the static page builder's output. Regenerate them after a theme or public page change (section 4 of the [screenshot README](../../scripts/design-screenshots/README.md)). Theme order, names and primary colors in `captures.ts` are copied by hand from `packages/ui/src/themes.ts`; update both together.
 

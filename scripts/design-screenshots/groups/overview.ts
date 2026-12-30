@@ -143,7 +143,7 @@ const ADMIN_MARKERS: Marker[] = [
 	{ n: 1, selector: '[data-slot="sidebar-header"]', at: "rc" },
 	{ n: 2, selector: '[data-slot="sidebar-content"]', at: "tr" },
 	{ n: 3, selector: '[data-slot="sidebar-footer"]', at: "te" },
-	{ n: 4, selector: 'header.z-30 nav[aria-label="breadcrumb"]', at: "bl", outset: 4 },
+	{ n: 4, selector: 'header.z-30 nav[data-slot="breadcrumb"]', at: "bl", outset: 4 },
 	{ n: 5, selector: "header.z-30 > div > div:last-child", at: "bl", outset: 4 },
 	{ n: 6, selector: "main header", at: "rc", outset: 4 },
 	{ n: 7, selector: 'nav[aria-label="Page sections"]', at: "rc", outset: 4 },

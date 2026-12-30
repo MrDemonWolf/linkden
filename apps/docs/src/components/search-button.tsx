@@ -13,6 +13,7 @@ export function SearchButton({ look }: { look: "field" | "icon" | "action" }) {
 	return (
 		<button
 			type="button"
+			data-ld-needs-js=""
 			className={look === "action" ? "ld-action ld-action-primary" : `ld-search-${look}`}
 			aria-label={look === "icon" ? label : undefined}
 			aria-haspopup="dialog"

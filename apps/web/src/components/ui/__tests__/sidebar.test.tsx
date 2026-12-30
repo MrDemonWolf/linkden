@@ -185,7 +185,10 @@ describe("SidebarRail", () => {
 				<SidebarRail />
 			</SidebarProvider>,
 		);
-		const strip = screen.getByRole("button", { name: "Collapse sidebar" });
+		// The header has the one button that screen readers get.
+		expect(screen.queryByRole("button")).toBeNull();
+		const strip = screen.getByTitle("Collapse sidebar");
+		expect(fireEvent.mouseDown(strip)).toBe(false);
 		const classes = [...strip.classList];
 		expect(classes).toEqual(expect.arrayContaining(["hidden", "xl:pointer-fine:flex", "w-6"]));
 		for (const old of ["sm:flex", "w-4", "ltr:-translate-x-1/2"])

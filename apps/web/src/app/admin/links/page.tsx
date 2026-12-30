@@ -24,7 +24,7 @@ import {
 } from "@dnd-kit/sortable";
 import { env } from "@linkden/env/web";
 import { type CreateBlockInput, MAX_BLOCKS } from "@linkden/validators/blocks";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -121,7 +121,7 @@ import { prefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { useSaveEffect } from "@/hooks/use-save-effect";
 import { requestDiscard } from "@/hooks/use-unsaved-changes";
 import { notify, SAVED_TOAST_ID } from "@/lib/notify";
-import { saveResultText } from "@/lib/save-result";
+import { SAVE_TIMEOUT_MS, saveResultText } from "@/lib/save-result";
 import { trpc } from "@/utils/trpc";
 
 /** The find field shows from the next block on. */
@@ -349,6 +349,9 @@ function clearAddress() {
 	if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
 }
 
+/** The last write to the list. Kept as long as the cache, so leaving the page keeps the order too. */
+const lastWrites = new WeakMap<QueryClient, Promise<unknown>>();
+
 /** Page → Blocks: the list, the picker and the editor of one block. */
 export default function LinksBlocksPage() {
 	const qc = useQueryClient();
@@ -439,11 +442,29 @@ export default function LinksBlocksPage() {
 	 * One write to the list after the other, each with its answer in the cache before the next
 	 * one starts. So places and orders are always worked out from what the server has.
 	 */
-	const queue = useRef<Promise<unknown>>(Promise.resolve());
 	const write = <T,>(run: () => Promise<T>): Promise<T> => {
-		const answer = queue.current.then(run);
-		queue.current = answer.catch(() => {});
+		const answer = (lastWrites.get(qc) ?? Promise.resolve()).then(run);
+		lastWrites.set(
+			qc,
+			answer.catch(() => {}),
+		);
 		return answer;
+	};
+	/**
+	 * For a press that shows at once. An add, a duplicate or a delete before it can wait without
+	 * end, so after 30 seconds without its turn the press is given up and never sent.
+	 */
+	const writeInTime = (run: () => Promise<void>, giveUp: (error: unknown) => void) => {
+		let isLate = false;
+		const timer = setTimeout(() => {
+			isLate = true;
+			giveUp(new DOMException("The save timed out", "TimeoutError"));
+			refresh();
+		}, SAVE_TIMEOUT_MS);
+		void write(async () => {
+			clearTimeout(timer);
+			if (!isLate) await run();
+		});
 	};
 
 	const createBlock = useMutation(trpc.blocks.create.mutationOptions());
@@ -893,8 +914,14 @@ export default function LinksBlocksPage() {
 			shown.delete(block.id);
 			press({ shown });
 		};
+		const giveUp = (error: unknown) => {
+			if (!isNewest()) return;
+			takeBack(block.id, drop, () => switchOf(block.id));
+			const verb = isEnabled ? "show" : "hide";
+			notify.error(mutationErrorMessage(error, `Couldn't ${verb} the block. Try again.`));
+		};
 		press({ shown: new Map(pressedNow.current.shown).set(block.id, mine) });
-		void write(async () => {
+		writeInTime(async () => {
 			// Pressed again before this one could go out.
 			if (!isNewest()) return;
 			try {
@@ -913,14 +940,10 @@ export default function LinksBlocksPage() {
 				}
 				noteUnpublished(now);
 			} catch (error) {
-				if (isNewest()) {
-					takeBack(block.id, drop, () => switchOf(block.id));
-					const verb = isEnabled ? "show" : "hide";
-					notify.error(mutationErrorMessage(error, `Couldn't ${verb} the block. Try again.`));
-				}
+				giveUp(error);
 			}
 			refresh();
-		});
+		}, giveUp);
 	};
 
 	/** The block last moved from a menu, once that is stored, until its place is said. */
@@ -936,6 +959,20 @@ export default function LinksBlocksPage() {
 		setStatus(now ? words(now, index + 1, rows.length) : goneText(block));
 	};
 	const isOrderQueued = useRef(false);
+	const giveUpOrder = (error: unknown) => {
+		isOrderQueued.current = false;
+		const last = pressedNow.current.order?.moves.at(-1);
+		takeBack(
+			last?.block.id,
+			() => press({ order: null }),
+			() => last && (last.isSpoken ? menuButtonOf : handleOf)(last.block.id),
+		);
+		setStatus("");
+		// After a change somewhere else this tab doesn't know the places until the next read.
+		if (errorCode(error) === "CONFLICT") unsaid.current = null;
+		sayPlace(placeText);
+		notify.error(mutationErrorMessage(error, "Couldn't save the new order. Try again."));
+	};
 	const saveOrder = async () => {
 		isOrderQueued.current = false;
 		const { order } = pressedNow.current;
@@ -974,19 +1011,8 @@ export default function LinksBlocksPage() {
 			unsaid.current = order.moves.findLast((move) => move.isSpoken)?.block ?? unsaid.current;
 			if (left.length === 0) sayPlace(movedText);
 		} catch (error) {
-			if (isNewest()) {
-				const last = order.moves.at(-1);
-				takeBack(
-					last?.block.id,
-					() => press({ order: null }),
-					() => last && (last.isSpoken ? menuButtonOf : handleOf)(last.block.id),
-				);
-				setStatus("");
-				// After a change somewhere else this tab doesn't know the places until the next read.
-				if (errorCode(error) === "CONFLICT") unsaid.current = null;
-				sayPlace(placeText);
-				notify.error(mutationErrorMessage(error, "Couldn't save the new order. Try again."));
-			} else {
+			if (isNewest()) giveUpOrder(error);
+			else {
 				// The next order holds these moves too. It starts from what the server has now.
 				hasRows = (await readRows().catch(() => null)) !== null;
 			}
@@ -1006,7 +1032,7 @@ export default function LinksBlocksPage() {
 		});
 		if (isOrderQueued.current) return;
 		isOrderQueued.current = true;
-		void write(saveOrder);
+		writeInTime(saveOrder, giveUpOrder);
 	};
 	const moveFromMenu = (block: Block, move: BlockMove) => {
 		const shown = shownRows();
@@ -1097,7 +1123,7 @@ export default function LinksBlocksPage() {
 		// Undo brings back what the server took out, not what this tab last saw.
 		if (removed) {
 			const text = deletedText(removed, latest.current.effect.canPublish);
-			// The question said "until you leave this page". Whoever has left gets the words only.
+			// The question said "until you leave Blocks". Whoever has left gets the words only.
 			if (offers.current) offers.current.add(notify.undo(text, () => void restore(removed)));
 			else notify.success(text);
 		} else notify.info(alreadyDeletedText);

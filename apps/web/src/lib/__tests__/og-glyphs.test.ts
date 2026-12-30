@@ -62,12 +62,52 @@ describe("supportedText", () => {
 		["مرحبا.", ""],
 		["- Hi", "- Hi"],
 		["…and 🐺 more", "…and more"],
+		// Separators and brackets go with the words they held; typed around nothing, they stay.
+		["東京 / Designer", "Designer"],
+		["(東京) Designer", "Designer"],
+		["Designer (Tokyo 東京)", "Designer (Tokyo)"],
+		["Designer (東京 Tokyo)", "Designer (Tokyo)"],
+		["Designer (東京, Japan)", "Designer (Japan)"],
+		["Designer (Japan, 東京)", "Designer (Japan)"],
+		["Designer (東京), Dev", "Designer, Dev"],
+		["The “東京” den", "The den"],
+		['The "東京 大阪" den', "The den"],
+		["Designer • 東京 • Illustrator", "Designer • Illustrator"],
+		["Designer / 東京 / 大阪 / Dev", "Designer / Dev"],
+		["Designer • 東京", "Designer"],
+		["Designer • 東京.", "Designer."],
+		["Designer & 東京", "Designer"],
+		["Designer, 東京, Illustrator", "Designer, Illustrator"],
+		["Designer; 東京; Illustrator", "Designer; Illustrator"],
+		["Hi 🐺 • Dev", "Hi • Dev"],
+		["Hi 🐺 🦊, all", "Hi, all"],
+		["Hi 🐺 .NET dev", "Hi .NET dev"],
+		["Hi 🐺 :) all", "Hi :) all"],
+		["Artist (東京, 大阪)", "Artist"],
+		["(東京 / 大阪) Dev", "Dev"],
+		["Artist • (東京, 大阪) • Dev", "Artist • Dev"],
+		["Artist (“東京”) here", "Artist here"],
+		["The ‘東京’ den", "The den"],
+		['say "hi"🐺"yo"', 'say "hi""yo"'],
+		// A list typed without spaces, and sentences that went whole.
+		["English/日本語/한국어", "English"],
+		["English/日本語. Dev", "English. Dev"],
+		["日本語/English", "English"],
+		["Dev • 日本語/한국어 • Artist", "Dev • Artist"],
+		["🐺|Wolf", "Wolf"],
+		["AC/DC and/or 🐺", "AC/DC and/or"],
+		["Streamer. 스트리머. Hello.", "Streamer. Hello."],
+		["Hi! 안녕! 안녕, 친구! Dev", "Hi! Dev"],
+		["Hello, 안녕. Dev", "Hello. Dev"],
+		["A () b", "A () b"],
+		["A - - b", "A - - b"],
 	])("removes what they cannot draw from %j", (text, expected) => {
 		expect(supportedText(text, faces)).toBe(expected);
 	});
 
 	it("allows only printable ASCII when the fonts are missing", () => {
 		expect(supportedText("Zoe  Žižek\n(Wolf) 🐺")).toBe("Zoe iek (Wolf)");
+		expect(supportedText("Designer • 東京 / Dev (🐺)")).toBe("Designer / Dev");
 	});
 });
 
@@ -86,6 +126,15 @@ describe("supportedName", () => {
 		// A sign or number left over from a name is a scrap too, but a name may be one.
 		["花子 & 太郎 2", ""],
 		["42 & 7", "42 & 7"],
+		// A separator goes with the word it stood beside.
+		["Wolf | 東京", "Wolf"],
+		["花子 & Ana", "Ana"],
+		["Ana • 花子 • Wolf", "Ana • Wolf"],
+		["Wolf (🐺)", "Wolf"],
+		["[🐺] Wolf", "Wolf"],
+		['Wolf "🐺" Smith', "Wolf Smith"],
+		["Jane 🐺, PhD", "Jane PhD"],
+		["Ana (花子 Wolf)", "Ana (Wolf)"],
 	])("keeps only whole words of %j", (name, expected) => {
 		expect(supportedName(name, faces)).toBe(expected);
 	});

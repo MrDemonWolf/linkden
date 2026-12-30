@@ -77,7 +77,7 @@ it("builds immutable public HTML/assets with verified hashes and no application 
 		expect(css).toContain("--font-public-sans");
 		for (const [, file] of fonts) {
 			expect(manifest.files.some((asset) => asset.path === file)).toBe(true);
-			expect((await readFile(path.join(revision, file))).subarray(0, 4).toString()).toBe("wOF2");
+			expect((await readFile(path.join(revision, file!))).subarray(0, 4).toString()).toBe("wOF2");
 		}
 		expect(css).not.toContain("fonts.gstatic.com");
 		for (const file of manifest.files)

@@ -151,7 +151,6 @@ Import the existing component from its owning module. Do not install another com
 | --- | --- | --- | --- |
 | `default`, `icon` | 44px | `--control-height` = 36px | 32px |
 | `sm`, `icon-sm` | 44px | `--control-height-compact` = 32px | 28px |
-| `xs` | An alias of `sm`, kept until its last callers move. Use `sm` in new code | Same as `sm` | Same as `sm` |
 | `lg` | 44px | `--control-height-large` = 44px | 36px |
 
 Filled variants (`default`, `secondary`, `destructive`, `destructive-solid`) paint to the outer edge of the button, under its transparent border, so they line up with the fields and cards beside them. The other variants use `bg-clip-padding`.
@@ -304,7 +303,7 @@ Both come from `packages/ui` and render Base UI spans, so their disabled state i
 | On | `bg-primary border-primary text-primary-foreground`, 14px check | `bg-accent border-primary` track, `bg-primary` thumb moved 16px with a check |
 | Hit area | `::after` extends the box by 14px on each side, 4px from `md` with a fine pointer | `::after` extends the track by 6px horizontally and 14px vertically, 2px and 8px from `md` with a fine pointer |
 | Focus | 2px outline with a 2px offset (`focus-ring`) | Same |
-| Label | Optional `label` prop renders a `<label>` beside it | Pair with a `Label htmlFor`, or use `SwitchRow` |
+| Label | Pair with a `Label htmlFor`, or pass `aria-label` when there is no visible text | Pair with a `Label htmlFor`, or use `SwitchRow` |
 
 `SwitchRow` (`components/admin/settings/switch-row.tsx`) is the standard settings toggle: label and helper text on the left, Switch on the right. The label toggles the switch, and the helper text is the switch's accessible description.
 
@@ -341,9 +340,9 @@ Some switches save at once and confirm with a toast: Inbox "Accept messages" (`c
 | `contrastFor` | `"text"` (default) or `"fill"` | Text needs 4.5:1. A fill needs 3:1 |
 | `hint`, `error`, `onBlur` | | As on `FormField`. `error` is the form's own message |
 
-- On blur the value is normalized: `#RGB` becomes `#RRGGBB`, a missing `#` is added and the result is uppercased. For a value that is not a color, the form shows "Enter a hex color with 3 or 6 digits, like #0FACED".
+- On blur the value is normalized: `#RGB` becomes `#RRGGBB`, a missing `#` is added and the result is uppercased. For a value that is not a color, the form shows "Enter a color code, like #0FACED, or pick a color with the square."
 - The swatch only ever receives a valid 7-character value. It falls back to `presetValue`, then `#FFFFFF`.
-- Each check is one line with a `text-success` or `text-warning` icon. For text, 4.5:1 or more says "Easy to read on your light background." Below that it adds the ratio: "Hard to read on your light background (3.1:1, needs 4.5:1)." For a fill, 3:1 or more says "Easy to see on your light background." Below that it says "Hard to see on your light background." and adds "Buttons keep this color. Text and small marks change so people can still read them." It is help and never blocks a save.
+- Each check is one line with a `text-success` or `text-warning` icon. For text, 4.5:1 or more says "Easy to read on your light background." Below that it adds the ratio: "Hard to read on your light background (3.1:1, needs 4.5:1)." For a fill, 3:1 or more says "Easy to see on your light background." Below that it says "Hard to see on your light background." and adds "Buttons keep this color. Text and small marks change so people can still read them. To make the buttons stand out, pick a lighter or darker color." It is help and never blocks a save.
 - When black or white would pass on every background, a failing text color offers a button, "Use black" or "Use white". A fill has no button.
 - The swatch is a direct child of the group, not an `InputGroupAddon`: the addon would refocus the text input and fight the native picker.
 
@@ -431,16 +430,16 @@ Admin sections are matte cards. Pick the header that matches the section's role.
   caption="Design → Sharing. A SectionCard header: a 16px muted icon, the title and one line of description, with 16px to the content."
 />
 
-| Component | File | Contract |
-| --- | --- | --- |
-| `Card` | `components/ui/card.tsx` | `bg-card`, `border-border`, `shadow-surface`, `rounded-xl`, `py-4 sm:py-6 gap-4`; `size="sm"` uses `py-4 gap-3` |
-| `CardHeader`, `CardContent` | same | Own the gutters: `px-4`, `sm:px-6` (`px-4` on small cards) |
-| `CardTitle` | same | A native `h2` (`as="h3"` for a subsection), `font-display text-heading` |
-| `SectionHeader` | `components/admin/section-header.tsx` | `CardHeader` + `CardTitle` with a muted 16px icon, the same look as `SectionCard`'s heading, for cards that lay out their own content. A nonzero `count` appears in a neutral badge |
-| `SectionCard` | same | `Card` with a muted 16px heading icon, title, optional `text-helper` description, then aligned `CardContent` |
-| `SectionLabel` | same | An `h3` in Roboto at `text-ui font-medium` with a `--rule` hairline to the edge, for groups inside a `SectionCard`. It has no dash, so the label starts on the edge its fields share |
-| `SectionRule` | `components/ui/section-rule.tsx` | 16×2px `--signal` dash, `font-display` heading, `--rule` hairline to the edge; `as` accepts `h1`–`h4`, `p` or `div` |
-| `FieldGroup` | `components/admin/settings/field-group.tsx` | `grid gap-4` in an `@container/admin-fields`; `columns={2}` splits at a 480px container |
+| Component | Contract |
+| --- | --- |
+| `Card` | `bg-card`, `border-border`, `shadow-surface`, `rounded-xl`, `py-4 sm:py-6 gap-4`; `size="sm"` uses `py-4 gap-3` |
+| `CardHeader`, `CardContent` | Own the gutters: `px-4`, `sm:px-6` (`px-4` on small cards) |
+| `CardTitle` | A native `h2` (`as="h3"` for a subsection), `font-display text-heading` |
+| `SectionHeader` | `CardHeader` + `CardTitle` with a muted 16px icon, the same look as `SectionCard`'s heading, for cards that lay out their own content. A nonzero `count` appears in a neutral badge |
+| `SectionCard` | `Card` with a muted 16px heading icon, title, optional `text-helper` description, then aligned `CardContent` |
+| `SectionLabel` | An `h3` in Roboto at `text-ui font-medium` with a `--rule` hairline to the edge, for groups inside a `SectionCard`. It has no dash, so the label starts on the edge its fields share |
+| `SectionRule` | 16×2px `--signal` dash, `font-display` heading, `--rule` hairline to the edge; `as` accepts `h1`–`h4`, `p` or `div` |
+| `FieldGroup` | `grid gap-4` in an `@container/admin-fields`; `columns={2}` splits at a 480px container |
 
 ```tsx
 import { User } from "lucide-react";
@@ -785,17 +784,17 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
   maxWidth={420}
 />
 
-| Need | Component | Contract |
+| Component | Need | Contract |
 | --- | --- | --- |
-| Transient result | `notify` (`lib/notify.ts`) | The only place in the editor that raises a toast: `success`, `info`, `saved`, `error` and `undo`. Errors and undo offers stay until they are dismissed. The others leave after 4 seconds, or 10 for a long sentence or an action. The countdown stands still while the pointer or focus is on them. Show a router's own 4xx message through `mutationErrorMessage` |
-| Data is loading | `LoadingRegion`, `SkeletonRows`, `SettingsSkeleton` (`components/admin/skeleton-rows.tsx`) | The space is taken at once and the shapes show after 150ms, so a fast answer shows none. `LoadingRegion` says its `label` to screen readers. `SkeletonRows` takes `rows` (3) and `variant="panel"` for a framed list |
-| Nothing to show | `EmptyState` (`components/admin/empty-state.tsx`) | `kind`: `first-run` (default), `filtered` for a filter that hides everything, `pane` for one line in an empty detail pane. `title`, `description`, `icon` and one `action` with `onClick` or `href`. The action is filled on a first run and outlined otherwise |
-| A read failed | `LoadError` (`components/admin/load-error.tsx`) | `role="alert"`; `title`, `description`, `size` (`inline` or `page`). `onRetry` adds Try again, and `isRetrying` keeps the button busy |
-| Advisory content | `Alert` (`components/ui/alert.tsx`) | `default`, `info`, `success`, `warning` and `destructive`. No live-region role by default; pass `role="alert"` only when it appears because of something the person just did |
-| Dirty form | `StickySaveBar` with `useSettingsForm` | One bar per page. A failed load shows `LoadError` in the place of the form |
-| Navigation guard | `useUnsavedChanges` | One shared guard prompts once for Back, Forward, link clicks and unload |
-| Delete confirmation | `ConfirmDialog` | See above |
-| Destructive data reset | `DangerConfirmDialog` | See above |
+| `notify` | Transient result | The only place in the editor that raises a toast: `success`, `info`, `saved`, `error` and `undo`. Errors and undo offers stay until they are dismissed. The others leave after 4 seconds, or 10 for a long sentence or an action. The countdown stands still while the pointer or focus is on them. Show a router's own 4xx message through `mutationErrorMessage` |
+| `LoadingRegion`, `SkeletonRows`, `SettingsSkeleton` | Data is loading | The space is taken at once and the shapes show after 150ms, so a fast answer shows none. `LoadingRegion` says its `label` to screen readers. `SkeletonRows` takes `rows` (3) and `variant="panel"` for a framed list |
+| `EmptyState` | Nothing to show | `kind`: `first-run` (default), `filtered` for a filter that hides everything, `pane` for one line in an empty detail pane. `title`, `description`, `icon` and one `action` with `onClick` or `href`. The action is filled on a first run and outlined otherwise |
+| `LoadError` | A read failed | `role="alert"`; `title`, `description`, `size` (`inline` or `page`). `onRetry` adds Try again, and `isRetrying` keeps the button busy |
+| `Alert` | Advisory content | `default`, `info`, `success`, `warning` and `destructive`. No live-region role by default; pass `role="alert"` only when it appears because of something the person just did |
+| `StickySaveBar` with `useSettingsForm` | Dirty form | One bar per page. A failed load shows `LoadError` in the place of the form |
+| `useUnsavedChanges` | Navigation guard | One shared guard prompts once for Back, Forward, link clicks and unload |
+| `ConfirmDialog` | Delete confirmation | See above |
+| `DangerConfirmDialog` | Destructive data reset | See above |
 
 Where each state appears across the admin is covered in [Empty, loading, and error states](/docs/design-system/patterns#empty-loading-and-error-states).
 

@@ -121,6 +121,9 @@ export function createStaticSecurityFiles(options: StaticSecurityOptions): Map<s
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+/assets/*.vcf
+  X-Robots-Tag: noindex, nofollow
+
 /fonts/*.woff2
   Cache-Control: public, max-age=31536000, immutable
 

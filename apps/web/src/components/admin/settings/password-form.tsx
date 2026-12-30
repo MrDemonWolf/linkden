@@ -89,7 +89,7 @@ export function PasswordForm({ onClose }: { onClose: () => void }) {
 	const root = useRef<HTMLFormElement>(null);
 	const { isLocked, isGone, cancelLabel } = useLeavableRequest(isSaving);
 	// Not the current password: a password manager may fill that one by itself.
-	useUnsavedChanges(next !== "" || repeated !== "");
+	useUnsavedChanges(next !== "" || repeated !== "", isSaving);
 
 	const wrong: Record<string, string | undefined> = {
 		password: current ? undefined : "Enter your current password",

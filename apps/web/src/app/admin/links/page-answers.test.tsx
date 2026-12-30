@@ -456,6 +456,50 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			expect(toasts("error")).toEqual([]);
 		});
 
+		it("stores the last press last, also after leaving the page and coming back", async () => {
+			const { comeBack } = await show();
+			const finish = hold(api.toggle);
+			fireEvent.click(toggle("A"));
+			await waitFor(() => expect(isOn("A")).toBe(false));
+			fireEvent.click(toggle("A"));
+			await waitFor(() => expect(isOn("A")).toBe(true));
+			await comeBack();
+			fireEvent.click(toggle("A"));
+			await pause();
+			expect(api.toggle).toHaveBeenCalledTimes(1);
+			await finish();
+			await waitFor(() => expect(api.toggle).toHaveBeenCalledTimes(3));
+			await pause();
+			expect(row("A")?.isEnabled).toBe(false);
+			expect(isOn("A")).toBe(false);
+		});
+
+		it("gives up a hide and a move that wait 30 seconds behind a duplicate", async () => {
+			await show();
+			const finish = hold(api.create);
+			await menu("A", "Duplicate");
+			await waitFor(() => expect(api.create).toHaveBeenCalled());
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			fireEvent.click(toggle("B"));
+			await menu("C", "Move to top");
+			expect([isOn("B"), shown()]).toEqual([false, "CAB"]);
+			await act(async () => vi.advanceTimersByTime(30_000));
+			expect([isOn("B"), shown()]).toEqual([true, "ABC"]);
+			expect(toasts("error")).toEqual([
+				"Couldn't hide the block. Try again.",
+				"Couldn't save the new order. Try again.",
+			]);
+			vi.useRealTimers();
+			await finish();
+			await pause();
+			expect([api.toggle.mock.calls, api.reorder.mock.calls]).toEqual([[], []]);
+			// The list takes new presses again.
+			fireEvent.click(toggle("B"));
+			await menu("C", "Move to top");
+			await waitFor(() => expect(row("B")?.isEnabled).toBe(false));
+			await waitFor(() => expect(order().startsWith("C")).toBe(true));
+		});
+
 		it("keeps the last of three presses when the first fails", async () => {
 			await show();
 			const finish = hold(api.toggle);

@@ -47,7 +47,7 @@ export function EmbedGate({
 			tabIndex={-1}
 			aria-label={title}
 			lang={titleLang}
-			className="grid min-w-0 grid-cols-1 overflow-hidden rounded-2xl focus:outline-2 focus:outline-offset-2 focus:outline-solid"
+			className="grid min-w-0 grid-cols-1 overflow-hidden rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
 			style={{ outlineColor: palette.fg, backgroundColor: open ? palette.muted : undefined }}
 			data-ld-print="hide"
 			data-ld-needs-js=""

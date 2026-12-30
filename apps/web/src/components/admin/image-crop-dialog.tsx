@@ -1,7 +1,7 @@
 "use client";
 
 import { MAX_UPLOAD_BYTES } from "@linkden/validators/uploads";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCw } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleAlert, RotateCw } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Cropper, { type Area, type Size } from "react-easy-crop";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -142,7 +142,8 @@ const TOO_MANY_PIXELS =
 	"This image is too big to crop here. Choose one under 8,000 pixels wide and high.";
 const TOO_LARGE = "The cropped image is over 5 MB. Crop a smaller area.";
 const UNUSABLE = "Couldn't use this image. Try a smaller one.";
-const UNREADABLE = "Couldn't open this image. Choose Cancel and try another one.";
+const UNREADABLE =
+	"Couldn't open this image. Choose Cancel, then try a PNG, JPG, GIF or WebP file.";
 
 /** A squared pattern, so a see-through logo can be told from its background in both modes. */
 const CHECKERBOARD =
@@ -169,7 +170,10 @@ function positionText({ x, y }: { x: number; y: number }): string {
 	return parts.length > 0 ? `Moved ${parts.join(" and ")} from the middle.` : "In the middle.";
 }
 
-const zoomText = (zoom: number) => `${Number(zoom.toFixed(1))} times`;
+const zoomText = (zoom: number) => {
+	const times = Number(zoom.toFixed(1));
+	return times === 1 ? "1 time" : `${times} times`;
+};
 
 /**
  * Crops one picture. It can be moved by dragging, with the arrow keys and with
@@ -442,6 +446,7 @@ export function ImageCropDialog({
 				<div role="alert" className={error ? undefined : "sr-only absolute"}>
 					{error && (
 						<Alert variant="destructive">
+							<CircleAlert aria-hidden="true" />
 							<AlertDescription>{error}</AlertDescription>
 						</Alert>
 					)}

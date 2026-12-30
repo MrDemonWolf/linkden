@@ -95,5 +95,19 @@ test("a message that can't be marked stays unread and says so", async ({
 	await expect(page.getByText("Couldn't mark the message as read. Try again.")).toBeVisible();
 	await expect(page.getByRole("article")).toContainText("A question from Grace Hopper");
 	await expect(page.getByRole("link", { name: "Inbox, 1 unread" })).toBeVisible();
+	// The footer is the end of the page, so only its own room can lift the link over the toast.
+	if (isMobile) {
+		const link = page.getByRole("link", { name: /Powered by LinkDen/ });
+		await link.focus();
+		await expect
+			.poll(async () => {
+				const [foot, toast] = await Promise.all([
+					link.boundingBox(),
+					page.locator("[data-sonner-toast]").boundingBox(),
+				]);
+				return foot !== null && toast !== null && foot.y + foot.height <= toast.y;
+			})
+			.toBe(true);
+	}
 	await page.unrouteAll({ behavior: "wait" });
 });

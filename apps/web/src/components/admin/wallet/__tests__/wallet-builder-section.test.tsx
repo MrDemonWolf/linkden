@@ -144,6 +144,13 @@ describe("WalletBuilderSection", () => {
 		});
 	});
 
+	it("says what a blank Organization does", async () => {
+		renderBuilder({});
+		expect(await screen.findByLabelText("Organization")).toHaveAccessibleDescription(
+			/Leave it blank for no name on the pass\./,
+		);
+	});
+
 	it("lets the visible QR label toggle the draft", async () => {
 		renderBuilder({ wallet_show_qr_code: "true" });
 		const qr = await screen.findByRole("switch", { name: "Show QR code on the pass" });

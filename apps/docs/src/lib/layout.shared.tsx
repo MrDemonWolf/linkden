@@ -1,5 +1,5 @@
-import type { HomeLayoutProps } from "fumadocs-ui/layouts/home";
 import type { DocsLayoutProps } from "fumadocs-ui/layouts/notebook";
+import type { ReactNode } from "react";
 import { DocsLinks, DocsPhoneTools, DocsSidebarTop } from "../components/docs-menu";
 import { SiteHeader } from "../components/home/site-header";
 import { SearchButton } from "../components/search-button";
@@ -38,7 +38,12 @@ export function docsOptions(): Omit<DocsLayoutProps, "tree" | "children"> {
 	};
 }
 
-/** Header of the landing page and the 404 page. */
-export function homeOptions(): HomeLayoutProps {
-	return { nav: { component: <SiteHeader brand={brand} /> } };
+/** Frame of the landing page and the 404 page. The header stands beside main, so a jump to main skips it. */
+export function HomeFrame({ children }: { children: ReactNode }) {
+	return (
+		<div className="flex flex-1 flex-col">
+			<SiteHeader brand={brand} />
+			<main className="flex flex-1 flex-col">{children}</main>
+		</div>
+	);
 }

@@ -73,17 +73,22 @@ export function PublicPage({
 			}}
 		>
 			{!isPreview && (
-				// Fixed navy/white pair (not admin tokens): AA-safe over any public theme.
-				// Keep keyboard navigation visible above page content.
-				<a
-					href="#main-content"
-					lang="en"
-					data-ld-print="hide"
-					className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-[#091533] focus:px-4 focus:py-2 focus:text-white focus:outline-2 focus:outline-offset-2 focus:outline-solid"
-					style={{ outlineColor: palette.fg }}
-				>
-					Skip to content
-				</a>
+				<>
+					{/* Fixed navy/white pair (not admin tokens): AA-safe over any public theme.
+					    Keep keyboard navigation visible above page content. */}
+					<a
+						href="#main-content"
+						lang="en"
+						data-ld-print="hide"
+						className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-[#091533] focus:px-4 focus:py-2 focus:text-white focus:outline-2 focus:outline-offset-2 focus:outline-solid"
+						style={{ outlineColor: palette.fg }}
+					>
+						Skip to content
+					</a>
+					{/* The privacy banner opens here, not at the end: it is on the screen from the
+					    start, so it is second with the Tab key too. */}
+					<div id="ld-consent" />
+				</>
 			)}
 			<PageContent
 				profile={data.profile}
@@ -115,7 +120,7 @@ export function PublicPage({
 					)
 				}
 			/>
-			{/* Every menu, dialog, banner and toast opens here: the page's colors have a
+			{/* Every menu, dialog and toast opens here: the page's colors have a
 			    value only inside this wrapper, and `.ld-page` would misplace a fixed box. */}
 			{!isPreview && <div id="ld-portal" />}
 		</div>

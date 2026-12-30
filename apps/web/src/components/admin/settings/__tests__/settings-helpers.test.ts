@@ -117,6 +117,13 @@ describe("timezoneItems", () => {
 			timezoneItems("Asia/Tokyo", "Asia/Tokyo").filter((i) => i.value === "Asia/Tokyo"),
 		).toHaveLength(1);
 	});
+
+	it("writes those two as words, and keeps their values", () => {
+		expect(timezoneItems("America/Boa_Vista", "America/Phoenix").slice(1, 3)).toEqual([
+			{ label: "America/Phoenix (this device)", value: "America/Phoenix" },
+			{ label: "America/Boa Vista", value: "America/Boa_Vista" },
+		]);
+	});
 });
 
 describe("prepareLinkStackImport", () => {

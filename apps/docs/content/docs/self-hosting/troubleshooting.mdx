@@ -50,13 +50,13 @@ openssl rand -base64 32
 
 You see "Registration is closed" (403). The site already has its one account, so sign in at `/admin/login`. Don't reset the database.
 
-If you forgot the password, this command sets a new one. It asks for the password, so it never ends up in your command history. You can also pass it through standard input or the `LINKDEN_RESET_PASSWORD` variable. It signs out every device. [Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) in your terminal first, and [look up your site's database name](/docs/self-hosting/cloudflare#database-name). Put that name in place of `your-database-name`:
+If you forgot the password, this command sets a new one. It asks for the password, so it never ends up in your command history. A script can pass it through standard input or the `LINKDEN_RESET_PASSWORD` variable. Don't type that variable in front of the command, because then the password does end up in your history. It signs out every device. [Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) in your terminal first, and [look up your site's database name](/docs/self-hosting/cloudflare#database-name). Put that name in place of `your-database-name`:
 
 ```bash
 bun run reset:password -- --email you@example.com --remote --db your-database-name
 ```
 
-If you've lost your authenticator app and your backup codes, add `--disable-2fa` to turn off two-factor sign-in as well. [Getting back into your account](/docs/guide/security#account-recovery) has the details.
+If you've lost your authenticator app and your backup codes, add `--disable-2fa` to turn off two-factor sign-in as well. [Locked out or forgot your password](/docs/guide/security#account-recovery) has the details.
 
 **If someone else claimed your new site,** treat it as a break-in. There's no setup code, so the first person to create an account owns the site. Use these steps only while the site holds nothing of yours, because they delete everything in it.
 
@@ -71,6 +71,7 @@ If you've lost your authenticator app and your backup codes, add `--disable-2fa`
    Before it deletes anything, the command shows the name of the database and the email address of its account, or says that it has no account yet. Then it asks you to type the name. Look at the API Worker's `DB` binding again, and type the name only if the two are the same. The address should be one you don't use. If it's your own, this may be a site you already have. If anything looks wrong, press Enter without typing anything, and nothing is changed.
 
 4. When it says `Factory reset complete`, open the site and create your account straight away.
+5. The reset empties only the database. Images the other person uploaded go with the daily cleanup, a day or two later. [Nightly copies](/docs/self-hosting/nightly-copies) made while they had the site still hold their account and messages. Cloudflare deletes each copy about 30 days after it was made. To remove them sooner, delete the files under `d1/` in the site's backups bucket.
 
 ## The database or images don't connect [#database-or-image-binding-failures]
 

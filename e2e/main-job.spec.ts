@@ -8,6 +8,11 @@ import { devLogin } from "./dev-login";
 const NAME = "guards e2e main job";
 const FIRST = `${NAME}: first link`;
 const SECOND = `${NAME}: second link`;
+/** The only two blocks this test makes, and the only two it deletes. */
+const OWN = [
+	[FIRST, "example.com/e2e-main-job-1"],
+	[SECOND, "example.com/e2e-main-job-2"],
+] as const;
 /** For reads that load the public page each time: a cold dev server takes a while. */
 const patient = expect.configure({ timeout: 30_000 });
 
@@ -17,13 +22,19 @@ async function removeOwn(page: Page, origin: string) {
 		await list.json()
 	).result.data;
 	for (const { id, title, url } of blocks)
-		if (title?.startsWith(NAME) || url?.startsWith("https://example.com/e2e-main-job"))
-			await page.request.post("/trpc/blocks.delete", { headers: { origin }, data: { id } });
+		if (OWN.some(([name, address]) => title === name || url === `https://${address}`)) {
+			const answer = await page.request.post("/trpc/blocks.delete", {
+				headers: { origin },
+				data: { id },
+			});
+			// Soft: in `finally` a hard failure would hide the one that came first.
+			expect.soft(answer.ok(), `${title} was not deleted`).toBe(true);
+		}
 }
 
 test("a link from paste to the page, and everything after", async ({ page, baseURL, isMobile }) => {
 	// biome-ignore lint/suspicious/noUndeclaredEnvVars: opt-in Playwright check, not a cached turbo task
-	test.skip(!process.env.PW_ADMIN_WRITES, "Writes to the database: PW_ADMIN_WRITES=1");
+	test.skip(process.env.PW_ADMIN_WRITES !== "1", "Writes to the database: PW_ADMIN_WRITES=1");
 	test.skip(isMobile, "Once is enough: two at a time would share one list");
 	test.setTimeout(240_000); // One of these minutes is the wait before Undo.
 	await devLogin(page, baseURL, { writes: true });
@@ -61,10 +72,7 @@ test("a link from paste to the page, and everything after", async ({ page, baseU
 			page.getByText(/^Your page updates as soon as you save/),
 			"Needs direct mode",
 		).toBeVisible({ timeout: 15_000 });
-		for (const [title, address] of [
-			[FIRST, "example.com/e2e-main-job-1"],
-			[SECOND, "example.com/e2e-main-job-2"],
-		] as const) {
+		for (const [title, address] of OWN) {
 			const paste = page.getByRole("textbox", { name: "Paste a link" });
 			// An empty page shows it at once.
 			if (!(await paste.isVisible())) await page.getByRole("button", { name: "Add block" }).click();

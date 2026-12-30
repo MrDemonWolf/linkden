@@ -15,8 +15,10 @@ import { factoryResetQuestion, factoryResetStatements, LIST_TABLES_SQL } from ".
 
 const USAGE = `Usage: bun reset:factory -- --confirm [--remote] [--db <name>] [--confirm-db <name>]
 
-Deletes ALL data: the admin account, links, settings, social links, analytics,
-messages and the audit log. The schema and migration history are kept.
+Deletes ALL data in the database: the admin account, links, settings, social
+links, analytics, messages and the audit log. The schema and migration history
+are kept. On a live site, uploaded images go with the daily cleanup, and the
+nightly copies stay in the backups bucket for about 30 days.
 
   (default)  the local dev databases (bun dev and bun dev:server). Stop the dev
              server first.

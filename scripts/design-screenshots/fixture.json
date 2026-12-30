@@ -81,7 +81,7 @@
 			"firstName": "Sam",
 			"lastName": "Okafor",
 			"email": "sam.okafor@example.net",
-			"whereMet": "Mutual Friend",
+			"whereMet": "Mutual friend",
 			"message": "A colleague suggested I reach out about illustrations for a children's science book. Happy to share the brief and timeline.",
 			"ageHours": 74,
 			"read": true
@@ -90,7 +90,7 @@
 			"firstName": "Lena",
 			"lastName": "Fischer",
 			"email": "lena.fischer@example.com",
-			"whereMet": "Social Media",
+			"whereMet": "Social media",
 			"message": "Quick question about the UI kit license: can we use the tokens in a commercial product if we credit the studio?",
 			"ageHours": 121,
 			"read": true

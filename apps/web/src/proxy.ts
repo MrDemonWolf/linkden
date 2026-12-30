@@ -19,9 +19,9 @@ import { hasSessionCookie, isPublicAdminRoute } from "@/lib/admin-routes";
  *    307 to their new route — before the auth gate, so `?from=` carries the
  *    canonical path and a legacy `?tab=` is not lost on the way to login.
  * 2. Checks for a Better Auth session cookie and redirects unauthenticated
- *    requests to /admin/login with a ?from= param so the user can return after
- *    signing in. Full session validation is still enforced server-side by tRPC
- *    protectedProcedure.
+ *    requests to /admin/login with a ?from= param (not for the editor's home) so
+ *    the user can return after signing in. Full session validation is still
+ *    enforced server-side by tRPC protectedProcedure.
  */
 export function proxy(request: NextRequest) {
 	const { pathname, searchParams } = request.nextUrl;
@@ -46,8 +46,11 @@ export function proxy(request: NextRequest) {
 	if (!hasSessionCookie(request.cookies)) {
 		const loginUrl = new URL("/admin/login", request.url);
 		// The path, and the message a link to the Inbox names. The login page
-		// validates it with `safeAdminRedirect` and lands there after sign-in.
-		loginUrl.searchParams.set("from", signInFrom(pathname, searchParams));
+		// validates it with `safeAdminRedirect` and lands there after sign-in. Not for the
+		// editor's home: sign-in leads there by itself, and nobody asked for a special page.
+		if (pathname !== "/admin/links") {
+			loginUrl.searchParams.set("from", signInFrom(pathname, searchParams));
+		}
 		return NextResponse.redirect(loginUrl);
 	}
 

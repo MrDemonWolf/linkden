@@ -210,7 +210,7 @@ function Steps({
 		latestStep.current = step;
 	}, [step]);
 	const [hasTyped, setHasTyped] = useState(false);
-	useUnsavedChanges(isOpen && (step !== "password" || hasTyped));
+	useUnsavedChanges(isOpen && (step !== "password" || hasTyped), isBusy);
 
 	const confirmPassword = async (password: string): Promise<AccountFailure | null> => {
 		if (mode === "off") {

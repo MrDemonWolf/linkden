@@ -1,3 +1,4 @@
+import { DEFAULT_BRANDING_TEXT } from "@linkden/validators/public-settings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -75,6 +76,15 @@ describe("site name and footer", () => {
 		fireEvent.click(screen.getByRole("switch", { name: "Show footer" }));
 		expect(screen.queryByLabelText("Footer text")).toBeNull();
 		expect(screen.queryByLabelText("Footer link")).toBeNull();
+	});
+
+	it("shows the footer line that a blank field gives", () => {
+		render(<Section />);
+		const footer = screen.getByLabelText("Footer text");
+		expect(describedBy(footer)).toContain(
+			`Leave blank to show this line: ${DEFAULT_BRANDING_TEXT} You can use`,
+		);
+		expect(footer.hasAttribute("placeholder")).toBe(false);
 	});
 
 	it("adds https:// when the footer link is left", () => {
@@ -228,6 +238,7 @@ describe("privacy policy and terms", () => {
 		render(<Section />);
 		for (const name of ["{{year}}", "{{copyright}}", "{{name}}"]) {
 			expect(screen.getByText(name).classList).toContain("font-mono");
+			expect(screen.getByText(name).classList).toContain("bg-muted");
 		}
 	});
 

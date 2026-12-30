@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConsentSection, consentErrors } from "../consent-section";
@@ -25,9 +27,6 @@ describe("ConsentSection", () => {
 		expect((screen.getByLabelText("Banner text") as HTMLTextAreaElement).value).toBe(
 			options.bannerText,
 		);
-		expect(screen.getByLabelText("Banner text").getAttribute("placeholder")).toBe(
-			"Choose whether to load videos and music from other sites.",
-		);
 		expect(
 			screen.getByText(
 				"Lets visitors allow YouTube, Spotify and other embeds. When off, the banner stays hidden and each embed waits for its own Load button.",
@@ -40,6 +39,26 @@ describe("ConsentSection", () => {
 		});
 		expect(options.onBannerTextChange).not.toHaveBeenCalled();
 		expect(options.onPrivacyUrlChange).not.toHaveBeenCalled();
+	});
+
+	it("shows the message that a blank field gives", () => {
+		render(<ConsentSection {...props()} bannerText="" />);
+		const box = screen.getByLabelText("Banner text");
+		const message =
+			"Embedded videos and music may use third-party cookies. Choose whether to load embedded media. LinkDen does not track profile views or button clicks.";
+		expect(
+			(box.getAttribute("aria-describedby") ?? "")
+				.split(" ")
+				.map((id) => document.getElementById(id)?.textContent)
+				.join(" "),
+		).toContain(`Leave blank to use this message:${message}`);
+		expect(box.hasAttribute("placeholder")).toBe(false);
+		// The banner holds the same words.
+		const banner = readFileSync(
+			resolve(process.cwd(), "apps/web/src/components/public/consent-banner.tsx"),
+			"utf8",
+		);
+		expect(banner.replace(/\s+/g, " ")).toContain(message);
 	});
 
 	it("says that Essential is always on", () => {

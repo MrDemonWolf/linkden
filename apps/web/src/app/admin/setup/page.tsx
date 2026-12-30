@@ -72,8 +72,6 @@ export default function SetupPage() {
 	/** The newest values, for two changes in one event. */
 	const latest = useRef<SetupProgress | null>(null);
 	const [isLinkSaved, setIsLinkSaved] = useState(false);
-	/** Step 2 holds text that was typed and not saved. In memory only. */
-	const [hasUnsavedPage, setHasUnsavedPage] = useState(false);
 	const [prefill, setPrefill] = useState<ReturnType<typeof testAccount>>();
 
 	const { data: setup } = useQuery({
@@ -117,6 +115,7 @@ export default function SetupPage() {
 					name: stored.name || (test ? "Dev User" : ""),
 					step: null,
 					linkId: null,
+					isPageUnsaved: Boolean(stored.bio || stored.linkTitle || stored.linkUrl),
 				});
 				setScreen(1);
 				return;
@@ -125,15 +124,6 @@ export default function SetupPage() {
 			if (session === "in" && stored.step) {
 				latest.current = stored;
 				setProgress(stored);
-				setHasUnsavedPage(
-					stored.step === 2 &&
-						Boolean(
-							stored.bio ||
-								stored.linkTitle ||
-								stored.linkUrl ||
-								stored.displayName !== stored.name,
-						),
-				);
 				setScreen(stored.step);
 				return;
 			}
@@ -198,7 +188,6 @@ export default function SetupPage() {
 				<PageStep
 					progress={progress}
 					onChange={change}
-					onUnsavedChange={setHasUnsavedPage}
 					isLinkSaved={isLinkSaved}
 					onLinkSaved={setIsLinkSaved}
 					onDone={() => goTo(3)}
@@ -208,7 +197,7 @@ export default function SetupPage() {
 		if (screen === 3) {
 			return (
 				<LookStep
-					hasUnsavedPage={hasUnsavedPage}
+					hasUnsavedPage={progress.isPageUnsaved}
 					preset={progress.themePreset}
 					onPresetChange={(themePreset) => change({ themePreset })}
 					onBack={() => goTo(2)}

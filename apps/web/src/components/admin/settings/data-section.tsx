@@ -8,6 +8,7 @@ import {
 	MAX_IMPORT_CONTACTS,
 	socialNetworkImportSchema,
 } from "@linkden/validators/blocks";
+import { DEFAULT_RETENTION } from "@linkden/validators/retention";
 import { MAX_SETTING_VALUE_LENGTH } from "@linkden/validators/settings-registry";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterInputs } from "@trpc/server";
@@ -409,6 +410,12 @@ export async function readBackup(file: File): Promise<Backup | { problem: string
 const sentAt = (message: { createdAt?: unknown }) =>
 	message.createdAt ? new Date(message.createdAt as string | number).getTime() || 0 : 0;
 
+/** Messages the daily cleanup deletes again. One without a date gets today's when it is restored. */
+const hasExpiredMessages = ({ contactSubmissions = [] }: ImportData) => {
+	const cut = Date.now() - DEFAULT_RETENTION.contactsDays * 24 * 60 * 60 * 1000;
+	return contactSubmissions.some((message) => message.createdAt && sentAt(message) < cut);
+};
+
 /**
  * The requests that restore a file, in order. The first has everything but the messages,
  * and the newest of those; each later one has only messages. The API takes 500 messages
@@ -477,6 +484,7 @@ export function BackupSection() {
 		unusable: Items;
 		/** The page changes with the first request, before the later ones bring the other messages. */
 		isInParts: boolean;
+		hasExpired: boolean;
 	} | null>(null);
 	const [isAsking, setIsAsking] = useState(false);
 	const isRestoring = useIsWriting("restore");
@@ -497,9 +505,13 @@ export function BackupSection() {
 		const all = data.contactSubmissions?.length ?? 0;
 		let done = 0;
 		let out = unusable;
+		const requests = restoreRequests(data);
+		// Not in an effect: the restore goes on after the Data page is left.
+		const askToStay = (event: BeforeUnloadEvent) => event.preventDefault();
+		if (requests.length > 1) window.addEventListener("beforeunload", askToStay);
 		setProgress("");
 		try {
-			for (const [index, request] of restoreRequests(data).entries()) {
+			for (const [index, request] of requests.entries()) {
 				if (index > 0) {
 					setProgress(`${done.toLocaleString("en-US")} of ${all.toLocaleString("en-US")}`);
 				}
@@ -527,6 +539,7 @@ export function BackupSection() {
 				setIsResultOpen(true);
 			}
 		} finally {
+			window.removeEventListener("beforeunload", askToStay);
 			setProgress("");
 			// What was sent goes too.
 			send.reset();
@@ -544,7 +557,9 @@ export function BackupSection() {
 				<div className="min-w-0 space-y-2">
 					<Button
 						variant="outline"
-						className={WRAPS}
+						// At 200% text on a narrow phone the icon has no room beside "Downloading…", so
+						// the two labels inside (the button's grandchildren) may wrap.
+						className={`${WRAPS} *:*:flex-wrap`}
 						loading={isDownloading}
 						loadingText="Downloading…"
 						aria-describedby="backup-hint"
@@ -587,6 +602,7 @@ export function BackupSection() {
 							usable: sizes(backup.data),
 							unusable: backup.unusable,
 							isInParts: restoreRequests(backup.data).length > 1,
+							hasExpired: hasExpiredMessages(backup.data),
 						});
 						setIsAsking(true);
 						return null;
@@ -612,7 +628,9 @@ export function BackupSection() {
 								[
 									"Blocks, settings and social links that match are replaced by the copy in the file, and new ones are added.",
 									counts.usable.messages > 0 && "Messages you already have stay as they are.",
-									"Nothing is deleted.",
+									counts.hasExpired &&
+										`Messages more than ${DEFAULT_RETENTION.contactsDays} days old are added, but the daily cleanup deletes them again. Keep the file if you need them.`,
+									counts.hasExpired ? "The restore itself deletes nothing." : "Nothing is deleted.",
 								],
 								[
 									"Images aren't in the file, so they show only if they are still on this server. Your password and saved keys aren't in it either, and stay as they are.",
@@ -627,6 +645,7 @@ export function BackupSection() {
 										(counts.isInParts
 											? "Your page may change before all the messages are restored."
 											: "Your page may change as soon as the restore finishes."),
+									counts.isInParts && "Keep this tab open until it finishes.",
 								],
 							]
 								// `ConfirmDialog` starts a new paragraph at a blank line.

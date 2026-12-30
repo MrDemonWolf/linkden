@@ -197,7 +197,7 @@ export function ConsentBanner({
 			<div className="mx-auto flex min-h-0 w-full max-w-[calc(48rem+min(2rem,10vw))] flex-col @min-[40rem]/consent:flex-row @min-[40rem]/consent:gap-x-6">
 				<div
 					ref={scrollRef}
-					className="min-h-0 min-w-0 overflow-y-auto overscroll-contain px-[min(1rem,5vw)] pt-[8px] pb-[4px] forced-colors:border-b @min-[40rem]/consent:flex-1 @min-[40rem]/consent:pe-0 @min-[40rem]/consent:pb-[max(8px,env(safe-area-inset-bottom))]"
+					className="min-h-0 min-w-0 overflow-y-auto overscroll-contain px-[min(1rem,5vw)] pt-[8px] pb-[4px] @max-[40rem]/consent:forced-colors:border-b @min-[40rem]/consent:flex-1 @min-[40rem]/consent:pe-0 @min-[40rem]/consent:pb-[max(8px,env(safe-area-inset-bottom))]"
 					style={moreBelowStyle}
 				>
 					<p className="text-small" style={mutedText}>
@@ -248,7 +248,7 @@ export function ConsentBanner({
 										type="checkbox"
 										checked={ESSENTIAL_ONLY.essential}
 										disabled
-										className="h-3.5 w-3.5 shrink-0 rounded"
+										className="h-4 w-4 shrink-0 rounded"
 										style={checkboxStyle}
 									/>
 									<span dir="ltr" className="min-w-0">
@@ -263,7 +263,7 @@ export function ConsentBanner({
 										type="checkbox"
 										checked={functional}
 										onChange={(e) => setFunctional(e.target.checked)}
-										className="h-3.5 w-3.5 shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2"
+										className="h-4 w-4 shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2"
 										style={checkboxStyle}
 									/>
 									<span dir="ltr" className="min-w-0">

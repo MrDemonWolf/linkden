@@ -50,7 +50,7 @@ function bump(delta: number) {
  * Asks with the browser's own dialog; true when nothing is dirty or the person
  * agrees. Only for Back and Forward. Everything else uses `requestDiscard`.
  */
-export function confirmDiscard() {
+function confirmDiscard() {
 	return dirtyCount === 0 || window.confirm(leavePrompt());
 }
 

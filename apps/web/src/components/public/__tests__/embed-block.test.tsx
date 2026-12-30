@@ -47,7 +47,11 @@ describe("EmbedBlock", () => {
 		expect(screen.queryByRole("button", { name: "Load embed" })).toBeNull();
 		expect(screen.getByText(/which receives/)).not.toBeVisible();
 		// The box around the player has focus and its name.
-		expect(screen.getByRole("group", { name: "My clip" })).toHaveFocus();
+		const box = screen.getByRole("group", { name: "My clip" });
+		expect(box).toHaveFocus();
+		// Its ring is for the keyboard, not left behind by a tap.
+		expect(box).toHaveClass("focus-visible:outline-2");
+		expect(box).not.toHaveClass("focus:outline-2");
 	});
 
 	it.each(["constructor", "__proto__", "toString"])(

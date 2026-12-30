@@ -379,7 +379,7 @@ async function wallet(ctx: CaptureContext): Promise<void> {
 
 const FIRST = ["Avery", "Blair", "Casey", "Devon", "Emery", "Finley", "Harper", "Jules"];
 const LAST = ["Morgan", "Quinn", "Reyes", "Sato", "Varga", "Lindqvist", "Okoro"];
-const WHERE = ["Conference", "Online", "Mutual Friend", "Social Media"];
+const WHERE = ["Conference", "Online", "Mutual friend", "Social media"];
 const MESSAGES = [
 	"Loved the Field Notes zine. Do you ship the print edition overseas?",
 	"Could we book a design review for our onboarding flow next month?",

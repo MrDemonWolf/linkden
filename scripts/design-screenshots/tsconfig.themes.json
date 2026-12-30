@@ -7,5 +7,5 @@
 			"../../node_modules/@cloudflare/workers-types"
 		]
 	},
-	"include": ["build-themes.ts", "../../apps/web/next-env.d.ts", "../../apps/server/env.d.ts"]
+	"include": ["build-themes.ts", "../../apps/web/next-env.d.ts"]
 }

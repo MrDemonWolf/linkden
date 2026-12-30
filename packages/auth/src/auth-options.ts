@@ -168,6 +168,25 @@ async function assertMagicLinkEnabled(db: AnySqliteDb): Promise<void> {
 	}
 }
 
+const withoutValues = (text: string) => text.split("\nparams:")[0];
+
+/**
+ * Drizzle's error message repeats the bound values (tokens, IP addresses, emails), and Better
+ * Auth prints errors whole. One JSON line without them, like the Worker's own `logError`.
+ */
+function logAuthProblem(level: string, message: unknown, ...details: unknown[]) {
+	const error = [message, ...details].find((value) => value instanceof Error);
+	const line = JSON.stringify({
+		level,
+		path: "better-auth",
+		note: typeof message === "string" ? withoutValues(message) : undefined,
+		message: error && withoutValues(error.message),
+		cause: error?.cause instanceof Error ? withoutValues(error.cause.message) : undefined,
+	});
+	if (level === "error") console.error(line);
+	else console.warn(line);
+}
+
 export function createAuthOptions(deps: AuthOptionsDeps) {
 	const { db } = deps;
 	const sendActionEmail = async (to: string, subject: string, content: ActionEmailProps) => {
@@ -196,7 +215,7 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 			if (!ctx || !(await isMagicLinkRecipient(ctx, email))) return;
 			const sending = sendActionEmail(email, "Your LinkDen sign-in link", {
 				heading: "Sign in to LinkDen",
-				body: `This link works for ${lifetime(MAGIC_LINK_EXPIRES_IN_SECONDS)}.`,
+				body: `This link works once, for ${lifetime(MAGIC_LINK_EXPIRES_IN_SECONDS)}.`,
 				actionLabel: "Sign in",
 				url,
 				note: "Didn't ask for this? You can ignore it. Don't share this link. Anyone who has it can sign in.",
@@ -301,6 +320,11 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 		// which Workers never set. Enable it explicitly: it adds per-route limits
 		// (2FA verify, sign-in, change-email) on top of the Cloudflare RL bindings.
 		rateLimit: { enabled: true },
+		// No `level` needed: without `onAPIError.throw`, one would make Better Auth's own logger print API error messages.
+		logger: { log: logAuthProblem },
+		// The Worker's error handler logs what is thrown, without values. Better Auth's router
+		// would print the whole error.
+		onAPIError: { throw: true },
 		advanced: {
 			// Better Auth sends the reset and change-email messages through this, after the answer.
 			...(deps.runInBackground && { backgroundTasks: { handler: deps.runInBackground } }),

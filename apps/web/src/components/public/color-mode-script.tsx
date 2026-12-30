@@ -3,10 +3,10 @@ import { pageDirection, pageLanguage } from "./page-direction";
 export const COLOR_MODE_COOKIE = "linkden-color-mode";
 /**
  * Client hint carrying the OS light/dark preference (Chromium). Requested via
- * `Accept-CH` on "/" in next.config.ts, so from the second navigation on the
- * server can render a `system` default in the right palette instead of
- * painting light and flipping after hydration. A request header — nothing is
- * stored on the visitor's device.
+ * `Accept-CH` on "/" in next.config.ts, so from the second visit on the server
+ * marks a `system` page with the right mode for readers without JavaScript.
+ * With it, the script below decides before the first paint. A request header:
+ * nothing is stored on the visitor's device.
  */
 export const COLOR_SCHEME_HINT_HEADER = "sec-ch-prefers-color-scheme";
 

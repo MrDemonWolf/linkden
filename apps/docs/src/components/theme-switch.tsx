@@ -56,7 +56,7 @@ export function ThemeSwitch() {
 	const name = useId();
 	const current = useSyncExternalStore(subscribe, stored, () => null);
 	return (
-		<fieldset className="ld-theme-switch">
+		<fieldset className="ld-theme-switch" data-ld-needs-js="">
 			<legend className="sr-only">Site theme</legend>
 			{options.map(([value, label, Icon]) => (
 				<label key={value} title={label}>

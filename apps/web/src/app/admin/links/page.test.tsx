@@ -869,12 +869,7 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 
 		it.each([
 			["static", { published: 1, skipped: 0 }, {}, "1 block added. Publish to update your page."],
-			[
-				"direct",
-				{ published: 1, skipped: 0 },
-				{ isEnabled: false },
-				"1 block added. It isn't showing now. The blocks list says why.",
-			],
+			["direct", { published: 1, skipped: 0 }, { isEnabled: false }, "1 block added. It's hidden."],
 			[
 				"direct",
 				{ published: 0, skipped: 0 },

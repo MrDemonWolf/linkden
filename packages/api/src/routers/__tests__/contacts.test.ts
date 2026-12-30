@@ -10,7 +10,7 @@ vi.mock("@linkden/db", async () => {
 });
 
 const { db } = await import("@linkden/db");
-const { auditLog, contactQuota, contactSubmission, siteSettings, user } = await import(
+const { auditLog, block, contactQuota, contactSubmission, siteSettings, user } = await import(
 	"@linkden/db/schema/index"
 );
 const { CONTACT_DAILY_LIMIT } = await import("../../utils/contact-quota");
@@ -227,6 +227,15 @@ describe("forms.markRead, markUnread and delete", () => {
 		expect(await unread()).toEqual([second]);
 	});
 
+	it("records only messages that were there", async () => {
+		const [id] = await seed(1);
+		await caller.forms.delete({ id: "gone" });
+		await caller.forms.deleteMultiple({ ids: ["gone"] });
+		expect(await db.select().from(auditLog)).toEqual([]);
+		await caller.forms.deleteMultiple({ ids: [id!, "gone"] });
+		expect(await db.select().from(auditLog)).toMatchObject([{ details: '{"count":1}' }]);
+	});
+
 	it.each([0, 101])("refuses to delete %i at once", async (count) => {
 		const [id] = await seed(1);
 		const ids = Array.from({ length: count }, (_, i) => (i === 0 ? id! : `x-${i}`));
@@ -241,6 +250,7 @@ describe("new message alert", () => {
 	it("says who wrote and which page it came from", async () => {
 		await db.delete(contactQuota);
 		await db.insert(user).values({ id: "u1", name: "Owner", email: "owner@example.com" });
+		await db.insert(block).values({ id: "form", type: "connect", position: 0 });
 		await db.insert(siteSettings).values([
 			{ key: "contact_form_enabled", value: "true" },
 			{ key: "contact_delivery", value: "email" },

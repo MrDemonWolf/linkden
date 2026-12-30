@@ -24,3 +24,9 @@ describe("noindex header", () => {
 		expect(robots).toEqual([[source, "noindex, nofollow"]]);
 	});
 });
+
+it("asks for the color scheme without making a first visit load twice", async () => {
+	const config = (await import("../../../next.config")).default;
+	const home = ((await config.headers?.()) ?? []).filter((rule) => rule.source === "/");
+	expect(home.flatMap((rule) => rule.headers.map((header) => header.key))).toEqual(["Accept-CH"]);
+});

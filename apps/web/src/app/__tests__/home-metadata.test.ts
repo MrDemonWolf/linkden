@@ -43,6 +43,8 @@ describe("the browser bar's color", () => {
 	it("has a fixed color when the page can't be read", async () => {
 		getPublicPage.mockResolvedValue(null);
 		expect((await generateViewport()).themeColor).toBe("#0A1633");
+		// Zoom has no limit.
+		expect(await generateViewport()).not.toHaveProperty("maximumScale");
 	});
 });
 

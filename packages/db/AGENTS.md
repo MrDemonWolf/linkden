@@ -7,8 +7,8 @@ Migration rollout and rollback rules live in [infra guidance](../infra/AGENTS.md
 - **Single admin, enforced in the DB.** A `BEFORE INSERT` trigger on `user`
   (`packages/db/src/migrations/0007_single_admin_trigger.sql`) aborts a second
   insert; middleware 403 is just a nicer message. Not middleware-only. First run
-  is WordPress-style on purpose: no setup token, whoever completes `/admin/setup`
-  first becomes the admin, so the owner does it right after deploying.
+  is WordPress-style on purpose: no setup token, whoever creates the first
+  account at `/admin/setup` owns the site, so the owner does it right after deploying.
 
 - **Test DB:** integration tests use the in-memory libsql helper
   `@linkden/db/testing` (`createTestDb`). Coverage floors (per glob: api utils, routers,

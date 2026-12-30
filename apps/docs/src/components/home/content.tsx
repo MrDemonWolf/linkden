@@ -11,11 +11,11 @@ export const safeguards = [
 	],
 	[
 		"Your own backups",
-		"Download your content as a file and restore it later. Images and saved keys aren't in the file.",
+		"Download your content as a file and restore it later. Images and saved keys aren't in the file. LinkDen also tries to save a private copy of the whole database every night.",
 	],
 	[
 		"Messages expire",
-		"Inbox messages are deleted after 365 days. Emailed copies stay in your mailbox.",
+		"Inbox messages are deleted after 365 days. Nightly copies keep them for about 30 more. Emailed copies stay in your mailbox.",
 	],
 ] as const;
 
@@ -41,7 +41,7 @@ export const suits = [
 export const requirements: readonly (readonly [string, ReactNode])[] = [
 	[
 		"A terminal, Git and OpenSSL",
-		"You run a few commands and edit some settings files. A Mac already has OpenSSL.",
+		"You run a few commands and edit some settings files. A Mac already has OpenSSL. On Windows, use WSL, which gives you a Linux terminal.",
 	],
 	["Bun and Node.js 24", "Use the Bun version pinned in the repository."],
 	[
@@ -70,10 +70,10 @@ interface Step {
 export const steps: readonly Step[] = [
 	{
 		title: "Get the code",
-		text: "Clone the repository and install what it needs.",
+		text: "Clone the repository and install what it needs. If you already have a folder called linkden, start in another one.",
 		commands: [
 			{
-				code: "git clone https://github.com/MrDemonWolf/linkden.git\ncd linkden\nbun install --frozen-lockfile",
+				code: "git clone https://github.com/MrDemonWolf/linkden.git &&\n  cd linkden &&\n  bun install --frozen-lockfile",
 				copyLabel: "Copy the commands for step 1",
 			},
 		],

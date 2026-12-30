@@ -1,6 +1,6 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { Download, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
 	type ConfirmAction,
@@ -62,6 +62,8 @@ interface DangerConfirmDialogProps {
 	children?: React.ReactNode;
 	/** False keeps the button off until that field is filled in. */
 	isReady?: boolean;
+	/** The error that field shows itself. The box above the buttons leaves it out. */
+	fieldError?: string;
 }
 
 /**
@@ -99,6 +101,7 @@ export function DangerConfirmDialog({
 	errorMessage,
 	children,
 	isReady = true,
+	fieldError,
 }: DangerConfirmDialogProps) {
 	const inputRef = useRef<HTMLInputElement>(null);
 	const titleRef = useRef<HTMLHeadingElement>(null);
@@ -209,6 +212,7 @@ export function DangerConfirmDialog({
 					<AlertDialogDescription render={<div />} className="space-y-3">
 						{warning && (
 							<Alert variant="warning">
+								<TriangleAlert aria-hidden="true" />
 								<AlertDescription>
 									<p>{warning}</p>
 									{warningLink && (
@@ -257,7 +261,7 @@ export function DangerConfirmDialog({
 				{children && <div className="shrink-0">{children}</div>}
 
 				<ConfirmProgress
-					error={error}
+					error={error === fieldError ? null : error}
 					isSlow={isSlow}
 					waiting={isBackingUp ? "Wait for the backup to finish downloading." : ""}
 				/>

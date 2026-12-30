@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import { SiteHeader } from "../site-header";
 
@@ -18,6 +19,19 @@ beforeEach(() => {
 it("names the first link after its section", () => {
 	expect(screen.getByRole("link", { name: "Why LinkDen" }).getAttribute("href")).toBe("/#features");
 	expect(screen.queryByRole("link", { name: "Features" })).toBeNull();
+});
+
+it("without JavaScript offers a link to the docs in place of the buttons", () => {
+	// React leaves the content of a noscript out in the browser, so this reads the server's page.
+	const html = renderToStaticMarkup(<SiteHeader brand="LinkDen" />);
+	const page = new DOMParser().parseFromString(
+		html.replaceAll("noscript>", "x-notice>"),
+		"text/html",
+	);
+	expect(page.querySelector("x-notice a")?.getAttribute("href")).toBe("/docs");
+	const controls = [...page.querySelectorAll("button, fieldset")];
+	expect(controls).toHaveLength(4);
+	expect(controls.every((control) => control.hasAttribute("data-ld-needs-js"))).toBe(true);
 });
 
 it("opens a phone menu that starts with Deploy your page and closes with Escape", () => {

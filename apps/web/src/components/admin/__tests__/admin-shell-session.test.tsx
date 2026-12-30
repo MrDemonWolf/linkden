@@ -471,7 +471,7 @@ describe("the frame", () => {
 		mockSession([SIGNED_IN]);
 		renderShell();
 		await settled();
-		const header = screen.getByRole("navigation", { name: "breadcrumb" }).closest("header");
+		const header = screen.getByRole("navigation", { name: "Breadcrumb" }).closest("header");
 		const root = document.documentElement.style;
 		expect(root.scrollPaddingTop).toBe(padding);
 		expect(root.scrollPaddingBottom).toBe("69px");
@@ -533,7 +533,7 @@ describe("the frame", () => {
 		);
 		// The sidebar trigger before it shows from 1280px only.
 		expect(row.children[0]?.className).toContain("hidden xl:inline-flex");
-		expect(row.children[1]?.getAttribute("aria-label")).toBe("breadcrumb");
+		expect(row.children[1]?.getAttribute("aria-label")).toBe("Breadcrumb");
 		const inOrder = [
 			within(header).getByRole("link", { name: "Design" }),
 			within(header).getByTestId("pill"),
@@ -547,8 +547,11 @@ describe("the frame", () => {
 		// A finger's size both ways, also for a short word such as "Page".
 		expect(inOrder[0]?.className).toContain("min-h-[44px] min-w-[44px]");
 		// In px, so that only the words grow with the text.
-		for (const button of [inOrder[2], inOrder[4]])
-			expect(button?.className).toContain("size-[44px]!");
+		expect(inOrder[4]?.className).toContain("size-[44px]!");
+		// Preview shows on tablets too, where it is as high as Share beside it.
+		const preview = [...(inOrder[2]?.classList ?? [])];
+		expect(preview).toContain("max-md:size-[44px]!");
+		expect(preview).not.toContain("size-[44px]!");
 		expect(inOrder[3]?.className).toContain("max-md:w-[44px]");
 	});
 
@@ -556,7 +559,7 @@ describe("the frame", () => {
 		route.pathname = "/admin/links";
 		mockSession([SIGNED_IN]);
 		const view = renderShell();
-		const trail = screen.getByRole("navigation", { name: "breadcrumb" });
+		const trail = screen.getByRole("navigation", { name: "Breadcrumb" });
 		expect(within(trail).getByRole("link", { name: "Page" }).getAttribute("href")).toBe(
 			"/admin/links",
 		);
@@ -577,7 +580,7 @@ describe("the frame", () => {
 		}
 		route.pathname = "/admin/nope";
 		view.again();
-		const missing = screen.getByRole("navigation", { name: "breadcrumb" });
+		const missing = screen.getByRole("navigation", { name: "Breadcrumb" });
 		expect(within(missing).getByText("Page not found").getAttribute("aria-current")).toBe("page");
 		expect(within(missing).queryByRole("link")).toBeNull();
 	});

@@ -13,7 +13,7 @@ export function AdminBadge() {
 			style={glassStyle()}
 		>
 			<GearIcon className="h-4 w-4" />
-			Admin
+			Editor
 		</a>
 	);
 }

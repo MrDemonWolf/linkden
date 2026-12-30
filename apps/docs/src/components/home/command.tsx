@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, Clipboard } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment } from "react";
+import { useCopy } from "../copy";
 
 /** One block of commands for one terminal, with its own copy button. */
 export function Command({
@@ -15,22 +16,7 @@ export function Command({
 	/** Name of the copy button, such as "Copy the commands for step 1". */
 	copyLabel: string;
 }) {
-	const [message, setMessage] = useState("");
-	const timer = useRef<number>(undefined);
-	useEffect(() => () => window.clearTimeout(timer.current), []);
-
-	async function copy() {
-		window.clearTimeout(timer.current);
-		// Empty first, so a second copy is read out too.
-		setMessage("");
-		try {
-			await navigator.clipboard.writeText(code);
-			setMessage("Copied");
-			timer.current = window.setTimeout(() => setMessage(""), 4000);
-		} catch {
-			setMessage("Couldn't copy. Select the text instead.");
-		}
-	}
+	const { message, copy } = useCopy(code);
 
 	return (
 		<figure className="ld-command">
@@ -54,7 +40,13 @@ export function Command({
 						)}
 					</code>
 				</pre>
-				<button type="button" aria-label={copyLabel} title="Copy" onClick={copy}>
+				<button
+					type="button"
+					data-ld-needs-js=""
+					aria-label={copyLabel}
+					title="Copy"
+					onClick={copy}
+				>
 					{message === "Copied" ? <Check aria-hidden="true" /> : <Clipboard aria-hidden="true" />}
 				</button>
 			</div>

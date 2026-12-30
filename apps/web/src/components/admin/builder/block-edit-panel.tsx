@@ -3,7 +3,7 @@
 import { EMBED_PROVIDERS, validateEmbedUrl } from "@linkden/validators/embed";
 import { isBlockFeatureEnabled } from "@linkden/validators/publication";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CircleAlert, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, CircleAlert, Plus, Trash2 } from "lucide-react";
 import type { Route } from "next";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -338,8 +338,15 @@ function BlockEditor({
 	const isLocked = useBusyLock(isSaving);
 	const isDirty = hasBlockEditChanges(base, columns);
 	const isFeatureOn = (type: string) => !settings || isBlockFeatureEnabled(type, settings);
+	// As Save sends them: an address may still lack its https:// while it is typed.
+	const tidied = tidyBlockValues(values);
 	const saved = toSavedBlock(
-		{ ...columns, type: block.type, status: block.status, isEnabled: block.isEnabled },
+		{
+			...blockColumns(tidied, base),
+			type: block.type,
+			status: block.status,
+			isEnabled: block.isEnabled,
+		},
 		{ messages: isFeatureOn("connect"), contactCards: isFeatureOn("vcard") },
 		now,
 	);
@@ -366,7 +373,11 @@ function BlockEditor({
 	}, [failure, newest, dropped, readable]);
 
 	useEffect(() => {
-		const { title, url, icon, embedType, embedUrl, ...rest } = blockColumns(values, base);
+		const { title, url, icon, embedType, embedUrl, ...rest } = blockColumns(
+			// The preview draws what Save would send. Opening a block edits nothing.
+			isDirty ? tidyBlockValues(values) : values,
+			base,
+		);
 		onChange?.({
 			id: block.id,
 			title: title || null,
@@ -377,7 +388,7 @@ function BlockEditor({
 			socialIcons: null,
 			...rest,
 		});
-	}, [values, base, onChange, block.id]);
+	}, [values, isDirty, base, onChange, block.id]);
 
 	// ── Groups and errors ───────────────────────────────────────────────────
 	const [openGroups, setOpenGroups] = useState<OpenGroups>(() => ({
@@ -388,7 +399,7 @@ function BlockEditor({
 		open: openGroups[name] ?? false,
 		onOpenChange: (open: boolean) => setOpenGroups((groups) => ({ ...groups, [name]: open })),
 	});
-	const problems = blockErrors(block.type, values, base);
+	const problems = blockErrors(block.type, tidied, base);
 	const hasProblem = Object.keys(problems).length > 0;
 	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(problems, {
 		root: fieldsRef,
@@ -1288,6 +1299,7 @@ const CARD_STYLES = [
 
 function LinkFields({ form }: { form: Form }) {
 	const variant = form.text("variant", "classic");
+	const service = EMBED_PROVIDERS.find(({ id }) => id === serviceOf(form.values.url))?.label;
 	return (
 		<>
 			<TextField
@@ -1298,6 +1310,10 @@ function LinkFields({ form }: { form: Form }) {
 				value={form.values.url}
 				onChange={(url) => form.set({ url })}
 				placeholder="https://example.com"
+				hint={
+					service &&
+					`This is a ${service} link. To play it on your page, add an Embed block instead.`
+				}
 			/>
 			<ConfigField
 				form={form}
@@ -1508,7 +1524,7 @@ function ImageFields({ form }: { form: Form }) {
 				onChange={(url) => form.set({ url })}
 				placeholder="https://example.com"
 				optional
-				hint="Opens when someone selects the image."
+				hint="Opens when someone taps or clicks the image."
 			/>
 		</>
 	);
@@ -1518,7 +1534,8 @@ const SERVICES: SelectItem[] = [
 	...EMBED_PROVIDERS.map(({ id, label }) => ({ value: id, label })),
 	{ value: "custom", label: "Custom" },
 ];
-const SERVICE_NAMES = new Intl.ListFormat("en-US", { type: "disjunction" }).format(
+// en-GB: no comma before "or", as in every other list.
+const SERVICE_NAMES = new Intl.ListFormat("en-GB", { type: "disjunction" }).format(
 	EMBED_PROVIDERS.map(({ label }) => label),
 );
 const EMBED_HINTS: Record<string, string> = {
@@ -1928,9 +1945,10 @@ function LocationFields({ form }: { form: Form }) {
 					href={mapLink}
 					target="_blank"
 					rel="noopener noreferrer"
-					className="inline-flex min-h-6 items-center rounded-sm text-helper text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:min-h-11"
+					className="inline-flex min-h-6 items-center gap-2 rounded-sm text-helper text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:min-h-11"
 				>
 					Check the place in {linkType === "google" ? "Google Maps" : "Apple Maps"}
+					<ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
 					<span className="sr-only"> (opens in new tab)</span>
 				</a>
 			)}

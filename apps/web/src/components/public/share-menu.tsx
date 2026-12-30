@@ -31,6 +31,9 @@ const itemClass =
 	"flex min-h-11 cursor-default select-none items-center gap-2 rounded-lg px-3 text-small outline-none data-[highlighted]:bg-(--ld-muted) data-[highlighted]:outline-solid data-[highlighted]:outline-2 data-[highlighted]:-outline-offset-2";
 const itemStyle: React.CSSProperties = { outlineColor: palette.ring };
 
+/** The page's own address. The one in the bar may hold a click code of the app the visitor came from. */
+const pageAddress = () => `${window.location.origin}/`;
+
 /** Base UI's popup focuses itself; a keyboard press wants an item (SPEC 5.13). */
 function FocusOnOpen({ target }: { target: RefObject<HTMLElement | null> | null }) {
 	useEffect(() => target?.current?.focus({ preventScroll: true }), [target]);
@@ -48,7 +51,7 @@ export function ShareMenu({ title, open, focus, onClose, buttonRef }: ShareMenuP
 	useBackToClose(dialog !== null, closeDialog);
 
 	const share = async () => {
-		const url = window.location.href;
+		const url = pageAddress();
 		if (canShare) {
 			try {
 				await navigator.share({ title, url });
@@ -147,9 +150,9 @@ export function ShareMenu({ title, open, focus, onClose, buttonRef }: ShareMenuP
 					readOnly
 					dir="ltr"
 					aria-label="Link"
-					defaultValue={window.location.href}
+					defaultValue={pageAddress()}
 					onFocus={(e) => e.currentTarget.select()}
-					className="min-h-11 w-full rounded-md border px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 md:pointer-fine:text-sm"
+					className="min-h-11 w-full rounded-md border px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2"
 					style={{
 						backgroundColor: palette.fieldFill,
 						borderColor: palette.fieldEdge,

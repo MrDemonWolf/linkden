@@ -5,7 +5,7 @@ import { ColorField } from "./color-field";
 
 afterEach(cleanup);
 
-const ERROR = "Enter a hex color with 3 or 6 digits, like #0FACED";
+const ERROR = "Enter a color code, like #0FACED, or pick a color with the square.";
 const LIGHT = { hex: "#FFFFFF", label: "your light background" };
 const DARK = { hex: "#000000", label: "your dark background" };
 
@@ -153,7 +153,7 @@ describe("contrast help", () => {
 			{ hex: "#101012", label: "your dark background" },
 		];
 		const page =
-			"Buttons keep this color. Text and small marks change so people can still read them.";
+			"Buttons keep this color. Text and small marks change so people can still read them. To make the buttons stand out, pick a lighter or darker color.";
 		render(<Field value="#777777" contrastFor="fill" contrastChecks={themeChecks} />);
 		expect(description()).toEqual(["Easy to see on your light and dark backgrounds."]);
 		expect(screen.queryByText(page)).toBeNull();

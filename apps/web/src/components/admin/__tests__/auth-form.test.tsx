@@ -51,11 +51,11 @@ describe("authErrorMessage", () => {
 		[{ status: 504 }, SERVER_UNREACHABLE],
 		[
 			{ status: 500 },
-			"Something failed on the server. Try again. If it keeps failing, check the server logs.",
+			"The server had a problem. Try again. If it keeps failing, check the server logs.",
 		],
 		[
 			{ status: 503, error: "authentication is misconfigured" },
-			"Something failed on the server (authentication is misconfigured). Try again. If it keeps failing, check the server logs.",
+			"The server had a problem (authentication is misconfigured). Try again. If it keeps failing, check the server logs.",
 		],
 		[{ status: 400 }, "Fallback"],
 		[{ status: 403, code: "SOMETHING_NEW" }, "Fallback"],
@@ -149,15 +149,42 @@ describe("AuthView focus", () => {
 		expect(classes).toEqual(expect.arrayContaining(["w-fit", "max-w-full", "focus-ring"]));
 	});
 
-	it("leaves the focus in a field the person is already in", () => {
-		pointer(false);
+	it.each(["load", "heading"] as const)(
+		"leaves the focus in a field the person is already in: %s",
+		(focus) => {
+			pointer(false);
+			render(
+				<AuthView title="Title" focus={focus}>
+					{/* biome-ignore lint/a11y/noAutofocus: stands for a field used before the page was ready */}
+					<input aria-label="Second" autoFocus />
+				</AuthView>,
+			);
+			expect(focused()).toBe("Second");
+		},
+	);
+
+	it.each([
+		["step", 0],
+		["heading", 0],
+		["load", 126],
+	] as const)("starts at the top, but leaves a page that just loaded alone: %s", (focus, top) => {
+		document.documentElement.scrollTop = 126;
+		render(view(focus));
+		expect(document.documentElement.scrollTop).toBe(top);
+		document.documentElement.scrollTop = 0;
+	});
+
+	it("starts at the top when the new screen's own field takes the focus first", () => {
+		document.documentElement.scrollTop = 126;
 		render(
-			<AuthView title="Title" focus="load">
-				{/* biome-ignore lint/a11y/noAutofocus: stands for a field used before the page was ready */}
-				<input aria-label="Second" autoFocus />
+			<AuthView title="Title" focus="step">
+				{/* biome-ignore lint/a11y/noAutofocus: the code screen's field has it */}
+				<input aria-label="Code" data-first-focus="always" autoFocus />
 			</AuthView>,
 		);
-		expect(focused()).toBe("Second");
+		expect(document.documentElement.scrollTop).toBe(0);
+		expect(focused()).toBe("Code");
+		document.documentElement.scrollTop = 0;
 	});
 });
 

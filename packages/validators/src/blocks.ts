@@ -686,7 +686,7 @@ export function validateBlockImport(row: BlockImport): ValidBlockImport | null {
 // get the short-text bound.
 const importText = z.string().max(200).nullable().optional();
 export const contactSubmissionImportSchema = z.object({
-	id: z.string().max(100),
+	id: z.string().min(1).max(100),
 	/** "First Last" as submitContact stores it. */
 	name: z.string().max(200),
 	email: z.string().trim().email().max(CONTACT_FIELD_LIMITS.email),

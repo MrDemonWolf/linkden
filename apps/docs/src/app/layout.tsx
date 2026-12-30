@@ -81,6 +81,12 @@ export default function Layout({ children }: LayoutProps<"/">) {
 			className={`${montserrat.variable} ${roboto.variable} ${mono.variable}`}
 			suppressHydrationWarning
 		>
+			<head>
+				<noscript>
+					{/* The second selector is the "On this page" bar. */}
+					<style>{"[data-ld-needs-js],[data-toc-popover]{display:none!important}"}</style>
+				</noscript>
+			</head>
 			<body className="flex flex-col min-h-screen">
 				{/* Each page puts id="main-content" and tabIndex={-1} on its content. */}
 				<a href="#main-content" className="ld-skip">

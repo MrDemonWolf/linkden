@@ -19,7 +19,7 @@ vi.mock("@linkden/email", () => ({
 }));
 
 const { db } = await import("@linkden/db");
-const { auditLog, contactSubmission, contactQuota, siteSettings, user } = await import(
+const { auditLog, block, contactSubmission, contactQuota, siteSettings, user } = await import(
 	"@linkden/db/schema/index"
 );
 const { appRouter } = await import("../routers/index");
@@ -68,6 +68,10 @@ beforeAll(async () => {
 		createdAt: new Date(),
 		updatedAt: new Date(),
 	});
+	await db.insert(block).values([
+		{ id: "b1", type: "connect", title: "<i>Say hi</i>", position: 0, status: "published" },
+		{ id: "b2", type: "connect", title: "Work with me", position: 1, status: "published" },
+	]);
 });
 
 beforeEach(async () => {
@@ -92,6 +96,23 @@ describe("public.submitContact gate", () => {
 			code: "FORBIDDEN",
 			message: "This form isn't accepting messages right now.",
 		});
+		expect(await rows()).toHaveLength(0);
+	});
+
+	it.each([
+		["hidden", { isEnabled: false }],
+		["unpublished", { status: "draft" as const }],
+		["out of its schedule", { scheduledStart: new Date(Date.now() + 86_400_000) }],
+	])("is FORBIDDEN when every form is %s", async (_, change) => {
+		await db.update(block).set(change);
+		try {
+			await expect(caller.public.submitContact(validInput)).rejects.toMatchObject({
+				code: "FORBIDDEN",
+				message: "This form isn't accepting messages right now.",
+			});
+		} finally {
+			await db.update(block).set({ isEnabled: true, status: "published", scheduledStart: null });
+		}
 		expect(await rows()).toHaveLength(0);
 	});
 
@@ -160,10 +181,17 @@ describe("public.submitContact storage", () => {
 			...validInput,
 			whereMet: "",
 			blockId: "b1",
-			blockTitle: "<i>Say hi</i>",
 		});
 		const [row] = await rows();
 		expect(row).toMatchObject({ whereMet: null, blockId: "b1", blockTitle: "Say hi" });
+	});
+
+	it.each([
+		["b1", { blockId: "b1", blockTitle: "Say hi" }],
+		["not-a-block", { blockId: null, blockTitle: null }],
+	])("names the form from its block, not from the visitor: %s", async (blockId, stored) => {
+		await caller.public.submitContact({ ...validInput, blockId, blockTitle: "Security team" });
+		expect(await rows()).toMatchObject([stored]);
 	});
 
 	it("rejects oversized input", async () => {

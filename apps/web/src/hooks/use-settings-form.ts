@@ -173,7 +173,9 @@ export function useSettingsForm<T>(opts: Options<T>) {
 	useUnsavedChanges(isDirty, isSaving);
 
 	const heldNames = (form: T) => new Set((opts.heldBack?.(form) ?? []).map(String));
-	const errors = state && validate ? withoutNames(validate(state), heldNames(state)) : {};
+	// Normalized, as a save checks it: an address without https:// is not wrong.
+	const checked = state && opts.normalize ? opts.normalize(state) : state;
+	const errors = checked && validate ? withoutNames(validate(checked), heldNames(checked)) : {};
 	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(errors, {
 		empty: state === null ? [] : blankFields(state),
 		root: opts.root,

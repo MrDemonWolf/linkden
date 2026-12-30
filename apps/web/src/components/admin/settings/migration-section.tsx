@@ -1,5 +1,6 @@
 "use client";
 
+import { Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { requestDiscard } from "@/hooks/use-unsaved-changes";
@@ -14,10 +15,6 @@ export function MigrationSection({ onImportComplete }: { onImportComplete: () =>
 
 	return (
 		<div className="space-y-4">
-			<p className="text-helper text-muted-foreground">
-				Bring over your links, name, bio and theme. Links are added to your page. Your name, bio and
-				theme are replaced only if you choose that.
-			</p>
 			<Button
 				variant="outline"
 				className={WRAPS}
@@ -28,6 +25,7 @@ export function MigrationSection({ onImportComplete }: { onImportComplete: () =>
 					if (await requestDiscard()) setIsOpen(true);
 				}}
 			>
+				<Upload aria-hidden="true" />
 				Choose a LinkStack file…
 			</Button>
 			{waitReason && (

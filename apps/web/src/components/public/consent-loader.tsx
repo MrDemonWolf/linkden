@@ -5,14 +5,14 @@ import { createPortal } from "react-dom";
 import type { ConsentBannerProps } from "./consent-banner";
 import { readStoredConsent } from "./consent-store";
 import { palette } from "./page-colors";
-import { PartFailed, pagePortal, useLazyPart } from "./use-lazy-part";
+import { PartFailed, useLazyPart } from "./use-lazy-part";
 
 const loadBanner = () => import("./consent-banner").then((m) => ({ default: m.ConsentBanner }));
 
 /**
  * "Cookie settings" and the privacy banner behind it. The banner loads by
- * itself only when there is no current answer. It goes in #ld-portal: it is
- * fixed to the window, and `.ld-page` would place it against itself.
+ * itself only when there is no current answer. It goes in #ld-consent, before
+ * the page: it is fixed to the window, and `.ld-page` would place it against itself.
  */
 export function ConsentLoader(props: Pick<ConsentBannerProps, "text" | "privacy" | "lang">) {
 	const buttonRef = useRef<HTMLButtonElement>(null);
@@ -64,7 +64,7 @@ export function ConsentLoader(props: Pick<ConsentBannerProps, "text" | "privacy"
 			{Part &&
 				createPortal(
 					<Part {...props} openRequests={openRequests} openerRef={buttonRef} />,
-					pagePortal() ?? document.body,
+					document.getElementById("ld-consent") ?? document.body,
 				)}
 		</>
 	);

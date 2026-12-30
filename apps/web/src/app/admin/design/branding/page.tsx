@@ -304,7 +304,7 @@ export default function DesignBrandingPage() {
 	});
 
 	/** The contact card first, then the rest. The card waits until the rest has been compared. */
-	const send = async () => {
+	const send = async (isCardRetry = false) => {
 		if (isSending.current) return;
 		isSending.current = true;
 		try {
@@ -323,8 +323,9 @@ export default function DesignBrandingPage() {
 			if (!(await form.save(hasCard ? { first } : {}))) return;
 			isCardNews.current = false;
 			setIsCardSaved(false);
-			// Last, in the same toast: the form's own sentence knows nothing of the card.
-			if (hasCard) {
+			// Last, in the same toast: the form's own sentence knows nothing of the card. Try again
+			// always gets an answer, also when a load has shown that the failed card arrived.
+			if (hasCard || isCardRetry) {
 				notify.success(saveResultText({ ...effect, audience: "visitors" }), { id: SAVED_TOAST_ID });
 			}
 		} finally {
@@ -339,6 +340,8 @@ export default function DesignBrandingPage() {
 
 		// Both show what is wrong. The form's save sends nothing while it has errors.
 		const next = normalize(f);
+		// Before `validate`, which clears it.
+		const isCardRetry = card.saveError !== null;
 		const isCardValid = card.validate();
 		if (Object.keys(validate(next, stored)).length > 0) {
 			await form.save();
@@ -358,7 +361,7 @@ export default function DesignBrandingPage() {
 
 		const held = heldLegalFields(next, stored).filter((name) => changed.includes(name));
 		const [firstHeld] = held;
-		const hasOther = card.hasWork() || form.saveError !== null;
+		const hasOther = card.hasWork() || isCardRetry || form.saveError !== null;
 		if (firstHeld && held.length === changed.length && !hasOther) {
 			document.getElementById(`${LEGAL_ID[firstHeld]}-held`)?.focus();
 			return;
@@ -374,7 +377,7 @@ export default function DesignBrandingPage() {
 			setIsAsking(true);
 			return;
 		}
-		await send();
+		await send(isCardRetry);
 	};
 
 	const handleDiscard = () => {

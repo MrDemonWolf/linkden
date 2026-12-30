@@ -1,6 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import Link from "fumadocs-core/link";
+import type { RootProvider as NextRootProvider } from "fumadocs-ui/provider/next";
 import type { ComponentProps } from "react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { Provider } from "../provider";
 
 /** The search code, which arrives when the test says so. */
@@ -16,8 +18,13 @@ vi.mock("fumadocs-ui/provider/next", async () => {
 	const { RootProvider } = await import("fumadocs-ui/provider/base");
 	const { FrameworkProvider } = await import("fumadocs-core/framework");
 	return {
-		RootProvider: (props: ComponentProps<typeof RootProvider>) => (
+		RootProvider: ({
+			components,
+			...props
+		}: ComponentProps<typeof RootProvider> &
+			Pick<ComponentProps<typeof NextRootProvider>, "components">) => (
 			<FrameworkProvider
+				Link={components?.Link}
 				usePathname={() => "/"}
 				useParams={() => ({})}
 				useRouter={() => ({ push() {}, refresh() {} })}
@@ -33,6 +40,30 @@ vi.mock("../search", async () => {
 	return { default: ({ open }: { open: boolean }) => (open ? <p>Search is open</p> : null) };
 });
 
+window.matchMedia ??= vi.fn().mockReturnValue({
+	matches: false,
+	addListener() {},
+	removeListener() {},
+	addEventListener() {},
+	removeEventListener() {},
+});
+afterEach(cleanup);
+
+it("says which page of the list is open", () => {
+	render(
+		<Provider>
+			<Link href="/docs" data-active={true}>
+				Open page
+			</Link>
+			<Link href="/docs/guide/blocks" data-active={false}>
+				Other page
+			</Link>
+		</Provider>,
+	);
+	const current = (name: string) => screen.getByRole("link", { name }).getAttribute("aria-current");
+	expect(["Open page", "Other page"].map(current)).toEqual(["page", null]);
+});
+
 it("downloads search only when somebody opens it, and says so when that takes long", async () => {
 	HTMLDialogElement.prototype.showModal = function () {
 		this.open = true;
@@ -41,13 +72,6 @@ it("downloads search only when somebody opens it, and says so when that takes lo
 		this.open = false;
 		this.dispatchEvent(new Event("close"));
 	};
-	window.matchMedia ??= vi.fn().mockReturnValue({
-		matches: false,
-		addListener() {},
-		removeListener() {},
-		addEventListener() {},
-		removeEventListener() {},
-	});
 	render(<Provider>A page</Provider>);
 	await act(async () => {
 		await new Promise((resolve) => setTimeout(resolve, 100));

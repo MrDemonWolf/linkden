@@ -213,16 +213,23 @@ test.describe("light and dark", () => {
 			const site = await servePage(context, page, path.join(built, "links"));
 			await site.goto();
 			const box = page.locator(".ld-theme");
-			// Halfway through, stopped by hand so a slow machine can't miss it.
+			// Halfway through, stopped by hand so a slow machine can't miss it. Looked for in the
+			// same task as the press and then frame by frame: after one frame only, WebKit's first
+			// start on a machine had no fade yet, and CI passed on its second try every time.
 			const [start, half, end] = await box.evaluate(async (element) => {
 				const paint = () => getComputedStyle(element).backgroundColor;
 				const before = paint();
 				(document.querySelector("[data-ld-mode-toggle]") as HTMLElement).click();
-				await new Promise(requestAnimationFrame);
-				const fade = element
-					.getAnimations()
-					.find((one) => (one as CSSTransition).transitionProperty === "background-color");
-				if (!fade) return [before, "a jump", paint()];
+				let fade: Animation | undefined;
+				for (let frame = 0; frame < 120 && !fade; frame++) {
+					if (frame > 0) await new Promise(requestAnimationFrame);
+					fade = element
+						.getAnimations()
+						.find((one) => (one as CSSTransition).transitionProperty === "background-color");
+				}
+				// What the page was doing, for the log of a failure.
+				const state = `page ${document.visibilityState}, ${element.getAnimations().length} animations`;
+				if (!fade) return [before, `a jump (${state})`, paint()];
 				fade.pause();
 				fade.currentTime = 250;
 				const middle = paint();
@@ -344,6 +351,7 @@ test.describe("the contact form", () => {
 			await fillForm(form);
 			await expect(page.locator("[data-spam-check]")).toBeVisible();
 
+			await send.evaluate((button) => button.scrollIntoView({ block: "end" }));
 			let answer = site.holdSend();
 			await send.press("Enter");
 			await expect(send).toHaveAttribute("aria-busy", "true");
@@ -352,6 +360,7 @@ test.describe("the contact form", () => {
 			await expect(form.getByLabel("Message (optional)")).toHaveAttribute("readonly", "");
 			answer(500);
 			await expect(form.getByRole("alert").last()).not.toBeEmpty();
+			await expect(form.getByRole("alert").last().locator("span")).toBeInViewport({ ratio: 1 });
 			await expect(form.getByLabel("Message (optional)")).toHaveValue("Hello from the test");
 
 			answer = site.holdSend();
@@ -475,6 +484,15 @@ test.describe("the privacy banner and embeds", () => {
 		}
 	});
 
+	test("the banner is the next stop after the skip link", async ({ visit }) => {
+		const { page } = await visit("everything");
+		await expect(banner(page)).toBeVisible();
+		await page.keyboard.press("Tab");
+		await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+		await page.keyboard.press("Tab");
+		await expect(banner(page).locator(":focus")).toHaveCount(1);
+	});
+
 	test("the banner stays at the bottom and never covers what has focus", async ({ visit }) => {
 		for (const viewport of SIZES) {
 			const { page } = await visit("everything", { viewport });
@@ -493,7 +511,7 @@ test.describe("the privacy banner and embeds", () => {
 
 			await page.evaluate(() => window.scrollTo(0, 0));
 			const stops = await page
-				.locator(".ld-page :is(a[href], button, input, select, textarea):visible")
+				.locator(":is(.ld-page, #ld-consent) :is(a[href], button, input, select, textarea):visible")
 				.count();
 			for (let i = 0; i < stops; i++) {
 				await page.keyboard.press("Tab");

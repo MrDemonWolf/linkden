@@ -106,8 +106,11 @@ export const formsRouter = router({
 	delete: protectedProcedure
 		.input(z.object({ id: z.string().max(100) }))
 		.mutation(async ({ input }) => {
-			await db.delete(contactSubmission).where(eq(contactSubmission.id, input.id));
-			await logAudit("contact.delete", "contact", input.id);
+			const [removed] = await db
+				.delete(contactSubmission)
+				.where(eq(contactSubmission.id, input.id))
+				.returning({ id: contactSubmission.id });
+			if (removed) await logAudit("contact.delete", "contact", input.id);
 			return { success: true };
 		}),
 
@@ -140,8 +143,12 @@ export const formsRouter = router({
 		.input(z.object({ ids: z.array(z.string().max(100)).min(1).max(100) }))
 		.mutation(async ({ input }) => {
 			// 100 ids fill D1's 100-parameter cap. To bind anything more, use json_each as setRead does.
-			await db.delete(contactSubmission).where(inArray(contactSubmission.id, input.ids));
-			await logAudit("contact.deleteMultiple", "contact", undefined, { count: input.ids.length });
+			const removed = await db
+				.delete(contactSubmission)
+				.where(inArray(contactSubmission.id, input.ids))
+				.returning({ id: contactSubmission.id });
+			if (removed.length > 0)
+				await logAudit("contact.deleteMultiple", "contact", undefined, { count: removed.length });
 			return { success: true };
 		}),
 

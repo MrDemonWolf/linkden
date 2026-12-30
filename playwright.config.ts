@@ -15,6 +15,9 @@ const webUrl = new URL(BASE_URL);
 const apiUrl = new URL(API_URL);
 const webPort = webUrl.port || (webUrl.protocol === "https:" ? "443" : "80");
 const apiPort = apiUrl.port || (apiUrl.protocol === "https:" ? "443" : "80");
+// `next build` first. The built app sends the production security policy, `next dev` a looser one.
+// biome-ignore lint/suspicious/noUndeclaredEnvVars: Playwright runtime override, not a cached turbo task
+const NEXT_COMMAND = process.env.PW_BUILT === "1" ? "start" : "dev";
 
 export default defineConfig({
 	testDir: "./e2e",
@@ -23,6 +26,8 @@ export default defineConfig({
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 2 : 0,
+	// A race that shows one time in three is a fault. The second try is for its trace.
+	failOnFlakyTests: !!process.env.CI,
 	reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
 	use: {
 		baseURL: BASE_URL,
@@ -45,7 +50,7 @@ export default defineConfig({
 			timeout: 120_000,
 		},
 		{
-			command: `bun run --cwd apps/web next dev --hostname 127.0.0.1 --port ${webPort}`,
+			command: `bun run --cwd apps/web next ${NEXT_COMMAND} --hostname 127.0.0.1 --port ${webPort}`,
 			url: BASE_URL,
 			env: {
 				INTERNAL_SERVER_URL: API_URL,

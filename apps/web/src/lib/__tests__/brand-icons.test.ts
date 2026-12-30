@@ -1,7 +1,15 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { inflateSync } from "node:zlib";
@@ -82,7 +90,7 @@ describe("generated brand icons", () => {
 		]);
 	});
 
-	it.each(["apps/web/src/app/favicon.ico", "apps/docs/public/favicon.ico"])(
+	it.each(["apps/web/public/favicon.ico", "apps/docs/public/favicon.ico"])(
 		"%s holds the mark at 16, 32 and 48 px",
 		(file) => {
 			const ico = read(file);
@@ -113,6 +121,13 @@ describe("generated brand icons", () => {
 			);
 		},
 	);
+
+	it("keeps favicon.ico out of app/, where Next puts it before the owner's own icon", () => {
+		expect(existsSync(path.join(root, "apps/web/src/app/favicon.ico"))).toBe(false);
+		expect(read("apps/web/src/app/layout.tsx").toString()).toContain(
+			'{ url: "/favicon.ico", sizes: "48x48" }',
+		);
+	});
 
 	it("copies the SVG icons and the inline mark from the masters", () => {
 		const small = master("app-icon-small").toString();

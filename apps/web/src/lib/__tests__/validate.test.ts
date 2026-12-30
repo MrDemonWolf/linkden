@@ -10,7 +10,7 @@ describe("fallback messages", () => {
 		);
 		expect(fieldError(z.object({ a: z.string() }), {})).toBe("Fill this in");
 		expect(configErrors("link", { customBgColor: "blue" })).toEqual({
-			customBgColor: "Enter a hex color with 3 or 6 digits, like #0FACED",
+			customBgColor: "Enter a color code, like #0FACED, or pick a color with the square.",
 		});
 		expect(fieldError(z.string(), "fine")).toBeNull();
 	});

@@ -23,7 +23,9 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
     cannot read the runs or when the commit is not among the 100 newest CI runs on `main`. It cannot
     see a deleted run, so keep the CI runs of `main`. To go back to older code, revert it in a new
     commit on `main`. No deploying workflow restores a cache. The smoke test requires the version in
-    `version.json` from `/api/health`.
+    `version.json` and the deployed commit (`DEPLOY_SHA`) from `/api/health`, and the wrapper that
+    only `PublicPage` draws (`class="ld-page`) in the public page. It never looks for words there,
+    because the owner's blocks can hold the same ones.
   - `release.yml` and `deploy-docs.yml` use the same `workflow_run` guards and act on the commit CI
     tested. Both also allow a manual run from `main`, which needs a green CI run for that commit. A
     release stops if its tag already exists on another commit. Only the highest version is marked
@@ -49,7 +51,8 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
     or bucket is the prod stage's. A new fixed Worker name `linkden-<word>` needs its word in that
     rule. `stageHostErrors` refuses a deploy of another stage whose custom address doesn't have the
     stage name in it, and only the prod stage adopts a database, bucket, route or custom domain that
-    exists.
+    exists. A first deploy of another stage that stops in its migrations therefore leaves a database
+    that blocks the next one: delete `linkden-db-<stage>` by hand, never set `adopt: true`.
   - The state store is `ALCHEMY_STATE_TOKEN` (shared) or `LINKDEN_STATE_STORE=local`
     (`packages/infra/.alchemy`). `usesLocalState` stops on neither, on both, and on local in CI, so no
     run starts with an empty record by accident.
@@ -93,6 +96,7 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
     D1 Time Travel bookmark (which also rewinds later data).
   - This package has no tsconfig of its own: `packages/env` type-checks the deploy program through
     the `@linkden/infra/alchemy.run` import in `packages/env/env.d.ts`, so keep that import.
-    `scripts/tsconfig.json` covers the root scripts.
+    `scripts/tsconfig.json` covers the root scripts and configs, their tests, this package's tests
+    and `e2e/`.
   - CI actions are SHA-pinned with minimal permissions; `/api/health` checks D1 (logs the error
     when degraded) + reports version and auth state.

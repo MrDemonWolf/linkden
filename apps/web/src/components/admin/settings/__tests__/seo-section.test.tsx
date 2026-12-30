@@ -30,6 +30,9 @@ it("offers every template, Doorway last, and reports the chosen id", () => {
 			onSeoOgTemplateChange={onSeoOgTemplateChange}
 		/>,
 	);
+	expect(
+		screen.getByText(/Templates show the name and bio from your profile, not the title above\./),
+	).toBeTruthy();
 	expect(OG_TEMPLATES.at(-1)?.id).toBe("doorway");
 	const templates = within(screen.getByRole("radiogroup", { name: "Template" }));
 	expect(templates.getAllByRole("radio").map((tile) => tile.textContent)).toEqual(

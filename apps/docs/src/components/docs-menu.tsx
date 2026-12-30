@@ -32,8 +32,14 @@ export function DocsPhoneTools() {
 	return (
 		<>
 			<SearchButton look="icon" />
+			<noscript>
+				<span className="ld-docs-links">
+					<Link href="/docs">Docs</Link>
+				</span>
+			</noscript>
 			<button
 				id={TRIGGER_ID}
+				data-ld-needs-js=""
 				type="button"
 				className="ld-icon-button"
 				aria-label={open ? "Close menu" : "Open menu"}
@@ -60,8 +66,13 @@ function DrawerTop() {
 			),
 		].filter((element) => !drawer?.contains(element));
 		for (const element of behind) element.inert = true;
-		// Fumadocs shows the drawer one step after it adds it, and a hidden button takes no focus.
-		const frame = requestAnimationFrame(() => closeButton.current?.focus());
+		// Fumadocs shows the drawer one step after it adds it, with reduced motion one more frame later,
+		// and a hidden button takes no focus. So this tries on each frame until the drawer has the focus.
+		let frame = requestAnimationFrame(function focusClose() {
+			if (drawer?.contains(document.activeElement)) return;
+			closeButton.current?.focus();
+			frame = requestAnimationFrame(focusClose);
+		});
 		const onKey = (event: KeyboardEvent) => {
 			// Escape closes only the top layer. The search dialog has used the key by now, and a plain
 			// dialog still shows as open here.

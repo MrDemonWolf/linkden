@@ -41,6 +41,17 @@ describe("BottomSheet", () => {
 		await expect.poll(() => document.activeElement?.textContent).toBe("List");
 	});
 
+	it("says that Escape closed it", () => {
+		const onOpenChange = vi.fn();
+		render(
+			<BottomSheet open onOpenChange={onOpenChange} title="Edit block">
+				Body
+			</BottomSheet>,
+		);
+		fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+		expect(onOpenChange).toHaveBeenCalledWith(false, "escape-key");
+	});
+
 	it("needs a title or an ariaLabel", () => {
 		// @ts-expect-error a dialog needs a name
 		const nameless = <BottomSheet open onOpenChange={vi.fn()} children="Body" />;

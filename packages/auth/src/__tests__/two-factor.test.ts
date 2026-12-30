@@ -108,7 +108,7 @@ describe("two-factor authentication", () => {
 	});
 
 	it("locks the second factor after 5 wrong codes, even for the right code", async () => {
-		const { auth } = await setupAdmin();
+		const { db, auth } = await setupAdmin();
 		const { totpURI } = await enableAndVerify(auth);
 		const right = totpFromURI(totpURI);
 		const wrong = right === "000000" ? "111111" : "000000";
@@ -124,6 +124,16 @@ describe("two-factor authentication", () => {
 		await expect(
 			auth.api.verifyTOTP({ body: { code: right }, headers: new Headers({ cookie: fresh }) }),
 		).rejects.toThrow();
+		// The security guide promises one hour.
+		const [row] = await db.select().from(twoFactor);
+		const minutes = ((row?.lockedUntil?.getTime() ?? 0) - Date.now()) / 60_000;
+		expect(minutes).toBeGreaterThan(58);
+		expect(minutes).toBeLessThanOrEqual(60);
+	});
+
+	it("keeps Better Auth's own limiter on", async () => {
+		const { auth } = await setupAdmin();
+		expect(auth.options.rateLimit).toEqual({ enabled: true });
 	});
 
 	it("accepts a backup code (once) when the authenticator is unavailable", async () => {

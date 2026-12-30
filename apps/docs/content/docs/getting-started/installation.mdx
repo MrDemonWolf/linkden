@@ -8,19 +8,21 @@ This runs LinkDen on your own computer, and you don't need a Cloudflare account.
 You need:
 
 - [Git](https://git-scm.com/downloads)
-- [Bun](https://bun.sh). LinkDen pins a version in [`package.json`](https://github.com/MrDemonWolf/linkden/blob/main/package.json), after `bun@`; use that one if you want to match the project's own checks.
+- [Bun](https://bun.sh). LinkDen pins a version in [`package.json`](https://github.com/MrDemonWolf/linkden/blob/main/package.json), after `bun@`; use that one if you want to match the project's own checks. To install it, run `curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.14"` with the number from that file.
 - [Node.js 24](https://nodejs.org/en/download) and OpenSSL. A Mac already has OpenSSL.
-- A terminal, such as Terminal on a Mac. You run each command below there, in order.
+- A terminal, such as Terminal on a Mac. You run each command below there, in order. The commands are for Mac and Linux. On Windows, install [WSL](https://learn.microsoft.com/windows/wsl/install) and use its Linux terminal for everything here, with the tools above installed inside it.
 
 ## Get the code [#clone-and-install]
 
 Open your terminal in the folder where you want to keep LinkDen.
 
 ```bash
-git clone https://github.com/MrDemonWolf/linkden.git
-cd linkden
-bun install --frozen-lockfile
+git clone https://github.com/MrDemonWolf/linkden.git &&
+  cd linkden &&
+  bun install --frozen-lockfile
 ```
+
+Each line runs only if the one before it worked. If Git says the `linkden` folder already exists, start again in another folder.
 
 ## Choose how to run it [#choose-a-local-development-path]
 

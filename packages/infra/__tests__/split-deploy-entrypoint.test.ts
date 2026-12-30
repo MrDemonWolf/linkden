@@ -87,6 +87,7 @@ describe("split deployment entrypoint", () => {
 			return closed();
 		});
 		vi.stubGlobal("fetch", read);
+		vi.stubEnv("DEPLOY_SHA", "abc");
 		await import("../alchemy.run.ts");
 		expect(events.slice(0, 3)).toEqual(["read", "read", "alchemy"]);
 		expect(events.slice(-3)).toEqual(["finalize", "read", "read"]);
@@ -99,7 +100,7 @@ describe("split deployment entrypoint", () => {
 		expect(resource.mock.calls.find(([name]) => name === "server")?.[1]).toMatchObject({
 			url: false,
 			routes: [],
-			bindings: { LINKDEN_SERVING_MODE: "split" },
+			bindings: { LINKDEN_SERVING_MODE: "split", DEPLOY_SHA: "abc" },
 		});
 	});
 

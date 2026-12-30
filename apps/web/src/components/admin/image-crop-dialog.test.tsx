@@ -102,6 +102,7 @@ describe("crop dialog", () => {
 		open();
 		const zoom = screen.getByRole<HTMLInputElement>("slider", { name: "Zoom" });
 		expect([zoom.min, zoom.max, zoom.step]).toEqual(["1", "4", "0.1"]);
+		expect(zoom.getAttribute("aria-valuetext")).toBe("1 time");
 		fireEvent.change(zoom, { target: { value: "1.5" } });
 		expect(zoom.getAttribute("aria-valuetext")).toBe("1.5 times");
 	});
@@ -125,9 +126,9 @@ describe("crop dialog", () => {
 		);
 		const { onConfirm } = open();
 		fireEvent.click(screen.getByRole("button", { name: "Use this crop" }));
-		expect((await screen.findByRole("alert")).textContent).toBe(
-			"Couldn't use this image. Try a smaller one.",
-		);
+		const region = await screen.findByRole("alert");
+		expect(region.textContent).toBe("Couldn't use this image. Try a smaller one.");
+		expect(region.querySelector("svg")).not.toBeNull();
 		expect(onConfirm).not.toHaveBeenCalled();
 	});
 
@@ -194,7 +195,7 @@ describe("crop dialog", () => {
 		expect(screen.getByRole("status").textContent).toBe("Opening the image…");
 		act(() => cropper.mediaProps?.onError?.({} as never));
 		expect(screen.getByRole("alert").textContent).toBe(
-			"Couldn't open this image. Choose Cancel and try another one.",
+			"Couldn't open this image. Choose Cancel, then try a PNG, JPG, GIF or WebP file.",
 		);
 		expect(screen.getByRole("status").textContent).toBe("");
 		// The real cropper still reports an area of that picture.
@@ -211,7 +212,7 @@ describe("crop dialog", () => {
 			cropper.onMediaLoaded?.({ width: 0, height: 0, naturalWidth: 0, naturalHeight: 0 });
 		});
 		expect(screen.getByRole("alert").textContent).toBe(
-			"Couldn't open this image. Choose Cancel and try another one.",
+			"Couldn't open this image. Choose Cancel, then try a PNG, JPG, GIF or WebP file.",
 		);
 		expect(screen.getByRole("status").textContent).toBe("");
 		expect(useCrop().disabled).toBe(true);
@@ -251,7 +252,9 @@ describe("crop dialog", () => {
 		act(() => cropper.mediaProps?.onError?.({} as never));
 		// The same region as before the message.
 		expect(screen.getByRole("alert")).toBe(region);
-		expect(region.textContent).toBe("Couldn't open this image. Choose Cancel and try another one.");
+		expect(region.textContent).toBe(
+			"Couldn't open this image. Choose Cancel, then try a PNG, JPG, GIF or WebP file.",
+		);
 		expectOff(true);
 		press("Turn the image 90 degrees");
 		// Not taken from the dialog either, so it can scroll.

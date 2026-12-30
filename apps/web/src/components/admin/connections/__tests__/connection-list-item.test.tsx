@@ -92,7 +92,11 @@ describe("a row that opens its message", () => {
 
 	it("gives names and messages their own direction and cuts them with CSS", () => {
 		renderItem({ connection: { ...connection, name: "דוד לוי" } });
-		expect(screen.getByText("דוד לוי")).toHaveAttribute("dir", "auto");
+		const name = screen.getByText("דוד לוי");
+		expect(name).toHaveAttribute("dir", "auto");
+		// Large text on a narrow phone: a name takes a second line before it is cut.
+		expect(name).toHaveClass("line-clamp-2", "wrap-anywhere");
+		expect(name).not.toHaveClass("truncate");
 		const text = screen.getByText(connection.message);
 		expect(text).toHaveAttribute("dir", "auto");
 		// Under the name in every language, whichever way its words run.

@@ -83,7 +83,7 @@ export function normalize(form: ThemeForm): ThemeForm {
 	return next;
 }
 
-const NOT_A_COLOR = "Enter a hex color with 3 or 6 digits, like #0FACED";
+const NOT_A_COLOR = "Enter a color code, like #0FACED, or pick a color with the square.";
 // The public page only injects the first 20k characters of custom CSS.
 export const CSS_MAX = SETTING_REGISTRY.custom_css?.maxLength ?? 20_000;
 

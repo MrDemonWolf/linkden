@@ -84,7 +84,7 @@ it("starts on the sheet, so one Escape closes it", async () => {
 	);
 	expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull();
 	fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-	expect(onOpenChange).toHaveBeenCalledWith(false);
+	expect(onOpenChange).toHaveBeenCalledWith(false, "escape-key");
 });
 
 it("still draws children it is given", () => {

@@ -45,6 +45,11 @@ describe("stripHtml", () => {
 		expect(performance.now() - start).toBeLessThan(1000);
 	});
 
+	it("turns control characters into spaces and keeps tabs and line breaks", () => {
+		expect(stripHtml("a\u0001b\u0000c\u000bd\te\nf\rg\u007fh")).toBe("a b c d\te\nf\rg h");
+		expect(stripHtml("<scr\u0001ipt>x")).not.toMatch(/\p{Cc}/u);
+	});
+
 	it("leaves plain text untouched", () => {
 		expect(stripHtml("hello world")).toBe("hello world");
 	});

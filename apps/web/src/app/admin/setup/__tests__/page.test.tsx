@@ -228,7 +228,9 @@ it("posts every setup form, so nothing typed can reach the address", async () =>
 	expect(method()).toBe("post");
 	await press("Skip for now");
 	await title(LOOK);
-	expect(method()).toBe("post");
+	// Look has nothing to type in, and no form that could send it.
+	expect(document.querySelector("form")).toBeNull();
+	expect(screen.queryByRole("textbox")).toBeNull();
 });
 
 describe("step 1: account", () => {
@@ -376,7 +378,7 @@ describe("step 1: account", () => {
 
 describe("step 2: your page", () => {
 	it.each([
-		[true, "static", "Other people can't open your page yet. You can change this later."],
+		[true, "static", "Other people can't open your page yet. You can change what it says later."],
 		[false, "static", "Visitors see this after you publish. You can change it later."],
 		[false, "direct", "Visitors can see this as soon as you save it. You can change it later."],
 		[false, undefined, "Visitors may see this as soon as you save it. You can change it later."],
@@ -427,6 +429,15 @@ describe("step 2: your page", () => {
 		await waitFor(() => expect(document.activeElement).toBe(field(empty)));
 		expect(mocks.updateBulk).not.toHaveBeenCalled();
 		expect(mocks.createBlock).not.toHaveBeenCalled();
+	});
+
+	it("clears the error of the address at the key that corrects it, also without https://", async () => {
+		await openPageStep({ linkTitle: "My shop", linkUrl: "nope" });
+		await press("Save and continue");
+		expect(field("Web address").getAttribute("aria-invalid")).toBe("true");
+		type("Web address", "example.com/a");
+		expect(field("Web address").getAttribute("aria-invalid")).toBeNull();
+		expect(field("Web address").value).toBe("example.com/a");
 	});
 
 	it("describes its heading with the step and who sees the page", async () => {
@@ -510,12 +521,50 @@ describe("step 2: your page", () => {
 	it("says what an empty name does", async () => {
 		await openPageStep();
 		expect(described("Name on your page")).toContain(
-			"If you leave this empty, your page shows your account name.",
+			"If you leave this blank, your page shows your account name.",
 		);
+		expect(screen.getByRole("textbox", { name: "Name on your page (optional)" })).toBeTruthy();
+	});
+
+	const note = () => screen.queryByText(/^You skipped saving what you typed for your page\./);
+
+	it("still knows after a refresh whether the text was saved", async () => {
+		const refresh = async () => {
+			cleanup();
+			await open();
+		};
+		await openPageStep();
+		type("Bio", "Hello");
+		await press("Skip for now");
+		await title(LOOK);
+		await refresh();
+		await title(LOOK);
+		expect(note()).toBeTruthy();
+
+		await press("Back");
+		await press("Save and continue");
+		await title(LOOK);
+		await refresh();
+		await title(LOOK);
+		expect(note()).toBeNull();
+
+		await press("Back");
+		await refresh();
+		await title(PAGE);
+		await press("Skip for now");
+		await title(LOOK);
+		expect(note()).toBeNull();
+	});
+
+	it("knows that words from an earlier database are not in this one", async () => {
+		mocks.hasUsers.mockResolvedValue({ hasUsers: false });
+		store({ step: 3, name: "Ada", bio: "Hello" });
+		await open();
+		await title("Create your account");
+		expect(stored().isPageUnsaved).toBe(true);
 	});
 
 	it("says on Look that skipped text is not saved", async () => {
-		const note = () => screen.queryByText(/^You skipped saving what you typed for your page\./);
 		await openPageStep();
 		type("Bio", "Hello");
 		await press("Skip for now");
@@ -690,6 +739,34 @@ describe("step 3: look", () => {
 		await openLook();
 		const { classList } = screen.getByRole("radiogroup", { name: "Look" });
 		expect(classList.contains("@min-[30rem]/choices:grid-cols-3")).toBe(true);
+	});
+
+	it("keeps the preview in view while the looks scroll", async () => {
+		await openLook();
+		expect(mocks.preview.mock.lastCall?.[0].className).toContain(
+			"max-lg:[@media(min-height:40rem)]:sticky",
+		);
+		// A tile that takes the focus stops below it.
+		expect([...screen.getByRole("radiogroup", { name: "Look" }).classList]).toContain(
+			"max-lg:[@media(min-height:40rem)]:*:scroll-mt-80",
+		);
+	});
+
+	it("keeps the buttons of Look in view on a computer", async () => {
+		await openLook();
+		const row = screen.getByRole("button", { name: "Finish setup" }).closest(".lg\\:sticky");
+		expect([...(row?.classList ?? [])]).toEqual(
+			expect.arrayContaining(["lg:bottom-0", "lg:bg-card"]),
+		);
+		// A tile that takes the focus stops above the row, also with an error in it (138px).
+		expect([...screen.getByRole("radiogroup", { name: "Look" }).classList]).toContain(
+			"lg:*:scroll-mb-40",
+		);
+	});
+
+	it("has no form around the preview", async () => {
+		await openLook();
+		expect(screen.getByTestId("preview").closest("form")).toBeNull();
 	});
 
 	it("shows the choice in the preview and saves it", async () => {

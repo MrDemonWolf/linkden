@@ -58,9 +58,12 @@ Read [validator guidance](../validators/AGENTS.md) for accepted settings and pub
 - **Daily contact cap.** `submitContact` logs one `stage: "quota"` line per refused submission and writes no audit row, so anonymous callers cannot grow `audit_log`.
 
 - **Plain-text stripping** (`packages/api/src/utils/sanitize.ts`). `stripHtml` runs on anonymous
-  contact messages before the daily cap. Search only up to the last `>`, or unclosed tags make
-  one message take seconds. Do not change the attribute part of `TAG_RE` to `[^<>]*`: a tag with
-  `<` in an attribute would stay in the text.
+  contact messages before the daily cap. It first turns control characters, except tabs and line
+  breaks, into spaces, because the nightly copy counts a text that holds one six times. Search
+  only up to the last `>`, or unclosed tags make one message take seconds. Do not change the
+  attribute part of `TAG_RE` to `[^<>]*`: a tag with `<` in an attribute would stay in the text.
+
+- **A message needs a visible form.** On the live page `submitContact` answers `FORBIDDEN` when no contact form block is visible (`publicBlockWhere`). The static page's `POST /api/contact` skips that check, because a published page can be older than the blocks. The form's ID and name are read from the block; the `blockTitle` a browser sends is accepted and not used.
 
 - **Repeated contact message.** When delivery keeps messages in the Inbox (`database` or `both`), `submitContact` answers success after the spam check without storing, emailing or counting if the Inbox holds the same sender, name, text, `whereMet` and `blockId` from the last 15 minutes. With `both`, that includes a message whose email failed. Email-only delivery skips the check: a stored row there means its email failed, so a repeat is tried again. A failed lookup lets the message through.
 

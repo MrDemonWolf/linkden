@@ -8,7 +8,7 @@ import { FormField } from "@/components/ui/form-field";
 import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { normalizeHex } from "@/lib/validate";
 
-const NOT_A_COLOR = "Enter a hex color with 3 or 6 digits, like #0FACED";
+const NOT_A_COLOR = "Enter a color code, like #0FACED, or pick a color with the square.";
 /** WCAG 2.2: text needs 4.5:1 (1.4.3), a filled shape 3:1 (1.4.11). */
 const NEEDED = { text: 4.5, fill: 3 } as const;
 const FIXES = [
@@ -199,7 +199,8 @@ export function ColorField({
 			)}
 			{hasFailed && contrastFor === "fill" && (
 				<p className="text-helper text-muted-foreground">
-					Buttons keep this color. Text and small marks change so people can still read them.
+					Buttons keep this color. Text and small marks change so people can still read them. To
+					make the buttons stand out, pick a lighter or darker color.
 				</p>
 			)}
 		</div>

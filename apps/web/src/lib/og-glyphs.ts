@@ -56,8 +56,42 @@ export function familyCoverage(
 }
 
 /** What is left hanging at the start when the words before it could not be drawn. */
-// shortcut: a sign typed right against the next word ("🐺|Wolf") stays, it may be ".NET" or "-5".
-const LEFT_OVER = /^[\s.,;:!?·•|…)\-–—]+(?=\s|$)\s*/;
+// shortcut: a sign typed right against the next word ("🐺&Wolf") stays, it may be ".NET" or "-5".
+const LEFT_OVER = /^[\s.,;:!?·•|/&+…)\-–—]+(?=\s|$)\s*/;
+
+/** Stands where a character was left out, until the signs around it are tidied. A private-use character. */
+const GAP = "\uE000";
+
+/**
+ * Brackets and quotes that lost all they held, with the signs between it. A straight quote
+ * counts only where one can open: in `"hi"🐺"yo"` the emoji stands between two quotes.
+ */
+const EMPTY_PAIR =
+	/[([{“‘«][\s.,;!?/|•·&+–—-]*\uE000[\s\uE000.,;!?/|•·&+–—-]*[)\]}”’»]|(?<![^\s\uE000([{])"\uE000(?:[\s\uE000,;/|•·&+–—-]*\uE000)?"/g;
+
+/** Takes the gaps out of `text`, with the separators and brackets that held nothing else. */
+const closeGaps = (text: string) =>
+	text
+		.replace(EMPTY_PAIR, GAP)
+		// Again for a pair inside a pair.
+		.replace(EMPTY_PAIR, GAP)
+		// A part of a list typed without spaces ("English/日本語"), with one separator.
+		.replace(/[/|•·]\uE000+(?=[.!?]*(?:[\s/|•·,;)\]}”’»]|$))/g, "")
+		.replace(/(^|[\s([{“‘«])\uE000+[/|•·](?=\S)/g, "$1")
+		// A whole part between separators, with the separator before it.
+		.replace(
+			/(^|[,;]|\s[/|•·&+–—-](?=\s))\s?\uE000[\s\uE000]*(?=[,;)\]}”’»]|\s[/|•·&+–—-]\s|[.!?]+\s|[.!?]*$)/g,
+			"",
+		)
+		// A whole sentence, with its own end mark.
+		.replace(/(?<=[.!?])(?:\s\uE000(?:[\s\uE000]*\uE000)?[.!?]+)+(?=\s|$)/g, "")
+		// The first part inside a bracket, with the separator after it.
+		.replace(/(?<=[([{“‘«])\uE000[\s\uE000]*(?:[,;/|•·&+–—-]\s+)?/g, "")
+		// The space before punctuation that lost its word.
+		.replace(/\s?\uE000(?:[\s\uE000]*\uE000)?(?=[)\]}”’»,.;!?]+(?:\s|$))/g, "")
+		.replace(/\uE000/g, "")
+		.replace(/ +/g, " ")
+		.trim();
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -73,15 +107,18 @@ export function supportedText(text: string, faces?: readonly ReadonlySet<number>
 	let kept = "";
 	for (const { segment } of graphemes.segment(text.normalize("NFC").replace(/\s+/g, " "))) {
 		if (!faces) {
-			kept += segment.replace(/[^ -~]/g, "");
+			kept += segment.replace(/[^ -~]/g, "") || GAP;
 			continue;
 		}
 		const [base = "", ...marks] = segment;
 		const able = faces.filter((face) => hasGlyph(face, base));
-		if (able.length === 0) continue;
+		if (able.length === 0) {
+			kept += GAP;
+			continue;
+		}
 		kept += able.every((face) => marks.every((mark) => hasGlyph(face, mark))) ? segment : base;
 	}
-	const line = kept.replace(/ +/g, " ").trim();
+	const line = closeGaps(kept);
 	// Only when the start was dropped: punctuation the owner typed first stays.
 	return text.normalize("NFC").trimStart().startsWith(line.slice(0, 1))
 		? line
@@ -100,12 +137,18 @@ export function supportedName(name: string, faces?: readonly ReadonlySet<number>
 	const words = name
 		.normalize("NFC")
 		.split(/\s+/)
-		.flatMap((word) => {
-			const letters = [...word].filter((letter) => supportedText(letter.toUpperCase(), faces));
-			const drawn = supportedText(letters.join(""), faces);
-			return drawn && letterCount(drawn) === letterCount(word) ? [drawn] : [];
+		.map((word) => {
+			// Marked, not taken out, so the brackets around a lost letter can go with it.
+			const marked = [...word]
+				.map((letter) => (supportedText(letter.toUpperCase(), faces) ? letter : GAP))
+				.join("");
+			const drawn = supportedText(marked, faces);
+			if (drawn && letterCount(drawn) === letterCount(word)) return marked;
+			// A bracket stays for now: its other half may be on a later word.
+			return word.replace(/[^()[\]{}“”«»]/gu, GAP);
 		});
-	// Once more as a whole: an accent that starts a word joins the space before it.
+	// Once more as a whole: an accent that starts a word joins the space before it, and
+	// a separator beside a word that went goes too.
 	const kept = supportedText(words.join(" "), faces);
 	return letterCount(name) > 0 && letterCount(kept) === 0 ? "" : kept;
 }

@@ -170,7 +170,9 @@ it.each(COLORS)("refuses a word for %s and sends nothing", async (label) => {
 	pressSave();
 	await waitFor(() => expect(document.activeElement).toBe(color(label)));
 	expect(color(label).value).toBe("teal");
-	expect(screen.getByText("Enter a hex color with 3 or 6 digits, like #0FACED")).toBeTruthy();
+	expect(
+		screen.getByText("Enter a color code, like #0FACED, or pick a color with the square."),
+	).toBeTruthy();
 	expect(screen.getByRole("button", { name: "1 field needs fixing" })).toBeTruthy();
 	expect(server.calls).toEqual([]);
 });

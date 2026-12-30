@@ -301,6 +301,20 @@ describe("rate limits", () => {
 		expect(authHandler).toHaveBeenCalledOnce();
 	});
 
+	// Email sign-in links are off here, so these rows also prove that the limiter runs before the gate.
+	it.each([
+		["POST", "/api/auth/sign-in/magic-link", "RL_STRICT"],
+		["GET", "/api/auth/magic-link/verify?token=t", "RL_STRICT"],
+		["GET", "/api/admin/wallet-pass", "RL_STRICT"],
+		["POST", "/api/upload", "RL_UPLOAD"],
+		["GET", "/api/vcard", "RL_PUBLIC"],
+	])("refuses %s %s when %s is used up", async (method, path, binding) => {
+		const used = limiter(false);
+		const res = await call(path, method === "POST" ? post({}) : {}, envWith({ [binding]: used }));
+		expect(res.status).toBe(429);
+		expect(used.limit).toHaveBeenCalledOnce();
+	});
+
 	it("keys per IP with IPv6 collapsed to /64, then spends a global sign-in token", async () => {
 		const auth = limiter();
 		const signin = limiter();
@@ -412,7 +426,12 @@ describe("POST /trpc/public.submitContact", () => {
 	};
 	const submit = (body: unknown) => call("/trpc/public.submitContact", post(body));
 
-	beforeEach(() => setSetting("contact_form_enabled", "true"));
+	beforeEach(async () => {
+		await setSetting("contact_form_enabled", "true");
+		await db
+			.insert(block)
+			.values({ id: "form", type: "connect", position: 0, status: "published" });
+	});
 
 	it("accepts one unbatched message and stores it", async () => {
 		const res = await submit(fields);
@@ -468,7 +487,12 @@ describe("same-origin writes", () => {
 		const init = await uploadInit({ bytes: PNG, name: "a.png", type: "image/png" }, undefined, {
 			origin: "https://evil.example.com",
 		});
-		expect((await call("/api/upload", init)).status).toBe(403);
+		const res = await call("/api/upload", init);
+		expect(res.status).toBe(403);
+		expect(await res.json()).toEqual({
+			error:
+				"The request didn't come from your site. Open the editor at its usual address, then try again.",
+		});
 		expect(bucket.put).not.toHaveBeenCalled();
 	});
 });
@@ -784,6 +808,7 @@ describe("GET /api/admin/wallet-pass", () => {
 		await setSetting("wallet_pass_enabled", "true");
 		const res = await call("/api/admin/wallet-pass");
 		expect(res.status).toBe(503);
+		expect(await res.text()).toBe("Check the signing keys, then try again.");
 		expect(res.headers.get("cache-control")).toBe("private, no-store");
 	});
 
@@ -846,7 +871,18 @@ describe("GET /api/vcard", () => {
 		const res = await call("/api/vcard");
 		expect(res.status).toBe(200);
 		expect(res.headers.get("content-type")).toContain("text/vcard");
+		expect(res.headers.get("content-disposition")).toBe('attachment; filename="jane-doe.vcf"');
 		expect(await res.text()).toContain("FN:Jane Doe");
+	});
+
+	it.each([
+		["José Núñez", "jose-nunez.vcf"],
+		["山田", "contact.vcf"],
+	])("names the file after the card: %s", async (fullName, file) => {
+		await setSetting("vcard_enabled", "true");
+		await setSetting("vcard_data", JSON.stringify({ fullName }));
+		const res = await call("/api/vcard");
+		expect(res.headers.get("content-disposition")).toBe(`attachment; filename="${file}"`);
 	});
 
 	it("?block= serves that block's card, and never falls back to another card", async () => {
@@ -892,6 +928,12 @@ describe("GET /api/health", () => {
 		expect(res.status).toBe(200);
 		expect(await res.json()).toMatchObject({ status: "ok", database: "ok", auth: "ok" });
 	});
+
+	it("names the deployed commit, and only when there is one", async () => {
+		const sent = await call("/api/health", {}, envWith({ DEPLOY_SHA: "abc" }));
+		expect(await sent.json()).toMatchObject({ commit: "abc" });
+		expect(await (await call("/api/health")).json()).not.toHaveProperty("commit");
+	});
 });
 
 describe("misconfigured BETTER_AUTH_SECRET", () => {
@@ -909,9 +951,12 @@ describe("misconfigured BETTER_AUTH_SECRET", () => {
 		]) {
 			expect((await call(path)).status, path).toBe(503);
 		}
-		expect(
-			(await call("/api/upload", { method: "POST", headers: { origin: ORIGIN } })).status,
-		).toBe(503);
+		const upload = await call("/api/upload", { method: "POST", headers: { origin: ORIGIN } });
+		expect(upload.status).toBe(503);
+		expect(await upload.json()).toEqual({
+			error:
+				"Sign-in isn't set up correctly on the server. Check BETTER_AUTH_SECRET there, then try again.",
+		});
 		expect(authHandler).not.toHaveBeenCalled();
 		expect(getSession).not.toHaveBeenCalled();
 

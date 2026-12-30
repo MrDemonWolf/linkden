@@ -250,7 +250,7 @@ function EmailForm({
 	const [failure, setFailure] = useState<AccountFailure | null>(null);
 	const root = useRef<HTMLFormElement>(null);
 	const { isLocked, isGone, cancelLabel } = useLeavableRequest(isSending);
-	useUnsavedChanges(email !== "");
+	useUnsavedChanges(email !== "", isSending);
 	const isSame = email.trim().toLowerCase() === currentEmail?.toLowerCase();
 	const form = useVisibleErrors(
 		{ email: isSame ? "You already sign in with this address" : emailError(email) },

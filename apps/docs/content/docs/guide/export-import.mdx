@@ -36,7 +36,7 @@ Restoring adds what's in the file and **replaces** blocks, settings and social l
 2. Read the summary, such as "12 blocks, 34 settings, 5 social links", and select **Restore backup**.
 3. Check your blocks and the preview under **Page → Blocks**. If you use static publishing, select **Publish** and wait for it to finish. Then select **View page** and check your page.
 
-Messages are restored in groups of up to 500, so a large backup takes a little longer. A message LinkDen can't read is left out. If the restore stops partway, restore the same file again. Nothing is added twice.
+Messages are restored in groups of up to 500, so a large backup takes a little longer. A message LinkDen can't read is left out. If the restore stops partway, restore the same file again. Nothing is added twice. The daily cleanup deletes messages more than 365 days old, also ones you have just restored, so keep the file if you need them.
 
 The blocks, settings and social links in the file can be up to 15 MB together. An ordinary page is far below that. If yours are above it, the editor refuses the file and nothing changes. Use the [API](/docs/reference/api#backup) instead: send the blocks in smaller groups with `merge`, in the order they have on your page.
 

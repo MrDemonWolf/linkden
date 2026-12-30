@@ -119,6 +119,8 @@ function PreviewRail({ reg }: { reg: PreviewRegistration }) {
 							"min-h-0 flex-1 pt-1",
 							// Its own content decides the height; the margin keeps focus outlines whole.
 							!showsPage && "-mx-1 overflow-y-auto px-1 pb-1",
+							// Its first label belongs to the card under it, not to the switch above.
+							showsAlt && "pt-3",
 						)}
 					>
 						{showsAlt

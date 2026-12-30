@@ -96,6 +96,8 @@ type Bindings = {
 	IMAGES_BUCKET?: R2Bucket;
 	BACKUPS_BUCKET?: R2Bucket;
 	CF_VERSION_METADATA?: { timestamp: string };
+	/** The commit a GitHub deploy sent. */
+	DEPLOY_SHA?: string;
 	RL_AUTH?: RateLimit;
 	RL_STRICT?: RateLimit;
 	RL_UPLOAD?: RateLimit;
@@ -232,7 +234,12 @@ const requireAuthConfig: MiddlewareHandler<AppEnv> = async (c, next) => {
 		authProblemLogged = true;
 		logError({ path: c.req.path, check: "auth-config" }, new Error(authConfigProblem));
 	}
-	return c.json({ error: "Service unavailable: authentication is misconfigured" }, 503);
+	// The upload field shows this text as it is.
+	const error =
+		c.req.path === "/api/upload"
+			? "Sign-in isn't set up correctly on the server. Check BETTER_AUTH_SECRET there, then try again."
+			: "Service unavailable: authentication is misconfigured";
+	return c.json({ error }, 503);
 };
 app.use("/api/auth/*", requireAuthConfig);
 app.use("/trpc/*", requireAuthConfig);
@@ -248,7 +255,14 @@ const requireSameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
 		allowed: allowedOrigin(c.env?.CORS_ORIGIN),
 		self: new URL(c.req.url).origin,
 	});
-	if (!trusted) return c.json({ error: "Cross-site request blocked" }, 403);
+	if (!trusted)
+		return c.json(
+			{
+				error:
+					"The request didn't come from your site. Open the editor at its usual address, then try again.",
+			},
+			403,
+		);
 	await next();
 };
 app.use("/trpc/*", requireSameOrigin);
@@ -314,7 +328,10 @@ app.post("/api/contact", async (c) => {
 				return c.json({ error: error.message }, 429, { "Retry-After": String(wait) });
 			}
 		}
-		console.error(JSON.stringify({ level: "error", path: "/api/contact", stage: "delivery" }));
+		logError(
+			{ path: "/api/contact", stage: "delivery" },
+			error instanceof TRPCError ? (error.cause ?? error) : error,
+		);
 		return c.json({ error: "Your message wasn't sent. Try again later." }, 503);
 	}
 });
@@ -344,11 +361,12 @@ app.use(
 	"/api/auth/sign-in/*",
 	rateLimit((env) => env.RL_SIGNIN, globalKey("sign-in")),
 );
-app.use("/api/auth/sign-in/magic-link", magicLinkGate);
 app.use(
 	"/api/auth/sign-in/magic-link",
 	rateLimit((env) => env.RL_STRICT),
 );
+// The limiter first: the gate reads the database.
+app.use("/api/auth/sign-in/magic-link", magicLinkGate);
 app.use(
 	"/api/auth/two-factor/*",
 	rateLimit((env) => env.RL_AUTH),
@@ -369,11 +387,11 @@ app.use(
 	"/api/auth/reset-password",
 	rateLimit((env) => env.RL_STRICT),
 );
-app.use("/api/auth/magic-link/*", magicLinkGate);
 app.use(
 	"/api/auth/magic-link/*",
 	rateLimit((env) => env.RL_STRICT),
 );
+app.use("/api/auth/magic-link/*", magicLinkGate);
 // Signup: limiter first, then the single-admin lock.
 app.use(
 	"/api/auth/sign-up/*",
@@ -662,6 +680,15 @@ async function fetchPassImage(
 	return sniffImageSignature(bytes) === "png" ? bytes : undefined;
 }
 
+/** A name as a plain ASCII file name: "José Núñez" is jose-nunez. Empty when nothing is left. */
+const fileSlug = (name: string) =>
+	name
+		.normalize("NFKD")
+		.replace(/\p{M}/gu, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "");
+
 app.get("/api/admin/wallet-pass", async (c) => {
 	c.header("Cache-Control", "private, no-store");
 	const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -679,7 +706,7 @@ app.get("/api/admin/wallet-pass", async (c) => {
 	const teamIdentifier = s.wallet_team_id || c.env.WALLET_TEAM_ID;
 	const passTypeIdentifier = s.wallet_pass_type_id || c.env.WALLET_PASS_TYPE_ID;
 	if (!signerCertPem || !signerKeyPem || !wwdrCertPem || !teamIdentifier || !passTypeIdentifier) {
-		return c.text("Wallet pass is not available yet.", 503);
+		return c.text("Check the signing keys, then try again.", 503);
 	}
 
 	const [profile] = await db.select().from(user).limit(1);
@@ -728,10 +755,7 @@ app.get("/api/admin/wallet-pass", async (c) => {
 			},
 		);
 
-		const slug = (s.wallet_organization_name || profile?.name || "linkden")
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, "-")
-			.replace(/^-|-$/g, "");
+		const slug = fileSlug(s.wallet_organization_name || profile?.name || "linkden");
 		return new Response(bundle as unknown as BodyInit, {
 			headers: {
 				"Content-Type": "application/vnd.apple.pkpass",
@@ -741,7 +765,7 @@ app.get("/api/admin/wallet-pass", async (c) => {
 		});
 	} catch (err) {
 		logError({ path: "/api/admin/wallet-pass", step: "generate" }, err);
-		return c.text("Wallet pass is not available yet.", 503);
+		return c.text("Check the signing keys, then try again.", 503);
 	}
 });
 
@@ -759,10 +783,11 @@ app.get("/api/vcard", async (c) => {
 	const vcard = await resolvePublicVcard(new Date(), blockId);
 	if (!vcard) return c.notFound();
 
+	const name = fileSlug(vcard.data.fullName || vcard.data.org || "") || "contact";
 	return new Response(vcard.vcardString, {
 		headers: {
 			"Content-Type": "text/vcard; charset=utf-8",
-			"Content-Disposition": 'attachment; filename="contact.vcf"',
+			"Content-Disposition": `attachment; filename="${name}.vcf"`,
 		},
 	});
 });
@@ -773,7 +798,8 @@ app.get("/", (c) => {
 
 app.get("/api/health", async (c) => {
 	const report = await buildHealth(db, { authConfigured: !authConfigProblem });
-	return c.json(report, report.status === "ok" ? 200 : 503);
+	// deploy.yml waits for its own commit: two deploys can share a version.
+	return c.json({ ...report, commit: c.env.DEPLOY_SHA }, report.status === "ok" ? 200 : 503);
 });
 
 export default {

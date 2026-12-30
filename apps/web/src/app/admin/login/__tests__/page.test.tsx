@@ -4,6 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+	env: { NEXT_PUBLIC_SITE_URL: "" },
 	signInEmail: vi.fn(),
 	magicLink: vi.fn(),
 	requestPasswordReset: vi.fn(),
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 	hasUsers: true,
 }));
 
+vi.mock("@linkden/env/web", () => ({ env: mocks.env }));
 vi.mock("@/lib/auth-client", () => ({
 	authClient: {
 		signIn: { email: mocks.signInEmail, magicLink: mocks.magicLink },
@@ -102,6 +104,7 @@ async function signIn() {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	mocks.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3001";
 	mocks.setup = { magicLinkEnabled: true, emailConfigured: true };
 	mocks.hasUsers = true;
 	mocks.setupStatus.mockImplementation(async () => setupStatus());
@@ -147,12 +150,14 @@ it("names the browser tab after the screen", async () => {
 });
 
 it.each([
-	["?from=/admin/design", "You're signed out. Sign in to open the page you asked for."],
-	["", "The editor for LinkDen"],
-	["?from=//evil.example", "The editor for LinkDen"],
-])("says why it opened: %j", async (query, text) => {
+	["?from=/admin/design", "You're signed out. Sign in to open the page you asked for.", "H1"],
+	["", "The editor for LinkDen", "INPUT"],
+	["?from=//evil.example", "The editor for LinkDen", "INPUT"],
+])("says why it opened: %j", async (query, text, focused) => {
 	await open(`/admin/login${query}`);
 	expect(screen.getByText(text)).toBeTruthy();
+	// News is heard with the heading. Without it the first field is ready to type in.
+	expect(document.activeElement?.tagName).toBe(focused);
 });
 
 describe("password sign-in", () => {
@@ -266,7 +271,7 @@ describe("password sign-in", () => {
 		mocks.signInEmail.mockResolvedValue({ data: null, error: { status: 500 } });
 		await open();
 		await signIn();
-		expect(screen.getByRole("alert").textContent).toMatch(/^Something failed on the server/);
+		expect(screen.getByRole("alert").textContent).toMatch(/^The server had a problem/);
 		expect(document.querySelector("[aria-invalid='true']")).toBeNull();
 		expect(field("Password").value).toBe("correct horse");
 	});
@@ -441,7 +446,7 @@ describe("asking for an email", () => {
 		}
 		expect(seen[0]).toBe(seen[1]);
 		expect(seen[0]).toContain(
-			"Check {email} for a sign-in link. It works for 10 minutes. Nothing there? Check spam, or sign in with your password.",
+			"Check {email} for a sign-in link. It works once, for 10 minutes. Nothing there? Check spam, or sign in with your password.",
 		);
 		expect(seen[0]).not.toMatch(/\bsent\b/i);
 	});
@@ -495,6 +500,19 @@ describe("asking for an email", () => {
 		await goBack();
 		expect(heading().textContent).toBe("Sign in");
 	});
+
+	it.each(["Back to sign-in", "Send reset link"])(
+		"forgets the reset form once it was left: %s",
+		async (button) => {
+			await open("/admin/login?forgot=1&from=/admin/design");
+			type("Email", EMAIL);
+			// Still there while the form is open, for a reload.
+			expect(window.location.search).toContain("forgot=1");
+			await press(button);
+			expect(heading().textContent).not.toBe("Reset your password");
+			expect(window.location.search).toBe("?from=%2Fadmin%2Fdesign");
+		},
+	);
 
 	it("keeps the address when asking fails", async () => {
 		mocks.requestPasswordReset.mockResolvedValue({
@@ -617,22 +635,34 @@ describe("asking for an email", () => {
 		expect(status.textContent).toBe("");
 	});
 
-	it("gives the command when email isn't set up", async () => {
+	it.each([
+		[
+			"http://localhost:3001",
+			"bun reset:password -- --email you@example.com",
+			"For your live site, add --remote --db and the name of its database, usually linkden-db.",
+		],
+		[
+			"https://links.example.com",
+			"bun reset:password -- --email you@example.com --remote --db linkden-db",
+			"If your site's database has another name, change linkden-db to that name.",
+		],
+	])("gives the command when email isn't set up: %s", async (site, text, advice) => {
+		mocks.env.NEXT_PUBLIC_SITE_URL = site;
 		mocks.setup = { magicLinkEnabled: true, emailConfigured: false };
 		await open();
 		await press("Forgot password?");
 		expect(heading().textContent).toBe("Email isn't set up");
 		// On its own, so it can be copied whole.
-		const command = screen.getByText("bun reset:password -- --email you@example.com");
+		const command = screen.getByText(text);
 		expect(command.closest("pre")?.textContent).toBe(command.textContent);
 		const writeText = vi.fn().mockResolvedValue(undefined);
 		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
 		await press("Copy command");
 		vi.unstubAllGlobals();
-		expect(writeText).toHaveBeenCalledWith("bun reset:password -- --email you@example.com");
-		expect(document.body.textContent).toContain(
-			"For your live site, add --remote --db and the name of its database, usually linkden-db.",
-		);
+		expect(writeText).toHaveBeenCalledWith(text);
+		const name = screen.getByText("linkden-db");
+		expect(name.closest("p")?.textContent).toBe(advice);
+		expect(name.classList).toContain("bg-muted");
 		await press("Back to sign-in");
 		expect(screen.queryByRole("button", { name: /sign-in link/ })).toBeNull();
 	});

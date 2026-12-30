@@ -8,7 +8,7 @@ test("signing in goes to the first problem, then to the page that was asked for"
 }) => {
 	const { origin, hostname } = new URL(baseURL as string);
 	// biome-ignore lint/suspicious/noUndeclaredEnvVars: opt-in Playwright check, not a cached turbo task
-	test.skip(!process.env.PW_ADMIN_REVIEW, "Requires an existing local review stack");
+	test.skip(process.env.PW_ADMIN_REVIEW !== "1", "Requires an existing local review stack");
 	expect(["localhost", "127.0.0.1", "[::1]"]).toContain(hostname);
 	await page.setViewportSize(screenSize(isMobile));
 	const sent: Array<{ email: string; password: string }> = [];

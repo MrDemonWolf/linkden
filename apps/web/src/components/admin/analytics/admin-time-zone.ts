@@ -15,8 +15,8 @@ export function useAdminTimeZone(): string | undefined {
 }
 
 /**
- * `toLocaleString` in `timeZone`, falling back to the viewer's zone when the
- * zone is still loading or not one this browser knows.
+ * `toLocaleString` in English, as the page is, and in `timeZone`, falling back to the
+ * viewer's zone when the zone is still loading or not one this browser knows.
  */
 export function formatInTimeZone(
 	value: string | Date,
@@ -25,8 +25,8 @@ export function formatInTimeZone(
 ): string {
 	const date = typeof value === "string" ? new Date(value) : value;
 	try {
-		return date.toLocaleString(undefined, { ...options, timeZone });
+		return date.toLocaleString("en-US", { ...options, timeZone });
 	} catch {
-		return date.toLocaleString(undefined, options);
+		return date.toLocaleString("en-US", options);
 	}
 }

@@ -166,6 +166,12 @@ describe("static response security", () => {
 		}
 	});
 
+	it("keeps contact cards out of search results, as the live page does", () => {
+		const policy = headers();
+		expect(policy).toContain("\n/assets/*.vcf\n  X-Robots-Tag: noindex, nofollow\n");
+		expect(policy.match(/X-Robots-Tag/g)).toHaveLength(1);
+	});
+
 	it("serves a revalidation-free retirement script at the former root URL", () => {
 		const files = createStaticSecurityFiles({ html });
 		expect(files.get("sw.js")).toBe(RETIRED_PUBLIC_SERVICE_WORKER);

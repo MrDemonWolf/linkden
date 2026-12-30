@@ -102,6 +102,10 @@ export default defineConfig({
 				"apps/server/src/index.ts",
 				"apps/web/src/proxy.ts",
 				"apps/web/src/lib/**",
+				// The publisher and its way back. build.ts, run.ts and the og files need Bun or a child process.
+				"apps/public/{cloudflare,media,publication-preflight,publish,recover,runner-config,security,stage}.ts",
+				"packages/db/src/publication.ts",
+				"packages/infra/split-alias-guard.ts",
 				// Pure halves of the ops tooling (the I/O halves need wrangler / Bun).
 				"packages/infra/deploy-config.ts",
 				"scripts/lib/reset-sql.ts",
@@ -149,6 +153,15 @@ export default defineConfig({
 					lines: 90,
 				},
 				"packages/db/src/retention.ts": { statements: 90, branches: 90, functions: 90, lines: 90 },
+				"apps/public/publish.ts": { statements: 88, branches: 85, functions: 87, lines: 90 },
+				"apps/public/recover.ts": { statements: 87, branches: 84, functions: 95, lines: 85 },
+				"apps/public/cloudflare.ts": { statements: 94, branches: 92, functions: 95, lines: 94 },
+				"packages/infra/split-alias-guard.ts": {
+					statements: 95,
+					branches: 95,
+					functions: 60,
+					lines: 95,
+				},
 				"packages/infra/deploy-config.ts": {
 					statements: 90,
 					branches: 90,

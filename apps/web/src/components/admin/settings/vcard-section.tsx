@@ -311,7 +311,8 @@ export function useVCardForm({
 	useUnsavedChanges(isDirty || hasHeld, isSaving);
 
 	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(
-		card ? cardErrors(card) : {},
+		// Tidied, as a save checks it: an address without https:// is not wrong.
+		card ? cardErrors(tidy(card)) : {},
 		{ empty: card ? TEXT_FIELDS.filter((name) => card[name].trim() === "") : [], root },
 	);
 
@@ -528,6 +529,9 @@ interface FieldInfo {
 	label: string;
 	type?: "email" | "tel" | "url" | "date";
 	placeholder?: string;
+	/** What the browser may fill in. Left out: "off". */
+	autoComplete?: string;
+	hint?: string;
 	wide?: boolean;
 }
 
@@ -535,33 +539,58 @@ const GROUPS: ReadonlyArray<{ title: string; fields: readonly FieldInfo[] }> = [
 	{
 		title: "Personal",
 		fields: [
-			{ name: "fullName", id: "s-vc-name", label: "Full name" },
-			{ name: "nickname", id: "s-vc-nick", label: "Nickname" },
-			{ name: "birthday", id: "s-vc-bday", label: "Birthday", type: "date" },
+			{ name: "fullName", id: "s-vc-name", label: "Full name", autoComplete: "name" },
+			{ name: "nickname", id: "s-vc-nick", label: "Nickname", autoComplete: "nickname" },
+			{ name: "birthday", id: "s-vc-bday", label: "Birthday", type: "date", autoComplete: "bday" },
 			{
 				name: "photo",
 				id: "s-vc-photo",
 				label: "Photo link",
 				type: "url",
 				placeholder: "https://example.com/photo.jpg",
+				hint: "Paste the address of a picture that is already online. You can't upload one here.",
 			},
 		],
 	},
 	{
 		title: "Work",
 		fields: [
-			{ name: "org", id: "s-vc-org", label: "Organization" },
-			{ name: "title", id: "s-vc-title", label: "Job title" },
+			{ name: "org", id: "s-vc-org", label: "Organization", autoComplete: "organization" },
+			{ name: "title", id: "s-vc-title", label: "Job title", autoComplete: "organization-title" },
 			{ name: "department", id: "s-vc-dept", label: "Department", wide: true },
 		],
 	},
 	{
 		title: "Contact",
 		fields: [
-			{ name: "email", id: "s-vc-email", label: "Personal email", type: "email" },
-			{ name: "workEmail", id: "s-vc-wemail", label: "Work email", type: "email" },
-			{ name: "phone", id: "s-vc-phone", label: "Personal phone", type: "tel" },
-			{ name: "workPhone", id: "s-vc-wphone", label: "Work phone", type: "tel" },
+			{
+				name: "email",
+				id: "s-vc-email",
+				label: "Personal email",
+				type: "email",
+				autoComplete: "home email",
+			},
+			{
+				name: "workEmail",
+				id: "s-vc-wemail",
+				label: "Work email",
+				type: "email",
+				autoComplete: "work email",
+			},
+			{
+				name: "phone",
+				id: "s-vc-phone",
+				label: "Personal phone",
+				type: "tel",
+				autoComplete: "home tel",
+			},
+			{
+				name: "workPhone",
+				id: "s-vc-wphone",
+				label: "Work phone",
+				type: "tel",
+				autoComplete: "work tel",
+			},
 			{
 				name: "address",
 				id: "s-vc-addr",
@@ -624,8 +653,8 @@ export function VCardSection({ form }: { form: ReturnType<typeof useVCardForm> }
 		<div className="space-y-6">
 			<div className="space-y-2">
 				<SwitchRow
-					label="Show the Save contact button"
-					description="Everything you fill in below becomes public."
+					label="Allow contact cards"
+					description="Shows a Save contact button at the bottom of your page, unless a contact card block is there with its own. When off, contact card blocks don't show either. Everything you fill in below becomes public."
 					checked={card.enabled}
 					onCheckedChange={form.setEnabled}
 				/>
@@ -643,39 +672,55 @@ export function VCardSection({ form }: { form: ReturnType<typeof useVCardForm> }
 
 			{card.enabled && (
 				<>
+					<p className="text-helper text-muted-foreground">
+						The button at the bottom needs at least one of these: a name, an organization, an email
+						or a phone number. Everything else is optional.
+					</p>
 					{GROUPS.map(({ title, fields }) => (
 						<div key={title} className="space-y-4">
 							<SectionLabel>{title}</SectionLabel>
 							<FieldGroup columns={2}>
-								{fields.map(({ name, id, label, type = "text", placeholder, wide }) => (
-									<div
-										key={name}
-										className={wide ? "min-w-0 @min-[480px]/admin-fields:col-span-2" : "min-w-0"}
-									>
-										<FormField
-											id={id}
-											label={label}
-											error={errors[name]}
-											onBlur={() => {
-												const url = type === "url" ? normalizeUrl(card[name]) : card[name];
-												if (url !== card[name]) change({ [name]: url });
-												touch(name, label);
-											}}
+								{fields.map(
+									({
+										name,
+										id,
+										label,
+										type = "text",
+										placeholder,
+										autoComplete = "off",
+										hint,
+										wide,
+									}) => (
+										<div
+											key={name}
+											className={wide ? "min-w-0 @min-[480px]/admin-fields:col-span-2" : "min-w-0"}
 										>
-											{(control) => (
-												<Input
-													{...control}
-													name={name}
-													type={type}
-													value={card[name]}
-													onChange={(event) => change({ [name]: event.target.value })}
-													placeholder={placeholder}
-													autoComplete="off"
-												/>
-											)}
-										</FormField>
-									</div>
-								))}
+											<FormField
+												id={id}
+												label={label}
+												hint={hint}
+												error={errors[name]}
+												onBlur={() => {
+													const url = type === "url" ? normalizeUrl(card[name]) : card[name];
+													if (url !== card[name]) change({ [name]: url });
+													touch(name, label);
+												}}
+											>
+												{(control) => (
+													<Input
+														{...control}
+														name={name}
+														type={type}
+														value={card[name]}
+														onChange={(event) => change({ [name]: event.target.value })}
+														placeholder={placeholder}
+														autoComplete={autoComplete}
+													/>
+												)}
+											</FormField>
+										</div>
+									),
+								)}
 							</FieldGroup>
 						</div>
 					))}

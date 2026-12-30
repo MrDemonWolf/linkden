@@ -172,8 +172,8 @@ export function CheckEmailView({
 			description={
 				kind === "sign-in" ? (
 					<>
-						Check {address} for a sign-in link. It works for 10 minutes. Nothing there? Check spam,
-						or sign in with your password.
+						Check {address} for a sign-in link. It works once, for 10 minutes. Nothing there? Check
+						spam, or sign in with your password.
 					</>
 				) : (
 					<>

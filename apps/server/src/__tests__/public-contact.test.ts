@@ -21,7 +21,9 @@ vi.mock("@linkden/db", async () => {
 	return { db };
 });
 const { db } = await import("@linkden/db");
-const { contactQuota, contactSubmission, siteSettings } = await import("@linkden/db/schema/index");
+const { block, contactQuota, contactSubmission, siteSettings } = await import(
+	"@linkden/db/schema/index"
+);
 const { appRouter } = await import("@linkden/api/routers/index");
 const { CONTACT_DAILY_LIMIT } = await import("@linkden/api/utils/contact-quota");
 const worker = (await import("../index")).default;
@@ -74,6 +76,7 @@ beforeEach(async () => {
 	await db.delete(contactQuota);
 	await db.delete(contactSubmission);
 	await db.delete(siteSettings);
+	await db.delete(block);
 	await setting("contact_form_enabled", "true");
 	await setting("captcha_provider", "turnstile");
 	await setting("captcha_secret_key", "private-captcha-secret");
@@ -257,14 +260,19 @@ afterEach(() => {
 
 describe("dedicated public contact endpoint", () => {
 	it("accepts a credential-free form without auth probes and verifies the public hostname", async () => {
-		const response = await call(fields, { "cf-connecting-ip": "203.0.113.7" });
+		const response = await call(
+			{ ...fields, blockId: "not-a-block", blockTitle: "Security team" },
+			{ "cf-connecting-ip": "203.0.113.7" },
+		);
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ success: true });
 		expect(response.headers.get("access-control-allow-origin")).toBe("https://public.example");
 		expect(response.headers.get("access-control-allow-credentials")).toBeNull();
 		expect(response.headers.get("cache-control")).toBe("no-store");
 		expect(getSession).not.toHaveBeenCalled();
-		expect(await db.select().from(contactSubmission)).toHaveLength(1);
+		expect(await db.select().from(contactSubmission)).toMatchObject([
+			{ blockId: null, blockTitle: null },
+		]);
 		expect(await db.select().from(contactQuota)).toMatchObject([{ reserved: 1 }]);
 		const sent = fetchMock.mock.calls[0]?.[1];
 		expect(String(sent?.body)).toContain("remoteip=203.0.113.7");
@@ -356,6 +364,10 @@ describe("dedicated public contact endpoint", () => {
 		]);
 		expect(responses.map((response) => response.status).sort()).toEqual([200, 429]);
 		expect(await db.select().from(contactSubmission)).toHaveLength(1);
+		// The live page's form needs a form that visitors can see.
+		await db
+			.insert(block)
+			.values({ id: "form", type: "connect", position: 0, isEnabled: true, status: "published" });
 		const caller = appRouter.createCaller({ session: null, headers: new Headers() });
 		fetchMock.mockResolvedValueOnce({
 			ok: true,
@@ -388,10 +400,11 @@ describe("dedicated public contact endpoint", () => {
 				fields.message,
 				fields.captchaToken,
 				"private-captcha-secret",
-				"private-storage-payload",
 				"never-log-token",
+				"params:",
 			])
 				expect(logs).not.toContain(secret);
+			expect(logs).toMatch(/contact_submission insert failed: [^"]*private-storage-payload/);
 		} finally {
 			await db.run(sql`DROP TRIGGER fail_contact_test`);
 		}
@@ -492,6 +505,6 @@ describe("private Wallet public profile URL", () => {
 		generatePkpass.mockRejectedValueOnce(new Error("private signing detail"));
 		const res = await callWallet("https://public.example");
 		expect(res.status).toBe(503);
-		expect(await res.text()).toBe("Wallet pass is not available yet.");
+		expect(await res.text()).toBe("Check the signing keys, then try again.");
 	});
 });

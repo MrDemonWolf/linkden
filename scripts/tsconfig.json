@@ -3,8 +3,20 @@
 	"compilerOptions": {
 		"lib": ["ESNext", "DOM", "DOM.Iterable"],
 		"jsx": "react-jsx",
-		"types": ["node"],
+		"types": [
+			"node",
+			"../apps/public/node_modules/@types/bun",
+			"../node_modules/@cloudflare/workers-types"
+		],
+		"paths": { "@/*": ["../apps/web/src/*"] },
 		"noEmit": true
 	},
-	"include": ["*.ts", "lib/**/*.ts"]
+	"include": [
+		"*.ts",
+		"lib/**/*.ts",
+		"__tests__/**/*.ts",
+		"../packages/infra/__tests__/**/*.ts",
+		"../e2e/**/*.ts",
+		"../*.config.ts"
+	]
 }

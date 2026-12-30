@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { lateErrorPage } from "@/components/page-load-error";
+import AdminError from "../admin/error";
 import RootError from "../error";
 import GlobalError from "../global-error";
 
@@ -134,6 +135,16 @@ describe("root error page", () => {
 
 		act(() => vi.advanceTimersByTime(400));
 		expect(button().getAttribute("aria-busy")).not.toBe("true");
+		expect(alertText()).toContain("That didn't work.");
+	});
+
+	it("remembers a retry from the editor's error page when the whole editor breaks after it", () => {
+		const editor = render(<AdminError error={error} reset={vi.fn()} />);
+		fireEvent.click(button());
+		editor.unmount();
+		render(<RootError error={error} reset={vi.fn()} />);
+		expect(button().getAttribute("aria-busy")).toBe("true");
+		act(() => vi.advanceTimersByTime(400));
 		expect(alertText()).toContain("That didn't work.");
 	});
 

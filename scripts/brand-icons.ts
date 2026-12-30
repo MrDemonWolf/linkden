@@ -114,7 +114,8 @@ try {
 	// Browser tabs: the small tile stays readable at 16 px and on light and dark tab bars.
 	copyFileSync(master("app-icon-small"), stage("apps/web/public/logo.svg"));
 	copyFileSync(master("app-icon-small"), stage("apps/docs/public/favicon.svg"));
-	for (const ico of ["apps/web/src/app/favicon.ico", "apps/docs/public/favicon.ico"])
+	// Not in apps/web/src/app: Next would put it before the owner's own icon on every page.
+	for (const ico of ["apps/web/public/favicon.ico", "apps/docs/public/favicon.ico"])
 		execFileSync("magick", [
 			render("app-icon-small", 16),
 			render("app-icon-small", 32),

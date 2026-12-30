@@ -70,7 +70,7 @@ const pageErrors = ({ displayName, bio, linkTitle, linkUrl }: PageText) => ({
 
 /** Who can see this once it is saved. Saving can be public, so it is said before. */
 export function visibilityHint(isLocal: boolean, mode: "direct" | "static" | undefined): string {
-	if (isLocal) return "Other people can't open your page yet. You can change this later.";
+	if (isLocal) return "Other people can't open your page yet. You can change what it says later.";
 	if (mode === "static") return "Visitors see this after you publish. You can change it later.";
 	return mode === "direct"
 		? "Visitors can see this as soon as you save it. You can change it later."
@@ -80,7 +80,6 @@ export function visibilityHint(isLocal: boolean, mode: "direct" | "static" | und
 export function PageStep({
 	progress,
 	onChange,
-	onUnsavedChange,
 	isLinkSaved,
 	onLinkSaved,
 	onDone,
@@ -88,8 +87,6 @@ export function PageStep({
 	progress: SetupProgress;
 	/** Stores the change at once. */
 	onChange: (change: Partial<SetupProgress>) => void;
-	/** Whether the fields hold text that the server does not have. */
-	onUnsavedChange: (isUnsaved: boolean) => void;
 	/** The server said it has the link. Not known after a refresh. */
 	isLinkSaved: boolean;
 	onLinkSaved: (isSaved: boolean) => void;
@@ -120,15 +117,13 @@ export function PageStep({
 	useEffect(() => void findSavedLink(), []);
 
 	const values = { displayName, bio, linkTitle, linkUrl };
-	const form = useAuthErrors(pageErrors(values), {
+	// The address as a save checks it: one without https:// is not wrong.
+	const form = useAuthErrors(pageErrors({ ...values, linkUrl: normalizeUrl(linkUrl) }), {
 		empty: Object.entries(values).flatMap(([key, value]) => (value.trim() ? [] : [key])),
 		root: formRef,
 	});
 
-	const type = (change: Partial<PageText>) => {
-		onChange(change);
-		onUnsavedChange(true);
-	};
+	const type = (change: Partial<PageText>) => onChange({ ...change, isPageUnsaved: true });
 
 	/** Null when the link is saved. Throws nothing. */
 	const saveLink = async (title: string, url: string): Promise<StepFailure | null> => {
@@ -217,7 +212,7 @@ export function PageStep({
 		setIsSaving(false);
 		if (failed) setFailure(failed);
 		else {
-			onUnsavedChange(false);
+			onChange({ isPageUnsaved: false });
 			onDone();
 		}
 	};
@@ -239,7 +234,8 @@ export function PageStep({
 				<FormField
 					id="page-name"
 					label="Name on your page"
-					hint="If you leave this empty, your page shows your account name."
+					optional
+					hint="If you leave this blank, your page shows your account name."
 					error={form.visibleErrors.displayName}
 					onBlur={() => form.touch("displayName", "Name on your page")}
 				>

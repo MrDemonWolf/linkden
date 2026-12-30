@@ -344,7 +344,7 @@ describe("SigningKeysSection", () => {
 		const button = screen.getByRole("button", { name: "Choose a file… Signing key" });
 		await waitFor(() =>
 			expect(button).toHaveAccessibleDescription(
-				".pem or .key, RSA only, up to 20 KB Too large for one certificate or key. Choose another file.",
+				".pem or .key, RSA only, up to 20 KB. Too large for one certificate or key. Choose another file.",
 			),
 		);
 		expect(document.activeElement).toBe(button);
@@ -623,7 +623,7 @@ describe("SigningKeysSection", () => {
 		save();
 		await waitFor(() =>
 			expect(passTypeId).toHaveAccessibleDescription(
-				/ Enter an identifier that starts with “pass.”, like pass\.com\.example\.linkden\.$/,
+				/ Enter an identifier that starts with "pass\.", like pass\.com\.example\.linkden\.$/,
 			),
 		);
 		fireEvent.change(passTypeId, { target: { value: "pass.com.example.card" } });

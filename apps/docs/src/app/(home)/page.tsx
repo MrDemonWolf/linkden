@@ -277,7 +277,7 @@ export default function HomePage() {
 									</div>
 									<div>
 										<strong>R2</strong>
-										<span>Uploaded images</span>
+										<span>Uploaded images, nightly copies</span>
 									</div>
 								</div>
 							</div>

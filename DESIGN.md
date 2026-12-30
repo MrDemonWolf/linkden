@@ -36,7 +36,7 @@ LinkDen is a navy den with the light on. The frame is dark, the work is on calm 
 | Rank | On Page and Design the owner's page is the richest thing on screen. The work column is at most 760px, beside a preview of 300px, or 390px on wide windows. Editor controls stay flat and matte beside it. |
 | Accent | One filled primary button per view, and one more in an open dialog. Selected items use the accent fill with an `accent-foreground` edge, or a 3px bar in list rows. A switch that is on has a primary edge and thumb on the accent fill, never a primary track. |
 | Rhythm | 8 to 16px inside a group, 24px between groups. A Heading block starts a visible section. |
-| Type | Montserrat 700 at 28, 24 and 18px for page, card, dialog and Heading block titles, and for the owner's initials. Roboto at 14, 13 and 12px for everything a person reads or presses. JetBrains Mono for exact values. Size carries the rank, not color. |
+| Type | Montserrat 700 at 28, 24 and 18px for page, card, dialog and Heading block titles, and for the owner's initials. The site's name beside the mark is Montserrat 600. Roboto at 14, 13 and 12px for everything a person reads or presses. JetBrains Mono for exact values. Size carries the rank, not color. |
 | Edges | One frame around a group, dividers inside it. No card in a card. |
 | Doorway arch | The landing page only: hero, theme picker, closing band. Never in the editor or on sign-in. |
 | Den scenes | The 404, error and offline pages only. |
@@ -96,6 +96,7 @@ These rules hold for every surface. When one has a token or a component, use tha
 - From 1024px (64rem, so later when the browser has larger text) the block editor takes the place of the block list in the work column, and the preview stays beside it. Below that it opens in a sheet with its own Preview button. Its footer has the same words as the save bar.
 - A choice tile has an `--input-border` edge when off. When on it has an `--accent-foreground` edge, the accent fill and a check mark.
 - A row that is hidden from the page has a muted title. Do not fade the text of a row that can still be edited.
+- In the editor, a link or button that stands alone and opens the public page or another site in a new tab has the `ArrowUpRight` icon. A link inside a sentence, a link to the LinkDen guide and a link to another admin page have none. The privacy and terms links on the sign-in pages, a toast's button and the public page do not take it. Every link that opens a new tab ends with the hidden words " (opens in new tab)".
 - The public page is `PublicPage`, rendered on the server. Six small parts run in the browser: `share-button`, `consent-loader`, `embed-gate`, `contact-form-loader`, `privacy-button` and `shader-banner`. `pagePalette` gives both color modes as CSS variables, so the page needs no script to show the right one.
 - Public `page_layout=split` gives a sticky 320px profile column and one list of blocks from a container width of 896px, with a 32px gap. `stacked` puts the profile above the blocks. Narrow pages always stack.
 - Public Admin, Share and color mode controls share one row above the content: Admin at the left for the signed-in owner, Share and color mode at the right. They scroll with the page and never cover it.

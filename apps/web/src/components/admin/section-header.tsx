@@ -8,6 +8,8 @@ interface SectionHeaderProps {
 	title: string;
 	/** One line under the title. */
 	description?: string;
+	/** For a field that names the description with `aria-describedby`. */
+	descriptionId?: string;
 	/** A button or badge at the right. */
 	action?: React.ReactNode;
 	count?: number;
@@ -18,6 +20,7 @@ export function SectionHeader({
 	icon: Icon,
 	title,
 	description,
+	descriptionId,
 	action,
 	count,
 }: SectionHeaderProps) {
@@ -27,14 +30,22 @@ export function SectionHeader({
 				<div className="min-w-0 flex-1 basis-48 space-y-1">
 					<div className="flex min-w-0 items-center gap-2">
 						<CardTitle className="flex min-w-0 items-center gap-2">
+							{/* Large text on a phone needs its room. rem, so at normal text size only under 304px. */}
 							{Icon && (
-								<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+								<Icon
+									className="size-4 shrink-0 text-muted-foreground max-[19rem]:hidden"
+									aria-hidden="true"
+								/>
 							)}
 							<span className="min-w-0 wrap-anywhere">{title}</span>
 						</CardTitle>
 						{count ? <Badge>{count}</Badge> : null}
 					</div>
-					{description && <p className="text-helper text-muted-foreground">{description}</p>}
+					{description && (
+						<p id={descriptionId} className="text-helper text-muted-foreground">
+							{description}
+						</p>
+					)}
 				</div>
 				{action && <div className="shrink-0">{action}</div>}
 			</div>
@@ -46,6 +57,7 @@ interface SectionCardProps {
 	icon?: LucideIcon;
 	title: string;
 	description?: string;
+	descriptionId?: string;
 	action?: React.ReactNode;
 	children: React.ReactNode;
 	className?: string;

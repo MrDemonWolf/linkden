@@ -4,7 +4,7 @@ import { DEFAULT_RETENTION, NIGHTLY_COPY_DAYS } from "@linkden/validators/retent
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownUp, Clock, Database, Info, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { SectionCard } from "@/components/admin/section-header";
 import { DangerConfirmDialog } from "@/components/admin/settings/danger-confirm-dialog";
 import {
@@ -19,8 +19,7 @@ import { MigrationSection } from "@/components/admin/settings/migration-section"
 import { mutationErrorMessage } from "@/components/admin/settings/mutation-error";
 import { NightlyCopy } from "@/components/admin/settings/nightly-copy";
 import { Button } from "@/components/ui/button";
-import { SettingList } from "@/components/ui/form-field";
-import { Label } from "@/components/ui/label";
+import { FormField, SettingList } from "@/components/ui/form-field";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useSaveEffect } from "@/hooks/use-save-effect";
 import { requestDiscard } from "@/hooks/use-unsaved-changes";
@@ -32,7 +31,7 @@ import { trpc } from "@/utils/trpc";
 const RETENTION: { label: string; time: string; help?: string }[] = [
 	{ label: "Messages", time: `${DEFAULT_RETENTION.contactsDays} days` },
 	{
-		label: "Admin activity log",
+		label: "Activity log",
 		time: `${DEFAULT_RETENTION.auditDays} days`,
 		help: "A list of changes such as deletes and restores, kept for troubleshooting. You can't open it in the editor.",
 	},
@@ -63,7 +62,11 @@ export default function DataSettingsPage() {
 				</SettingList>
 			</SectionCard>
 
-			<SectionCard icon={ArrowDownUp} title="Move from LinkStack">
+			<SectionCard
+				icon={ArrowDownUp}
+				title="Move from LinkStack"
+				description="Bring over your links, name, bio and theme. Links are added to your page. Your name, bio and theme are replaced only if you choose that."
+			>
 				{/* The import can change blocks, profile and theme. */}
 				<MigrationSection onImportComplete={() => void qc.invalidateQueries()} />
 			</SectionCard>
@@ -241,6 +244,9 @@ function DeleteContent() {
 	);
 }
 
+/** The API's words for a wrong password. */
+const WRONG_PASSWORD = "That isn't your current password";
+
 function ResetLinkDen() {
 	const router = useRouter();
 	const [isOpen, setIsOpen] = useState(false);
@@ -253,6 +259,10 @@ function ResetLinkDen() {
 	const [password, setPassword] = useState("");
 	const [isRefused, setIsRefused] = useState(false);
 	const passwordId = useId();
+	// The field says why, so the focus goes there.
+	useEffect(() => {
+		if (isRefused) document.getElementById(passwordId)?.focus();
+	}, [isRefused, passwordId]);
 
 	return (
 		<DeleteRow
@@ -280,7 +290,7 @@ function ResetLinkDen() {
 					"Social links",
 					"Scheduled publishing, and any version waiting to publish",
 					"All saved copies of your page, including versions that never finished publishing",
-					"Admin activity log",
+					"Activity log",
 				]}
 				note={paragraphs(
 					"The backup doesn't include your account or your saved keys. Make sure you have your keys somewhere else first.",
@@ -299,10 +309,12 @@ function ResetLinkDen() {
 						error,
 						"Couldn't reset LinkDen. Reload this page, then try again.",
 					);
-					if (text === "That isn't your current password") setIsRefused(true);
+					if (text === WRONG_PASSWORD) setIsRefused(true);
 					return text;
 				}}
+				fieldError={WRONG_PASSWORD}
 				onConfirm={async () => {
+					setIsRefused(false);
 					await reset.mutateAsync({ password });
 					// The account is gone by now, so a failure here changes nothing.
 					await authClient.signOut().catch(() => undefined);
@@ -310,20 +322,24 @@ function ResetLinkDen() {
 					router.push("/admin/setup");
 				}}
 			>
-				<div data-slot="form-field" className="flex flex-col gap-2">
-					<Label htmlFor={passwordId}>Current password</Label>
-					<PasswordInput
-						id={passwordId}
-						name="password"
-						autoComplete="current-password"
-						value={password}
-						aria-invalid={isRefused || undefined}
-						onChange={(event) => {
-							setPassword(event.target.value);
-							setIsRefused(false);
-						}}
-					/>
-				</div>
+				<FormField
+					id={passwordId}
+					label="Current password"
+					error={isRefused ? WRONG_PASSWORD : undefined}
+				>
+					{(control) => (
+						<PasswordInput
+							{...control}
+							name="password"
+							autoComplete="current-password"
+							value={password}
+							onChange={(event) => {
+								setPassword(event.target.value);
+								setIsRefused(false);
+							}}
+						/>
+					)}
+				</FormField>
 			</DangerConfirmDialog>
 		</DeleteRow>
 	);

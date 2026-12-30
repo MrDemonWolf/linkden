@@ -106,6 +106,7 @@ describe("ConfirmDialog", () => {
 		button("Delete block").focus();
 		await press("Delete block");
 		expect(screen.getByRole("alert").textContent).toBe("It said no.");
+		expect(screen.getByRole("alert").querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 		expect(document.activeElement).toBe(button("Delete block"));
 		await press("Delete block");
 		await waitFor(() => expect(dialog()).toBeNull());

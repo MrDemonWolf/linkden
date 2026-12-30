@@ -21,7 +21,7 @@ jobs:
   e2e:
     name: Playwright
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -53,6 +53,21 @@ jobs:
           PW_ADMIN_REVIEW: "1"
           PW_ADMIN_WRITES: "1"
           PW_SEED_ADMIN: "1"
+
+      # The specs above run on `next dev`, which has a looser security policy.
+      - name: Build the web app
+        run: bun run build --filter=web
+        env:
+          NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3001
+          NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3001
+
+      # One project: this run checks the policy and the built files, not the layout. With two,
+      # the session check passes Better Auth's limit, which counts 100 calls until 10 seconds are quiet.
+      - name: Playwright on the built app
+        run: bun run test:e2e e2e/smoke.spec.ts e2e/sign-in.spec.ts --project=desktop --workers=1
+        env:
+          PW_ADMIN_REVIEW: "1"
+          PW_BUILT: "1"
 
       - name: Keep the report of a failure
         if: failure()

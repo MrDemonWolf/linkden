@@ -97,6 +97,21 @@ describe("useScheduleNow", () => {
 			vi.useRealTimers();
 		}
 	});
+
+	it("moves on at New Year too, when the dates get or lose their year", () => {
+		vi.useFakeTimers({ now: new Date(2026, 11, 31, 23, 59) });
+		try {
+			const ended = { scheduledEnd: new Date(2026, 11, 30, 18, 0) };
+			const ahead = { scheduledStart: at(5) };
+			const { result } = renderHook(() => useScheduleNow([ended, ahead]));
+			const chips = () => [ended, ahead].map((block) => scheduleChipText(block, result.current));
+			expect(chips()).toEqual(["Ended Dec 30", "Starts Jan 5, 2027, 9:00 AM"]);
+			act(() => vi.advanceTimersByTime(61_000));
+			expect(chips()).toEqual(["Ended Dec 30, 2026", "Starts Jan 5, 9:00 AM"]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });
 
 describe("scheduleZoneText", () => {

@@ -324,13 +324,15 @@ export function PageContent(props: PageContentProps) {
 					style={heroCardStyle}
 				>
 					{showCover && (
-						<div className="ld-hero-cover relative h-28 w-full overflow-hidden @min-[640px]:h-36">
+						<div className="ld-hero-cover relative h-28 w-full overflow-hidden has-[img[data-ld-failed]]:bg-(--pt-muted) @min-[640px]:h-36">
 							{bannerImage ? (
 								<img
 									src={bannerImage}
 									alt=""
+									data-ld-img=""
+									suppressHydrationWarning
 									fetchPriority="high"
-									className="h-full w-full object-cover"
+									className="h-full w-full object-cover data-ld-failed:invisible"
 								/>
 							) : cover?.type === "css" ? (
 								<div className={`absolute inset-0 ${cover.className ?? ""}`} style={cover.style} />

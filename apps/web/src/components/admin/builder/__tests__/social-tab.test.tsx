@@ -652,6 +652,53 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 	});
 
 	describe("saving", () => {
+		it("Try again says that it is saved when a load has shown that the failed save arrived", async () => {
+			const { client } = await open();
+			type(field("X"), "grace");
+			await choose("GitHub", "Remove");
+			await toastShown("GitHub removed");
+			// Stored, and the answer is lost.
+			let lose = (_: Error) => {};
+			server.holdAnswer = new Promise((_, reject) => {
+				lose = reject;
+			});
+			save();
+			await waitFor(() => expect(server.requests).toHaveLength(1));
+			await act(async () => lose(new Error("Failed to fetch")));
+			await screen.findByRole("button", { name: "Try again" });
+			server.holdAnswer = null;
+			await reload(client);
+			save();
+			await toastShown("Changes saved. Your page is updated.");
+			expect(server.requests).toHaveLength(1);
+			// A removal can be undone until it is saved.
+			await waitFor(() => expect(toastOf("GitHub removed")).toBeNull());
+		});
+
+		it("Try again fails again without a connection, also when the old value is typed back", async () => {
+			await open();
+			server.failLoad = 2;
+			type(field("X"), "grace");
+			save();
+			await screen.findByRole("button", { name: "Try again" });
+			expect(server.failLoad).toBe(1);
+			const failure = barText();
+			expect(failure).toContain("Couldn't save.");
+			type(field("X"), "https://x.com/ada");
+			save();
+			await waitFor(() => expect(server.failLoad).toBe(0));
+			await screen.findByRole("button", { name: "Try again" });
+			expect(barText()).toBe(failure);
+			expect(document.querySelector("[data-sonner-toast]")).toBeNull();
+			expect(server.requests).toEqual([]);
+
+			// Back online: now the server has said that nothing is left to save.
+			save();
+			await toastShown("Changes saved. Your page is updated.");
+			await waitFor(() => expect(document.querySelector("[data-save-surface]")).toBeNull());
+			expect(server.requests).toEqual([]);
+		});
+
 		it("shows an emptied field's error on Save, and says how to fix it", async () => {
 			await open();
 			type(field("X"), "");

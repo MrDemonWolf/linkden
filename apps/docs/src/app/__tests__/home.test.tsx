@@ -73,6 +73,10 @@ describe("landing page", () => {
 		);
 	});
 
+	it("tells people on Windows what to use", () => {
+		expect(page().textContent).toContain("On Windows, use WSL");
+	});
+
 	it("promises only what LinkDen does about tracking", () => {
 		const words = `${page().textContent} ${JSON.stringify(metadata)}`;
 		expect(words).not.toMatch(/track (anyone|your visitors)/i);
@@ -90,6 +94,8 @@ describe("landing page", () => {
 		expect(words).toContain("The first person to create an account owns the site.");
 		expect(words).not.toContain("finish setup");
 		expect(words).toContain("Emailed copies stay in your mailbox.");
+		expect(words).toContain("Nightly copies keep them for about 30 more.");
+		expect(words).toContain("Uploaded images, nightly copies");
 	});
 
 	it("names its links so they make sense alone", () => {
@@ -157,6 +163,12 @@ describe("setup commands", () => {
 		for (const { textContent } of document.querySelectorAll(".ld-command code")) {
 			if (/\bdev\b|dev:/.test(textContent)) expect(textContent.split("\n")).toHaveLength(1);
 		}
+	});
+
+	it("stops after a failed clone", () => {
+		const lines = document.querySelector(".ld-steps .ld-command code")!.textContent.split("\n");
+		expect(lines).toHaveLength(3);
+		for (const line of lines.slice(0, -1)) expect(line).toMatch(/ &&$/);
 	});
 
 	it("lets the repository address break after a slash only", () => {

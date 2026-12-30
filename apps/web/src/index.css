@@ -551,13 +551,6 @@
   .ld-page * {
     outline-color: var(--ld-foreground);
   }
-  /* A control that draws its own focus ring shows only that. Forced colors
-     removes the ring (a box-shadow), so the outline stays there. */
-  @media not (forced-colors: active) {
-    [class*="focus-visible:ring-"]:focus-visible {
-      outline-style: none;
-    }
-  }
   body {
     --font-sans: var(--font-public-sans), system-ui, sans-serif;
     --font-display: var(--font-public-display), system-ui, sans-serif;
@@ -592,11 +585,13 @@ body.admin-scope:has([data-sonner-toast]) {
 }
 
 /* Forced colours drops fills and shadows, so a selected item needs a line of
-   its own. The focus outline wins while the item has focus. */
+   its own: 2px, because 1px would only recolor the border under it. The focus
+   outline wins while the item has focus. The last name in the breadcrumb is
+   plain text with no room for a line. */
 @media (forced-colors: active) {
-  :is([aria-current]:not([aria-current="false"]), [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-checked="mixed"], [data-highlighted]):not(:focus-visible) {
-    outline: 1px solid Highlight;
-    outline-offset: -1px;
+  :is([aria-current]:not([aria-current="false"], [data-slot="breadcrumb-page"]), [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-checked="mixed"], [data-highlighted]):not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
   /* Every border is drawn here, so half of a 2px inset outline would only
      recolor the control's own edge. */
@@ -645,6 +640,10 @@ body.admin-scope:has([data-sonner-toast]) {
       calc(3.5rem + env(safe-area-inset-bottom) + 8px + var(--save-bar-height, 64px) + 8px),
       calc(var(--save-bar-reach, 16px) + 8px)
     );
+  }
+  /* The block editor's sheet covers the tab bar, and its footer reports where it is. */
+  html:not([data-keyboard-tight]) body.admin-scope:has([data-slot="bottom-sheet"] [data-save-surface]) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(var(--save-bar-reach, 16px) + 8px);
   }
 }
 /* From md the bar can also rest above the footer or mid-screen on a short page,

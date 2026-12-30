@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
+	env: { NEXT_PUBLIC_SITE_URL: "http://localhost:3001" },
 	signInEmail: vi.fn(),
 	magicLink: vi.fn(),
 	magicLinkEnabled: false,
@@ -12,6 +13,7 @@ const auth = vi.hoisted(() => ({
 	branding: null as Record<string, string> | null,
 }));
 
+vi.mock("@linkden/env/web", () => ({ env: auth.env }));
 vi.mock("@/lib/auth-client", () => ({
 	authClient: {
 		signIn: { email: auth.signInEmail, magicLink: auth.magicLink },
@@ -321,9 +323,13 @@ describe("login with two-factor authentication", () => {
 		expect(wraps("Use your app instead")).toBe(true);
 	});
 
-	it("shows the way back in when the backup codes are lost too", async () => {
+	it.each([
+		["http://localhost:3001", ""],
+		["https://links.example.com", " --remote --db linkden-db"],
+	])("shows the way back in when the backup codes are lost too: %s", async (site, live) => {
+		auth.env.NEXT_PUBLIC_SITE_URL = site;
 		const command = () =>
-			screen.queryByText("bun reset:password -- --email you@example.com --disable-2fa");
+			screen.queryByText(`bun reset:password -- --email you@example.com --disable-2fa${live}`);
 		renderLogin();
 		await submitPassword();
 		expect(command()).toBeNull();
@@ -360,10 +366,10 @@ describe("login with two-factor authentication", () => {
 			/Too many attempts\. Wait a minute/,
 		],
 		[{ status: 504 }, /Couldn't reach the server/],
-		[{ status: 500 }, /Something failed on the server\. .*server logs/],
+		[{ status: 500 }, /The server had a problem\. .*server logs/],
 		[
 			{ status: 503, error: "Service unavailable: authentication is misconfigured" },
-			/Something failed on the server \(Service unavailable: authentication is misconfigured\)/,
+			/The server had a problem \(Service unavailable: authentication is misconfigured\)/,
 		],
 		[
 			{ status: 401 },

@@ -28,7 +28,6 @@ export async function generateViewport(): Promise<Viewport> {
 	return {
 		width: "device-width",
 		initialScale: 1,
-		maximumScale: 5,
 		// Browser chrome matches the page's primary colour.
 		themeColor: data
 			? barColors(data.settings, cookieStore.get(COLOR_MODE_COOKIE)?.value)

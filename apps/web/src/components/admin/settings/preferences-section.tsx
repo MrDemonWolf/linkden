@@ -64,10 +64,15 @@ export function timezoneItems(stored: string, browserZone: string | undefined) {
 	const known = new Set(COMMON_TIMEZONES.map((z) => z.value));
 	const extra: { label: string; value: string }[] = [];
 	if (browserZone && !known.has(browserZone)) {
-		extra.push({ label: `${browserZone} (this browser)`, value: browserZone });
+		extra.push({
+			label: `${browserZone.replaceAll("_", " ")} (this device)`,
+			value: browserZone,
+		});
 		known.add(browserZone);
 	}
-	if (stored && !known.has(stored)) extra.push({ label: stored, value: stored });
+	if (stored && !known.has(stored)) {
+		extra.push({ label: stored.replaceAll("_", " "), value: stored });
+	}
 	// Unset means UTC: Insights buckets days on the server, which can't see the browser's zone.
 	return [{ value: "", label: "Not set (UTC)" }, ...extra, ...COMMON_TIMEZONES];
 }
@@ -95,7 +100,7 @@ export function PreferencesSection({
 			<FormField
 				id="timezone"
 				label="Time zone"
-				hint="Used for dates and times in the editor."
+				hint="Used in your Inbox, for publishing and for nightly copies. Block schedules and the Wallet pass date use this device's time zone."
 				layout="row"
 			>
 				{(control) => (

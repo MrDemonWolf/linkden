@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { Activity, createContext, type ReactNode, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { editorBlockName } from "@/components/admin/builder/block-edit-state";
 import { blockTypeLabel } from "@/components/admin/builder/builder-constants";
 import type { PreviewOverrides } from "@/components/admin/page-preview";
@@ -108,8 +109,16 @@ export function BlockEditSheet({
 	return (
 		<BottomSheet
 			open={open}
-			onOpenChange={(next) => {
-				if (!next) handle.current?.leave();
+			onOpenChange={(next, reason) => {
+				if (next) return;
+				// One step back, as the browser's Back does.
+				if (isPreview && reason === "escape-key") {
+					flushSync(frame.showFields);
+					// The light and dark control goes away with the picture.
+					if (document.activeElement === document.body) heading.current?.focus();
+					return;
+				}
+				handle.current?.leave();
 			}}
 			ariaLabel={title}
 			className="h-[85dvh]"

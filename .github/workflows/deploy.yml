@@ -217,6 +217,8 @@ jobs:
       - name: Deploy with Alchemy
         run: bun run deploy
         env:
+          # The API reports it back to the smoke test below.
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
@@ -261,8 +263,8 @@ jobs:
           WALLET_SIGNER_KEY_PASSPHRASE: ${{ secrets.WALLET_SIGNER_KEY_PASSPHRASE }}
 
       # Three probes: the API worker (/api/health — DB reachable, auth
-      # configured, version reported), the web worker (the public page renders
-      # server-side instead of the "Couldn't load this page" card) and its /og
+      # configured, version and commit reported), the web worker (the answer holds
+      # the public page itself) and its /og
       # social-card route (a PNG, not a 500). Retries absorb
       # propagation lag right after the upload. There is no automatic rollback
       # (a blind `wrangler rollback` could revert a release this run never
@@ -301,13 +303,14 @@ jobs:
             HEALTH_URL="${SERVER_URL%/}/api/health"
           fi
           echo "Probing $HEALTH_URL"
-          # version.json is the checkout that was deployed. The previous version can
-          # answer for a moment after the upload, so give the new one about a minute.
-          EXPECTED=$(jq -r .version version.json)
+          # The checkout that was deployed. The Worker from before can answer for a moment
+          # after the upload, often with the same version, so the commit counts too. Give
+          # the new one about a minute.
+          EXPECTED="$(jq -r .version version.json) $DEPLOY_SHA"
           for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
             RESPONSE=$(curl -fsS "${ADMIN_HEADERS[@]}" --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 "$HEALTH_URL") || RESPONSE="FAILED"
             echo "Response $attempt: $RESPONSE"
-            VERSION=$(echo "$RESPONSE" | jq -r '.version // empty' 2> /dev/null) || VERSION=""
+            VERSION=$(echo "$RESPONSE" | jq -r '"\(.version) \(.commit)"' 2> /dev/null) || VERSION=""
             if [ "$VERSION" = "$EXPECTED" ] || [ "$RESPONSE" = "FAILED" ]; then break; fi
             sleep 5
           done
@@ -337,9 +340,10 @@ jobs:
               if ! grep -qi '<html' home.html; then
                 echo "ERROR: public page response is not HTML"; exit 1
               fi
-              # PageLoadError: the web worker rendered but could not reach the API.
-              if grep -q 'load this page' home.html; then
-                echo "ERROR: public page rendered the load-error card (web -> API binding broken)"; exit 1
+              # Only PublicPage draws this wrapper. Never search for words here: the owner's
+              # blocks can hold the same ones.
+              if ! grep -q 'class="ld-page' home.html; then
+                echo "ERROR: the answer does not hold the public page"; exit 1
               fi
               ;;
             # Nobody has set the site up yet, so / leads to the setup.
@@ -362,6 +366,7 @@ jobs:
           esac
           echo "Smoke test passed."
         env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
           SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
           SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
           SERVER_URL: ${{ secrets.NEXT_PUBLIC_SERVER_URL }}

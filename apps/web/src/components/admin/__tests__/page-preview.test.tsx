@@ -335,8 +335,8 @@ describe("around the picture", () => {
 			"Embed: YouTube",
 			"Contact form: Write to me",
 			"Contact card: Keep me",
-			"Location: Chicago, draft",
-			"Link: Talks. 2026, open in the editor",
+			"Location, draft: Chicago",
+			"Link, open in the editor: Talks. 2026",
 		]);
 	});
 
@@ -426,7 +426,7 @@ describe("previewCaption", () => {
 		expect(
 			caption({ isUnsaved: true, drafts: 2, outsideSchedule: 1, empty: "other", mode: "static" }),
 		).toBe(
-			"Includes changes you haven't saved. Includes 2 drafts visitors can't see. 1 block is outside its schedule. No blocks to show. The blocks list says why. Visitors see changes after you publish.",
+			"Includes unsaved changes and 2 drafts visitors can't see. 1 block is outside its schedule. No blocks to show. The blocks list says why. Visitors see changes after you publish.",
 		);
 		expect(caption({ empty: "all-hidden" })).toBe("All your blocks are hidden.");
 	});

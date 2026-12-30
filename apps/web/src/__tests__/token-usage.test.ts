@@ -47,6 +47,12 @@ const EXCEPTIONS: { file: string; rules: Rule[]; found?: RegExp; reason: string 
 		reason: "A picture of an Apple Wallet pass at a fixed size, in the pass's own colors.",
 	},
 	{
+		file: "apps/web/src/components/admin/wallet-pass-preview.tsx",
+		rules: ["outline-removed"],
+		found: /^outline-transparent$/,
+		reason: "Marks a zone in the picture. Nothing in the picture takes focus.",
+	},
+	{
 		file: "apps/web/src/components/admin/wallet/color-palette-panel.tsx",
 		rules: ["raw-color"],
 		reason: "The pass colors the owner picks from. They are values that get saved.",
@@ -141,7 +147,7 @@ const allows = (item: (typeof EXCEPTIONS)[number], fault: Fault) =>
 // --- Rules for one class -----------------------------------------------------------------------
 
 const COLOR_UTILITY =
-	"(?:bg|text|border(?:-[xytrbles])?|outline|ring(?:-offset)?|fill|stroke|from|via|to|decoration|shadow|divide|accent|caret|placeholder)";
+	"(?:bg|text|border(?:-[xytrbles])?|outline|(?:inset-)?ring(?:-offset)?|fill|stroke|from|via|to|decoration|(?:inset-|drop-|text-)?shadow|divide|accent|caret|placeholder)";
 const PALETTE =
 	"(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|mauve|olive|mist|taupe)-\\d{2,3})";
 const COLOR_VALUE = /#[0-9a-f]{3,8}\b|(?<![a-z])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/i;
@@ -295,6 +301,25 @@ function hasWords(node: ts.Node): boolean {
 	return !/^(?:null|undefined|true|false)$|icon$/i.test(node.getText());
 }
 
+/** Whether a spread can bring a name. An object written out in the tag shows that itself. */
+function mayName(node: ts.Expression): boolean {
+	if (ts.isParenthesizedExpression(node)) return mayName(node.expression);
+	if (ts.isConditionalExpression(node)) return mayName(node.whenTrue) || mayName(node.whenFalse);
+	if (ts.isBinaryExpression(node))
+		// `on && {…}` spreads only the right side; `props ?? {…}` can spread either.
+		return (
+			mayName(node.right) ||
+			(node.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken && mayName(node.left))
+		);
+	if (/^(?:undefined|null|false)$/.test(node.getText())) return false;
+	if (!ts.isObjectLiteralExpression(node)) return true;
+	return node.properties.some((item) =>
+		ts.isSpreadAssignment(item)
+			? mayName(item.expression)
+			: /^["']?(?:aria-label|aria-labelledby|children)["']?$/.test(item.name.getText()),
+	);
+}
+
 const BUTTON = /^(?:button|a|Link|Button)$/;
 /** `<DialogClose><X /></DialogClose>`. One with nothing inside is named in its own file. */
 const BUTTON_PART = /(?:Trigger|Close|Button|Item)$/;
@@ -307,7 +332,9 @@ function isUnnamedButton(node: Element): boolean {
 	if (!both.some(isButton) || both.some(isHidden)) return false;
 	// A part that passes its props on is named where it is used, and that use is checked.
 	const passesOn = both.some((item) =>
-		opening(item).attributes.properties.some(ts.isJsxSpreadAttribute),
+		opening(item).attributes.properties.some(
+			(prop) => ts.isJsxSpreadAttribute(prop) && mayName(prop.expression),
+		),
 	);
 	const children = attribute(node, "children")?.initializer;
 	const named = both.some((item) =>
@@ -369,7 +396,7 @@ function scan(file: string, text: string): Fault[] {
 			for (const token of words.split(/\s+/).filter(Boolean)) {
 				for (const rule of classFaults(token)) add(rule, node, token);
 				if (
-					/^(?:outline-(?:none|hidden|0|\[0(?:px)?\])$|\[outline(?:-style|-width)?:(?:none|hidden|0(?:px)?)(?![\w.]))/.test(
+					/^(?:outline-(?:none|hidden|transparent|0|\[(?:0(?:px)?|(?:color:)?transparent)\])$|\[outline-color:transparent\]$|\[outline(?:-style|-width)?:(?:none|hidden|0(?:px)?)(?![\w.]))/.test(
 						splitClass(token).base,
 					)
 				) {
@@ -479,6 +506,14 @@ describe("the rules find what they should", () => {
 		["outline-none", "outline-removed"],
 		["focus:outline-hidden", "outline-removed"],
 		["[outline:none]", "outline-removed"],
+		["focus-visible:outline-transparent", "outline-removed"],
+		["[outline-color:transparent]", "outline-removed"],
+		["inset-shadow-red-500", "palette-color"],
+		["drop-shadow-black", "palette-color"],
+		["inset-ring-red-500", "palette-color"],
+		["text-shadow-red-500", "palette-color"],
+		["outline-[transparent]", "outline-removed"],
+		["outline-[color:transparent]", "outline-removed"],
 		["focus:[outline-style:none]", "outline-removed"],
 		["focus-visible:outline-0", "outline-removed"],
 		["outline-[0]", "outline-removed"],
@@ -532,6 +567,10 @@ describe("the rules find what they should", () => {
 		'<Link href="/admin"><House /></Link>',
 		"<button aria-hidden={false}><X /></button>",
 		"<button children={<X />} />",
+		"<button {...{ disabled: false }}><X /></button>",
+		'<button {...(on && { type: "button" })}><X /></button>',
+		'<button {...(on ? { type: "button" } : undefined)}><X /></button>',
+		'<button {...(on ? null : { type: "button" })}><X /></button>',
 	])("finds no name in %s", (jsx) => {
 		expect(rulesIn(`const a = ${jsx};`)).toEqual(["unnamed-icon-button"]);
 	});
@@ -544,6 +583,9 @@ describe("the rules find what they should", () => {
 		'<button><X /><span className="sr-only">Close</span></button>',
 		'<DialogClose render={<Button size="icon" aria-label="Close" />}><X /></DialogClose>',
 		"<Button {...props} />",
+		'<button {...{ "aria-label": "Close" }}><X /></button>',
+		"<button {...{ ...props, disabled: true }}><X /></button>",
+		"<button {...(props ?? {})}><X /></button>",
 		'<button children="Save" />',
 		'<button aria-hidden="true"><X /></button>',
 	])("finds the name in %s", (jsx) => {

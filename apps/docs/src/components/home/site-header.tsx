@@ -78,8 +78,14 @@ export function SiteHeader({ brand }: { brand: ReactNode }) {
 					</div>
 					<div className="ld-header-phone">
 						<SearchButton look="icon" />
+						<noscript>
+							<span className="ld-docs-links">
+								<Link href="/docs">Docs</Link>
+							</span>
+						</noscript>
 						<button
 							ref={trigger}
+							data-ld-needs-js=""
 							type="button"
 							className="ld-icon-button"
 							aria-label={open ? "Close menu" : "Open menu"}

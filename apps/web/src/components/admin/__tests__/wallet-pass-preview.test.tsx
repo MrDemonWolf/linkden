@@ -14,7 +14,7 @@ describe("WalletPassPreview primary field", () => {
 		expect(screen.queryByText("Your Name")).toBeNull();
 	});
 
-	const LEFT_OFF = "A field that shows “—” has no text yet. It's left off the pass.";
+	const LEFT_OFF = `A field that shows "—" has no text yet. It's left off the pass.`;
 	it("never shows example text for a field with no text, and says it is left off", () => {
 		const field = (value: string) => ({ key: "name", label: "Full name", value });
 		const { rerender } = render(

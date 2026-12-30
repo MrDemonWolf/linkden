@@ -432,10 +432,10 @@ function WhereMetSelect({ form }: { form: ContactFormState }) {
 						>
 							<option value="" style={solid}>
 								{/* The mark at the end keeps the dots after the word on a right-to-left page. */}
-								{"Select…\u200E"}
+								{"Choose…\u200E"}
 							</option>
 							{WHERE_MET_OPTIONS.map((option) => (
-								<option key={option} value={option} style={solid}>
+								<option key={option} value={whereMetLabel(option)} style={solid}>
 									{whereMetLabel(option)}
 								</option>
 							))}
@@ -518,7 +518,7 @@ function Sent({ form }: { form: ContactFormState }) {
 			<p
 				ref={ref}
 				tabIndex={-1}
-				className="rounded-md text-lg font-medium focus:outline-2 focus:outline-offset-2 focus:outline-solid"
+				className="rounded-md text-lg font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
 				style={{ outlineColor: palette.fieldFocus }}
 			>
 				{/* The box around an inline form can be English: the owner's words are not. */}
@@ -571,6 +571,14 @@ function SpamCheck({ form }: { form: ContactFormState }) {
 		/>
 	);
 }
+
+/** A failed send is said under the button, often below the window's edge. Not for someone who has gone on elsewhere. */
+const bringIntoView = (line: HTMLSpanElement | null) => {
+	const at = document.activeElement;
+	// Safari does not focus a pressed button: the body counts as still here.
+	if (!line || (at && at !== document.body && !line.closest("form")?.contains(at))) return;
+	line.scrollIntoView({ block: "nearest" });
+};
 
 export function ContactFormFields({ form }: { form: ContactFormState }) {
 	const { ids, values, update, errors, pending, props } = form;
@@ -755,15 +763,16 @@ export function ContactFormFields({ form }: { form: ContactFormState }) {
 						SEND_LABEL
 					)}
 				</button>
-				{/* On the page before it is filled, so it is read out. Empty, it takes no room. */}
+				{/* On the page before it is filled, so it is read out. Empty, it takes no room.
+				    transition-none: with reduced motion its margin would still grow after bringIntoView. */}
 				{!isPreview && (
 					<p
 						role="alert"
-						className="mt-3 text-center text-sm empty:mt-0"
+						className="mt-3 text-center text-sm transition-none empty:mt-0"
 						style={{ color: palette.errorInk }}
 					>
 						{form.sendError && !pending && (
-							<span key={form.attempt} dir="ltr">
+							<span key={form.attempt} ref={bringIntoView} className="scroll-mb-3" dir="ltr">
 								{form.sendError}
 							</span>
 						)}

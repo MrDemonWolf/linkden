@@ -387,12 +387,12 @@ export function CustomCssSection({
 		customCss.length <= CSS_MAX &&
 		previewCustomCss(customCss, NO_ORIGINS) === "";
 	return (
-		<SectionCard icon={Code2} title="Custom CSS">
-			<p id={HELP_ID} className="mb-3 text-helper text-muted-foreground">
-				For people who write CSS. It's applied after your theme, and a mistake can hide parts of
-				your page. To undo a mistake, take out what you added and save. To remove all of it, clear
-				the box and save.
-			</p>
+		<SectionCard
+			icon={Code2}
+			title="Custom CSS"
+			descriptionId={HELP_ID}
+			description="For people who write CSS. It's applied after your theme, and a mistake can hide parts of your page. To undo a mistake, take out what you added and save. To remove all of it, clear the box and save."
+		>
 			<CollapsibleSection
 				label="Edit custom CSS"
 				lazyMount
@@ -423,7 +423,7 @@ export function CustomCssSection({
 									aria-hidden="true"
 								/>
 								<span className="min-w-0">
-									A brace, a quote or a comment isn't closed, or there is a {"}"} too many. The
+									A brace, a quote or a comment isn't closed, or there is an extra {"}"}. The
 									preview leaves out all your CSS, but your page will use it once you save.
 								</span>
 							</p>

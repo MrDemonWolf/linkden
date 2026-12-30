@@ -263,7 +263,7 @@ async function color(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await accent.fill("teal");
 	await accent.blur();
 	// The save bar's hidden line repeats the error after the field's name.
-	await page.getByText(/^Enter a hex color with 3 or 6 digits/).waitFor();
+	await page.getByText(/^Enter a color code, like #0FACED/).waitFor();
 	await ctx.prepare(page);
 	await parkMouse(page);
 	await ctx.shot(page.locator('[data-slot="card"]').filter({ has: primary }), {

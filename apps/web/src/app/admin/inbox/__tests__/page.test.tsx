@@ -784,14 +784,51 @@ describe("filters", () => {
 		]);
 	});
 
+	it("never gives two forms one label", async () => {
+		server.blocks = ["Contact", "Contact", "Contact (form 1)"].map((title, i) =>
+			contactForm({ id: `form-${i + 1}`, title }),
+		);
+		renderInbox();
+		await row("Sam");
+		fireEvent.click(screen.getByRole("combobox", { name: "Filter by form" }));
+		await screen.findByRole("option", { name: "Contact (form 2)" });
+		expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+			"All forms",
+			"Contact (form 1)",
+			"Contact (form 2)",
+			"Contact (form 1) (form 3)",
+		]);
+	});
+
+	it("keeps no room for the select bar when nothing matches", async () => {
+		server.messages = many(3, { isRead: true });
+		renderInbox();
+		await row("Sender 1");
+		expect(screen.getByText("Select all shown")).toBeTruthy();
+		fireEvent.click(button("Unread"));
+		await heading("No unread messages");
+		expect(screen.queryByText("Select all shown")).toBeNull();
+	});
+
+	it("keeps no room for the select bar when a filtered list does not load", async () => {
+		server.messages = many(3, { isRead: true });
+		renderInbox();
+		await row("Sender 1");
+		expect(screen.getByText("Select all shown")).toBeTruthy();
+		server.list.mockRejectedValue(new Error("no"));
+		fireEvent.click(button("Unread"));
+		await screen.findByText("Couldn't load your messages");
+		expect(screen.queryByText("Select all shown")).toBeNull();
+	});
+
 	it("marks all as read only for the form that is chosen", async () => {
 		renderInbox("?form=form-1");
 		await row("Ada");
 		expect(screen.getByRole("combobox", { name: "Filter by form" })).toHaveTextContent("Contact");
 		const dialog = await markAllRead();
-		expect(dialog).toHaveAccessibleName("Mark 1 message as read?");
+		expect(dialog).toHaveAccessibleName("Mark all messages from this form as read?");
 		expect(dialog).toHaveAccessibleDescription(
-			"This marks every unread message from this form, also those not in the list yet. You can't undo it.",
+			"This also marks messages that aren't in the list yet. You can't undo this.",
 		);
 		await waitFor(() => expect(server.markAllRead).toHaveBeenCalledWith({ blockId: "form-1" }));
 		await waitFor(() => expect(button("Ada")).toBeTruthy());
@@ -844,9 +881,9 @@ describe("filters", () => {
 		const all = button("Mark all as read");
 		all.focus();
 		fireEvent.click(all);
-		const dialog = await screen.findByRole("alertdialog", { name: "Mark 3 messages as read?" });
+		const dialog = await screen.findByRole("alertdialog", { name: "Mark all messages as read?" });
 		expect(dialog).toHaveAccessibleDescription(
-			"This marks every unread message, also those not in the list yet. You can't undo it.",
+			"This also marks messages that aren't in the list yet. You can't undo this.",
 		);
 		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
@@ -874,7 +911,9 @@ describe("filters", () => {
 		const all = button("Mark all as read");
 		all.focus();
 		fireEvent.click(all);
-		const dialog = await screen.findByRole("alertdialog", { name: "Mark 1 message as read?" });
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Mark all messages from this form as read?",
+		});
 		// Focus is in the question by the time a person answers it.
 		await waitFor(() =>
 			expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
@@ -900,7 +939,7 @@ describe("filters", () => {
 		await waitFor(() => expect(queryRow("Sam")).toBeNull());
 		await row("Sender 1");
 		fireEvent.click(button("Mark all as read"));
-		return screen.findByRole("alertdialog", { name: "Mark 3 messages as read?" });
+		return screen.findByRole("alertdialog", { name: "Mark all messages from this form as read?" });
 	};
 	const goBack = async () => {
 		act(() => window.history.back());
@@ -926,7 +965,7 @@ describe("filters", () => {
 		fireEvent.click(within(dialog).getByRole("button", { name: "Mark as read" }));
 		await waitFor(() => expect(server.markAllRead).toHaveBeenCalledWith({ blockId: "form-1" }));
 		await goBack();
-		expect(dialog).toHaveAccessibleDescription(/from this form/);
+		expect(dialog).toHaveAccessibleName(/from this form/);
 		await act(async () => fail());
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 		expect(errorToasts()).toEqual(["Couldn't mark all messages as read. Try again."]);
@@ -979,7 +1018,7 @@ describe("an empty Inbox", () => {
 		renderInbox(search);
 		await heading(title);
 		expect(button("All")).toBeTruthy();
-		expect(screen.queryByText("Select a message to read it.")).toBeNull();
+		expect(screen.queryByText("Open a message to read it.")).toBeNull();
 		fireEvent.click(button("Show all messages"));
 		expect(window.location.search).toBe("");
 		await waitFor(async () => expect(await heading("Messages are off")).toHaveFocus());
@@ -1519,7 +1558,7 @@ describe("answers that cross", () => {
 		server.markAllRead.mockImplementationOnce(() => gate.then(run));
 		await closeSlow(
 			quickButton("Mark all as read"),
-			/^Mark \d+ messages? as read\?$/,
+			/^Mark all messages .*as read\?$/,
 			"Mark as read",
 		);
 		return go;
@@ -2366,7 +2405,7 @@ it("keeps Try again on screen while the list loads again", async () => {
 	server.list.mockRejectedValueOnce(new Error("no"));
 	renderInbox();
 	expect(await screen.findByText("Couldn't load your messages")).toBeTruthy();
-	expect(screen.queryByText("Select a message to read it.")).toBeNull();
+	expect(screen.queryByText("Open a message to read it.")).toBeNull();
 	let answer = (_rows: Message[]) => {};
 	server.list.mockImplementationOnce(() => new Promise<Message[]>((done) => (answer = done)));
 	const retry = button("Try again");

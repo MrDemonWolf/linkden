@@ -132,15 +132,11 @@ const nextConfig: NextConfig = {
 				headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
 			},
 			{
-				// Ask Chromium for the OS light/dark preference so a `system`
-				// default server-renders in the right palette (app/page.tsx reads
-				// it). Critical-CH makes a first visit retry once with the hint
-				// instead of painting light and flipping after hydration.
+				// Ask Chromium for the light or dark setting, so later visits are right without
+				// JavaScript too. No Critical-CH: the inline script picks the palette before the
+				// first paint, so its retry would only cost a second request.
 				source: "/",
-				headers: [
-					{ key: "Accept-CH", value: "Sec-CH-Prefers-Color-Scheme" },
-					{ key: "Critical-CH", value: "Sec-CH-Prefers-Color-Scheme" },
-				],
+				headers: [{ key: "Accept-CH", value: "Sec-CH-Prefers-Color-Scheme" }],
 			},
 		];
 	},

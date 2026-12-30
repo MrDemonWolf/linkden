@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminFooter } from "../admin-footer";
+import { StickySaveBar } from "../sticky-save-bar";
 
 beforeEach(() => vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "0.5.0"));
 afterEach(() => {
@@ -15,8 +16,31 @@ describe("admin footer", () => {
 		expect(link.getAttribute("target")).toBe("_blank");
 		expect(link.getAttribute("rel")).toBe("noopener noreferrer");
 		expect(link.classList).toContain("gap-2");
-		expect(screen.getByRole("contentinfo")).not.toBeNull();
+		// The room a toast takes, so the link can scroll clear of it on a phone.
+		expect(screen.getByRole("contentinfo").className).toContain("var(--toast-room,0rem)");
 		expect(screen.getByText("Version 0.5.0")).not.toBeNull();
+	});
+
+	it("adds no room for a toast while the save bar is pinned, because the toast is above the bar", () => {
+		const page = (isDirty: boolean) => (
+			<>
+				<StickySaveBar isDirty={isDirty} isSaving={false} onSave={vi.fn()} onDiscard={vi.fn()} />
+				<AdminFooter brandingEnabled />
+			</>
+		);
+		const { rerender } = render(page(true));
+		const footer = screen.getByRole("contentinfo");
+		const [, selector = ""] =
+			footer.className.match(/(?:^|\s)in-\[(\S+)\]:\[--toast-room:0rem\]/) ?? [];
+		expect(selector).not.toBe("");
+		expect(footer.closest(selector)).toBe(document.body);
+		// In a small window the bar rests in the page and the toast is not above it.
+		const bar = document.querySelector("[data-save-surface]");
+		bar?.setAttribute("data-in-flow", "true");
+		expect(footer.closest(selector)).toBeNull();
+		bar?.removeAttribute("data-in-flow");
+		rerender(page(false));
+		expect(footer.closest(selector)).toBeNull();
 	});
 
 	it("shows the version alone when branding is off, and no theme switch", () => {

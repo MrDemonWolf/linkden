@@ -157,13 +157,15 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 				style={vars}
 			>
 				<span className="relative flow-root">
-					<span className="relative block overflow-hidden rounded-2xl border border-(--ld-card-edge) shadow-card transition-[border-color] duration-[220ms] ease-out group-hover:border-(--ld-primary)">
+					<span className="relative block overflow-hidden rounded-2xl border border-(--ld-card-edge) shadow-card transition-[border-color] duration-[220ms] ease-out group-hover:border-(--ld-primary) has-[img[data-ld-failed]]:bg-(--pt-muted)">
 						{/* alt="" — the label below names the link; a title alt would read twice. */}
 						<img
 							src={thumbnail}
 							alt=""
+							data-ld-img=""
+							suppressHydrationWarning
 							loading={eager ? undefined : "lazy"}
-							className="aspect-video w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+							className="aspect-video w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02] data-ld-failed:invisible"
 						/>
 						<Accent />
 					</span>
@@ -193,7 +195,14 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 	// ── Classic / thumbnail row: 60px card, 44×44 leading slot, trailing arrow ──
 	const lead =
 		variant === "thumbnail" && thumbnail ? (
-			<img src={thumbnail} alt="" loading="lazy" className="h-11 w-11 rounded-md object-cover" />
+			<img
+				src={thumbnail}
+				alt=""
+				data-ld-img=""
+				suppressHydrationWarning
+				loading="lazy"
+				className="h-11 w-11 rounded-md object-cover data-ld-failed:invisible"
+			/>
 		) : (
 			iconOrEmoji
 		);

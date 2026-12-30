@@ -87,6 +87,28 @@ describe("a written privacy policy", () => {
 	});
 });
 
+it("every picture of the page says when it failed", () => {
+	const src = "https://ada.test/picture.png";
+	const link = (id: string, variant: string) =>
+		block("link", { id, title: id, url: "https://ada.test/", config: { thumbnail: src, variant } });
+	const data = pageData({ bannerEnabled: true, bannerMode: "custom", bannerCustomUrl: src }, [
+		link("featured", "featured"),
+		link("thumbnail", "thumbnail"),
+		block("image", { id: "image", config: { src } }),
+	]);
+	const pictures = [...parse({ ...data, profile: { ...data.profile, image: src } }).images];
+	expect(pictures).toHaveLength(5);
+	for (const picture of pictures) expect(picture.hasAttribute("data-ld-img")).toBe(true);
+	// The three that only decorate leave their box empty; the photo and the image block say more.
+	expect(pictures.map((p) => p.classList.contains("data-ld-failed:invisible"))).toEqual([
+		true,
+		false,
+		true,
+		true,
+		false,
+	]);
+});
+
 describe("headings", () => {
 	const levels = (blocks: PageData["blocks"]) =>
 		[...parse(pageData({}, blocks)).querySelectorAll("h1,h2,h3,h4,h5,h6")].map(

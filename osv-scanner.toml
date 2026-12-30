@@ -19,3 +19,12 @@ reason = "esbuild's development server is never started; drizzle-kit only bundle
 id = "GHSA-g7r4-m6w7-qqqr"
 ignoreUntil = 2027-03-31
 reason = "esbuild's development server is never started; fumadocs-mdx only bundles MDX at build time."
+
+# glob 14 comes with @opennextjs/cloudflare (^14) and alchemy, which read this
+# repository's own build output when it deploys. The fix is in glob 15 only. The
+# fault needs a folder whose name holds glob signs and the includeChildMatches
+# option, and no visitor can reach it.
+[[IgnoredVulns]]
+id = "GHSA-ph72-6qx5-m2gq"
+ignoreUntil = 2027-03-31
+reason = "Deploy tooling only, on our own files; fixed in glob 15, which @opennextjs/cloudflare does not accept yet."

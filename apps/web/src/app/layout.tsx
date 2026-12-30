@@ -14,7 +14,6 @@ import { SwRegister } from "@/components/sw-register";
 export const viewport: Viewport = {
 	width: "device-width",
 	initialScale: 1,
-	maximumScale: 5,
 	themeColor: [
 		{ media: "(prefers-color-scheme: light)", color: "#EFF7FF" },
 		{ media: "(prefers-color-scheme: dark)", color: "#0A1633" },
@@ -35,6 +34,8 @@ export const metadata: Metadata = {
 	...resolvePageMetadata(null, null),
 	icons: {
 		icon: [
+			// Named here, not kept in app/: Next would put that file before the owner's icon too.
+			{ url: "/favicon.ico", sizes: "48x48" },
 			{ url: "/logo.svg", type: "image/svg+xml" },
 			{ url: "/favicon/favicon-96x96.png", sizes: "96x96", type: "image/png" },
 		],

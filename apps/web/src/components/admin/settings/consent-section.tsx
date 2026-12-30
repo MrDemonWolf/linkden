@@ -12,6 +12,10 @@ import { SwitchRow } from "./switch-row";
 // The server's cap (settings registry), not a copy of it.
 const CONSENT_TEXT_MAX = SETTING_REGISTRY.consent_banner_text?.maxLength ?? 500;
 
+/** The banner's own words in consent-banner.tsx. The test keeps the two the same. */
+const DEFAULT_MESSAGE =
+	"Embedded videos and music may use third-party cookies. Choose whether to load embedded media. LinkDen does not track profile views or button clicks.";
+
 /** Field → message for invalid consent values. Only checked while the banner is enabled (the fields are hidden otherwise). */
 export function consentErrors(
 	v: { enabled: boolean; bannerText: string; privacyUrl: string },
@@ -110,7 +114,12 @@ export function ConsentSection({
 						<FormField
 							id="consent-text"
 							label="Banner text"
-							hint="Leave blank to use the default message."
+							hint={
+								<>
+									Leave blank to use this message:
+									<span className="mt-1 block">{DEFAULT_MESSAGE}</span>
+								</>
+							}
 							error={errors.consentBannerText}
 							counter={{ value: bannerText, max: CONSENT_TEXT_MAX }}
 							onBlur={() => touch?.("consentBannerText", "Banner text")}
@@ -122,7 +131,6 @@ export function ConsentSection({
 									value={bannerText}
 									onChange={(event) => onBannerTextChange(event.target.value)}
 									rows={3}
-									placeholder="Choose whether to load videos and music from other sites."
 								/>
 							)}
 						</FormField>

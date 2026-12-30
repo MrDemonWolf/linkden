@@ -13,7 +13,7 @@ import {
 	WalletCards,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { DesignForm, DesignLoading } from "@/components/admin/appearance/design-form";
 import { LoadError } from "@/components/admin/load-error";
 import { usePreviewSlot } from "@/components/admin/preview-slot";
@@ -31,7 +31,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Switch } from "@/components/ui/switch";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { notify, SAVED_TOAST_ID } from "@/lib/notify";
-import { saveResultText } from "@/lib/save-result";
+import { SAVE_TIMEOUT_MS, saveResultText } from "@/lib/save-result";
 import { cn } from "@/lib/utils";
 import { normalizeHex } from "@/lib/validate";
 import { trpc } from "@/utils/trpc";
@@ -382,6 +382,27 @@ let newestPress: object | null = null;
 /** Goes up with each press and each check, so an older check says nothing. */
 let turn = 0;
 
+function saveFile(file: Blob, name: string) {
+	const url = URL.createObjectURL(file);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = name;
+	link.click();
+	URL.revokeObjectURL(url);
+}
+
+/** What to do about a refused download. */
+async function refusalText(res: Response) {
+	if (res.status === 401) return "You're signed out.";
+	if (res.status === 404) return "Turn on Allow downloads, then try again.";
+	if (res.status === 429) return "Wait a minute and try again.";
+	// The server's own sentence. Anything else with this status is not meant for a person.
+	if (res.status === 503 && res.headers.get("Content-Type")?.startsWith("text/plain")) {
+		return res.text();
+	}
+	return "Try again.";
+}
+
 /** Outside the form: its switch takes effect right away and never counts as an unsaved change. */
 function DownloadsCard({
 	isOn,
@@ -489,6 +510,46 @@ function DownloadsCard({
 		}
 	};
 
+	const isDownloading = useRef(false);
+	/** Left to itself, a download link says nothing when the server refuses. */
+	const download = async (event: MouseEvent<HTMLAnchorElement>) => {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		if (isDownloading.current) return;
+		isDownloading.current = true;
+		const link = event.currentTarget;
+		notify.dismiss(DOWNLOADS_TOAST);
+		// The old toast fades out, and would take a new one with the same id along.
+		const isGone = new Promise((done) => setTimeout(done, TOAST_LEAVES_MS));
+		let failure: string | null = "Check your connection and try again.";
+		try {
+			const res = await fetch("/api/admin/wallet-pass", {
+				credentials: "include",
+				// Without an answer, every later press would wait too.
+				signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+			});
+			if (res.ok) {
+				const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+				saveFile(await res.blob(), name ?? "linkden.pkpass");
+				failure = null;
+			} else failure = await refusalText(res);
+			if (res.status === 401) {
+				void import("@/hooks/use-admin-session").then((session) => session.reportSignedOut());
+			} else if (res.status === 404) {
+				// The link goes with the next read, and the switch is what to press.
+				if (document.activeElement === link) document.getElementById("wallet-downloads")?.focus();
+				void qc.invalidateQueries({ queryKey });
+			}
+		} catch {
+			// `failure` says it.
+		}
+		if (failure) {
+			await isGone;
+			notify.error(`Couldn't download the pass. ${failure}`, { id: DOWNLOADS_TOAST });
+		}
+		isDownloading.current = false;
+	};
+
 	const { text, tone, icon } = SETUP[setup];
 	const rest =
 		readyCount === 5
@@ -573,6 +634,7 @@ function DownloadsCard({
 						<a
 							href="/api/admin/wallet-pass"
 							download
+							onClick={(event) => void download(event)}
 							// `cn` drops the base's transparent border, which would hide the outline.
 							// With large text the words wrap instead of leaving the card.
 							className={cn(

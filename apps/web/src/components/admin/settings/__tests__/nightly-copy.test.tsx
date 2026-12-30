@@ -85,6 +85,13 @@ describe("copyTime", () => {
 		);
 	});
 
+	it("writes the time in English, whatever language the browser has", () => {
+		const write = vi.spyOn(Date.prototype, "toLocaleTimeString");
+		copyTime("2026-12-23T03:00:00Z", NOW, zone);
+		expect(write.mock.calls.map(([locale]) => locale)).toEqual(["en-US"]);
+		write.mockRestore();
+	});
+
 	it("counts days in the zone, also on the short day when the clocks change", () => {
 		const afterChange = new Date("2026-03-09T05:30:00Z"); // 00:30 on Monday, March 9
 		expect(copyTime("2026-03-08T12:00:00Z", afterChange, zone)).toBe("yesterday at 7:00 AM");

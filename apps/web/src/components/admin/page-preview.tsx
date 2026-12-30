@@ -164,10 +164,10 @@ export function previewCaption({
 			schedulePreviewText(open, now) ?? (missingPart(open) === null ? undefined : EMPTY[open.type]);
 		if (line) lines.push(line);
 	}
-	if (isUnsaved) lines.push("Includes changes you haven't saved.");
-	if (drafts > 0) {
-		lines.push(`Includes ${plural(drafts, "draft", "drafts")} visitors can't see.`);
-	}
+	const draftText = `${plural(drafts, "draft", "drafts")} visitors can't see.`;
+	if (isUnsaved && drafts > 0) lines.push(`Includes unsaved changes and ${draftText}`);
+	else if (isUnsaved) lines.push("Includes changes you haven't saved.");
+	else if (drafts > 0) lines.push(`Includes ${draftText}`);
 	if (!open && outsideSchedule > 0) {
 		lines.push(
 			outsideSchedule === 1
@@ -260,9 +260,10 @@ function TextVersion({
 					return (
 						<li key={block.id}>
 							{blockTypeLabel(block.type)}
-							{text && `: ${text}`}
+							{/* Before the words: those end as the owner wrote them. */}
 							{drafts.has(block.id) && ", draft"}
 							{block.id === focusBlockId && ", open in the editor"}
+							{text && `: ${text}`}
 						</li>
 					);
 				})}

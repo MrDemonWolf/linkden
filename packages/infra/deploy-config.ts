@@ -81,7 +81,15 @@ export function stageErrors(stage: string, env: Env): string[] {
 export function stageHostErrors(stage: string, hostname: string | undefined): string[] {
 	if (stage === "prod" || !hostname) return [];
 	// `stage` passed stageErrors, so it has no character with a meaning in a pattern.
-	if (new RegExp(`(?:^|[.-])${stage}(?:[.-]|$)`).test(hostname)) return [];
+	const own = new RegExp(`(?:^|-)${stage}(?:-|$)`);
+	// Without the ending: links.example.dev is no address of a stage called dev.
+	if (
+		hostname
+			.split(".")
+			.slice(0, -1)
+			.some((label) => own.test(label))
+	)
+		return [];
 	return [
 		`Stage "${stage}" needs an address of its own with the stage name in it, such as ${stage}.example.com, or no custom address. ${hostname} may be the live site's.`,
 	];

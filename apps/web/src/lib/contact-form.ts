@@ -7,7 +7,7 @@ import { type CaptchaProvider, isCaptchaProvider } from "@linkden/validators/cap
 // mirror `whereMetOptions` in @linkden/validators/blocks — a parity test pins
 // both (`__tests__/contact-form.test.ts`).
 
-/** The values the server stores; whereMetLabel is how a visitor reads them. */
+/** The answers to choose from. whereMetLabel is how a visitor reads them, and what the form sends. */
 export const WHERE_MET_OPTIONS = [
 	"Conference",
 	"Online",

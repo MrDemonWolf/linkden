@@ -57,6 +57,9 @@ it("is busy while it tries again and keeps focus when that fails", () => {
 	expect(document.activeElement).toBe(button());
 	act(() => vi.advanceTimersByTime(400));
 	expect(button().getAttribute("aria-busy")).not.toBe("true");
+	expect(screen.getByRole("alert").textContent).toContain(
+		"That didn't work. Try again in a few minutes, or go to another part of the editor.",
+	);
 	expect(document.activeElement).toBe(button());
 });
 

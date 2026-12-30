@@ -38,7 +38,7 @@ const ITEMS = Object.keys(LABELS) as Array<keyof KeysForm>;
 const CERTIFICATE = {
 	kind: "certificate",
 	accept: ".pem,.cer,.crt",
-	types: ".pem, .cer or .crt, up to 20 KB",
+	types: ".pem, .cer or .crt, up to 20 KB.",
 } as const;
 const FILES: ReadonlyArray<{
 	name: KeyFile;
@@ -57,7 +57,7 @@ const FILES: ReadonlyArray<{
 		name: "signerKey",
 		kind: "privateKey",
 		accept: ".pem,.key",
-		types: ".pem or .key, RSA only, up to 20 KB",
+		types: ".pem or .key, RSA only, up to 20 KB.",
 		help: "The private key of that certificate, signer_key.pem from step 4. Paste the text, or choose the file. A .p12 file won't work.",
 	},
 	{
@@ -113,7 +113,7 @@ function keysErrors(form: KeysForm, saved: SavedIds): Record<string, string> {
 			errors.passTypeId = `Shorten this to ${PASS_TYPE_ID_MAX} characters or fewer.`;
 		} else if (!/^pass\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/.test(passTypeId)) {
 			errors.passTypeId =
-				"Enter an identifier that starts with “pass.”, like pass.com.example.linkden.";
+				'Enter an identifier that starts with "pass.", like pass.com.example.linkden.';
 		}
 	}
 	return errors;
@@ -448,7 +448,7 @@ function KeyFileField({
 						</Button>
 					)
 				)}
-				<span id={`${id}-types`} className="text-helper text-muted-foreground">
+				<span id={`${id}-types`} className="text-helper text-muted-foreground max-sm:basis-full">
 					{types}
 				</span>
 				<input
@@ -647,7 +647,7 @@ export function SigningKeysSection({ keys }: { keys: SigningKeys }) {
 					label={LABELS.passTypeId}
 					hint={
 						keys.problemAt("passTypeId") ||
-						"Starts with “pass.” It's the identifier from step 1 of the guide. At Apple it's under Identifiers."
+						`Starts with "pass." It's the identifier from step 1 of the guide. At Apple it's under Identifiers.`
 					}
 					error={errors.passTypeId}
 					onBlur={() => touch("passTypeId", LABELS.passTypeId)}

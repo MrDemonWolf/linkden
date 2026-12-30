@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+	ArrowUpRight,
 	ChevronDown,
 	CircleAlert,
 	CircleCheck,
@@ -419,6 +420,7 @@ function Details({
 							className={cn(buttonVariants({ variant: "link", size: "sm" }), "px-0")}
 						>
 							View page
+							<ArrowUpRight aria-hidden="true" />
 							<span className="sr-only"> (opens in new tab)</span>
 						</a>
 					)}

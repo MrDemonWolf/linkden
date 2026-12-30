@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import AdminLayout from "../layout";
+import AdminLayout, { metadata } from "../layout";
 
 vi.mock("next/font/google", () => ({
 	Montserrat: () => ({ variable: "heading__variable" }),
@@ -27,6 +27,12 @@ it("says that the editor needs JavaScript, and hides the rest without it", () =>
 	]);
 	expect(notice?.textContent).toContain("Turn it on in your browser, then load this page again.");
 	expect(notice?.closest("[data-ld-needs-js]")).toBeNull();
-	const editor = [...page.querySelectorAll("main")].find((main) => main.textContent === "editor");
-	expect(editor?.closest("[data-ld-needs-js]")).toBeTruthy();
+	const mains = [...page.querySelectorAll("main")];
+	expect(mains.map((main) => main.textContent)).toEqual(["editor"]);
+	expect(mains[0]?.closest("[data-ld-needs-js]")).toBeTruthy();
+	expect(notice?.querySelector('[role="main"] h1')).toBeTruthy();
+});
+
+it("leaves the iPhone's status bar to the system", () => {
+	expect(metadata.appleWebApp).toMatchObject({ statusBarStyle: "default" });
 });

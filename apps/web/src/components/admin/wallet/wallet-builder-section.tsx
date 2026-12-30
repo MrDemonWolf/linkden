@@ -61,7 +61,7 @@ export function WalletBuilderSection({
 						<FormField
 							id="organizationName"
 							label="Organization"
-							hint="The name on the pass and in notifications. Leave it empty for no name on the pass. Notifications then say LinkDen."
+							hint="The name on the pass and in notifications. Leave it blank for no name on the pass. Notifications then say LinkDen."
 							error={errors.organizationName}
 							counter={{ value: form.organizationName, max: ORGANIZATION_MAX }}
 							onBlur={() => touch("organizationName", "Organization")}

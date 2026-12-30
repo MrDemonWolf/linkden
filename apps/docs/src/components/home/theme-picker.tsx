@@ -65,7 +65,7 @@ export function ThemePicker() {
 
 	return (
 		<div className="ld-picker">
-			<fieldset className="ld-picker-options">
+			<fieldset className="ld-picker-options" data-ld-needs-js="">
 				<legend>Theme</legend>
 				<div ref={options}>
 					{themes.map((theme, index) => (
@@ -93,6 +93,24 @@ export function ThemePicker() {
 				</div>
 			</fieldset>
 			<div>
+				<div ref={status} role="status" className="ld-picker-status">
+					{problem ? (
+						<>
+							<p>Couldn't load this theme.</p>
+							<button
+								type="button"
+								aria-busy={problem === "retrying"}
+								onClick={() => {
+									if (problem === "retrying") return;
+									setProblem("retrying");
+									void show(chosen, true);
+								}}
+							>
+								{problem === "retrying" ? "Trying again…" : "Try again"}
+							</button>
+						</>
+					) : null}
+				</div>
 				<div className="ld-picker-stage">
 					{palettes.map((palette, side) => (
 						<figure key={palette} data-palette={palette}>
@@ -131,24 +149,6 @@ export function ThemePicker() {
 							<figcaption>{palette === "light" ? "Light colors" : "Dark colors"}</figcaption>
 						</figure>
 					))}
-				</div>
-				<div ref={status} role="status" className="ld-picker-status">
-					{problem ? (
-						<>
-							<p>Couldn't load this theme.</p>
-							<button
-								type="button"
-								aria-busy={problem === "retrying"}
-								onClick={() => {
-									if (problem === "retrying") return;
-									setProblem("retrying");
-									void show(chosen, true);
-								}}
-							>
-								{problem === "retrying" ? "Trying again…" : "Try again"}
-							</button>
-						</>
-					) : null}
 				</div>
 			</div>
 		</div>

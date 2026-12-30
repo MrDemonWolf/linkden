@@ -121,7 +121,7 @@ export function ProfileTab({
 						<FormField
 							id="profile-name"
 							label="Name"
-							hint={`Up to ${NAME_MAX} characters. If you leave this empty, your page shows your account name.`}
+							hint={`Up to ${NAME_MAX} characters. If you leave this blank, your page shows your account name.`}
 							error={visibleErrors.name}
 							counter={{ value: state.name, max: NAME_MAX }}
 							onBlur={() => touch("name", "Name")}

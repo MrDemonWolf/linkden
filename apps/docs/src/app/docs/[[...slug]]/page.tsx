@@ -2,6 +2,8 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layo
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { DocsToc } from "@/components/docs-toc";
+import { InlineLink } from "@/components/inline-link";
 import { BreadcrumbJsonLd } from "@/components/seo/json-ld";
 import { docsMetadata } from "@/components/seo/metadata";
 import { source } from "@/lib/source";
@@ -17,13 +19,17 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
 		source.getPage(page.slugs.slice(0, depth)),
 	).flatMap((entry) => (entry ? [{ slugs: entry.slugs, title: entry.data.title }] : []));
 	return (
-		<DocsPage toc={page.data.toc} full={page.data.full}>
+		<DocsPage
+			toc={page.data.toc}
+			full={page.data.full}
+			tableOfContentPopover={{ component: <DocsToc /> }}
+		>
 			<BreadcrumbJsonLd trail={trail} />
 			<main id="main-content" tabIndex={-1} className="flex min-w-0 flex-col gap-4">
 				<DocsTitle>{page.data.title}</DocsTitle>
 				<DocsDescription>{page.data.description}</DocsDescription>
 				<DocsBody data-page={page.slugs.join("/")}>
-					<MDX components={getMDXComponents({ a: createRelativeLink(source, page) })} />
+					<MDX components={getMDXComponents({ a: createRelativeLink(source, page, InlineLink) })} />
 				</DocsBody>
 			</main>
 		</DocsPage>

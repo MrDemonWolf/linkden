@@ -26,7 +26,7 @@ describe("proxy (edge gate for /admin/*)", () => {
 		expect(root.status).toBe(307);
 		expect(root.headers.get("location")).toBe(`${ORIGIN}/admin/links`);
 		expect(root.headers.get("x-middleware-next")).toBeNull();
-		expect(run("/admin/links").headers.get("location")).toContain("/admin/login?from=");
+		expect(run("/admin/links").headers.get("location")).toBe(`${ORIGIN}/admin/login`);
 	});
 
 	it.each(["/api/health", "/trpc/publication.status", "/_next/static/main.js", "/og", "/logo.svg"])(
@@ -38,16 +38,22 @@ describe("proxy (edge gate for /admin/*)", () => {
 		},
 	);
 	it("sends a signed-out visitor to login with ?from= the path", () => {
+		const res = run("/admin/design");
+		expect(res.status).toBe(307);
+		expect(res.headers.get("location")).toBe(`${ORIGIN}/admin/login?from=%2Fadmin%2Fdesign`);
+	});
+
+	it("sends the editor's home to a plain sign-in", () => {
 		const res = run("/admin/links");
 		expect(res.status).toBe(307);
-		expect(res.headers.get("location")).toBe(`${ORIGIN}/admin/login?from=%2Fadmin%2Flinks`);
+		expect(res.headers.get("location")).toBe(`${ORIGIN}/admin/login`);
 	});
 
 	it.each([
 		["/admin/inbox?message=abc-1", "/admin/inbox?message=abc-1"],
 		["/admin/inbox?message=abc-1&x=1", "/admin/inbox?message=abc-1"],
 		["/admin/inbox?message=%2F%2Fevil.example", "/admin/inbox"],
-		["/admin/links?message=abc-1", "/admin/links"],
+		["/admin/design?message=abc-1", "/admin/design"],
 	])("puts only an inbox message in ?from=: %s", (path, from) => {
 		const location = new URL(run(path).headers.get("location") ?? "");
 		expect(location.pathname).toBe("/admin/login");

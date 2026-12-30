@@ -15,6 +15,7 @@ const progress: SetupProgress = {
 	linkTitle: "Shop",
 	linkUrl: "https://example.com",
 	linkId: "abc-1",
+	isPageUnsaved: true,
 	themePreset: "default",
 };
 

@@ -45,7 +45,7 @@ async function main() {
 	const args = process.argv.slice(2);
 	if (args.some((arg) => arg === "--password" || arg.startsWith("--password="))) {
 		fail(
-			"--password is not supported: it would leave the password in your shell history and the process list. Use the prompt, stdin or LINKDEN_RESET_PASSWORD.",
+			"--password is not supported: it would leave the password in your shell history and the process list. Use the prompt. A script can use stdin or LINKDEN_RESET_PASSWORD.",
 		);
 	}
 	requireRemoteForTarget(args);

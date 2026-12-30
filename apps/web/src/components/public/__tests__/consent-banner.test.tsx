@@ -274,13 +274,16 @@ describe("ConsentBanner", () => {
 		expect(banner()).toContainElement(scrolling);
 		// Drawn only while more text lies below.
 		expect(scrolling.style.backgroundAttachment).toBe("local, scroll");
-		expect(scrolling).toHaveClass("forced-colors:border-b");
+		// Only where the buttons stand below the text: beside it, the line parts nothing.
+		expect(scrolling).toHaveClass("@max-[40rem]/consent:forced-colors:border-b");
 		const manage = screen.getByRole("button", { name: "Manage preferences" });
 		expect(scrolling).toContainElement(screen.getByRole("link", { name: /^Privacy Policy/ }));
 		expect(scrolling).toContainElement(manage);
 		fireEvent.click(manage);
 		expect(banner()).toHaveClass("max-h-[70dvh]");
 		expect(banner()).not.toHaveClass("max-h-[50dvh]");
+		// The size of the contact form's.
+		for (const box of screen.getAllByRole("checkbox")) expect(box).toHaveClass("h-4", "w-4");
 		expect(scrolling).toContainElement(screen.getByRole("checkbox", { name: /embedded media/i }));
 		expect(scrolling).toContainElement(screen.getByRole("button", { name: "Accept selected" }));
 	});
@@ -350,6 +353,7 @@ describe("ConsentLoader", () => {
 	const page = () =>
 		render(
 			<>
+				<div id="ld-consent" />
 				<div className="ld-page">
 					<ConsentLoader text={null} privacy={null} />
 				</div>
@@ -357,10 +361,10 @@ describe("ConsentLoader", () => {
 			</>,
 		);
 
-	it("shows the banner by itself in #ld-portal, and only without a current answer", async () => {
+	it("shows the banner by itself in #ld-consent, and only without a current answer", async () => {
 		const { unmount } = page();
 		await waitFor(() => expect(banner()).toBeTruthy());
-		expect(banner()?.parentElement?.id).toBe("ld-portal");
+		expect(banner()?.parentElement?.id).toBe("ld-consent");
 		expect(banner()?.closest(".ld-page")).toBeNull();
 		unmount();
 		grant(false);
@@ -429,6 +433,7 @@ describe("ConsentLoader", () => {
 		try {
 			render(
 				<>
+					<div id="ld-consent" />
 					<main className="ld-page" id="main-content" tabIndex={-1}>
 						<textarea />
 						<a href="https://ada.test/">

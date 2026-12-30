@@ -94,9 +94,24 @@ const lineOf = (source: ts.SourceFile, node: ts.Node) =>
 	source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
 
 /** A label is read aloud or shown, even when it is one lower-case word. */
-const isLabel = (node: ts.Node) =>
-	ts.isJsxAttribute(node.parent) &&
-	/^(?:aria-label|alt|title|label|placeholder)$/.test(node.parent.name.getText());
+const isLabel = (node: ts.Node) => {
+	let value = node;
+	let owner = node.parent;
+	// Up through the braces and a choice between two texts, never out of a condition.
+	while (
+		ts.isJsxExpression(owner) ||
+		ts.isParenthesizedExpression(owner) ||
+		(ts.isConditionalExpression(owner) && owner.condition !== value) ||
+		(ts.isBinaryExpression(owner) && /^(?:&&|\|\||\?\?)$/.test(owner.operatorToken.getText()))
+	) {
+		value = owner;
+		owner = owner.parent;
+	}
+	return (
+		ts.isJsxAttribute(owner) &&
+		/^(?:aria-label|alt|title|label|placeholder)$/.test(owner.name.getText())
+	);
+};
 
 const isPlus = (node: ts.Node): node is ts.BinaryExpression =>
 	ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken;
@@ -247,6 +262,10 @@ describe("the check finds what it should", () => {
 		['const a = busy ? "Trying" : "Retry";', "Retry"],
 		['toast.error("Failed " + "to save");', "Failed to"],
 		['const a = <b aria-label="retry" />;', "Retry"],
+		['const a = <b aria-label={"retry"} />;', "Retry"],
+		['const a = <b title={"please"} />;', "please"],
+		['const a = <b placeholder={"retry"} />;', "Retry"],
+		['const a = <b aria-label={busy ? "wait" : "retry"} />;', "Retry"],
 	])("%s", (code, word) => {
 		expect(wordsIn(code)).toEqual([word]);
 	});
@@ -257,6 +276,7 @@ describe("the check finds what it should", () => {
 		'console.error("Failed to load");',
 		'headers.set("Retry-After", wait);',
 		'const next = "retry";',
+		'const a = <b aria-label={state === "retry" ? "Wait" : "Go"} />;',
 		'const empty = <td>{value ?? "—"}</td>;',
 		`const a = <p>${PROTECTED[2]}</p>;`,
 	])("lets %s through", (code) => {

@@ -25,6 +25,7 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
+	window.history.replaceState(null, "", "/");
 });
 
 describe("ShareButton", () => {
@@ -93,7 +94,9 @@ describe("ShareButton", () => {
 	});
 
 	it("shows the QR code, and says in the page's own box that the link was copied", async () => {
-		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: async () => {} } });
+		const writeText = vi.fn(async () => {});
+		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+		window.history.replaceState(null, "", "/?fbclid=x");
 		press();
 		// Large text: never wider than the window.
 		const menu = await screen.findByRole("menu");
@@ -104,6 +107,8 @@ describe("ShareButton", () => {
 		expect(menu).not.toHaveClass("min-w-44");
 		fireEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }));
 		expect(portal()).toContainElement(await screen.findByText("Link copied"));
+		// The page's own address, without what the app the visitor came from added.
+		expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/`);
 		// In the page's own colors, and above the privacy banner.
 		const toast = screen.getByText("Link copied").closest<HTMLElement>("[data-sonner-toast]")!;
 		expect(toast).not.toHaveAttribute("data-rich-colors", "true");
@@ -131,10 +136,11 @@ describe("ShareButton", () => {
 
 	it("shows the address where nothing can copy it", async () => {
 		vi.stubGlobal("navigator", { ...navigator, clipboard: undefined });
+		window.history.replaceState(null, "", "/?fbclid=x");
 		press();
 		fireEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }));
 		const link = await screen.findByRole<HTMLInputElement>("textbox", { name: "Link" });
-		expect(link.value).toBe(window.location.href);
+		expect(link.value).toBe(`${window.location.origin}/`);
 		await act(async () => {});
 	});
 });

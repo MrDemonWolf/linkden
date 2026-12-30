@@ -638,6 +638,27 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		expect(field(label).value).toBe("https://example.org/a");
 	});
 
+	it.each([
+		["link", "Address", "example.com/fixed", {}],
+		["image", "Link (optional)", "example.com/fixed", {}],
+		["embed", "Link to the video, playlist or page", "youtu.be/dQw4w9WgXcQ", {}],
+		["location", "Your own link", "example.com/fixed", { linkType: "custom" }],
+		["vcard", "Link 1 address", "example.com/fixed", { urls: [{ label: "", url: "" }] }],
+	])(
+		"takes the error of a %s block away as soon as Save would accept the address",
+		async (kind, label, address, config) => {
+			withConfig(config, { type: kind, embedType: kind === "embed" ? "youtube" : null });
+			type(label, "nope");
+			save();
+			await waitFor(() => expect(field(label).getAttribute("aria-invalid")).toBe("true"));
+			type(label, address);
+			expect(field(label).getAttribute("aria-invalid")).not.toBe("true");
+			expect(footer()).not.toMatch(/needs fixing/);
+			// What was typed stays until the person leaves the field.
+			expect(field(label).value).toBe(address);
+		},
+	);
+
 	const LOGIN = "https://user:secret@example.com/x";
 	it.each([
 		["link", "Address", { url: LOGIN }],
@@ -1189,8 +1210,24 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		open({ type: "embed", embedType });
 		expect(hintOf("edit-embed-url")).toBe(hint);
 		expect(hintOf("edit-embed-type")).toBe(
-			"LinkDen picks this from a YouTube, Spotify, or SoundCloud link. For any other site, choose Custom.",
+			"LinkDen picks this from a YouTube, Spotify or SoundCloud link. For any other site, choose Custom.",
 		);
+	});
+
+	it("says that a video link can play in an Embed block", () => {
+		open({ url: "https://youtu.be/dQw4w9WgXcQ" });
+		expect(hintOf("edit-url")).toBe(
+			"This is a YouTube link. To play it on your page, add an Embed block instead.",
+		);
+		for (const url of ["https://example.com/shop", "https://youtube.com/@name"]) {
+			type("Address", url);
+			expect(hintOf("edit-url")).toBeUndefined();
+		}
+	});
+
+	it("says when the link of an image opens", () => {
+		open({ type: "image" });
+		expect(hintOf("edit-url")).toBe("Opens when someone taps or clicks the image.");
 	});
 
 	it("says what the button of a contact card really shows", () => {
@@ -1441,10 +1478,12 @@ describe("BlockEditPanel schedule", { timeout: 30_000 }, () => {
 		expect(notes()).toBe(scheduleZoneText(undefined));
 		expect(field("Starts").getAttribute("aria-describedby")).toContain("edit-schedule-notes");
 		cleanup();
-		server.settings = { ...ON, timezone: "Pacific/Kiritimati" };
+		const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		const other = device === "Pacific/Kiritimati" ? "Asia/Tokyo" : "Pacific/Kiritimati";
+		server.settings = { ...ON, timezone: other };
 		open();
 		await waitFor(() => expect(notes()).toContain("The time zone in Settings, "));
-		expect(notes()).toBe(scheduleZoneText("Pacific/Kiritimati"));
+		expect(notes()).toBe(scheduleZoneText(other));
 	});
 
 	it.each([
@@ -1577,6 +1616,21 @@ describe("BlockEditPanel outcome line", { timeout: 30_000 }, () => {
 		await waitFor(() => expect(footer()).toContain("Saving updates your page."));
 		type("Address", "");
 		expect(footer()).toContain("Visitors won't see this block until it has an address.");
+	});
+
+	it("counts an address that still lacks its https://, as Save completes it", async () => {
+		const { onChange } = open();
+		await waitFor(() => expect(footer()).toContain("Saving updates your page."));
+		type("Address", "example.com/fixed");
+		expect(footer()).toContain("Saving updates your page.");
+		// The preview gets it whole too, and doesn't ask to check the address.
+		expect(onChange.mock.lastCall?.[0].url).toBe("https://example.com/fixed");
+		expect(field("Address").value).toBe("example.com/fixed");
+	});
+
+	it("reports a stored address as it is until something is edited", () => {
+		const { onChange } = open({ url: "example.com/old" });
+		expect(onChange.mock.lastCall?.[0].url).toBe("example.com/old");
 	});
 
 	it("promises nothing while a value is wrong", async () => {

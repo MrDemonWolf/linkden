@@ -7,6 +7,7 @@ import type { inferRouterOutputs } from "@trpc/server";
 import { TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 import { useAdminTimeZone } from "@/components/admin/analytics/admin-time-zone";
+import { daysBetween } from "@/components/admin/connections/received";
 import { LoadingRegion } from "@/components/admin/skeleton-rows";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -37,10 +38,6 @@ function knownZone(timeZone: string | undefined): string | undefined {
 	}
 }
 
-/** The calendar day in that zone, as a number of days. Swedish writes dates as 2026-12-27. */
-const dayNumber = (date: Date, timeZone: string | undefined) =>
-	Date.parse(date.toLocaleDateString("sv-SE", { timeZone })) / 86_400_000;
-
 const NEAR_DAYS: Record<number, string> = { [-1]: "yesterday", 0: "today", 1: "tomorrow" };
 
 /** "today at 9:00 PM", or "December 20 at 9:00 PM" with "on" before it inside a sentence. */
@@ -53,9 +50,9 @@ export function copyTime(
 	const zone = knownZone(timeZone);
 	const date = new Date(iso);
 	const clock = date
-		.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: zone })
+		.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: zone })
 		.replaceAll("\u202f", " ");
-	const near = NEAR_DAYS[dayNumber(date, zone) - dayNumber(now, zone)];
+	const near = NEAR_DAYS[daysBetween(now, date, timeZone)];
 	if (near) return `${near} at ${clock}`;
 	const day = date.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: zone });
 	return `${inSentence ? "on " : ""}${day} at ${clock}`;

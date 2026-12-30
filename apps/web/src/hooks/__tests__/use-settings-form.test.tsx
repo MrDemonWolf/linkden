@@ -44,7 +44,7 @@ vi.mock("sonner", () => ({ toast }));
 
 import { StickySaveBar } from "@/components/admin/sticky-save-bar";
 import { useSettingsForm } from "../use-settings-form";
-import { confirmDiscard } from "../use-unsaved-changes";
+import { requestDiscard } from "../use-unsaved-changes";
 
 type Form = { text: string; link: string };
 const parse = (d: Record<string, string>): Form => ({
@@ -273,7 +273,7 @@ describe("save", () => {
 			updateBulk.mockReturnValue(answer.promise);
 			const saved = press(result);
 			await waitFor(() => expect(updateBulk).toHaveBeenCalled());
-			expect(confirmDiscard()).toBe(false);
+			expect(await requestDiscard()).toBe(false);
 			expect(confirm).toHaveBeenLastCalledWith(
 				"Leave this page now? A save may still finish. Changes it doesn't save will be lost.",
 			);
@@ -281,7 +281,7 @@ describe("save", () => {
 				answer.reject({ message: "x", data: { httpStatus: 500 } });
 				await saved;
 			});
-			expect(confirmDiscard()).toBe(false);
+			expect(await requestDiscard()).toBe(false);
 			expect(confirm).toHaveBeenLastCalledWith(
 				"Leave without saving? Your changes on this page will be lost.",
 			);
@@ -389,6 +389,22 @@ describe("save", () => {
 		expect(await save()).toBe(true);
 		expect(sent()).toEqual([{ key: "branding_link", value: "https://b.example" }]);
 		expect(result.current.state?.link).toBe("https://b.example");
+	});
+
+	it("clears an error at the edit whose normalized value is right", async () => {
+		const { result, type, save } = await edited(
+			{ link: "nope" },
+			{
+				normalize: (s) => ({ ...s, link: s.link.replace(/^(?=b\.)/, "https://") }),
+				validate: (s): Record<string, string> =>
+					s.link.startsWith("https://") ? {} : { link: "Wrong" },
+			},
+		);
+		expect(await save()).toBe(false);
+		expect(result.current.visibleErrors).toEqual({ link: "Wrong" });
+		type({ link: "b.example" });
+		expect(result.current.visibleErrors).toEqual({});
+		expect(result.current.state?.link).toBe("b.example");
 	});
 
 	it("sends nothing while a field is wrong: shows all, reveals and focuses the first", async () => {

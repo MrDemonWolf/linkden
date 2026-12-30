@@ -360,17 +360,19 @@ function ShortcutHint() {
  */
 function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
 	const { state, toggleSidebar } = useSidebar();
-	const label = foldLabel(state);
 
 	return (
 		<button
 			type="button"
 			data-sidebar="rail"
 			data-slot="sidebar-rail"
-			aria-label={label}
+			// The trigger in the header is the button with the name and the state.
+			aria-hidden="true"
 			tabIndex={-1}
+			// Hidden from screen readers, so it must not take the focus from a press either.
+			onMouseDown={(event) => event.preventDefault()}
 			onClick={toggleSidebar}
-			title={label}
+			title={foldLabel(state)}
 			className={cn(
 				"absolute inset-y-0 z-20 hidden w-6 after:absolute after:inset-y-0 after:w-[2px] hover:after:bg-sidebar-border group-data-[side=left]:-right-6 group-data-[side=left]:after:left-0 group-data-[side=right]:-left-6 group-data-[side=right]:after:right-0 xl:pointer-fine:flex",
 				"in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",

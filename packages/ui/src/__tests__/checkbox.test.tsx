@@ -32,19 +32,6 @@ describe("Checkbox", () => {
 		expect(onCheckedChange).toHaveBeenCalledTimes(1);
 	});
 
-	it("the older label prop names and toggles the box", () => {
-		const onCheckedChange = vi.fn();
-		render(<Checkbox label="Remember me" onCheckedChange={onCheckedChange} />);
-		expect(screen.getByRole("checkbox", { name: "Remember me" })).toBeTruthy();
-		const label = screen.getByText("Remember me");
-		fireEvent.click(label);
-		expect(onCheckedChange).toHaveBeenCalledTimes(1);
-		expect(label.className.split(/\s+/)).toEqual(
-			expect.arrayContaining(["leading-none", "text-foreground"]),
-		);
-		expect(label.className).not.toContain("text-muted-foreground");
-	});
-
 	it("does nothing while disabled", () => {
 		const onCheckedChange = vi.fn();
 		render(<Checkbox aria-label="Select" disabled onCheckedChange={onCheckedChange} />);

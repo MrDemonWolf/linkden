@@ -513,6 +513,18 @@ describe("the request", () => {
 		expect(button("Delete content").disabled).toBe(false);
 	});
 
+	it.each([
+		["Wrong", ""],
+		["Other", "Wrong"],
+	])("leaves an error to the field that shows it: %s", async (fieldError, box) => {
+		const onConfirm = () => Promise.reject(new Error("x"));
+		render(<Page onConfirm={onConfirm} errorMessage={() => "Wrong"} fieldError={fieldError} />);
+		type("DELETE");
+		await press("Delete content");
+		expect(dialog()).toBeTruthy();
+		expect(screen.getByRole("alert").textContent).toBe(box);
+	});
+
 	it("can be left after 20 seconds; a failure after that is one toast", async () => {
 		vi.useFakeTimers();
 		let fail: (error: Error) => void = () => {};

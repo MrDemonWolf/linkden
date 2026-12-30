@@ -1,6 +1,6 @@
 "use client";
 
-import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
+import { SECRET_MASK, SETTING_REGISTRY } from "@linkden/validators/settings-registry";
 import { TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ export function emailErrors(v: { emailApiKey: string; emailFrom: string }): Reco
 	const errors: Record<string, string> = {};
 	if (v.emailApiKey.length > API_KEY_MAX) {
 		errors.emailApiKey = `Shorten this to ${API_KEY_MAX} characters or fewer.`;
+	} else if (v.emailApiKey && v.emailApiKey !== SECRET_MASK && !v.emailApiKey.startsWith("re_")) {
+		errors.emailApiKey = "A Resend key starts with re_. Copy it again from Resend.";
 	}
 	const from = v.emailFrom.trim();
 	if (!from) {
@@ -44,7 +46,7 @@ export const isEmailSetUp = (v: EmailFields) =>
 interface EmailSectionProps {
 	state: EmailFields;
 	/** The values on the server. The status line is about these, not about what is typed. */
-	saved: EmailFields;
+	saved: EmailFields & { contactDelivery: string };
 	onChange: (patch: Partial<EmailFields>) => void;
 	/** The errors to show now. */
 	errors: Record<string, string>;
@@ -59,7 +61,11 @@ export function EmailSection({ state, saved, onChange, errors, touch }: EmailSec
 			{isResend(saved.emailProvider) ? (
 				<p className="text-ui">
 					{isEmailSetUp(saved)
-						? "Your key and from address are saved. LinkDen hasn't tested them. To check them, choose Inbox and email below, save, then send a message from your page."
+						? `Your key and from address are saved. LinkDen hasn't tested them. To check them, ${
+								saved.contactDelivery === "database"
+									? "choose Inbox and email below, save, then send"
+									: "send"
+							} a message from your page.`
 						: "Email isn't set up. LinkDen can't send password resets, sign-in links or message alerts."}
 				</p>
 			) : (

@@ -111,7 +111,7 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
 			<PassSide {...props} isBack={isBack} card={card} frontHeight={frontHeight} />
 			{shown?.some((field) => field.value.trim() === "") && (
 				<p className="text-center text-helper text-muted-foreground">
-					A field that shows “—” has no text yet. It's left off the pass.
+					A field that shows "—" has no text yet. It's left off the pass.
 				</p>
 			)}
 			{(isBack || !!props.backFields?.length) && (

@@ -61,7 +61,7 @@ export function authErrorMessage(error: AuthError, fallback: string): string {
 	if (error.status === 502 || error.status === 504) return SERVER_UNREACHABLE;
 	if (error.status >= 500) {
 		const reason = typeof error.error === "string" && error.error ? ` (${error.error})` : "";
-		return `Something failed on the server${reason}. Try again. If it keeps failing, check the server logs.`;
+		return `The server had a problem${reason}. Try again. If it keeps failing, check the server logs.`;
 	}
 	return fallback;
 }
@@ -133,10 +133,11 @@ export function AuthFrame({
  * here when it opens, so the change is heard and Tab goes on from here:
  *
  * - `load`: the page itself opened. The first field with a mouse, else the heading,
- *   because on touch a field would open the keyboard over the page. A field the
- *   person is already in keeps the focus.
+ *   because on touch a field would open the keyboard over the page.
  * - `step`: it replaced another screen. The first field with a mouse, else the heading.
  * - `heading`: always the heading, for a screen that has news.
+ *
+ * A field the person is already in keeps the focus.
  *
  * The first field is the one with `data-first-focus`; the value "always" is for a
  * screen whose only task is that field. The step and the sentence describe the
@@ -160,8 +161,12 @@ export function AuthView({
 	const root = useRef<HTMLDivElement>(null);
 	const heading = useRef<HTMLHeadingElement>(null);
 	const arrive = useEffectEvent(() => {
+		// It replaced another screen, which may have been scrolled. Before the return below,
+		// because the code screen's field has the focus already.
+		if (focus === "step") document.documentElement.scrollTop = 0;
 		// The person may have started in a field before the page was ready.
-		if (focus === "load" && root.current?.contains(document.activeElement)) return;
+		if (root.current?.contains(document.activeElement)) return;
+		if (focus === "heading") document.documentElement.scrollTop = 0;
 		const field = root.current?.querySelector<HTMLElement>("[data-first-focus]");
 		const isMouse = window.matchMedia?.("(pointer: fine)").matches ?? true;
 		const takesField =

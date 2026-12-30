@@ -136,7 +136,7 @@ export const ConnectionListItem = memo(function ConnectionListItem({
 								id={`${id}-name`}
 								dir="auto"
 								className={cn(
-									"min-w-0 truncate text-ui",
+									"line-clamp-2 min-w-0 wrap-anywhere text-ui",
 									connection.isRead ? "font-normal" : "font-semibold",
 								)}
 							>

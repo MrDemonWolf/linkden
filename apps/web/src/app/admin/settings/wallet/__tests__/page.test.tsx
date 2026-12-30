@@ -39,7 +39,10 @@ vi.mock("@/components/admin/preview-slot", () => ({ usePreviewSlot: previewSlot 
 // Image slots pull in the upload/crop stack, which these tests don't exercise.
 vi.mock("@/components/admin/wallet/pass-image-slots", () => ({ PassImageSlots: () => null }));
 vi.mock("sonner", () => ({ toast }));
+const reportSignedOut = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-admin-session", () => ({ reportSignedOut }));
 
+import { SAVE_TIMEOUT_MS } from "@/lib/save-result";
 import WalletSettingsPage from "../page";
 
 const CERT_PEM =
@@ -577,6 +580,143 @@ describe("Allow downloads, pressed again or refused", () => {
 	});
 });
 
+describe("Download pass", () => {
+	const answers = vi.fn();
+	const blobUrl = vi.fn(() => "blob:pass");
+	const names: string[] = [];
+	beforeEach(() => {
+		names.length = 0;
+		answers.mockReset();
+		vi.stubGlobal("fetch", answers);
+		// jsdom has neither, and opens no address.
+		vi.stubGlobal(
+			"URL",
+			Object.assign(class extends URL {}, { createObjectURL: blobUrl, revokeObjectURL: vi.fn() }),
+		);
+		vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+			this: HTMLAnchorElement,
+		) {
+			names.push(this.download);
+		});
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+	const refuse = (status: number, body = "", type = "text/plain;charset=UTF-8") =>
+		new Response(body, { status, headers: { "Content-Type": type } });
+	const ADDRESS = "The site address is wrong. Check CORS_ORIGIN on the server.";
+	const link = () => screen.findByRole("link", { name: "Download pass" });
+
+	it.each([
+		["a wrong site address", refuse(503, ADDRESS), ADDRESS],
+		["a 503 of the bridge", refuse(503, "{}", "application/json"), "Try again."],
+		["a full limit", refuse(429, "Too many requests"), "Wait a minute and try again."],
+		["a server error", refuse(500, "stack"), "Try again."],
+		["no connection", new TypeError("Failed to fetch"), "Check your connection and try again."],
+		["the end of the session", refuse(401), "You're signed out."],
+	])("says why the pass could not be downloaded (%s)", async (_, answer, why) => {
+		if (answer instanceof Error) answers.mockRejectedValue(answer);
+		else answers.mockResolvedValue(answer);
+		renderPage();
+		// False: the browser doesn't follow the link as well.
+		expect(fireEvent.click(await link())).toBe(false);
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith(
+				`Couldn't download the pass. ${why}`,
+				expect.anything(),
+			),
+		);
+		expect(blobUrl).not.toHaveBeenCalled();
+		await waitFor(() => expect(reportSignedOut).toHaveBeenCalledTimes(why.includes("out") ? 1 : 0));
+	});
+
+	it("gives up a download that gets no answer, and sends the next press", async () => {
+		const limit = new AbortController();
+		const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+		answers.mockImplementationOnce(
+			(_: string, { signal }: RequestInit) =>
+				new Promise((_resolve, reject) => {
+					signal?.addEventListener("abort", () => reject(signal.reason));
+				}),
+		);
+		answers.mockResolvedValue(refuse(429));
+		renderPage();
+		const pass = await link();
+		fireEvent.click(pass);
+		expect(timeout).toHaveBeenCalledWith(SAVE_TIMEOUT_MS);
+		limit.abort();
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith(
+				"Couldn't download the pass. Check your connection and try again.",
+				expect.anything(),
+			),
+		);
+		fireEvent.click(pass);
+		expect(answers).toHaveBeenCalledTimes(2);
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+	});
+
+	it("lets the last refusal leave before a quick second one takes its place", async () => {
+		answers.mockImplementation(async () => refuse(429));
+		renderPage();
+		const pass = await link();
+		fireEvent.click(pass);
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+		let saidAt = 0;
+		toast.error.mockImplementationOnce(() => {
+			saidAt = performance.now();
+		});
+		const pressedAt = performance.now();
+		fireEvent.click(pass);
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+		expect(answers).toHaveBeenCalledTimes(2);
+		// As for the switch: Sonner is still removing the dismissed toast, and everything with its id.
+		expect(saidAt - pressedAt).toBeGreaterThan(300);
+	});
+
+	it("reads the settings again when downloads were turned off elsewhere, and goes to the switch", async () => {
+		answers.mockResolvedValue(refuse(404));
+		renderPage();
+		(await link()).focus();
+		api.config.mockResolvedValue({ wallet_pass_enabled: "false" });
+		fireEvent.click(await link());
+		await waitFor(() => expect(screen.queryByRole("link", { name: "Download pass" })).toBeNull());
+		expect(await downloads()).toHaveFocus();
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith(
+				"Couldn't download the pass. Turn on Allow downloads, then try again.",
+				expect.anything(),
+			),
+		);
+	});
+
+	it("saves the file under the server's name, once for two presses, and says nothing", async () => {
+		answers.mockImplementation(async () => {
+			return new Response("pass", {
+				headers: { "Content-Disposition": 'attachment; filename="ada.pkpass"' },
+			});
+		});
+		renderPage();
+		const pass = await link();
+		fireEvent.click(pass);
+		fireEvent.click(pass);
+		await waitFor(() => expect(names).toEqual(["ada.pkpass"]));
+		expect(answers).toHaveBeenCalledTimes(1);
+		expect(blobUrl).toHaveBeenCalledTimes(1);
+		expect(toast.error).not.toHaveBeenCalled();
+		// It can be pressed again.
+		fireEvent.click(pass);
+		await waitFor(() => expect(names).toHaveLength(2));
+	});
+
+	it("leaves a press with a modifier key to the browser", async () => {
+		renderPage();
+		expect(fireEvent.click(await link(), { metaKey: true })).toBe(true);
+		expect(answers).not.toHaveBeenCalled();
+	});
+});
+
 describe("First visit", () => {
 	const cards = () =>
 		screen
@@ -732,7 +872,7 @@ describe("One save", () => {
 				.getAllByRole("status")
 				.map((line) => line.textContent)
 				.join("|");
-		await waitFor(() => expect(status()).toContain("Text color: Enter a hex color"));
+		await waitFor(() => expect(status()).toContain("Text color: Enter a color code"));
 
 		const said: boolean[] = [];
 		const text = "Signing key: That file is empty. Choose another one.";

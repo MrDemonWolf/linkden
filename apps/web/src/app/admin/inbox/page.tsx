@@ -138,10 +138,7 @@ export default function InboxPage() {
 		askAbout(checkedIds);
 	}
 	/** What the question of Mark all as read is about, which stays while the question closes. */
-	const [askedAll, setAskedAll] = useState<{ count: number; formId: string | null }>({
-		count: 1,
-		formId: null,
-	});
+	const [askedAll, setAskedAll] = useState<{ formId: string | null }>({ formId: null });
 	/** Why the last try to mark all failed, else empty. */
 	const markAllFailure = useRef("");
 	let question: string | undefined;
@@ -602,11 +599,12 @@ export default function InboxPage() {
 							formId={formId}
 							onForm={(next) => changeFilters({ form: next })}
 							hasRows={hasRows}
+							isEmpty={isEmpty || listFailed}
 							canMarkAll={(inbox.unreadHere ?? 0) > 0 || isMarkingAll}
 							isMarkingAll={isMarkingAll}
 							onMarkAll={() => {
 								markAllFailure.current = "";
-								setAskedAll({ count: inbox.unreadHere ?? 1, formId });
+								setAskedAll({ formId });
 								setDialog("all");
 							}}
 							// The filter that is pressed now: it can change while the request runs.
@@ -762,8 +760,8 @@ export default function InboxPage() {
 											kind="pane"
 											title={
 												isSelecting
-													? "Choose messages to mark or delete."
-													: "Select a message to read it."
+													? "Select messages to mark or delete."
+													: "Open a message to read it."
 											}
 										/>
 									) : message ? (
@@ -847,17 +845,17 @@ export default function InboxPage() {
 				open={dialog === "all"}
 				onOpenChange={(open) => !open && setDialog(null)}
 				title={
-					askedAll.count === 1
-						? "Mark 1 message as read?"
-						: `Mark ${askedAll.count} messages as read?`
+					askedAll.formId
+						? "Mark all messages from this form as read?"
+						: "Mark all messages as read?"
 				}
 				subject="all"
-				description={`${askedAll.formId ? "This marks every unread message from this form" : "This marks every unread message"}, also those not in the list yet. You can't undo it.`}
+				description="This also marks messages that aren't in the list yet. You can't undo this."
 				confirmLabel="Mark as read"
 				pendingLabel="Marking…"
 				onConfirm={markAllRead}
 				errorMessage={markAllFailureText}
-				// After a failure the count can be unknown, and the button that asked is gone or a new one.
+				// After a failure the button that asked is gone or a new one.
 				finalFocus={() => afterDialog() ?? find("[data-mark-all]") ?? pressedFilter()}
 			/>
 		</PageShell>

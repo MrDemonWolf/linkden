@@ -7,6 +7,10 @@ your text and settings, and file storage (R2) for your images and
 nightly copies of the database. Visitors get one page with your links,
 contact form and contact card.
 
+![The LinkDen editor with its list of blocks, beside the fields of one link](apps/docs/content/docs/design-system/images/patterns/block-editor-xl-light.webp)
+
+[See a sample page in all 11 themes](https://mrdemonwolf.github.io/linkden/#themes).
+
 ## Features
 
 - **Blocks** - Nine types: links, headings, text, images, embeds,
@@ -116,6 +120,7 @@ need to adapt it.
 - Bun 1.3.14, the version pinned in `package.json`
 - Node.js 24, the version in `.node-version`
 - OpenSSL, or another way to generate a random secret
+- A Mac or Linux terminal. On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install)
 
 The setup below does not need a Cloudflare account.
 
@@ -124,9 +129,9 @@ The setup below does not need a Cloudflare account.
 1. Clone the repository and install dependencies.
 
 ```bash
-git clone https://github.com/MrDemonWolf/linkden.git
-cd linkden
-bun install --frozen-lockfile
+git clone https://github.com/MrDemonWolf/linkden.git &&
+  cd linkden &&
+  bun install --frozen-lockfile
 ```
 
 2. Generate a secret with `openssl rand -base64 32`, then create

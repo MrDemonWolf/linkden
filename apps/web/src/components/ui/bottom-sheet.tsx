@@ -16,7 +16,8 @@ const BREAKPOINT_QUERY = {
 interface BottomSheetBaseProps
 	extends Pick<DialogPrimitive.Popup.Props, "initialFocus" | "finalFocus"> {
 	open: boolean;
-	onOpenChange: (open: boolean) => void;
+	/** `reason` is Base UI's word for what closed it, such as "escape-key". */
+	onOpenChange: (open: boolean, reason?: string) => void;
 	/**
 	 * Visible header title, with a Close button beside it. Omit it when the consumer
 	 * draws its own header, which must hold a button named Close.
@@ -91,7 +92,7 @@ export function BottomSheet({
 					details.cancel();
 					return;
 				}
-				onOpenChange(next);
+				onOpenChange(next, details.reason);
 			}}
 		>
 			<DialogPrimitive.Portal>

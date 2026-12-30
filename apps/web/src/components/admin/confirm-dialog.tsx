@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -129,6 +130,7 @@ export function ConfirmProgress({
 			<div role="alert" className={error ? undefined : "sr-only absolute"}>
 				{error && (
 					<Alert variant="destructive">
+						<CircleAlert aria-hidden="true" />
 						<AlertDescription>{error}</AlertDescription>
 					</Alert>
 				)}

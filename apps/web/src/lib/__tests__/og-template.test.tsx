@@ -203,7 +203,7 @@ describe("share image text sizes", () => {
 		gradient: [40, 36, 32],
 		bold: [40, 36, 32],
 		profile: [24, 24, 24], // One unbroken word this long always gives the compact card.
-		doorway: [30, 28, 24],
+		doorway: [36, 30, 24],
 	};
 	it.each(OG_TEMPLATE_IDS)("steps %s down for long text inside a bounded box", (template) => {
 		const sizes = (html: string) =>
@@ -229,7 +229,9 @@ describe("share image text sizes", () => {
 			markup("profile", name, change(bio.slice(0, length))).includes("width:136px");
 		expect(large("Rowan Ellis", 95)).toBe(true);
 		for (const length of [80, 95])
-			expect(markup("profile", "Rowan Ellis", bio.slice(0, length))).toContain("font-size:26px");
+			expect(markup("profile", "Rowan Ellis", bio.slice(0, length))).toContain("font-size:28px");
+		expect(markup("profile", "Rowan Ellis", bio.slice(0, 45))).toContain("font-size:32px");
+		expect(markup("profile", "Rowan Ellis", bio.slice(0, 160))).toContain("font-size:30px");
 		expect(large("Alexandra Montgomery-Wolfe", 95)).toBe(true);
 		expect(large("Rowan Ellis", 200)).toBe(false);
 		// Capitals are wider, and a name that may take three lines leaves less room.

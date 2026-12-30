@@ -1,10 +1,10 @@
 ---
 title: Changelog
-description: Repository change notes, including unreleased work and preserved version history.
+description: What changed in each version of LinkDen, and what to check before you update.
 ---
 
-Repository change notes. The Unreleased section lists changes that are not in a
-release yet. Each versioned section lists the changes in that version.
+The Unreleased section lists changes that are not in a release yet. Each
+versioned section lists the changes in that version.
 
 - **What's new** describes behavior for site owners.
 - **Technical** records implementation details for developers and self-hosters.
@@ -87,7 +87,8 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 - Visitors can read a written privacy policy without JavaScript.
 - With no photo, your initials now come from the first and last word of your name.
 - Share pictures keep the readable part of a bio that mixes scripts, such as
-  "Designer 東京". Before, the whole bio was left out.
+  "Designer 東京". Before, the whole bio was left out. Where a word can't be drawn,
+  no stray slash, bullet, comma or empty brackets stay behind.
 - Text on cards, muted panels and contact form fields stays readable when you
   choose a mid-gray or strong custom background color. A button text color that
   can't be read falls back to a readable one.
@@ -142,7 +143,7 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   changes, including when you sign out.
 - Text expanders no longer lose a character in Profile and Social fields.
 - Paste a full profile URL or an `@handle` into a social row. A network is
-  removed only by its trash button.
+  removed only by Remove in its menu.
 - Crops upload on Safari and iOS, and undoing a delete restores the block's
   position.
 - Reordering blocks by dragging or with the keyboard works again.
@@ -217,11 +218,14 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 #### Sign-in and setup
 
 - The whole site runs on `workers.dev`, so a custom domain is optional. A new
-  site opens the setup wizard, and the first person to finish it becomes the
-  admin. Do it right after you deploy.
+  site opens the setup wizard, and the first person to create an account owns
+  the site, even if they stop before the last step. Do it right after you deploy.
 - Two-factor sign-in works, with backup codes and trusted devices. Five wrong
-  codes lock sign-in for an hour. If you lose your phone and your codes, run
-  `bun reset:password -- --email you@example.com --disable-2fa`.
+  codes in a row lock two-factor sign-in for an hour. If you lose your phone and
+  your codes, set a new password and turn two-factor sign-in off from a terminal:
+  `bun run reset:password -- --email you@example.com --remote --db your-database-name --disable-2fa`.
+  The [security guide](https://mrdemonwolf.github.io/linkden/docs/guide/security#account-recovery)
+  has the steps.
 - A short server problem shows Retry instead of signing you out.
 - Too many sign-in attempts now says to wait a minute instead of calling your
   password wrong. If the server fails during sign-in or setup, the message gives
@@ -439,7 +443,7 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 
 #### Changed
 
-- The live page's first JavaScript download fell from 337,500 to 159,583 bytes gzip,
+- The live page's first JavaScript download fell from 337,500 to 159,834 bytes gzip,
   and the static page's from 192,924 to 105,720, both measured on local builds. The
   privacy banner, share menu, contact form, animated banner and error page load when
   needed. Block icons come from a generated table instead of `lucide-react/dynamic`.
@@ -474,7 +478,7 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   JetBrains Mono replaces Geist Mono in the web app and the docs. The admin
   contrast test covers more pairs, including error text, the sidebar, the switch
   thumb, tinted buttons, focus rings and the base palette.
-- `/og` URLs carry a design version (`v=3`, `OG_DESIGN_VERSION`). A URL without it
+- `/og` URLs carry a design version (`v`, `OG_DESIGN_VERSION`). A URL without it
   gets the existing 307 to the current one, so cached images are not reused.
 - `resolvePageMetadata` falls back to "Links" and
   `Links from {name}, all on one page.`, or `Links, all on one page.` without a
@@ -614,8 +618,15 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   and `Cross-Origin-Opener-Policy: same-origin`, the same as the live app. HSTS
   covers this host only, not its subdomains.
 - `robots.txt` lets crawlers fetch `/api/vcard` so they can read its noindex header.
+  The contact card file of a published static page sends the same header,
+  `X-Robots-Tag: noindex, nofollow`.
 - The deploy stops when Cloudflare's answer has no usable restore point, and its last
-  check no longer accepts any redirect as the public page.
+  check no longer accepts any redirect as the public page. That check looks for the
+  public page itself, so the words in a block can't fail it, and it waits until the
+  API reports the deployed commit (`DEPLOY_SHA`), not only the version.
+- The type check covers the tests of the scripts, the deployment and the browser. The
+  browser tests also open the built app, with the production security policy
+  (`PW_BUILT=1`), and a test that passes only on a second try now fails the run.
 - `reset:factory` and `reset:password` stop at an unknown or repeated flag.
 - Web: root layout metadata is static (profile/SEO/OG/favicon metadata
   moved to `app/page.tsx`); block icons resolved server-side;
@@ -625,7 +636,7 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   navigation responses. Native public pages retire the old worker/cache; `/og` runs on Node with the Workers Cache
   API (anonymous requests always render the stored profile); the CSP
   (`contentSecurityPolicy()`) allows the CAPTCHA providers; `/` sends
-  `Accept-CH` / `Critical-CH: Sec-CH-Prefers-Color-Scheme`.
+  `Accept-CH: Sec-CH-Prefers-Color-Scheme`.
 - Admin: `useSettingsForm` saves only changed keys and keeps unsaved
   edits across refetches; one module-level unsaved guard (beforeunload,
   capture click, Navigation API `traverse`); `PreviewColumn` keeps the
@@ -652,11 +663,13 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   dotenv 18, Biome 2.6.12, Playwright 1.66, `@hono/trpc-server` 0.4.3 and
   `@paper-design/shaders-react` 0.0.84, plus overrides for transitive packages
   with published fixes. Hono 5 and Vitest 5 are held for a separate upgrade.
-- node-forge 1.5.0 (it signs the Wallet pass) and minimatch 11.0.28 close every
-  advisory that has a fix. Two are left, both about the development server of
-  esbuild inside build tools (drizzle-kit, fumadocs-mdx), which LinkDen never
-  starts: `osv-scanner.toml` ignores them until 2027-03-31, with the reason.
-  The advisory scan in CI now fails the build and CI OK on a new advisory.
+- node-forge 1.5.0 (it signs the Wallet pass), minimatch 11.0.28 and js-yaml
+  4.3.3 close every advisory that has a fix LinkDen can take. Three are left,
+  all in build and deploy tools: two about the development server of esbuild
+  (drizzle-kit, fumadocs-mdx), which LinkDen never starts, and one in glob 14,
+  whose fix is in glob 15 only. `osv-scanner.toml` ignores them until
+  2027-03-31, each with its reason. The advisory scan in CI now fails the build
+  and CI OK on a new advisory.
 - Better Auth 1.7.32. The link sent to a new email address now changes the
   address for whoever opens it and signs nobody in (`change-email.test.ts`
   pins it with two-factor on and off). Enabling two-factor answers by method,
@@ -768,13 +781,16 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   can't add Bcc/Subject headers.
 - tRPC error responses no longer carry stacks or internal messages.
 - `stripHtml` no longer scans to the end of the text for each unclosed tag, so one
-  crafted contact message can't hold the API for seconds.
+  crafted contact message can't hold the API for seconds. It also turns invisible
+  control characters into spaces: the nightly copy counts a text that holds one six
+  times, so a few days of such messages could stop the copy.
 - Custom CSS in the editor preview: strings, comments and addresses are now read the
   way the browser reads them, so CSS from an imported backup can no longer call
   another host or restyle the editor.
 - A stage other than `prod` can no longer take over a production Worker, database,
   bucket, route or address. Stage names that start with `api` or `public` are refused,
-  on a destroy too, and a stage's custom address must have the stage name in it.
+  on a destroy too, and a stage's custom address must have the stage name in it, before
+  the ending: `links.example.dev` is refused for a stage called `dev`.
 
 ## 0.5.0 — 2026-08-21
 

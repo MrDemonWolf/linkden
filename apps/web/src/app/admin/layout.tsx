@@ -19,7 +19,8 @@ export const metadata: Metadata = {
 	// navigation when document.title changes.
 	title: { template: "%s · LinkDen", default: "LinkDen" },
 	manifest: "/admin/manifest.webmanifest",
-	appleWebApp: { capable: true, title: "LinkDen", statusBarStyle: "black-translucent" },
+	// The system keeps its own bar: nothing here makes room for the clock.
+	appleWebApp: { capable: true, title: "LinkDen", statusBarStyle: "default" },
 };
 
 // Clears the root layout's public brand color: `AdminThemeColor` renders the
@@ -33,7 +34,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 		<Providers>
 			<AdminThemeColor />
 			<noscript>
-				<main
+				{/* biome-ignore lint/a11y/useSemanticElements: the hidden editor below holds the page's one main element */}
+				<div
+					role="main"
 					className={`admin-scope ${fonts} flex min-h-dvh flex-col items-center justify-center gap-2 bg-background px-6 text-center text-foreground`}
 				>
 					<h1 className="font-display text-title font-bold text-balance">
@@ -42,7 +45,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 					<p className="text-ui text-muted-foreground">
 						Turn it on in your browser, then load this page again.
 					</p>
-				</main>
+				</div>
 			</noscript>
 			{/* Hidden without JavaScript by NoScriptStyle in the root layout. */}
 			<div data-ld-needs-js="" className="contents">

@@ -236,6 +236,34 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		expect(confirm).toHaveBeenCalledTimes(2);
 	});
 
+	it("leaves the preview with Escape first", async () => {
+		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+		render(page());
+		type("Title", "Work");
+		press("Preview");
+		const preview = await screen.findByText("preview of a");
+		await settle();
+		const pressEscape = () => fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+		// The light and dark control goes away with the picture, and focus with it.
+		act(() => screen.getByRole("radio", { name: /light/i }).focus());
+		const tooltip = () => document.querySelector('[data-slot="tooltip-content"]');
+		await waitFor(() => expect(tooltip()).toBeTruthy());
+		pressEscape();
+		await waitFor(() => expect(tooltip()).toBeNull());
+		expect(isShown(preview)).toBe(true);
+		pressEscape();
+		await waitFor(() => expect(isShown(preview)).toBe(false));
+		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Edit link" }));
+		await settle();
+		expect(confirm).not.toHaveBeenCalled();
+		expect(field("Title").value).toBe("Work");
+
+		pressEscape();
+		await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+		await settle();
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
 	it.each([
 		["Close", () => press("Close")],
 		["Escape", () => fireEvent.keyDown(field("Title"), { key: "Escape" })],

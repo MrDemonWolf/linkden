@@ -34,4 +34,8 @@ The single-admin constraint is owned by [the database](../db/AGENTS.md). Login U
     change always revokes every other one (before-hook).
   - There is no session cookie cache, so a revoked session stops working on its next read; a test
     in `cookie-config.test.ts` guards this. Magic-link and password reset tokens are stored hashed.
+  - Better Auth's logs go through `logAuthProblem`, which cuts Drizzle's bound values, and
+    `onAPIError.throw` hands an unexpected error to the Worker's `app.onError`. Keep both;
+    `magic-link.test.ts` guards them. `logger.level` is not needed: without `onAPIError.throw`,
+    setting it would make Better Auth's own logger print API error messages past `logAuthProblem`.
   - `DEV_LOGIN` needs `DEV_LOGIN="true"` AND a strict plain-HTTP loopback `BETTER_AUTH_URL`; an explicit non-development runtime mode disables it. Request URL and Host must agree and stay local, as must Origin/Referer and any proxy metadata. Edge/tunnel headers cannot establish trust. Better Auth's first-login CSRF middleware validates Origin/Fetch Metadata even without a session cookie. Never bound by Alchemy; keep local listeners on loopback. The login button and setup test prefill also require a local development page, even when the public feature flag is set.

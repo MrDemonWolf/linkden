@@ -1,6 +1,7 @@
 "use client";
 
 import { httpUrlSchema, WEB_ADDRESS_TEXT, webAddressProblem } from "@linkden/validators/primitives";
+import { DEFAULT_BRANDING_TEXT } from "@linkden/validators/public-settings";
 import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
 import { Info, Palette, PanelBottom, Scale } from "lucide-react";
 import { ImageUploadField } from "@/components/admin/image-upload-field";
@@ -261,9 +262,13 @@ export function BrandingSection({
 									onBlur={() => touch?.("footerBrandingText", "Footer text")}
 									hint={
 										<>
-											You can use <code className="font-mono">{"{{year}}"}</code> for the year,{" "}
-											<code className="font-mono">{"{{copyright}}"}</code> for © and{" "}
-											<code className="font-mono">{"{{name}}"}</code> for your name.
+											Leave blank to show this line: {DEFAULT_BRANDING_TEXT} You can use{" "}
+											<code className="rounded-sm bg-muted px-1 font-mono">{"{{year}}"}</code> for
+											the year,{" "}
+											<code className="rounded-sm bg-muted px-1 font-mono">{"{{copyright}}"}</code>{" "}
+											for © and{" "}
+											<code className="rounded-sm bg-muted px-1 font-mono">{"{{name}}"}</code> for
+											your name.
 											{/\{\{(year|copyright|name)\}\}/.test(footerBrandingText) && (
 												<span className="mt-1 block text-foreground">
 													{replaceTemplateVars(footerBrandingText, profileName || "Your Name")}
@@ -278,7 +283,6 @@ export function BrandingSection({
 											name="footerBrandingText"
 											value={footerBrandingText}
 											onChange={(event) => onChange({ footerBrandingText: event.target.value })}
-											placeholder="Powered by LinkDen"
 										/>
 									)}
 								</FormField>

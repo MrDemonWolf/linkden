@@ -625,6 +625,48 @@ describe("backup export → import round-trip", () => {
 		expect(ids.indexOf("a1")).toBeLessThan(ids.indexOf("a2"));
 		expect(ids.indexOf("c1")).toBeLessThan(ids.indexOf("c2"));
 	});
+
+	it("skips a block whose position leaves no room for new ones", async () => {
+		const result = await caller.backup.import({
+			mode: "replace",
+			data: {
+				blocks: [
+					{ id: "far", type: "divider", position: Number.MAX_SAFE_INTEGER },
+					{ id: "near", type: "divider", position: 0 },
+				],
+			},
+		});
+		expect(result.skipped.blocks).toBe(1);
+		expect((await db.select().from(block)).map((row) => row.id)).toEqual(["near"]);
+
+		for (const id of ["one", "two"])
+			await caller.blocks.create({ id, type: "divider", position: 1 });
+		const rows = await db.select().from(block).orderBy(asc(block.position));
+		const [, one, two] = rows;
+		if (!one || !two) throw new Error("Two new blocks were expected");
+		await caller.blocks.reorder([
+			{ id: one.id, position: two.position, from: one.position },
+			{ id: two.id, position: one.position, from: two.position },
+		]);
+		const after = await db.select().from(block).orderBy(asc(block.position));
+		expect(after.map((row) => row.id)).toEqual(["near", two.id, one.id]);
+	});
+
+	it("refuses a message without an ID before it deletes anything", async () => {
+		await db
+			.insert(contactSubmission)
+			.values({ id: "kept", name: "Ada", email: "a@b.co", message: "x" });
+		await expect(
+			caller.backup.import({
+				mode: "replace",
+				data: {
+					contactSubmissions: [{ id: "", name: "Ada", email: "a@b.co", message: "x" }],
+				},
+			}),
+		).rejects.toMatchObject({ code: "BAD_REQUEST" });
+		const kept = eq(contactSubmission.id, "kept");
+		expect(await db.select().from(contactSubmission).where(kept)).toHaveLength(1);
+	});
 });
 
 describe("backup.importLinkStack", () => {

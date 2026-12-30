@@ -65,7 +65,7 @@ This is the full first-party list found in the source. No entry is used for anal
 | Admin | `admin.preview.collapsed` | Local storage | Preview column open or closed | Until cleared | `apps/web/src/components/admin/preview-column.tsx` |
 | Admin | `theme` | Local storage | Admin light, dark or system theme (next-themes default key) | Until cleared | `apps/web/src/components/theme-provider.tsx` |
 | Admin | `better-auth.message` | Local storage | Tells other open tabs that the session changed; holds an event name, a random ID and a time | Until cleared | `apps/web/src/lib/auth-client.ts` (Better Auth default) |
-| Setup wizard | `linkden_setup_progress` | Local storage | The step, name, display name, bio, the first link's title, address and ID, and theme; never the email or password | Until the last step (Look) is finished or skipped; if setup is left before that, until cleared | `apps/web/src/app/admin/setup/progress.ts` |
+| Setup wizard | `linkden_setup_progress` | Local storage | The step, name, display name, bio, the first link's title, address and ID, theme, and whether the page text is saved yet; never the email or password | Until the last step (Look) is finished or skipped; if setup is left before that, until cleared | `apps/web/src/app/admin/setup/progress.ts` |
 
 The static public page uses the first two entries and removes LinkDen's older service worker and cache instead of installing one (`apps/web/src/components/public/static-client.tsx`, `apps/web/src/components/public/retire-service-worker.ts`). CAPTCHA and embed providers can set their own cookies or storage when their content loads; LinkDen does not control or list those.
 
@@ -105,7 +105,7 @@ The findings below are the original 2026-03-31 audit and are kept as written. Th
 | 10 | 🔴 Open | Revised 2026-12-23: secrets in `site_settings` are masked in API responses and left out of the JSON export (`backup.export`), but they are stored in plaintext in D1 and are therefore in the nightly copies in R2 (`packages/db/src/database-dump.ts`). |
 | 11 | ✅ Resolved | `audit_log` table + `logAudit` for settings, imports, exports, deletes, "Delete page content", publish requests, nightly copies, wallet changes and `contact.email_failed`; no IP or UA stored. A full reset empties the log and leaves no entry. |
 | 12 | 🟡 Partial | Structured JSON error logs (PII-redacted, `apps/server/src/lib/log.ts`), `/api/health`, and failing cron runs are visible in Workers observability. No breach procedure is documented. |
-| 13 | ✅ Resolved | Birthday is optional and validated. |
+| 13 | ✅ Resolved | Birthday is optional. The editor asks for it with a date field, and the server limits it to 10 characters. |
 | 14 | ✅ Resolved | "Where did we meet?" is asked only when the block enables `showWhereMet` or uses the `connect` preset (`shouldAskWhereMet`). |
 | 15 | ✅ Resolved (collection retired) | Revised 2026-12-23: nothing is collected; see #2. |
 | 16 | ✅ Resolved | Footer "Cookie settings" link (shown when the page has a visible embed) reopens the consent preferences (`apps/web/src/components/public/consent-loader.tsx`); choices expire after 12 months or on a consent-version bump. |

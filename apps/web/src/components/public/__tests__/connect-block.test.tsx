@@ -58,6 +58,8 @@ function fillRequired() {
 beforeEach(() => {
 	submitFn.mockReset();
 	submitFn.mockResolvedValue(undefined);
+	// jsdom has none.
+	Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(cleanup);
 
@@ -67,6 +69,9 @@ describe("ContactForm", () => {
 		const size = ["min-h-13", "px-6", "py-3", "text-body", "font-medium"];
 		expect(screen.getByRole("button", { name: "Send message" })).toHaveClass(...size);
 		expect(actionButtonProps({}).className.split(" ")).toEqual(expect.arrayContaining(size));
+		// What is typed is never smaller, on a computer either.
+		expect(field("First name")).toHaveClass("text-base");
+		expect(field("First name").className).not.toContain("text-sm");
 	});
 
 	it("submits without a tracking beacon and sends the honeypot only when filled", async () => {
@@ -85,7 +90,9 @@ describe("ContactForm", () => {
 		// Focus reads the text out, so no live region says it a second time.
 		const text = thanks.closest("p")!;
 		await waitFor(() => expect(text).toHaveFocus());
-		expect(text).toHaveClass("focus:outline-2");
+		// After a tap or a click there is no ring: this is no control.
+		expect(text).toHaveClass("focus-visible:outline-2");
+		expect(text).not.toHaveClass("focus:outline-2");
 		expect(text.className).not.toContain("outline-none");
 		expect(text.style.outlineColor).toBe(palette.fieldFocus);
 		expect(screen.queryByRole("status")).toBeNull();
@@ -314,6 +321,55 @@ describe("ContactForm sending", () => {
 		await screen.findByText("Thanks. Your message was sent.");
 	});
 
+	it("sends where you met in the words the visitor read", async () => {
+		form(withWhereMet);
+		fillRequired();
+		const select = field("Where did we meet?");
+		expect(select.querySelector("option")?.textContent).toContain("Choose…");
+		type("Where did we meet?", "Mutual friend");
+		expect(select).toHaveDisplayValue("Mutual friend");
+		send();
+		await waitFor(() => expect(submitFn).toHaveBeenCalledOnce());
+		expect(submitFn.mock.calls[0]?.[0].whereMet).toBe("Mutual friend");
+	});
+
+	it("brings a failed send into view, unless the visitor has gone elsewhere", async () => {
+		const scroll = vi.mocked(Element.prototype.scrollIntoView);
+		let reject: (e: unknown) => void = () => {};
+		submitFn.mockImplementation(() => new Promise((_, r) => (reject = r)));
+		render(
+			<>
+				<ContactForm {...props} />
+				<button type="button">Elsewhere</button>
+			</>,
+		);
+		fillRequired();
+		const fail = () => act(async () => reject(new TypeError("Failed to fetch")));
+		screen.getByRole("button", { name: "Send message" }).focus();
+		send();
+		expect(scroll).not.toHaveBeenCalled();
+		await fail();
+		expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+		expect(scroll.mock.contexts[0]).toBe(screen.getByRole("alert").querySelector("span"));
+		// Typing on doesn't move the page again.
+		type("First name", "Grace");
+		expect(scroll).toHaveBeenCalledOnce();
+
+		send();
+		screen.getByRole("button", { name: "Elsewhere" }).focus();
+		await fail();
+		expect(screen.getByRole("alert").textContent).not.toBe("");
+		expect(scroll).toHaveBeenCalledOnce();
+
+		scroll.mockClear();
+		screen.getByRole("button", { name: "Send message" }).focus();
+		const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+		send();
+		send();
+		expect(scroll).toHaveBeenCalledTimes(2);
+		online.mockRestore();
+	});
+
 	it("announces the in-flight state, keeps the button focusable, and sends once", async () => {
 		let resolve: (v: unknown) => void = () => {};
 		submitFn.mockReturnValue(new Promise((r) => (resolve = r)));
@@ -353,7 +409,7 @@ describe("ContactForm sending", () => {
 		// `disabled` would drop the focus of a visitor who sent with Enter.
 		expect(container.querySelector("[disabled]")).toBeNull();
 		type("Message (optional)", "Hello again");
-		type("Where did we meet?", "Social Media");
+		type("Where did we meet?", "Social media");
 		fireEvent.click(screen.getByRole("checkbox"));
 		expect(field("Message (optional)").value).toBe("Hello");
 		expect(field("Where did we meet?").value).toBe("Other");
@@ -376,7 +432,8 @@ describe("ContactForm sending", () => {
 			fillRequired();
 			send();
 			const thanks = await screen.findByText("Thanks. Your message was sent.");
-			expect(thanks.closest("p")).toHaveFocus();
+			// Focus moves in an effect, which can run a moment after the text shows.
+			await waitFor(() => expect(thanks.closest("p")).toHaveFocus());
 			expect(thanks).toHaveAttribute("lang", "en");
 		},
 	);

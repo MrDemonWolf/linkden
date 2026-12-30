@@ -51,15 +51,16 @@ export function nextScheduleChange(blocks: Schedule[], now: Date = new Date()): 
 const MAX_TIMER = 2 ** 31 - 1;
 
 /**
- * Now, as a value that moves on when one of these blocks starts or ends. Pass it on to every text
- * about time: a clock read while drawing can be kept by the React Compiler.
+ * Now, as a value that moves on when one of these blocks starts or ends, and at New Year, when a
+ * date gets or loses its year. Pass it on to every text about time: a clock read while drawing can
+ * be kept by the React Compiler.
  */
 export function useScheduleNow(blocks: Schedule[]): Date {
 	const [now, setNow] = useState(() => new Date());
-	const next = nextScheduleChange(blocks, now);
+	const newYear = new Date(now.getFullYear() + 1, 0, 1).getTime();
+	const next = Math.min(nextScheduleChange(blocks, now) ?? newYear, newYear);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `now` sets the next timer after one that was cut short
 	useEffect(() => {
-		if (next === null) return;
 		const wait = Math.min(Math.max(0, next - Date.now()), MAX_TIMER);
 		const timer = setTimeout(() => setNow(new Date()), wait);
 		return () => clearTimeout(timer);

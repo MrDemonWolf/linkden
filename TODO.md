@@ -16,7 +16,7 @@ Release notes live in [`CHANGELOG.md`](./CHANGELOG.md).
 - [ ] Close #72–#75; #76 replaces them
 - [ ] Watch Actions → Deploy goes green (first time ever 🎉)
 - [ ] Open `https://linkden.mrdemonwolf.workers.dev/api/health` → `"status":"ok"`
-- [ ] Open `https://linkden.mrdemonwolf.workers.dev` right away and finish `/admin/setup`. The first person to finish it becomes the only admin
+- [ ] Open `https://linkden.mrdemonwolf.workers.dev` right away and create your account at `/admin/setup`. The first person to create one owns the site, even if they stop before the last step
 - [ ] Sign out, sign in again, then turn on two-factor under Settings → Account
 
 ## After the first deploy

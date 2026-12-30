@@ -80,6 +80,21 @@ const cannotShow = (block: SavedBlock, { mode, canPublish }: SaveEffect) =>
 	block.time === "ended" ||
 	(block.time === "ahead" && !(mode === "static" && canPublish));
 
+/** Why visitors don't see a block whose parts are all there, in the order of the chips. */
+function offText(facts: SavedBlock): string | null {
+	if (facts.featureOff === "messages") return "Messages are off.";
+	if (facts.featureOff) return "Contact cards are off.";
+	if (facts.time === "ended") return "Its end time has passed.";
+	if (facts.time === "ahead") return `It starts ${facts.startsText}.`;
+	return null;
+}
+
+/** The one reason a block that was just added doesn't show. Its start promises nothing on a page that waits for a publish. */
+function whyOff(facts: SavedBlock, mode: SaveEffect["mode"]): string | null {
+	if (facts.isHidden) return "It's hidden.";
+	return facts.time === "ahead" && !facts.featureOff && mode !== "direct" ? null : offText(facts);
+}
+
 /** The toast after drafts were added. */
 export function addResultText({
 	mode,
@@ -123,14 +138,20 @@ export function addResultText({
 	}
 	const lead = count(published, "block added", "blocks added");
 	const outcomes = (added ?? candidates).map((block) => cannotShow(block, { mode, canPublish }));
+	const off = outcomes.filter(Boolean).length;
+	const [only, ...others] = added ?? candidates;
 	let text = lead;
 	let isOnPage = false;
-	if (outcomes.length > 0 && outcomes.every(Boolean)) {
-		text = `${lead}. ${published === 1 ? "It isn't" : "They aren't"} showing now. The blocks list says why.`;
+	if (off > 0 && off === outcomes.length) {
+		const why = only && others.length === 0 ? whyOff(only, mode) : null;
+		text = `${lead}. ${why ?? `${published === 1 ? "It isn't" : "They aren't"} showing now. The blocks list says why.`}`;
 	} else if (!added && outcomes.some(Boolean)) {
 		// Some would show and some would not, and which ones made it is not known.
 	} else if (mode === "direct") {
 		text = `${lead} to your page`;
+		if (off > 0) {
+			text += `. ${count(off, "isn't showing now.", "aren't showing now.")} The blocks list says why.`;
+		}
 		isOnPage = true;
 	} else if (canPublish) text = `${lead}. ${PUBLISH}`;
 	if (skipped > 0) text = `${text}${text.endsWith(".") ? "" : "."} ${stillNeed(skipped)}`;
@@ -165,11 +186,7 @@ export const goneText = (block: Block) => `${asSubject(block)} is no longer in t
 function stillOff(block: Block, facts: SavedBlock): string | null {
 	const needs = needsText(block);
 	if (needs) return `It still ${needs.charAt(0).toLowerCase()}${needs.slice(1)}.`;
-	if (facts.featureOff === "messages") return "Messages are off.";
-	if (facts.featureOff) return "Contact cards are off.";
-	if (facts.time === "ended") return "Its end time has passed.";
-	if (facts.time === "ahead") return `It starts ${facts.startsText}.`;
-	return facts.isDraft ? "It's still a draft." : null;
+	return offText(facts) ?? (facts.isDraft ? "It's still a draft." : null);
 }
 
 export function visibilityText(
@@ -226,7 +243,7 @@ export function deleteTitle(block: Block): string {
 }
 
 export function deleteBody(block: SavedBlock, mode: SaveEffect["mode"]): string {
-	const rest = "You can undo this until you leave this page.";
+	const rest = "You can undo this until you leave Blocks.";
 	if (block.isDraft) return `Visitors can't see this draft. ${rest}`;
 	if (mode !== "direct") return `Visitors may still see it until you publish again. ${rest}`;
 	if (block.isHidden || block.featureOff || block.time || block.missing) {

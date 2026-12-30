@@ -165,11 +165,11 @@ describe("opening a message", () => {
 	it("asks for a message when none is open, and for a choice in select mode", async () => {
 		renderInbox();
 		await row("Sam");
-		expect(screen.getByText("Select a message to read it.")).toBeTruthy();
+		expect(screen.getByText("Open a message to read it.")).toBeTruthy();
 		await startSelecting();
-		expect(screen.getByText("Choose messages to mark or delete.")).toBeTruthy();
+		expect(screen.getByText("Select messages to mark or delete.")).toBeTruthy();
 		fireEvent.click(button("Done"));
-		expect(screen.getByText("Select a message to read it.")).toBeTruthy();
+		expect(screen.getByText("Open a message to read it.")).toBeTruthy();
 	});
 
 	it("copies the address, and says so when it can't", async () => {
@@ -586,7 +586,7 @@ describe("deleting", () => {
 		await confirmDelete("Delete this message?");
 		await waitFor(() => expect(queryRow("Sender 1")).toHaveFocus());
 		expect(window.location.search).toBe("");
-		expect(screen.getByText("Select a message to read it.")).toBeTruthy();
+		expect(screen.getByText("Open a message to read it.")).toBeTruthy();
 		expect(screen.getByText("Showing 50 of 59")).toBeTruthy();
 	});
 

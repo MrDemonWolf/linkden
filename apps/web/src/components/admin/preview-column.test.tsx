@@ -111,7 +111,7 @@ describe("PreviewColumn", () => {
 			altView: { label: "Sharing", node: <p>share card</p> },
 			altDefault: true,
 		});
-		expect(screen.getByText("share card")).toBeTruthy();
+		expect(screen.getByText("share card").parentElement?.className).toContain("pt-3");
 		expect(screen.queryByRole("radiogroup", { name: "Preview color mode" })).toBeNull();
 		expect(screen.getByRole("heading", { level: 2, name: "Preview" }).className).toContain(
 			"sr-only",

@@ -4,28 +4,19 @@ import { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
 import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group";
 import { cn } from "@/lib/utils";
 
-/** Accepted from older callers and ignored: chips have one look and one size. */
-interface LegacyToggleProps {
-	variant?: "default" | "outline" | null;
-	size?: "default" | "sm" | "lg" | null;
-}
-
 /**
  * Filter chips for a list. To pick one of a few settings use SegmentedControl.
  * A count is part of the chip's name: "Drafts, 1".
  */
 function ToggleGroup({
 	className,
-	variant: _variant,
-	size: _size,
 	required = false,
 	onValueChange,
 	...props
-}: ToggleGroupPrimitive.Props<string> &
-	LegacyToggleProps & {
-		/** One chip always stays pressed: pressing it again changes nothing. */
-		required?: boolean;
-	}) {
+}: ToggleGroupPrimitive.Props<string> & {
+	/** One chip always stays pressed: pressing it again changes nothing. */
+	required?: boolean;
+}) {
 	return (
 		<ToggleGroupPrimitive
 			// One Tab stop with arrow keys inside, which "group" does not tell.
@@ -47,12 +38,7 @@ function ToggleGroup({
 	);
 }
 
-function ToggleGroupItem({
-	className,
-	variant: _variant,
-	size: _size,
-	...props
-}: TogglePrimitive.Props<string> & LegacyToggleProps) {
+function ToggleGroupItem({ className, ...props }: TogglePrimitive.Props<string>) {
 	return (
 		<TogglePrimitive
 			data-slot="toggle-group-item"

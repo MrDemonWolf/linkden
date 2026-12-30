@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { trpc } from "@/utils/trpc";
 import { CodeView } from "./code-view";
 import { BackToSignIn, CheckEmailView, EmailRequestView } from "./email-views";
-import { clearLanding, LANDING_TEXT, readLanding } from "./landing";
+import { clearForgot, clearLanding, LANDING_TEXT, readLanding } from "./landing";
 import { LegalLinks } from "./legal-links";
 import { type Credentials, PasswordView } from "./password-view";
 import { openEditor, postLoginTarget, safeAdminRedirect } from "./redirect";
@@ -94,6 +94,7 @@ export default function AdminLoginPage() {
 	const wantsPage = safeAdminRedirect(search.get("from")) !== "/admin";
 
 	const go = (next: View) => {
+		if (next.name !== "forgot") clearForgot();
 		setHasMoved(true);
 		setView(next);
 	};
@@ -186,7 +187,8 @@ export default function AdminLoginPage() {
 					description: wantsPage
 						? "You're signed out. Sign in to open the page you asked for."
 						: `The editor for ${siteName}`,
-					focus,
+					// Why sign-in opened is said with the heading.
+					focus: wantsPage && !hasMoved ? "heading" : focus,
 					notice: view.notice,
 					canEmailLink,
 				});

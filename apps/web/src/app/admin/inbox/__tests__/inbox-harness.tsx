@@ -251,7 +251,9 @@ export const confirmDelete = async (title: string, label = "Delete message") => 
 /** Presses Mark all as read, and Mark as read in its question. */
 export const markAllRead = async () => {
 	fireEvent.click(quickButton("Mark all as read"));
-	const dialog = await screen.findByRole("alertdialog", { name: /^Mark \d+ messages? as read\?$/ });
+	const dialog = await screen.findByRole("alertdialog", {
+		name: /^Mark all messages .*as read\?$/,
+	});
 	fireEvent.click(within(dialog).getByRole("button", { name: "Mark as read" }));
 	return dialog;
 };

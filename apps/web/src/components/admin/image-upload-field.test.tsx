@@ -227,7 +227,8 @@ describe("ImageUploadField", () => {
 		expect(screen.getByRole("img").getAttribute("src")).toBe(SAVED);
 		expect(onUploadComplete).not.toHaveBeenCalled();
 		expect(status()).toBe("");
-		expect(unsavedEditSnapshot().dirty).toBe(false);
+		// The flag is dropped in an effect, which can run a moment after the button is gone.
+		await waitFor(() => expect(unsavedEditSnapshot().dirty).toBe(false));
 	});
 
 	it("moves focus to the main button after Remove", () => {

@@ -14,9 +14,8 @@ export function friendlyMessage(message: string): string {
 	if (message === "Invalid email address") {
 		return "Enter an email address, like name@example.com";
 	}
-	// The fields also take 3 digits and write the color in full.
 	if (message === "Expected a 6-digit hex color") {
-		return "Enter a hex color with 3 or 6 digits, like #0FACED";
+		return "Enter a color code, like #0FACED, or pick a color with the square.";
 	}
 	const tooLong = message.match(/^Too big: expected string to have <=(\d+) characters/);
 	if (tooLong) return `Shorten this to ${tooLong[1]} characters or fewer.`;

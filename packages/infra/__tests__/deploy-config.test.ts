@@ -88,13 +88,20 @@ describe("stageErrors", () => {
 });
 
 describe("stageHostErrors", () => {
-	it.each(["links.example.com", "aqa.example.com"])("refuses %s for stage qa", (hostname) => {
-		expect(stageHostErrors("qa", hostname)).toHaveLength(1);
+	it.each([
+		["qa", "links.example.com"],
+		["qa", "aqa.example.com"],
+		["dev", "links.example.dev"],
+		["app", "mylinks.app"],
+	])("refuses stage %s on %s", (stage, hostname) => {
+		expect(stageHostErrors(stage, hostname)).toHaveLength(1);
 	});
 
 	it.each([
 		["qa", "qa.example.com"],
 		["qa", "links-qa.example.com"],
+		["qa", "example-qa.com"],
+		["dev", "dev.example.dev"],
 		["qa", undefined],
 		["prod", "links.example.com"],
 	])("allows stage %s on %s", (stage, hostname) => {

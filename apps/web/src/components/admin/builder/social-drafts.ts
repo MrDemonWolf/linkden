@@ -426,6 +426,7 @@ export function useSocialForm({ root }: { root: RefObject<HTMLElement | null> })
 		if (now.current.rows === null || now.current.saved === null) return false;
 		edit(tidyRows);
 		endDiscardUndo();
+		const isRetry = saveError !== null;
 		setSaveError(null);
 
 		const pressed = now.current.rows;
@@ -438,7 +439,8 @@ export function useSocialForm({ root }: { root: RefObject<HTMLElement | null> })
 			...editedFields(pressed, base),
 			...(unsettled ? editedFields(unsettled.sent, unsettled.replaced) : []),
 		]);
-		if (fields.size === 0) return true;
+		// Try again reads the list first, also when nothing differs: only the server knows what is saved.
+		if (fields.size === 0 && !isRetry) return true;
 
 		const deadline = Date.now() + SAVE_TIMEOUT_MS;
 		saveContext.current.deadline = deadline;

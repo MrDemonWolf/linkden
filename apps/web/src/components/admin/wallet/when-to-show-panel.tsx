@@ -3,6 +3,7 @@
 import { PASS_LOCATION_LIMIT } from "@linkden/validators/wallet";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
+import { scheduleZoneText } from "@/components/admin/builder/block-schedule";
 import { SectionLabel } from "@/components/admin/section-header";
 import { FieldGroup } from "@/components/admin/settings/field-group";
 import { Button } from "@/components/ui/button";
@@ -118,7 +119,7 @@ export function WhenToShowPanel({
 											{...field("relevantText")}
 											label="Lock Screen text"
 											optional
-											hint="Shown with the pass near this place, like “My studio is near here”."
+											hint='Shown with the pass near this place, like "My studio is near here".'
 											counter={{ value: place.relevantText, max: PLACE_TEXT_MAX }}
 											onBlur={leave("relevantText", "Lock Screen text")}
 										>
@@ -167,7 +168,7 @@ export function WhenToShowPanel({
 					optional
 					error={errors.relevantDate}
 					onBlur={() => touch("relevantDate", "Date and time")}
-					hint={`In this device's time zone, ${Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}.`}
+					hint={scheduleZoneText(null)}
 				>
 					{(control) => (
 						<div className="flex max-w-[480px] items-center gap-2">

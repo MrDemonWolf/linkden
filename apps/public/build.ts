@@ -38,7 +38,7 @@ const hash = (value: string | Uint8Array) => createHash("sha256").update(value).
 
 /** Default icons at the live site's URLs; static-document.tsx links them without a custom favicon. */
 const DEFAULT_ICONS: Record<string, string> = {
-	"favicon.ico": "src/app/favicon.ico",
+	"favicon.ico": "public/favicon.ico",
 	"favicon/apple-touch-icon.png": "public/favicon/apple-touch-icon.png",
 	"favicon/favicon-96x96.png": "public/favicon/favicon-96x96.png",
 	// Named by manifest.webmanifest.

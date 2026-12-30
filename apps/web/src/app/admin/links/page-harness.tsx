@@ -246,7 +246,17 @@ export const show = async (first: string | RegExp | null = /^Edit /) => {
 	if (first) await screen.findAllByRole("button", { name: first });
 	// The mode of the page is known.
 	await waitFor(() => expect(client.isFetching()).toBe(0));
-	return { ...view, client, again: () => view.rerender(page()) };
+	return {
+		...view,
+		client,
+		again: () => view.rerender(page()),
+		/** Leaves the page and comes back to it. */
+		comeBack: async () => {
+			view.unmount();
+			render(page());
+			await screen.findAllByRole("button", { name: /^Edit / });
+		},
+	};
 };
 /** Time for an answer to be drawn, and for the focus to follow it. */
 export const pause = (ms = 60) => act(() => new Promise<void>((done) => setTimeout(done, ms)));

@@ -3,6 +3,9 @@ import { expect, test } from "@playwright/test";
 // State-agnostic smoke checks: they pass on a fresh DB (no admin yet) and on a
 // configured instance, so the suite is safe to run at any point in a dev cycle.
 
+// biome-ignore lint/suspicious/noUndeclaredEnvVars: Playwright runtime override, not a cached turbo task
+const BUILT = process.env.PW_BUILT === "1";
+
 test("public page renders with live data", async ({ page }) => {
 	// The public page is server-rendered (app/page.tsx -> getPublicPageResult),
 	// so the browser never calls public.getPage itself: the proof that
@@ -44,7 +47,10 @@ test("the web API bridge preserves cross-site write rejection", async ({ request
 			data: { key: "profile_name", value: "Must never be saved" },
 		});
 		expect(res.status()).toBe(403);
-		expect(await res.json()).toEqual({ error: "Cross-site request blocked" });
+		expect(await res.json()).toEqual({
+			error:
+				"The request didn't come from your site. Open the editor at its usual address, then try again.",
+		});
 	}
 });
 
@@ -67,15 +73,17 @@ test("the web API bridge preserves tRPC body limits", async ({ request }) => {
 
 test("/og is served by Next, not proxied to the API", async ({ request }) => {
 	const res = await request.get("/og");
+	// `next start` has no Workers limiter, and a production build refuses to draw without one.
+	if (BUILT) return expect(res.status()).toBe(429);
 	expect(res.status()).toBe(200);
 	expect(res.headers()["content-type"]).toContain("image/png");
 });
 
 test("/admin is gated", async ({ page }) => {
 	await page.goto("/admin");
-	// proxy.ts first 307s the legacy /admin root to /admin/links, then redirects
-	// the unauthenticated request to the login page carrying that canonical path.
-	await expect(page).toHaveURL(/\/admin\/login\?from=%2Fadmin%2Flinks$/);
+	// proxy.ts first 307s the legacy /admin root to /admin/links, then sends the
+	// unauthenticated request to a plain sign-in, which leads back there.
+	await expect(page).toHaveURL(/\/admin\/login$/);
 	await expect(page.getByRole("heading").first()).toBeVisible();
 });
 

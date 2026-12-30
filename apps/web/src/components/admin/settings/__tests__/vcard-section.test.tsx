@@ -42,8 +42,18 @@ const save = async () => {
 	});
 	return answer;
 };
-const toggle = () => screen.getByRole("switch", { name: "Show the Save contact button" });
+const toggle = () => screen.getByRole("switch", { name: "Allow contact cards" });
+const describedBy = (element: HTMLElement) =>
+	document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent;
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+/** The answers of another tab, drawn. An answer is drawn a moment after it is there. */
+const refresh = (client: QueryClient, config: object) => {
+	api.getConfig.mockResolvedValue(config);
+	return act(async () => {
+		await client.invalidateQueries();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	});
+};
 
 describe("VCardSection", () => {
 	beforeEach(() => {
@@ -65,13 +75,37 @@ describe("VCardSection", () => {
 		expect(await screen.findByRole("switch")).toBeTruthy();
 	});
 
+	it("lets the browser fill in the owner's own details", async () => {
+		renderSection();
+		expect((await screen.findByLabelText("Full name")).getAttribute("autocomplete")).toBe("name");
+		expect(field("Work email").getAttribute("autocomplete")).toBe("work email");
+		expect(field("Address").getAttribute("autocomplete")).toBe("off");
+	});
+
+	it("says that the switch also decides about contact card blocks", async () => {
+		renderSection();
+		await screen.findByLabelText("Full name");
+		expect(describedBy(toggle())).toContain("contact card blocks don't show either");
+	});
+
+	it("says what the card needs", async () => {
+		renderSection();
+		expect(describedBy(await screen.findByLabelText("Photo link"))).toBe(
+			"Paste the address of a picture that is already online. You can't upload one here.",
+		);
+		const needs = /^The button at the bottom needs at least one of these: a name, an organization/;
+		expect(screen.getByText(needs)).toBeTruthy();
+		fireEvent.click(toggle());
+		expect(screen.queryByText(needs)).toBeNull();
+	});
+
 	it("turning the card off saves only the flag, even with an invalid hidden field", async () => {
 		renderSection();
 		type(await screen.findByLabelText("Personal email"), "me@");
 		expect(await save()).toBe(false);
 		expect(api.updateConfig).not.toHaveBeenCalled();
 		// The visible label toggles the switch, and the page's save bar is the only save control.
-		fireEvent.click(screen.getByText("Show the Save contact button"));
+		fireEvent.click(screen.getByText("Allow contact cards"));
 		expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
 		expect(await save()).toBe(true);
 		expect(api.updateConfig.mock.calls[0]?.[0]).toEqual({ enabled: false });
@@ -88,18 +122,16 @@ describe("VCardSection", () => {
 
 	it("asks about an old value that comes back in a detail the failed save did not send", async () => {
 		const data = { fullName: "Wolf", nickname: "Old" };
-		const serve = (nickname: string) =>
-			api.getConfig.mockResolvedValue({ enabled: true, data: { ...data, nickname } });
-		serve("Old");
+		const card = (nickname: string) => ({ enabled: true, data: { ...data, nickname } });
+		api.getConfig.mockResolvedValue(card("Old"));
 		const client = renderSection();
 		type(await screen.findByLabelText("Job title"), "Mine");
 		api.updateConfig.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 		expect(await save()).toBe(false);
-		serve("New");
-		await act(() => client.invalidateQueries());
+		await refresh(client, card("New"));
 		expect(field("Nickname").value).toBe("New");
 		type(field("Nickname"), "Mine too");
-		serve("Old");
+		api.getConfig.mockResolvedValue(card("Old"));
 		api.updateConfig.mockClear();
 		expect(await save()).toBe(false);
 		expect(api.updateConfig).not.toHaveBeenCalled();
@@ -113,16 +145,11 @@ describe("VCardSection", () => {
 		api.updateConfig.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 		expect(await save()).toBe(false);
 		type(field("Full name"), "Old");
-		const load = () =>
-			act(async () => {
-				await new Promise((resolve) => setTimeout(resolve, 5));
-				await client.refetchQueries();
-				await new Promise((resolve) => setTimeout(resolve, 5));
-			});
+		// A load counts only when it answers later than the failure.
+		await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
 		// The same answer as before: the failed save did not arrive.
-		await load();
-		api.getConfig.mockResolvedValue({ enabled: true, data: { fullName: "Theirs" } });
-		await load();
+		await refresh(client, { enabled: true, data: { fullName: "Old" } });
+		await refresh(client, { enabled: true, data: { fullName: "Theirs" } });
 		expect(field("Full name").value).toBe("Theirs");
 		expect(form.changedElsewhere).toBe(false);
 		expect(form.isDirty).toBe(false);
@@ -187,11 +214,7 @@ describe("VCardSection", () => {
 		fireEvent.click(toggle());
 		saveSwitchesOff();
 		expect(await save()).toBe(true);
-		api.getConfig.mockResolvedValue({
-			enabled: true,
-			data: { fullName: "Wolf", nickname: "Theirs" },
-		});
-		await act(() => client.invalidateQueries());
+		await refresh(client, { enabled: true, data: { fullName: "Wolf", nickname: "Theirs" } });
 		expect(field("Nickname").value).toBe("Mine");
 		expect(form.isDirty).toBe(true);
 		expect(form.changedElsewhere).toBe(true);
@@ -204,14 +227,7 @@ describe("VCardSection", () => {
 		const client = renderSection();
 		type(await screen.findByLabelText("Nickname"), "Mine");
 		fireEvent.click(toggle());
-		return async (nickname: string, enabled = true) => {
-			api.getConfig.mockResolvedValue({ enabled, data: { ...data, nickname } });
-			await act(async () => {
-				await client.invalidateQueries();
-				// The answer is drawn a moment later, and here that has to be while the card is off.
-				await new Promise((resolve) => setTimeout(resolve, 20));
-			});
-		};
+		return (nickname: string) => refresh(client, { enabled: true, data: { ...data, nickname } });
 	};
 
 	it("says so when such a detail changed elsewhere while the card was off here", async () => {
@@ -278,6 +294,24 @@ describe("VCardSection", () => {
 			data: { nickname: "Wolf" },
 		});
 	});
+
+	it.each(["Photo link", "Link 1 address"])(
+		"clears the error of the %s at the key that corrects it, also without https://",
+		async (label) => {
+			api.getConfig.mockResolvedValue({
+				enabled: true,
+				data: { fullName: "Wolf", urls: [{ label: "Site", url: "https://old.example" }] },
+			});
+			renderSection();
+			const address = await screen.findByLabelText<HTMLInputElement>(label);
+			type(address, "nope", { leave: false });
+			expect(await save()).toBe(false);
+			expect(address.getAttribute("aria-invalid")).toBe("true");
+			type(address, "example.com/a", { leave: false });
+			expect(address.getAttribute("aria-invalid")).toBeNull();
+			expect(address.value).toBe("example.com/a");
+		},
+	);
 
 	it("shows an error once the field is left", async () => {
 		renderSection();
@@ -388,14 +422,6 @@ describe("VCardSection", () => {
 		await waitFor(() => expect(form.saveError).toBeNull());
 	});
 
-	/** The answers of another tab, drawn. */
-	const refresh = (client: QueryClient, config: object) => {
-		api.getConfig.mockResolvedValue(config);
-		return act(async () => {
-			await client.invalidateQueries();
-			await new Promise((resolve) => setTimeout(resolve, 20));
-		});
-	};
 	const discard = () => {
 		let undo = () => {};
 		act(() => {

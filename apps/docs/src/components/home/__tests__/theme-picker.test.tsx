@@ -136,6 +136,8 @@ describe("theme picker", () => {
 		expect(shown()).toEqual([]);
 		expect(screen.getByRole("status")).toBe(line);
 		expect(line.textContent).toContain("Couldn't load this theme.");
+		// Above the empty doorways, so it is in view after the tap.
+		expect(line.nextElementSibling?.className).toBe("ld-picker-stage");
 
 		const retry = screen.getByRole("button", { name: "Try again" });
 		retry.focus();

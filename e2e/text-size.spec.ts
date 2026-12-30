@@ -95,7 +95,7 @@ const always = (page: Page, css: string) =>
 		document.addEventListener("DOMContentLoaded", () => {
 			const style = document.createElement("style");
 			style.textContent = css;
-			document.head.append(style);
+			document.head.appendChild(style);
 		});
 	}, css);
 
@@ -151,7 +151,7 @@ for (const [name, open] of Object.entries(screens)) {
 for (const [what, change] of Object.entries(CHANGES))
 	test(`sign-in with ${what}: nothing is cut or overlaps`, async ({ page }) => {
 		// biome-ignore lint/suspicious/noUndeclaredEnvVars: opt-in Playwright check, not a cached turbo task
-		test.skip(!process.env.PW_ADMIN_REVIEW, "Requires an existing local review stack");
+		test.skip(process.env.PW_ADMIN_REVIEW !== "1", "Requires an existing local review stack");
 		await change(page);
 		for (const width of [320, 1280]) {
 			await page.setViewportSize({ width, height: 900 });

@@ -38,6 +38,7 @@ explicit user approval; documented commands below are not permission to run them
 - Keep framework-neutral data and business logic out of UI packages.
 - Add or update the smallest useful test for non-trivial behavior.
 - Never commit secrets, generated build output, local databases, or `.claude` worktrees.
+- `next dev` and `next build` rewrite `next-env.d.ts` in `apps/web` and `apps/docs`. Leave that change out of commits.
 - Do not commit, push, deploy, merge, or perform destructive Git operations unless requested.
 
 ## Tooling
@@ -121,8 +122,13 @@ and update stale documentation in the same change.
   `PW_BASE_URL` must match `BETTER_AUTH_URL` and `CORS_ORIGIN`; see `docs/dev-tunnel-testing.md`.
   `e2e/public-page.spec.ts` needs no stack: `e2e/public-page.build.ts` builds its pages with the
   real public components, and the test serves them from the disk.
-  `.github/workflows/e2e.yml` runs the suite on a throwaway stack for every pull request. It is
-  not part of `CI OK`, so still run it yourself before a UI change is done.
+  `.github/workflows/e2e.yml` runs the suite on a throwaway stack for every pull request, then
+  builds the web app and runs the smoke and sign-in specs again with `PW_BUILT=1` (`next start`,
+  which sends the production security policy), in the desktop project only: both projects in a
+  row pass Better Auth's limit, which counts 100 calls until 10 seconds are quiet. `/og` answers
+  429 there, because `next start` has no Workers limiter. In CI a test that passes only on a
+  second try fails the run. It is not part of `CI OK`, so still run it yourself before a UI
+  change is done.
 - `bun run test:all` — Vitest then Playwright
 - `bun run db:generate` — Generate Drizzle migrations (no credentials needed; contributors only).
   There is no `db:push` script: push/studio bypass the migration ledger and the 0007 trigger.

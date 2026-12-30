@@ -2,9 +2,6 @@ import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import * as React from "react";
 import { cn } from "../utils";
 
-/** Accepted from older callers and ignored: tabs have one underline look. */
-type TabsVariant = "default" | "pills" | "bar";
-
 /**
  * One tab, for the triggers below and for real links styled as tabs, which mark
  * the current one with `aria-current="page"`. Every tab is medium weight, so
@@ -22,8 +19,8 @@ const Tabs = TabsPrimitive.Root;
 
 const TabsList = React.forwardRef<
 	React.ComponentRef<typeof TabsPrimitive.List>,
-	React.ComponentPropsWithoutRef<typeof TabsPrimitive.List> & { variant?: TabsVariant }
->(({ className, variant: _variant, ...props }, ref) => (
+	React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
+>(({ className, ...props }, ref) => (
 	<TabsPrimitive.List
 		ref={ref}
 		data-slot="tabs-list"

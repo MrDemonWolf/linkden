@@ -64,7 +64,7 @@ const undo = () => {
 async function open() {
 	const view = renderDesignPage(<DesignBrandingPage />);
 	await screen.findByLabelText("Site name");
-	await screen.findByRole("switch", { name: "Show the Save contact button" });
+	await screen.findByRole("switch", { name: "Allow contact cards" });
 	// The publishing mode decides some of the sentences.
 	await settle();
 	return view;
@@ -98,7 +98,7 @@ describe("the page", () => {
 		server.vcard = { enabled: false, data: { fullName: "Account" } };
 		const { preview } = await open();
 		type(field("Footer text"), "Hello");
-		fireEvent.click(screen.getByRole("switch", { name: "Show the Save contact button" }));
+		fireEvent.click(screen.getByRole("switch", { name: "Allow contact cards" }));
 		await waitFor(() =>
 			expect(preview.current?.overrides?.settings).toMatchObject({
 				brandingText: "Hello",
@@ -365,6 +365,28 @@ describe("the contact card and the rest in one save", () => {
 		expect(sent("settings")).toEqual([{ branding_text: "Mine" }]);
 	});
 
+	it("Try again says that it is saved when a load has shown that the failed card arrived", async () => {
+		const { client } = await open();
+		type(field("Nickname"), "Wolf");
+		let lose = (_: Error) => {};
+		server.hold = new Promise((_, reject) => {
+			lose = reject;
+		});
+		pressSave();
+		await waitFor(() => expect(server.hold).toBeNull());
+		// The request arrives, and its answer is lost.
+		server.vcard = { enabled: true, data: { fullName: "Account", nickname: "Wolf" } };
+		lose(new Error("offline"));
+		await screen.findByRole("button", { name: "Try again" });
+		await settle();
+		await act(() => client.refetchQueries());
+		await settle();
+		expect(toast.success).not.toHaveBeenCalled();
+		pressSave();
+		await waitFor(() => expect(lastToast()).toBe("Changes saved. Your page is updated."));
+		expect(server.calls).toEqual([]);
+	});
+
 	it("sends the card again after a lost answer, also when the next press stopped at the question", async () => {
 		server.vcard = { enabled: true, data: { fullName: "Account", nickname: "Old" } };
 		await open();
@@ -443,8 +465,7 @@ describe("the contact card and the rest in one save", () => {
 	it("contact details typed before the card was switched off stay unsaved", async () => {
 		server.vcard = { enabled: false, data: {} };
 		await open();
-		const card = () =>
-			fireEvent.click(screen.getByRole("switch", { name: "Show the Save contact button" }));
+		const card = () => fireEvent.click(screen.getByRole("switch", { name: "Allow contact cards" }));
 		card();
 		type(field("Nickname"), "Wolf");
 		card();
@@ -464,12 +485,12 @@ describe("the contact card and the rest in one save", () => {
 	it("Undo after that Discard brings the details back", async () => {
 		await open();
 		type(field("Nickname"), "Wolf");
-		fireEvent.click(screen.getByRole("switch", { name: "Show the Save contact button" }));
+		fireEvent.click(screen.getByRole("switch", { name: "Allow contact cards" }));
 		click("Discard");
 		expect(field("Nickname").value).toBe("");
 		undo();
 		expect(screen.queryByLabelText("Nickname")).toBeNull();
-		fireEvent.click(screen.getByRole("switch", { name: "Show the Save contact button" }));
+		fireEvent.click(screen.getByRole("switch", { name: "Allow contact cards" }));
 		expect(field("Nickname").value).toBe("Wolf");
 	});
 
@@ -792,6 +813,7 @@ describe.each([
 			]),
 		);
 		await act(() => client.invalidateQueries());
+		await settle();
 		choose(name, "Your own text");
 		expect(field(text).value).toBe(LONG);
 		click("Discard");

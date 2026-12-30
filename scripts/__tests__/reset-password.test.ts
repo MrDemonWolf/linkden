@@ -22,6 +22,7 @@ describe("reset-password arguments", () => {
 			);
 			expect(run.status, run.stderr).toBe(1);
 			expect(run.stderr).toContain("--password is not supported");
+			expect(run.stderr).toContain("Use the prompt. A script can use");
 			expect(run.stdout + run.stderr).not.toContain("hunter2-secret");
 		},
 		25_000,

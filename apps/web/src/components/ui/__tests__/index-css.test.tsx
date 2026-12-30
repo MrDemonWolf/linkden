@@ -19,9 +19,9 @@ it("the public page's root paints a color and no picture", () => {
 
 describe("index.css hooks", () => {
 	it("the toaster's save-bar offset still matches the StickySaveBar", () => {
-		const selectors = [
-			...css.matchAll(/body\.admin-scope:has\((.+)\) \[data-sonner-toaster\]/g),
-		].map((m) => m[1] as string);
+		const selectors = [...css.matchAll(/body\.admin-scope:has\((.+)\) \[data-sonner-toaster\]/g)]
+			.map((m) => m[1] as string)
+			.filter((s) => s.includes("calc(56px"));
 		// Below md, and above the on-screen keyboard. From md up the offset comes from
 		// --save-bar-reach.
 		expect(selectors).toHaveLength(2);
@@ -43,6 +43,13 @@ describe("index.css hooks", () => {
 		for (const s of selectors) expect(container.querySelector(s)).toBeNull();
 	});
 
+	it("on a phone a toast sits above the footer of an open sheet", () => {
+		const phone = css.slice(css.indexOf("@media (width < 48rem) {"));
+		expect(phone.slice(0, phone.indexOf("\n}"))).toContain(
+			'html:not([data-keyboard-tight]) body.admin-scope:has([data-slot="bottom-sheet"] [data-save-surface]) [data-sonner-toaster][data-y-position="bottom"] {\n    bottom: calc(var(--save-bar-reach, 16px) + 8px);',
+		);
+	});
+
 	it("a toast waits under an open dialog, menu or select list", () => {
 		const [, open] =
 			css.match(
@@ -57,7 +64,7 @@ describe("index.css hooks", () => {
 		]);
 	});
 
-	it("a toast's button goes under its words when the text is very large", async () => {
+	it("a toast's button is an outline Button, and goes under the words when the text is very large", async () => {
 		vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn() }));
 		onTestFinished(() => void vi.unstubAllGlobals());
 		render(<Toaster theme="light" />);
@@ -65,6 +72,9 @@ describe("index.css hooks", () => {
 			toast.success("Changes discarded", { action: { label: "Undo", onClick: vi.fn() } });
 		});
 		const button = await screen.findByRole("button", { name: "Undo" });
+		expect(button.className.split(" ")).toEqual(
+			expect.arrayContaining(["border-input-border!", "bg-transparent!", "text-foreground!"]),
+		);
 		expect(button.closest("[data-sonner-toast]")?.className).toContain("max-[18rem]:flex-wrap!");
 		expect(button.className).toContain("max-[18rem]:basis-full!");
 		expect(screen.getByRole("button", { name: "Dismiss" }).className).toContain(
@@ -72,6 +82,14 @@ describe("index.css hooks", () => {
 		);
 		const list = button.closest<HTMLElement>("[data-sonner-toaster]");
 		expect(list?.style.getPropertyValue("--width")).toBe("min(22.25rem, calc(100vw - 48px))");
+	});
+
+	it("a selected item has a line of its own in forced colours", () => {
+		expect(css).toMatch(/outline: 2px solid Highlight;\s*outline-offset: -2px;/);
+		// Plain text: the line would run through its letters.
+		expect(css).toContain(
+			'[aria-current]:not([aria-current="false"], [data-slot="breadcrumb-page"])',
+		);
 	});
 
 	it("a focused control scrolls clear of the header, save bar and toasts", () => {

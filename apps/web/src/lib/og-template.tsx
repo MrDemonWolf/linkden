@@ -336,7 +336,7 @@ export function renderOgTemplate({ template, name, bio, theme }: OgParams, avata
 			// room for three lines of bio, or two when the name may need a third line.
 			const largeName = [60, 52, 44, 36] as const;
 			const bioLines = fitsLines(name, nameSize(name, largeName) * 1.1, 800, 2) ? 3 : 2;
-			const compact = !fitsLines(bio, 26, 740, bioLines);
+			const compact = !fitsLines(bio, 28, 740, bioLines);
 			const size = compact ? 96 : 136;
 			const picture = {
 				width: size,
@@ -386,8 +386,12 @@ export function renderOgTemplate({ template, name, bio, theme }: OgParams, avata
 						)}
 						{title(compact ? [56, 46, 40, 34] : largeName, "center", 800)}
 						{compact
-							? text("center", 800, 14, [24, 24, 24], 5)
-							: text("center", 740, 14, [26, 26, 24], bioLines)}
+							? fitsLines(bio, 30, 800, 4)
+								? text("center", 800, 14, [30, 30, 30], 4)
+								: text("center", 800, 14, [24, 24, 24], 5)
+							: fitsLines(bio, 32, 740, bioLines - 1)
+								? text("center", 740, 14, [32, 32, 32], bioLines - 1)
+								: text("center", 740, 14, [28, 28, 28], bioLines)}
 						<div
 							style={{
 								display: "flex",
@@ -395,7 +399,7 @@ export function renderOgTemplate({ template, name, bio, theme }: OgParams, avata
 								height: 5,
 								borderRadius: 3,
 								backgroundColor: colors.mark,
-								marginTop: compact ? 22 : 30,
+								marginTop: 22,
 							}}
 						/>
 					</div>
@@ -458,7 +462,7 @@ export function renderOgTemplate({ template, name, bio, theme }: OgParams, avata
 						}}
 					>
 						{title([72, 58, 42, 36], "left", 564, 4)}
-						{text("left", 564, 22, [30, 28, 24], 7)}
+						{text("left", 564, 22, [36, 30, 24], 7)}
 					</div>
 				</div>
 			);

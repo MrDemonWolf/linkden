@@ -10,9 +10,10 @@ import { useTheme } from "next-themes";
 import type { ToasterProps } from "sonner";
 import { Toaster as Sonner } from "sonner";
 
+// The look of the outline Button: the filled one on the screen is Save.
 // With very large text the button goes under the words, which would be a letter wide beside it.
 const TOAST_BUTTON =
-	"h-9! rounded-md! px-3! text-ui! pointer-coarse:h-11! focus-ring! outline-ring! max-[18rem]:order-2! max-[18rem]:m-0! max-[18rem]:basis-full! max-[18rem]:justify-center!";
+	"h-9! rounded-md! px-3! text-ui! border! border-solid! border-input-border! bg-transparent! text-foreground! state-layer! pointer-coarse:h-11! focus-ring! outline-ring! max-[18rem]:order-2! max-[18rem]:m-0! max-[18rem]:basis-full! max-[18rem]:justify-center!";
 
 /**
  * Sonner styles these parts by attribute, outside any layer, and turns their

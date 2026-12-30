@@ -102,6 +102,7 @@ The editor shows a picture of the pass with your colors, logo, fields and QR cod
 
 ## If the download doesn't work
 
-- **Page not found (404):** **Allow downloads** is off.
-- **"Wallet pass is not available yet" (503):** a certificate, key or ID is missing or can't be used. **Signing keys** in the editor shows which one and why.
-- **Too many tries:** downloads are rate limited. Wait a minute.
+- **"Turn on Allow downloads, then try again."** Downloads were turned off, perhaps in another tab.
+- **"Check the signing keys, then try again."** A certificate, key or ID is missing or can't be used. **Signing keys** in the editor shows which one and why.
+- **"The site address is wrong."** Check the setting the message names, `CORS_ORIGIN` or `PUBLIC_SITE_URL`, on the server.
+- **"Wait a minute and try again."** Downloads are rate limited.

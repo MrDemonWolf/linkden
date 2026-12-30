@@ -26,9 +26,8 @@ export const CAPTCHA_HEIGHTS = { turnstile: 65, recaptcha: 78, hcaptcha: 78 } as
 
 export const SEND_LABEL = "Send message";
 
-// 16px text on touch screens: iOS Safari zooms the page into smaller inputs.
-export const controlClasses =
-	"w-full rounded-md border px-4 pb-2 text-base md:pointer-fine:text-sm";
+// 16px text at least: iOS Safari zooms the page into smaller inputs.
+export const controlClasses = "w-full rounded-md border px-4 pb-2 text-base";
 
 // Scrolled text is clipped at the padding edge, so the message field's label
 // strip is a transparent top border, not padding: text can never slide under the

@@ -7,6 +7,6 @@
 			"@/*": ["../web/src/*"]
 		}
 	},
-	"include": ["./**/*.ts", "../web/next-env.d.ts", "../server/env.d.ts"],
+	"include": ["./**/*.ts", "../web/next-env.d.ts"],
 	"exclude": ["./node_modules"]
 }

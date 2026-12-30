@@ -141,7 +141,7 @@ it("says when the preview leaves the CSS out", () => {
 	);
 	const said = () => screen.getAllByRole("status").map((status) => status.textContent);
 	const text =
-		"A brace, a quote or a comment isn't closed, or there is a } too many. The preview leaves out all your CSS, but your page will use it once you save.";
+		"A brace, a quote or a comment isn't closed, or there is an extra }. The preview leaves out all your CSS, but your page will use it once you save.";
 	const { rerender } = render(css(".a{color:red"));
 	expect(said()).toContain(text);
 	expect(document.querySelector("[aria-invalid=true]")).toBeNull();

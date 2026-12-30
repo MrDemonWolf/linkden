@@ -175,6 +175,8 @@ async function notifyAdmin(
 	return false;
 }
 
+const FORM_CLOSED = "This form isn't accepting messages right now.";
+
 export async function submitContact(
 	input: ContactSubmissionInput,
 	options: {
@@ -185,11 +187,17 @@ export async function submitContact(
 ) {
 	const settings = await buildSettingsMap(CONTACT_SETTING_KEYS);
 	if (settings.contact_form_enabled !== "true")
-		throw new TRPCError({
-			code: "FORBIDDEN",
-			message: "This form isn't accepting messages right now.",
-		});
+		throw new TRPCError({ code: "FORBIDDEN", message: FORM_CLOSED });
 	if (input.website) return { success: true };
+	// A published static page can be older than the blocks table, so only the live page's form is checked.
+	if (!options.requireCaptcha) {
+		const [open] = await db
+			.select({ type: block.type })
+			.from(block)
+			.where(and(eq(block.type, "connect"), publicBlockWhere(new Date())))
+			.limit(1);
+		if (!open) throw new TRPCError({ code: "FORBIDDEN", message: FORM_CLOSED });
+	}
 	const provider = settings.captcha_provider;
 	if (options.requireCaptcha && (!provider || provider === "none"))
 		throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "CAPTCHA is misconfigured" });
@@ -203,13 +211,21 @@ export async function submitContact(
 			expectedHostname: expectedCaptchaHostname(options.expectedOrigin),
 		});
 	}
+	// The name of the form is read here: a visitor could send any text as the name.
+	const [form] = input.blockId
+		? await db
+				.select({ id: block.id, title: block.title })
+				.from(block)
+				.where(and(eq(block.id, input.blockId), eq(block.type, "connect")))
+				.limit(1)
+		: [];
 	const submission: Submission = {
 		name: stripHtml(`${input.firstName} ${input.lastName}`),
 		email: input.email,
 		message: input.message ? stripHtml(input.message) : "",
 		whereMet: optionalText(input.whereMet),
-		blockId: input.blockId ?? null,
-		blockTitle: optionalText(input.blockTitle),
+		blockId: form?.id ?? null,
+		blockTitle: optionalText(form?.title ?? undefined),
 	};
 	const { wantDb, wantEmail } = resolveDeliveryMode(settings.contact_delivery);
 	// With email only, a stored message is one whose email failed, so a repeat is tried again.

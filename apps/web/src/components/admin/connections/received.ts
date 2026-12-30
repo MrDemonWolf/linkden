@@ -15,7 +15,7 @@ export function useMinute(): number {
 }
 
 /** Calendar days between two moments. Swedish writes dates as 2026-12-27. */
-function daysBetween(from: Date, to: Date, timeZone: string | undefined): number {
+export function daysBetween(from: Date, to: Date, timeZone: string | undefined): number {
 	const day = (date: Date, zone: string | undefined) =>
 		Date.parse(date.toLocaleDateString("sv-SE", { timeZone: zone })) / DAY_MS;
 	try {

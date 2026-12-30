@@ -86,6 +86,32 @@ test("a pasted address becomes a link", async ({ page, baseURL, isMobile }) => {
 	await page.unrouteAll({ behavior: "wait" });
 });
 
+test("on a phone the toast of a new draft stays above the editor's footer", async ({
+	page,
+	baseURL,
+}) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(true));
+	await openBlocks(page, []);
+	const address = page.getByRole("textbox", { name: "Paste a link" });
+	await address.fill("example.com/first");
+	await address.press("Enter");
+	await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+	// Polled, because the sheet and the toast slide in.
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const toast = document.querySelector("[data-sonner-toast]");
+				const footer = document.querySelector("[role=dialog] [data-save-surface]");
+				return toast && footer
+					? footer.getBoundingClientRect().top - toast.getBoundingClientRect().bottom
+					: null;
+			}),
+		)
+		.toBeGreaterThanOrEqual(7);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
 test("a failed save says why, keeps the text and works on the next try", async ({
 	page,
 	baseURL,

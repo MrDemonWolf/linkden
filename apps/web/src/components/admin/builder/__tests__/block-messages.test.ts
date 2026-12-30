@@ -112,20 +112,30 @@ describe("addResultText", () => {
 		const not = "The blocks list says why.";
 		expect(result(DIRECT, 1, 0, [facts({ isHidden: true })])).toEqual({
 			kind: "success",
-			text: `1 block added. It isn't showing now. ${not}`,
+			text: "1 block added. It's hidden.",
 			isOnPage: false,
 		});
 		expect(
 			result(STATIC, 2, 0, [facts({ featureOff: "messages" }), facts({ time: "ended" })]).text,
 		).toBe(`2 blocks added. They aren't showing now. ${not}`);
-		expect(result(DIRECT, 2, 0, [facts({ isHidden: true }), facts()]).text).toBe(
-			"2 blocks added to your page",
+		// Visitors do see the other one.
+		expect(result(DIRECT, 2, 0, [facts({ isHidden: true }), facts()])).toEqual({
+			kind: "success",
+			text: `2 blocks added to your page. 1 isn't showing now. ${not}`,
+			isOnPage: true,
+		});
+		const three = [facts({ isHidden: true }), facts({ time: "ended" }), facts()];
+		expect(result(DIRECT, 3, 1, three).text).toBe(
+			`3 blocks added to your page. 2 aren't showing now. ${not} 1 draft still needs details.`,
 		);
+		const later = [facts({ time: "ahead", startsText: "Jan 5, 9:00 AM" })];
+		expect(result(DIRECT, 1, 0, later).text).toBe("1 block added. It starts Jan 5, 9:00 AM.");
 		// A publish takes a later start with it.
-		expect(result(DIRECT, 1, 0, [facts({ time: "ahead" })]).text).toContain("isn't showing now");
-		expect(result(STATIC, 1, 0, [facts({ time: "ahead" })]).text).toBe(
-			"1 block added. Publish to update your page.",
-		);
+		expect(result(STATIC, 1, 0, later).text).toBe("1 block added. Publish to update your page.");
+		// Without one, the start promises nothing.
+		for (const effect of [BLOCKED, UNKNOWN]) {
+			expect(result(effect, 1, 0, later).text).toBe(`1 block added. It isn't showing now. ${not}`);
+		}
 	});
 
 	it("claims nothing about the blocks when it isn't known which ones were added", () => {
@@ -149,7 +159,7 @@ describe("addResultText", () => {
 });
 
 describe("delete", () => {
-	const UNDO = "You can undo this until you leave this page.";
+	const UNDO = "You can undo this until you leave Blocks.";
 
 	it("follows what visitors see", () => {
 		expect(deleteBody(facts({ isDraft: true }), "direct")).toBe(

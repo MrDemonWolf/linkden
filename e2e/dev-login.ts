@@ -21,7 +21,7 @@ export async function devLogin(
 	{ writes = false }: { writes?: boolean } = {},
 ) {
 	// biome-ignore lint/suspicious/noUndeclaredEnvVars: opt-in Playwright check, not a cached turbo task
-	test.skip(!process.env.PW_ADMIN_REVIEW, "Requires an existing local review stack");
+	test.skip(process.env.PW_ADMIN_REVIEW !== "1", "Requires an existing local review stack");
 	const { hostname, origin } = new URL(baseURL as string);
 	expect(["localhost", "127.0.0.1", "[::1]"]).toContain(hostname);
 	const home = await page.request.get("/");

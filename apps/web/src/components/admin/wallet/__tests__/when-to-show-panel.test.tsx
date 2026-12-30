@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { scheduleZoneText } from "@/components/admin/builder/block-schedule";
 import { newPlace } from "../wallet-form";
 import { WhenToShowPanel } from "../when-to-show-panel";
 
@@ -26,6 +27,13 @@ it("says how to find a place's numbers and has no placeholder", () => {
 	);
 	expect(screen.getByLabelText("Longitude")).toHaveAccessibleDescription(
 		"From -180 to 180, like -122.4194.",
+	);
+	expect(screen.getByLabelText("Lock Screen text (optional)")).toHaveAccessibleDescription(
+		/like "My studio is near here"\./,
+	);
+	// The words a block's schedule uses for the same zone.
+	expect(screen.getByLabelText("Date and time (optional)")).toHaveAccessibleDescription(
+		scheduleZoneText(null),
 	);
 	expect(container.querySelector("[placeholder]")).toBeNull();
 });

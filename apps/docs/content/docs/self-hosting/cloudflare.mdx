@@ -96,7 +96,7 @@ You need this one to deploy from GitHub or from several computers. These guides 
 
 - **The name** has only lowercase letters, digits and single hyphens. It can't start with `api` or `public`, because LinkDen uses those names for its own Workers.
 - **The address** has to be its own, with the stage name in it. A stage called `test` can use `test.example.com` in `SITE_DOMAIN` and the four URLs. Or leave `SITE_DOMAIN` out and use the stage's `workers.dev` address. Never use the address of your live site.
-- **Another stage never takes over** a database, a bucket or an address that already exists. The deploy stops instead.
+- **Another stage never takes over** a database, a bucket or an address that already exists. The deploy stops instead. This also happens when the first deploy of a stage stopped halfway: its new database is there, but the deploy has no record of it. In Cloudflare, check that the name of the database ends with your stage, such as `linkden-db-test`, delete that database and deploy again.
 
 If you deployed another stage with an older version, look at its database, buckets and addresses in Cloudflare before you delete it. An older version could share them with your live site.
 
@@ -116,6 +116,8 @@ This changes your live Cloudflare account. It creates or updates the Workers, da
 There's no setup code. The first person to create an account owns the site, even if they stop before the last step, and the database allows only one account.
 
 ## Update LinkDen
+
+To upgrade to a newer version, follow these steps in order.
 
 1. Read the [changelog](/docs/changelog) for anything you need to do first.
 2. [Make a full copy of your database](/docs/self-hosting/nightly-copies#copy-by-hand). To undo a bad update, you need a copy from before it.

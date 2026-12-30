@@ -151,6 +151,10 @@ describe("Data page", () => {
 		expect(kept).toHaveTextContent(
 			"From earlier versions of LinkDen. This version doesn't record visits or clicks.",
 		);
+		// getByText also fails when the sentence is there twice.
+		const sentence = screen.getByText(/^Bring over your links/);
+		expect(sentence.closest('[data-slot="card-header"]')).not.toBeNull();
+		expect(button(LINKSTACK).querySelector("svg")).not.toBeNull();
 	});
 
 	it.each(["ok", "off", "failed call"])(
@@ -169,7 +173,7 @@ describe("Data page", () => {
 			]);
 			expect(rows).toEqual([
 				["Messages", `${DEFAULT_RETENTION.contactsDays} days`],
-				["Admin activity log", `${DEFAULT_RETENTION.auditDays} days`],
+				["Activity log", `${DEFAULT_RETENTION.auditDays} days`],
 				["Old visit and click records", `${DEFAULT_RETENTION.analyticsDays} days`],
 				["Nightly copies", `About ${NIGHTLY_COPY_DAYS} days`],
 			]);
@@ -418,7 +422,10 @@ describe("Restore", () => {
 				data: {
 					blocks: [BLOCK, { ...BLOCK, id: "b2" }],
 					settings: { bio: "Hi" },
-					contactSubmissions: messages(1),
+					contactSubmissions: messages(1).map((m) => ({
+						...m,
+						createdAt: new Date().toISOString(),
+					})),
 				},
 			}),
 		);
@@ -428,6 +435,27 @@ describe("Restore", () => {
 		);
 		const text = document.getElementById(dialog.getAttribute("aria-describedby") ?? "");
 		expect(text?.querySelectorAll("p")).toHaveLength(4);
+	});
+
+	it("says that the cleanup deletes old messages again", async () => {
+		show();
+		await choose(file({ data: { contactSubmissions: messages(1) } }));
+		const dialog = await question();
+		expect(dialog).toHaveAccessibleDescription(
+			expect.stringContaining(
+				"Messages you already have stay as they are. Messages more than 365 days old are added, but the daily cleanup deletes them again. Keep the file if you need them. The restore itself deletes nothing.",
+			),
+		);
+		expect(dialog).not.toHaveTextContent("Nothing is deleted.");
+	});
+
+	it("says nothing of the cleanup for a message without a date, which gets today's", async () => {
+		show();
+		const undated = messages(1).map(({ createdAt: _, ...message }) => message);
+		await choose(file({ data: { contactSubmissions: undated } }));
+		const dialog = await question();
+		expect(dialog).toHaveTextContent("Nothing is deleted.");
+		expect(dialog).not.toHaveTextContent("daily cleanup");
 	});
 
 	it("says the page may change while it isn't known how the page is published", async () => {
@@ -440,10 +468,14 @@ describe("Restore", () => {
 	});
 
 	it.each([
-		["direct", 501, / Your page changes before all the messages are restored\.$/],
+		[
+			"direct",
+			501,
+			/ before all the messages are restored\. Keep this tab open until it finishes\.$/,
+		],
 		["direct", 500, / Your page changes as soon as the restore finishes\.$/],
-		["static", 501, / Publish afterwards to update your page\.$/],
-		["unknown", 501, / Your page may change before all the messages are restored\.$/],
+		["static", 501, / to update your page\. Keep this tab open until it finishes\.$/],
+		["unknown", 501, / Your page may change before all .* Keep this tab open until it finishes\.$/],
 	])("says when the page changes (%s, %i messages)", async (mode, amount, last) => {
 		if (mode === "unknown") api.status.mockRejectedValue(new Error("down"));
 		else api.status.mockResolvedValue(mode === "direct" ? DIRECT : STATIC);
@@ -520,6 +552,30 @@ describe("Restore", () => {
 		await waitFor(() => expect(toast.success).toHaveBeenCalled());
 		expect(sent()).toHaveLength(3);
 		expect(sent()[0]?.data.blocks).toEqual([BLOCK]);
+	});
+
+	it.each([
+		[1200, true],
+		[500, false],
+	])("asks before the tab closes while %i messages are restored: %s", async (count, isAsked) => {
+		const closes = () =>
+			window.dispatchEvent(new Event("beforeunload", { cancelable: true })) === true;
+		const view = show();
+		await choose(file({ data: { contactSubmissions: messages(count) } }));
+		const dialog = await question();
+		expect(dialog.textContent?.includes("Keep this tab open until it finishes.")).toBe(isAsked);
+		const answers: ((value: unknown) => void)[] = [];
+		api.import.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+		expect(closes()).toBe(true);
+		await press("Restore backup");
+		// Also once the Data page is left.
+		view.unmount();
+		for (let index = 0; index < Math.ceil(count / 500); index += 1) {
+			await waitFor(() => expect(answers).toHaveLength(index + 1));
+			expect(closes()).toBe(!isAsked);
+			await act(async () => answers[index]?.({ skipped: NOTHING_SKIPPED }));
+		}
+		await waitFor(() => expect(closes()).toBe(true));
 	});
 
 	it("uses the singular for one message left", async () => {
@@ -1299,7 +1355,7 @@ describe("Reset LinkDen", () => {
 				"Social links",
 				"Scheduled publishing, and any version waiting to publish",
 				"All saved copies of your page, including versions that never finished publishing",
-				"Admin activity log",
+				"Activity log",
 			],
 		]);
 		expect(notes(dialog)).toEqual(expected);
@@ -1350,11 +1406,22 @@ describe("Reset LinkDen", () => {
 		expect(confirm).toBeDisabled();
 		typePassword();
 		fireEvent.click(confirm);
-		expect(await within(dialog).findByRole("alert")).toHaveTextContent(wrong);
+		await waitFor(() => expect(field).toHaveAccessibleDescription(wrong));
 		expect(field).toHaveAttribute("aria-invalid", "true");
+		expect(field).toHaveFocus();
+		expect(within(dialog).getAllByText(wrong)).toHaveLength(1);
 		expect(api.push).not.toHaveBeenCalled();
+
+		// A second wrong try with the same text moves the focus again.
+		confirm.focus();
+		fireEvent.click(confirm);
+		await waitFor(() => expect(api.reset).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(field).toHaveFocus());
+		expect(field).toHaveAccessibleDescription(wrong);
+
 		fireEvent.change(field, { target: { value: "another" } });
 		expect(field).not.toHaveAttribute("aria-invalid", "true");
+		expect(within(dialog).queryByText(wrong)).toBeNull();
 
 		// What was typed never waits for the next opening.
 		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));

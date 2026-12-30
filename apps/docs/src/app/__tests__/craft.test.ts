@@ -80,15 +80,45 @@ it("draws the 404 buttons like the app does", () => {
 	expect(rule(".ld-404 .ld-action")).toContain("font-size: 0.875rem;");
 });
 
+it("grows the 404 buttons with the text", () => {
+	const action = rule(".ld-404 .ld-action");
+	expect(action).toContain("min-height: 2.75rem;");
+	expect(action).toContain("border-radius: 0.5rem;");
+	expect(action).toContain("line-height: calc(1.25 / 0.875);");
+});
+
+it("draws the theme switch like the editor's", () => {
+	expect(rule(".ld-theme-switch")).toContain("border-radius: var(--ld-control-radius);");
+	expect(rule(".ld-theme-switch")).not.toContain("border: 1px");
+	expect(rule(".ld-theme-switch label")).toContain(
+		"border-radius: calc(var(--ld-control-radius) - 2px);",
+	);
+});
+
+it("draws the docs header like the header of the landing page", () => {
+	expect(rule('#nd-subnav a[aria-label="GitHub"]')).toContain("width: 36px;");
+	expect(rule(".ld-brand")).toContain("font-family: var(--font-montserrat), var(--font-sans);");
+});
+
+it("keeps text off sizes one pixel from another", () => {
+	expect(css).not.toMatch(/font-size: (0\.9375|1\.0625|1\.1875)rem/);
+});
+
+it("indents the rest of a wrapped command", () => {
+	expect(rule(".ld-command pre")).toContain("text-indent: 1.625ch hanging each-line;");
+	expect(rule(".ld-command span")).toContain("text-indent: 0;");
+});
+
 it("starts the editor picture and the block list at one height", () => {
 	expect(css).toMatch(/\.ld-build \{[^}]*align-items: start;/);
 });
 
 it("lets words and inline code in an article grow with the reader's text", () => {
 	expect(rule(".ld-docs #nd-page :is(h1, h2, h3, h4)")).toContain("overflow-wrap: anywhere;");
-	expect(rule(".ld-docs #nd-page .prose code:not(:is(pre, h1, h2, h3) code)")).toContain(
-		"font-size: 0.8125rem;",
-	);
+	const code = rule(".ld-docs #nd-page .prose code:not(:is(pre, h1, h2, h3) code)");
+	expect(code).toContain("font-size: 0.8125rem;");
+	expect(code).toContain("border-radius: 0.375rem;");
+	expect(rule("[data-toc-popover-trigger] .truncate")).toContain("-webkit-line-clamp: 2;");
 });
 
 it("shows the whole description on the previous and next cards", () => {
@@ -100,8 +130,15 @@ it("shows the whole description on the previous and next cards", () => {
 it("gives links in sentences 24px with a mouse and 44px on touch", () => {
 	expect(rule(".ld-docs #nd-page .prose :is(p, li, td) a")).toContain("padding-block: 0.3125rem;");
 	expect(rule(".ld-home :is(p, dd) a")).toContain("padding-block: 0.3125rem;");
-	expect(css.split("@media (pointer: coarse)")[1]).toMatch(
-		/\.prose :is\(p, li, td\) a,\s+\.ld-home :is\(p, dd\) a \{ padding-block: 0\.9375rem; \}/,
+	expect(rule(".ld-docs #nd-page .prose a[data-short]")).toContain("padding-inline: 0.1875rem;");
+	const coarse = css.split("@media (pointer: coarse)")[1];
+	expect(coarse).toMatch(
+		/\.prose :is\(p, li, td\) a,\s+\.ld-home :is\(p, dd\) a \{ padding-block: 0\.8125rem; \}/,
+	);
+	expect(coarse).toMatch(/:has\(a ~ a\) a \{ padding-block: 0\.1875rem; \}/);
+	expect(coarse).toContain(".ld-docs #nd-page .prose li:has(a) { margin-block: 1.25rem; }");
+	expect(coarse).toContain(
+		".prose a[data-short] { margin-inline: -0.8125rem; padding-inline: 0.8125rem; }",
 	);
 });
 

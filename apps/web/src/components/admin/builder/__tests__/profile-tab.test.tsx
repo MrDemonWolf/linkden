@@ -65,7 +65,7 @@ it("labels every field, and puts owner text in its own direction", async () => {
 	await open();
 	expect(screen.getByRole("heading", { level: 2, name: "Your profile" })).toBeTruthy();
 	const hint = screen.getByText(
-		"Up to 50 characters. If you leave this empty, your page shows your account name.",
+		"Up to 50 characters. If you leave this blank, your page shows your account name.",
 	);
 	expect(nameField().getAttribute("aria-describedby")).toBe(hint.id);
 	const limit = screen.getByText("Up to 300 characters.");

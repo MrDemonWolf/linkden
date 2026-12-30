@@ -49,6 +49,7 @@ vi.mock("@/utils/trpc", () => ({
 vi.mock("sonner", () => ({ toast }));
 vi.mock("qrcode", () => ({ toDataURL: vi.fn(async () => "data:image/png;base64,fixture") }));
 
+import { requestDiscard } from "@/hooks/use-unsaved-changes";
 import { AccountTab } from "../account-tab";
 
 const tree = (client: QueryClient) => (
@@ -116,6 +117,13 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 		expect(screen.getByRole("switch", { name: 'Show "Powered by LinkDen"' })).toBeTruthy();
 		expect(screen.getByRole("combobox", { name: "Time zone" })).toBeTruthy();
 		expect(screen.queryByText(/Login (page|logo|background)/i)).toBeNull();
+	});
+
+	it("says where the time zone is used", async () => {
+		renderTab();
+		expect(await screen.findByRole("combobox", { name: "Time zone" })).toHaveAccessibleDescription(
+			"Used in your Inbox, for publishing and for nightly copies. Block schedules and the Wallet pass date use this device's time zone.",
+		);
 	});
 
 	describe("what waits for Save", () => {
@@ -846,6 +854,13 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 					expect(screen.getByLabelText(label)).toHaveAttribute("readonly");
 				}
 				expect(within(form(name)).getByRole("button", { name: "Cancel" })).toBeDisabled();
+				// Leaving can't stop it, so the question doesn't promise that.
+				const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+				expect(await requestDiscard("page")).toBe(false);
+				expect(confirm).toHaveBeenCalledWith(
+					"Leave this page now? A save may still finish. Changes it doesn't save will be lost.",
+				);
+				confirm.mockRestore();
 				await act(async () => vi.advanceTimersByTime(20_000));
 				await press("Close", form(name));
 				expect(screen.queryByRole("form", { name })).toBeNull();

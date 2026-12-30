@@ -293,14 +293,14 @@ pre code {
   height: 20px;
 }
 
-/* Light, dark or the device's own setting. */
+/* Light, dark or the device's own setting. The look of the editor's SegmentedControl. */
 .ld-theme-switch {
   display: inline-flex;
   flex: none;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--color-fd-border);
-  border-radius: calc(var(--ld-control-radius) + 2px);
+  border-radius: var(--ld-control-radius);
+  background: var(--color-fd-muted);
 }
 
 .ld-theme-switch label {
@@ -308,20 +308,19 @@ pre code {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--ld-control-radius);
+  width: 32px;
+  height: 32px;
+  border-radius: calc(var(--ld-control-radius) - 2px);
   color: var(--color-fd-muted-foreground);
   cursor: pointer;
 }
 
 .ld-theme-switch label:hover {
-  background: var(--color-fd-muted);
   color: var(--color-fd-foreground);
 }
 
 .ld-theme-switch label:has(:checked) {
-  background: var(--color-fd-accent);
+  background: var(--color-fd-card);
   box-shadow: inset 0 0 0 1px var(--color-fd-accent-foreground);
   color: var(--color-fd-accent-foreground);
 }
@@ -348,6 +347,7 @@ pre code {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  font-family: var(--font-montserrat), var(--font-sans);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -579,7 +579,7 @@ pre code {
   justify-items: center;
   padding: 3rem 1.5rem;
   color: var(--color-fd-foreground);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.5;
   text-align: center;
   overflow-wrap: anywhere;
@@ -639,6 +639,19 @@ pre code {
   align-items: center;
 }
 
+/* The size of the landing page's button. The touch rule further down makes it 44px. */
+#nd-subnav a[aria-label="GitHub"] {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: var(--ld-control-radius);
+}
+
+#nd-subnav a[aria-label="GitHub"] svg {
+  width: 20px;
+  height: 20px;
+}
+
 .ld-docs {
   --fd-layout-width: 100rem;
 }
@@ -694,6 +707,7 @@ pre code {
 
 /* 13px in rem, so it grows with the reader's text. Code in a heading follows the heading. */
 .ld-docs #nd-page .prose code:not(:is(pre, h1, h2, h3) code) {
+  border-radius: 0.375rem;
   font-size: 0.8125rem;
 }
 
@@ -706,6 +720,13 @@ pre code {
   padding-block: 0.3125rem;
 }
 
+/* A link of a few letters, such as D1, is wide enough too. The margin takes the space back, so no
+   word moves. */
+.ld-docs #nd-page .prose a[data-short] {
+  margin-inline: -0.1875rem;
+  padding-inline: 0.1875rem;
+}
+
 .ld-docs #nd-page .prose h2 {
   margin-block: 3rem 1rem;
   font-size: 1.375rem;
@@ -716,7 +737,7 @@ pre code {
 
 .ld-docs #nd-page .prose h3 {
   margin-block: 2rem 0.75rem;
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   font-weight: 700;
   line-height: 1.4;
 }
@@ -770,6 +791,19 @@ pre code {
 
 .shiki > .absolute {
   backdrop-filter: none;
+  /* Level with the first line of code. */
+  top: 0.5625rem;
+}
+
+/* The line under a code block that says whether the copy worked. */
+.ld-copied {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: end;
+}
+
+.ld-copied:not(:empty) {
+  margin-block: -0.5rem 1rem;
 }
 
 /* A doorway without a page has no page to cast a shadow. */
@@ -782,9 +816,18 @@ pre code {
   outline: 2px solid var(--color-fd-ring);
 }
 
-[data-toc-popover] > header {
+[data-toc-popover] > div {
   background: var(--color-fd-background);
   backdrop-filter: none;
+}
+
+/* Two lines fit in the bar, so a long section name is not cut with large text. */
+[data-toc-popover-trigger] .truncate {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  white-space: normal;
 }
 
 .ld-docs-links {
@@ -829,6 +872,11 @@ pre code {
 :is(#nd-subnav, .ld-drawer-top) .ld-icon-button {
   width: 44px;
   height: 44px;
+}
+
+/* The menu icon ends on the edge the text ends on, as it does on the landing page. */
+#nd-subnav div:has(> .ld-icon-button) {
+  margin-inline-end: -0.75rem;
 }
 
 .ld-table {
@@ -998,9 +1046,11 @@ html:not(.dark) .shiki span[style*="--shiki-light:#E36209" i] {
 }
 
 .ld-404 .ld-action {
-  min-height: 44px;
+  min-height: 2.75rem;
   padding: 0.5rem 1.25rem;
+  border-radius: 0.5rem;
   font-size: 0.875rem;
+  line-height: calc(1.25 / 0.875);
 }
 
 @media (min-height: 800px) {
@@ -1215,8 +1265,8 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 .ld-hero-lead {
   max-width: 34rem;
   margin-top: 1rem;
-  font-size: 1.0625rem;
-  line-height: 1.625rem;
+  font-size: 1.125rem;
+  line-height: 1.75rem;
 }
 
 .ld-hero .ld-actions {
@@ -1478,7 +1528,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 .ld-picker-status:not(:empty) {
-  margin-top: 1rem;
+  margin-bottom: 1rem;
 }
 
 .ld-home .ld-picker-status p {
@@ -1519,7 +1569,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 .ld-map span {
   display: block;
   color: var(--color-fd-muted-foreground);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 
@@ -1665,7 +1715,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 
 .ld-needs dd {
   margin-top: 0.25rem;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 
 .ld-steps {
@@ -1728,6 +1778,8 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   min-width: 0;
   padding-block: 0.5rem;
   overflow-wrap: anywhere;
+  /* Two characters of the 13px code inside. This box itself has 16px text. */
+  text-indent: 1.625ch hanging each-line;
   white-space: pre-wrap;
 }
 
@@ -1740,6 +1792,8 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   height: 36px;
   border-radius: calc(12px - 0.5rem);
   color: var(--color-fd-muted-foreground);
+  /* Level with the command beside it. */
+  margin-top: 0.1875rem;
 }
 
 .ld-command button:hover {
@@ -1774,6 +1828,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 /* Whole on its own line first; only a word wider than the block breaks. */
 .ld-command span {
   display: inline-block;
+  text-indent: 0;
 }
 
 .dark .ld-command > div {
@@ -1787,7 +1842,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   gap: 1rem;
   min-height: 56px;
   padding-block: 0.75rem;
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   font-weight: 500;
   cursor: pointer;
   list-style: none;
@@ -1902,7 +1957,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
     column-gap: 2rem;
   }
   .ld-hero-copy { grid-area: copy; padding-top: clamp(3rem, 6vw, 5.5rem); }
-  .ld-hero-lead { margin-top: 1.5rem; font-size: 1.1875rem; line-height: 1.875rem; }
+  .ld-hero-lead { margin-top: 1.5rem; }
   .ld-hero .ld-actions { margin-top: 2rem; }
   .ld-hero-needs { margin-top: 1rem; }
   .ld-hero-more {
@@ -1970,6 +2025,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   .shiki button { width: 44px; height: 44px; }
 
   .shiki > .absolute { top: 0.25rem; }
+  .ld-command button { margin-top: 0; }
   .shiki > .absolute + [role="region"] { margin-inline-end: 3.5rem; }
   .shiki > div:has(> figcaption) { height: 2.875rem; }
 
@@ -1980,7 +2036,12 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   .ld-docs #nd-page .prose h4 > a { margin-block: -0.375rem -0.9375rem; padding-block: 0.375rem 0.9375rem; }
 
   .ld-docs #nd-page .prose :is(p, li, td) a,
-  .ld-home :is(p, dd) a { padding-block: 0.9375rem; }
+  .ld-home :is(p, dd) a { padding-block: 0.8125rem; }
+  /* Several links in one block can stand on neighbouring lines, so none reaches into the next line. */
+  .ld-docs #nd-page .prose :is(p, li, td):has(a ~ a) a,
+  .ld-home :is(p, dd):has(a ~ a) a { padding-block: 0.1875rem; }
+  .ld-docs #nd-page .prose li:has(a) { margin-block: 1.25rem; }
+  .ld-docs #nd-page .prose a[data-short] { margin-inline: -0.8125rem; padding-inline: 0.8125rem; }
   /* Smaller text, and two links under each other. */
   .ld-hero-more { gap: 1.5rem; }
   .ld-hero-more p a { padding-block: 0.875rem; }

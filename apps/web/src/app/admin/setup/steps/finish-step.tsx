@@ -2,7 +2,7 @@
 
 import { env } from "@linkden/env/web";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy } from "lucide-react";
+import { ArrowUpRight, Copy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AuthView, WIDE_BUTTON } from "@/components/admin/auth-form";
@@ -77,7 +77,9 @@ export function FinishStep() {
 		if (kind === "view") {
 			return (
 				<a key="view" href={address} target="_blank" rel="noopener" className={look}>
-					View page<span className="sr-only"> (opens in new tab)</span>
+					View page
+					<ArrowUpRight aria-hidden="true" />
+					<span className="sr-only"> (opens in new tab)</span>
 				</a>
 			);
 		}

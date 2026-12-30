@@ -265,9 +265,9 @@ describe("explicit publication control", () => {
 		await open("Published");
 		expect(screen.getByText("Your page is up to date.")).toBeTruthy();
 		expect(isOff()).toBe(true);
-		expect(screen.getByRole("link", { name: /^View page/ }).getAttribute("href")).toBe(
-			"https://profile.example.test/",
-		);
+		const page = screen.getByRole("link", { name: /^View page/ });
+		expect(page.getAttribute("href")).toBe("https://profile.example.test/");
+		expect(page.querySelector("svg")).not.toBeNull();
 		expect(api.request).not.toHaveBeenCalled();
 	});
 

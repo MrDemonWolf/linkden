@@ -282,7 +282,11 @@ export function SeoSection({
 			<SectionCard
 				icon={ImageIcon}
 				title="Share image"
-				description="The image on the card when someone shares your page."
+				description={
+					seoOgMode === "custom"
+						? "The image on the card when someone shares your page."
+						: "The image on the card when someone shares your page. Templates show the name and bio from your profile, not the title above."
+				}
 			>
 				<div className="space-y-4">
 					<FormField id="s-seo-og-mode" label="Share image type" group>

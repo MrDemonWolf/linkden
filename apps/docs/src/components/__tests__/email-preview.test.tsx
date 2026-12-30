@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { EmailPreview } from "../email-preview";
 
@@ -9,6 +10,10 @@ it("keeps the site's focus outline on every field and draws the email without th
 	render(<EmailPreview />);
 	expect(await screen.findByTitle("Email preview")).toBeTruthy();
 	expect(draw.mock.calls[0]).toHaveLength(1);
+	// The article's heading style must not reach the label of the box.
+	expect(screen.queryByRole("heading")).toBeNull();
+	// The words of the email itself.
+	expect(screen.getByLabelText("Where you met")).toBeTruthy();
 	const fields = screen.getAllByRole("textbox");
 	expect(fields).toHaveLength(5);
 	for (const field of fields) {
@@ -20,4 +25,18 @@ it("keeps the site's focus outline on every field and draws the email without th
 			]),
 		);
 	}
+});
+
+it("without JavaScript hides the fields and the empty preview, and says why", () => {
+	// React leaves the content of a noscript out in the browser, so this reads the server's page.
+	const html = renderToStaticMarkup(<EmailPreview />).replaceAll("noscript>", "x-notice>");
+	const page = new DOMParser().parseFromString(html, "text/html");
+	const fields = [...page.querySelectorAll("input, textarea")];
+	expect(fields).toHaveLength(5);
+	expect(fields.every((field) => field.closest("[data-ld-needs-js]"))).toBe(true);
+	const notice = page.querySelector("x-notice");
+	expect(notice?.textContent).toBe("This preview needs JavaScript.");
+	expect(notice?.closest("[data-ld-needs-js]")).toBeNull();
+	for (const hidden of page.querySelectorAll("[data-ld-needs-js]")) hidden.remove();
+	expect(page.body.textContent).toBe("This preview needs JavaScript.");
 });

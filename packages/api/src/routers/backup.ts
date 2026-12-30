@@ -65,6 +65,12 @@ import { nextPosition } from "./blocks";
 const MAX_BACKUP_SETTINGS = 500;
 
 /**
+ * A restored block may not stand higher: new blocks go after it, and past 2^53 a place is no
+ * longer exact. Not in validateBlockImport, which also checks the stored blocks of a publication.
+ */
+const MAX_IMPORT_POSITION = 2_147_483_647;
+
+/**
  * Goes with captchaGuard when the restore found no spam check secret. One added since then
  * belongs to the stored service and site key, so the batch rolls back the same way
  * (mapCaptchaError reads the error).
@@ -211,7 +217,7 @@ export const backupRouter = router({
 				const valid: ValidBlockImport[] = [];
 				const skipped: typeof data.blocks = [];
 				for (const row of data.blocks) {
-					const b = validateBlockImport(row);
+					const b = row.position > MAX_IMPORT_POSITION ? null : validateBlockImport(row);
 					if (b) valid.push(b);
 					else skipped.push(row);
 				}
@@ -263,7 +269,13 @@ export const backupRouter = router({
 					// could land on a restored block's and leave their order undefined.
 					const validIds = new Set(valid.map((b) => b.id));
 					for (const { id, position } of skipped) {
-						if (validIds.has(id) || !Number.isSafeInteger(position) || position < 0) continue;
+						if (
+							validIds.has(id) ||
+							!Number.isInteger(position) ||
+							position < 0 ||
+							position > MAX_IMPORT_POSITION
+						)
+							continue;
 						stmts.push(db.update(block).set({ position }).where(eq(block.id, id)));
 					}
 				}

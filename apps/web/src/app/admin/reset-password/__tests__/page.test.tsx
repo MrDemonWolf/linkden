@@ -185,7 +185,7 @@ describe("reset password", () => {
 		resetPassword.mockResolvedValue({ data: null, error: { status: 500 } });
 		open("?token=abc");
 		await save("a new password");
-		expect(screen.getByRole("alert").textContent).toMatch(/^Something failed on the server/);
+		expect(screen.getByRole("alert").textContent).toMatch(/^The server had a problem/);
 		expect(field().value).toBe("a new password");
 		expect(field().getAttribute("aria-invalid")).not.toBe("true");
 	});

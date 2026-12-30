@@ -18,6 +18,8 @@ export interface SetupProgress {
 	 * the link may be on the server, so ask before sending it again.
 	 */
 	linkId: string | null;
+	/** The page text was typed and not saved, so Look can say so, also after a refresh. */
+	isPageUnsaved: boolean;
 	themePreset: string;
 }
 
@@ -32,6 +34,7 @@ const EMPTY: SetupProgress = {
 	linkTitle: "",
 	linkUrl: "",
 	linkId: null,
+	isPageUnsaved: false,
 	themePreset: DEFAULT_PRESET,
 };
 
@@ -52,6 +55,7 @@ export function loadProgress(): SetupProgress {
 			linkTitle: text(saved.linkTitle),
 			linkUrl: text(saved.linkUrl),
 			linkId: /^[\w-]{1,64}$/.test(text(saved.linkId)) ? text(saved.linkId) : null,
+			isPageUnsaved: saved.isPageUnsaved === true,
 			themePreset: preset ?? DEFAULT_PRESET,
 		};
 	} catch {
@@ -62,10 +66,21 @@ export function loadProgress(): SetupProgress {
 export function saveProgress(progress: SetupProgress): void {
 	try {
 		// Named one by one, so nothing else can slip in.
-		const { step, name, displayName, bio, linkTitle, linkUrl, linkId, themePreset } = progress;
+		const { step, name, displayName, bio, linkTitle, linkUrl, linkId, isPageUnsaved, themePreset } =
+			progress;
 		localStorage.setItem(
 			PROGRESS_KEY,
-			JSON.stringify({ step, name, displayName, bio, linkTitle, linkUrl, linkId, themePreset }),
+			JSON.stringify({
+				step,
+				name,
+				displayName,
+				bio,
+				linkTitle,
+				linkUrl,
+				linkId,
+				isPageUnsaved,
+				themePreset,
+			}),
 		);
 	} catch {
 		// Blocked site data: setup still works, it just can't come back after a refresh.

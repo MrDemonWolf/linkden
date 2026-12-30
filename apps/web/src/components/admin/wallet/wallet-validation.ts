@@ -26,7 +26,7 @@ export const ORGANIZATION_MAX = 100;
 export const DESCRIPTION_MAX = 200;
 export const PLACE_TEXT_MAX = 100;
 
-const NOT_A_COLOR = "Enter a hex color with 3 or 6 digits, like #0FACED";
+const NOT_A_COLOR = "Enter a color code, like #0FACED, or pick a color with the square.";
 const COLORS = ["foregroundColor", "labelColor", "backgroundColor"] as const;
 
 /** Blank is not zero: an empty pair would put the pass in the sea off Africa. */

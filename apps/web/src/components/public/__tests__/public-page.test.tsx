@@ -60,7 +60,7 @@ describe("PublicPage privacy", () => {
 				fireEvent.click(link);
 			}
 			await act(async () => {});
-			expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin");
+			expect(screen.getByRole("link", { name: "Editor" })).toHaveAttribute("href", "/admin");
 			expect(fetchFn).not.toHaveBeenCalled();
 		},
 	);
@@ -122,8 +122,8 @@ describe("PublicPage chrome", () => {
 		expect(toolbar).toHaveAttribute("data-ld-toolbar");
 		expect(toolbar).toContainElement(screen.getByRole("button", { name: "Share this page" }));
 		expect(toolbar?.querySelector("[data-ld-mode-toggle]")).not.toBeNull();
-		expect(toolbar).toContainElement(screen.getByRole("link", { name: "Admin" }));
-		expect(screen.getByRole("link", { name: "Admin" })).toHaveClass("whitespace-nowrap");
+		expect(toolbar).toContainElement(screen.getByRole("link", { name: "Editor" }));
+		expect(screen.getByRole("link", { name: "Editor" })).toHaveClass("whitespace-nowrap");
 		expect(toolbar?.className).toContain("max-w-2xl");
 		expect(screen.getByRole("main").className).toContain("max-w-2xl");
 		// One side margin, so their edges line up at every text size.
@@ -232,7 +232,11 @@ describe("PublicPage colors", () => {
 		expect([lang, dir]).toEqual(["de-AT", "ltr"]);
 		expect(style.paddingBottom).toBe("var(--ld-consent-h, 0px)");
 		expect(style.transition).toBe("background-color 0.5s ease, color 0.5s ease");
-		expect(live.querySelector('a[href="#main-content"]')?.textContent).toBe("Skip to content");
+		const skip = live.querySelector('a[href="#main-content"]');
+		expect(skip?.textContent).toBe("Skip to content");
+		// The privacy banner opens here: second with the Tab key, and jumped over by the link.
+		expect(skip?.nextElementSibling?.id).toBe("ld-consent");
+		expect(skip?.nextElementSibling?.childElementCount).toBe(0);
 		expect(live.querySelector("noscript style")).toBeNull();
 		expect(lastElementChild?.id).toBe("ld-portal");
 		expect(lastElementChild?.childElementCount).toBe(0);
@@ -240,7 +244,7 @@ describe("PublicPage colors", () => {
 		const preview = parse(page(pageData(), { previewMode: "dark" }));
 		expect(wrapper(preview).style.paddingBottom).toBe("");
 		expect(wrapper(preview).dataset).toMatchObject({ ldInitial: "dark", ldPreview: "" });
-		expect(preview.querySelector("#ld-portal, #main-content, noscript")).toBeNull();
+		expect(preview.querySelector("#ld-consent, #ld-portal, #main-content, noscript")).toBeNull();
 		expect(wrapper(parse(page(pageData({ siteLanguage: '"><script>' })))).lang).toBe("");
 	});
 

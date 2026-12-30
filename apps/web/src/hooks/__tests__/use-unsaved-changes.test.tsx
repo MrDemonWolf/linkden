@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	confirmDiscard,
 	requestDiscard,
 	useDiscardRequest,
 	useLeaveNavigation,
@@ -67,15 +66,15 @@ describe("useUnsavedChanges", () => {
 		expect(confirm).not.toHaveBeenCalled();
 	});
 
-	it("lets other ways out ask the same question, and only while dirty", () => {
+	it("lets other ways out ask the same question, and only while dirty", async () => {
 		const { rerender } = render(<Page a b />);
-		expect(confirmDiscard()).toBe(false);
+		expect(await requestDiscard()).toBe(false);
 		confirm.mockReturnValue(true);
-		expect(confirmDiscard()).toBe(true);
+		expect(await requestDiscard()).toBe(true);
 
 		rerender(<Page a={false} b={false} />);
 		confirm.mockClear();
-		expect(confirmDiscard()).toBe(true);
+		expect(await requestDiscard()).toBe(true);
 		expect(confirm).not.toHaveBeenCalled();
 	});
 
