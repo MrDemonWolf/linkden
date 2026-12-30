@@ -22,6 +22,7 @@ import {
 	sortableKeyboardCoordinates,
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { env } from "@linkden/env/web";
 import { type CreateBlockInput, MAX_BLOCKS } from "@linkden/validators/blocks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, X } from "lucide-react";
@@ -84,7 +85,7 @@ import {
 	BlockRowCopy,
 	useFocusedLeave,
 } from "@/components/admin/builder/block-row";
-import { nextScheduleChange } from "@/components/admin/builder/block-schedule";
+import { useScheduleNow } from "@/components/admin/builder/block-schedule";
 import {
 	BLOCK_FILTERS,
 	type BlockFilter,
@@ -137,8 +138,8 @@ const SCREEN_READER_INSTRUCTIONS = {
 		"To reorder a block, press Space or Enter to pick it up. Use the up and down arrow keys to move it, then press Space or Enter to drop it, or Escape to cancel. The More actions menu can move it too.",
 };
 
-/** The longest wait `setTimeout` takes. */
-const MAX_TIMER = 2 ** 31 - 1;
+/** The toast that says a new block is a draft. */
+const addedToastId = (id: string) => `added:${id}`;
 
 const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
 const errorCode = (error: unknown) =>
@@ -397,14 +398,7 @@ export default function LinksBlocksPage() {
 	if (blocks.length > LONG_LIST && !hasFind) setHasFind(true);
 
 	/** The time the rows read their schedules at. It moves on when a block starts or ends. */
-	const [now, setNow] = useState(() => new Date());
-	useEffect(() => {
-		const next = nextScheduleChange(blocks, now);
-		if (next === null) return;
-		const wait = Math.min(Math.max(0, next - Date.now()), MAX_TIMER);
-		const timer = setTimeout(() => setNow(new Date()), wait);
-		return () => clearTimeout(timer);
-	}, [blocks, now]);
+	const now = useScheduleNow(blocks);
 
 	// Requests and toasts answer long after the render that started them.
 	const latest = useRef({ effect, settings, visible, editing });
@@ -572,6 +566,8 @@ export default function LinksBlocksPage() {
 	};
 	const openEditor = async (block: Block) => {
 		if (openId.current === block.id) return;
+		// On its way out: the answer would take what is typed with it.
+		if (underwayNow.current.has(`undo:${block.id}`)) return;
 		if (openId.current !== null && !(await requestDiscard("block"))) return;
 		selectsTitle.current = false;
 		showEditor(block);
@@ -609,6 +605,7 @@ export default function LinksBlocksPage() {
 	}, [hasPageEditor]);
 
 	const announceSave = (block: Block) => {
+		notify.dismiss(addedToastId(block.id));
 		const now = latest.current;
 		const facts = blockFacts(block, now.settings);
 		const text = saveResultText({ ...now.effect, audience: "visitors", block: facts });
@@ -621,16 +618,22 @@ export default function LinksBlocksPage() {
 		});
 	};
 
+	/** Says what was saved, or puts the draft on the page, which says it too. */
+	const finishSave = (block: Block, add?: true) => {
+		if (add && block.status === "draft" && needsText(block) === null) void addOneToPage(block.id);
+		else announceSave(block);
+	};
+
 	const saveBlock = async (
 		data: Partial<Block>,
-		{ changes, base }: BlockSaveRequest,
+		{ changes, base, add }: BlockSaveRequest,
 	): Promise<BlockSaveResult> => {
 		const from = latest.current.editing;
 		if (!from) return { status: "deleted" };
 		if (Object.keys(changes).length === 0) {
 			const block = asListed(from, shownRows());
 			// A pasted link that needs no edit still gets its next step.
-			if (block.status === "draft") announceSave(block);
+			if (block.status === "draft") finishSave(block, add);
 			return { status: "saved", block };
 		}
 		const attempt = { data, wasReopened: false, wasSwitched: false };
@@ -660,7 +663,7 @@ export default function LinksBlocksPage() {
 			);
 			// From the list as it is now, with a press on the switch that still waits.
 			const block = asListed({ ...from, ...row }, shownRows());
-			announceSave(block);
+			finishSave(block, add);
 			refresh();
 			standOn(block);
 			return { status: "saved", block } as const;
@@ -747,7 +750,10 @@ export default function LinksBlocksPage() {
 			});
 			refresh();
 			setAddress((text) => (text === typed ? "" : text));
-			notify.success(addedText(type));
+			notify.success(addedText(type), {
+				id: addedToastId(block.id),
+				action: { label: "Undo", onClick: () => void undoAdd(block) },
+			});
 			// The answer opens its block only for a person who waited for it.
 			if (
 				from === visit.current &&
@@ -775,7 +781,7 @@ export default function LinksBlocksPage() {
 		setAdding(null);
 	};
 
-	/** `add:{id}`, `copy:{id}` and `save:{id}` of the requests on their way, from the moment of the press. */
+	/** `add:{id}`, `copy:{id}`, `save:{id}` and `undo:{id}` of the requests on their way, from the moment of the press. */
 	const [underway, setUnderway] = useState<ReadonlySet<string>>(NOTHING_UNDERWAY);
 	const underwayNow = useRef(underway);
 	const mark = (keys: string[], isOn: boolean) => {
@@ -812,7 +818,7 @@ export default function LinksBlocksPage() {
 			if (isWaiting(isOurs) && openId.current === null) {
 				placeFocus(() => editButtonOf(copy.id), { force: true });
 			}
-			notify.success("Copy added as a draft");
+			notify.success("Copy added as a draft", { id: addedToastId(copy.id) });
 		} catch (error) {
 			notify.error(
 				isFullPageError(error)
@@ -843,7 +849,7 @@ export default function LinksBlocksPage() {
 			const isKnown = onPage.length === published;
 			const { effect: mode, settings: values } = latest.current;
 			const facts = (row: Block) => blockFacts(row, values);
-			const { kind, text } = addResultText({
+			const { kind, text, isOnPage } = addResultText({
 				...mode,
 				published,
 				skipped,
@@ -851,7 +857,21 @@ export default function LinksBlocksPage() {
 				added: isKnown ? onPage.map(facts) : null,
 				candidates: (onPage.length > published ? onPage : candidates).map(facts),
 			});
-			notify[kind](text);
+			// They say that visitors can't see it.
+			if (published > 0) {
+				for (const id of ids) notify.dismiss(addedToastId(id));
+				notify.dismiss(SAVED_TOAST_ID);
+			}
+			if (kind === "success") {
+				notify.success(text, {
+					action: isOnPage
+						? {
+								label: "View page",
+								onClick: () => void window.open(env.NEXT_PUBLIC_SITE_URL, "_blank", "noopener"),
+							}
+						: undefined,
+				});
+			} else notify.info(text);
 		} catch (error) {
 			notify.error(mutationErrorMessage(error, addDraftsError(ids.length)));
 		}
@@ -1066,6 +1086,8 @@ export default function LinksBlocksPage() {
 			await changeRows((rows) => rows.filter((row) => row.id !== block.id));
 			return answer.block as unknown as Block | null;
 		});
+		// It says the block is there, and its Undo would delete it again.
+		notify.dismiss(addedToastId(block.id));
 		if (openId.current === block.id) {
 			// Its dialog can stand inside the editor's sheet, and goes with it.
 			setIsAsking(false);
@@ -1082,6 +1104,32 @@ export default function LinksBlocksPage() {
 		refresh();
 		// The dialog closes after this, and gives focus to a row that is there.
 		await nextDraw();
+	};
+	/** No question: nothing was written in it yet, and the toast after a delete offers it back. */
+	const undoAdd = async (block: Block) => {
+		// Sonner is still taking the pressed toast away, so a second press can come.
+		const key = `undo:${block.id}`;
+		if (underwayNow.current.has(key)) return;
+		mark([key], true);
+		const isOpen = openId.current === block.id;
+		if (isOpen) {
+			// Now, not at the answer, which would take what was typed meanwhile with it.
+			setIsAsking(false);
+			dropEditor();
+			placeFocus(() => editButtonOf(block.id) ?? landing(block.id, opened.current.index), {
+				force: true,
+			});
+		}
+		try {
+			await performDelete(block);
+			// The answer can come while the sheet still slides away, with the focus in it.
+			const force =
+				isOpen && isWaiting((active) => !!active.closest("[role=dialog], [data-sonner-toaster]"));
+			placeFocus(() => landing(block.id, deletedAt.current.get(block.id) ?? 0), { force });
+		} catch (error) {
+			notify.error(mutationErrorMessage(error, "Couldn't delete the block. Try again."));
+		}
+		mark([key], false);
 	};
 
 	// ── The address ─────────────────────────────────────────────────────────
@@ -1174,6 +1222,10 @@ export default function LinksBlocksPage() {
 	);
 	const overrides = useMemo(() => ({ blocks: previewBlocks }), [previewBlocks]);
 	usePreviewSlot({ overrides, focusBlockId: editing?.id });
+	// Undo would take what was typed with it.
+	useEffect(() => {
+		if (editing && hasBlockEditChanges(editing, edits)) notify.dismiss(addedToastId(editing.id));
+	}, [editing, edits]);
 
 	const editor = editing && (
 		<BlockEditPanel
@@ -1198,7 +1250,7 @@ export default function LinksBlocksPage() {
 			subject={asked?.id}
 			title={asked ? deleteTitle(asked) : ""}
 			description={
-				asked ? deleteBody(blockFacts(asListed(asked, blocks), settings), effect.mode) : ""
+				asked ? deleteBody(blockFacts(asListed(asked, blocks), settings, now), effect.mode) : ""
 			}
 			confirmLabel="Delete block"
 			pendingLabel="Deleting…"
@@ -1443,7 +1495,7 @@ function NoList({
 		return (
 			<LoadError
 				size="page"
-				title="Couldn't load your blocks. Check your connection and try again."
+				title="Couldn't load your blocks"
 				onRetry={() => void query.refetch()}
 				isRetrying={query.isFetching}
 			/>

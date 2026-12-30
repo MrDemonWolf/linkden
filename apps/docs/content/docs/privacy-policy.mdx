@@ -44,7 +44,7 @@ The database and files are in the owner's own Cloudflare account. Cloudflare sti
 
 ## Nightly copies [#nightly-copies]
 
-LinkDen is set up to save a [nightly copy](/docs/self-hosting/cloudflare#nightly-copies) of the whole database every day. The site's API Worker writes it to a private storage bucket in the owner's own Cloudflare account, and Cloudflare deletes each copy about 30 days after it's made. **Settings → Data** shows the owner whether the last one worked. Each copy includes the messages and sign-in sessions in the database at that time. A session can include the IP address and browser details of the device that signed in. Anything deleted from the site can stay in nightly copies until they are deleted too.
+LinkDen is set up to save a [nightly copy](/docs/self-hosting/nightly-copies) of the whole database every day. The site's API Worker writes it to a private storage bucket in the owner's own Cloudflare account, and Cloudflare deletes each copy about 30 days after it's made. **Settings → Data** shows the owner whether the last one worked. Each copy includes the messages and sign-in sessions in the database at that time. A session can include the IP address and browser details of the device that signed in. Anything deleted from the site can stay in nightly copies until they are deleted too.
 
 An owner can also start a GitHub workflow that copies the database. GitHub then handles the whole database while the workflow runs. The copy goes into the same private bucket, and Cloudflare deletes it about 30 days after it's made.
 

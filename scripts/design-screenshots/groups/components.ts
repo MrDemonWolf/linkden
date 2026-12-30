@@ -3,12 +3,12 @@
 // shared primitives and admin building blocks exactly where the real app
 // renders them (buttons, fields, ColorField, ImageUploadField, cards, page
 // headers, navigation, StickySaveBar, the publication pill, badges, dialogs,
-// toasts and QueryError).
+// toasts and LoadError).
 //
 // Read-only: every page aborts non-GET requests to /trpc and /api, so a stray
 // click can never save, apply, delete, upload or mark a message read. Edits are
 // typed and then abandoned with the context; dialogs and menus are dismissed.
-// The QueryError capture also aborts the settings read itself (a simulated
+// The LoadError capture also aborts the settings read itself (a simulated
 // network failure), the EmptyState capture rewrites the Inbox list read to an
 // empty list in the browser, and the skeleton capture holds that read open.
 // None of these change anything on the server.
@@ -244,17 +244,16 @@ async function color(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const accent = page.locator("#color-accent");
 	const background = page.locator("#color-bg");
 
-	// No color is easy to read on both of a theme's backgrounds: it takes one background
-	// for light and dark.
+	// One background for light and dark gives one line.
 	await background.fill("#FFFFFF");
 	await primary.fill("#1D4ED8");
 	await primary.blur();
-	await page.getByText("Easy to read on your background.").waitFor();
+	await page.getByText("Easy to see on your background.").waitFor();
 	await ctx.prepare(page);
 	await parkMouse(page);
 	await ctx.shot(primary.locator('xpath=ancestor::div[contains(@class,"@container/color")][1]'), {
 		name: `color-field-pass-${scheme}`,
-		description: `ColorField with a color that is easy to read on a background of one's own, ${scheme}`,
+		description: `ColorField with a color that is easy to see on a background of one's own, ${scheme}`,
 		padding: 12,
 	});
 
@@ -622,7 +621,7 @@ async function dialogs(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await danger.waitFor({ state: "hidden" });
 }
 
-// ─── QueryError + AdminFooter ────────────────────────────────────────────────
+// ─── LoadError + AdminFooter ────────────────────────────────────────────────
 
 async function feedback(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const page = await open(ctx, { device: "element", scheme, signedIn: true });
@@ -641,7 +640,7 @@ async function feedback(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 			32,
 		),
 		name: `query-error-${scheme}`,
-		description: `QueryError after the settings read failed: destructive icon, message and Try again, ${scheme}`,
+		description: `LoadError after the settings read failed: destructive icon, message and Try again, ${scheme}`,
 	});
 
 	const links = await admin(ctx, scheme, "/admin/links/social");

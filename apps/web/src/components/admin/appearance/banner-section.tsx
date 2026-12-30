@@ -52,7 +52,7 @@ export function BannerSection({
 				<FormField
 					id="banner-enabled"
 					label="Show banner"
-					hint="A strip behind your photo"
+					hint="A strip behind your photo."
 					layout="switch"
 				>
 					{(control) => (
@@ -140,6 +140,7 @@ export function BannerSection({
 							<ImageUploadField
 								id="banner-image"
 								label="Banner image"
+								hint="A wide image works best. Your page shows a strip from the middle."
 								value={bannerCustomUrl}
 								purpose="banner"
 								aspectRatio="banner"

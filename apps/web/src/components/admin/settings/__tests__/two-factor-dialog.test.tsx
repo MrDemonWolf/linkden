@@ -3,7 +3,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({ enable: vi.fn(), verifyTotp: vi.fn(), disable: vi.fn() }));
+const auth = vi.hoisted(() => ({
+	enable: vi.fn(),
+	verifyTotp: vi.fn(),
+	disable: vi.fn(),
+	generateBackupCodes: vi.fn(),
+}));
 const toast = vi.hoisted(() => ({
 	success: vi.fn(),
 	error: vi.fn(),
@@ -16,11 +21,11 @@ vi.mock("sonner", () => ({ toast }));
 vi.mock("qrcode", () => ({ toDataURL: vi.fn(async () => "data:image/png;base64,fixture") }));
 
 import { useAnyUnsaved } from "@/hooks/use-unsaved-changes";
-import { TwoFactorDialog } from "../two-factor-dialog";
+import { TwoFactorDialog, type TwoFactorMode } from "../two-factor-dialog";
 
 const changed = vi.fn();
 let rerender = () => {};
-function Host({ mode }: { mode: "on" | "off" }) {
+function Host({ mode }: { mode: TwoFactorMode }) {
 	const [open, setOpen] = useState(false);
 	const [, setTick] = useState(0);
 	rerender = () => setTick((n) => n + 1);
@@ -54,7 +59,7 @@ const press = async (name: string) => {
 };
 const type = (label: string, value: string) =>
 	fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const start = async (mode: "on" | "off" = "on") => {
+const start = async (mode: TwoFactorMode = "on") => {
 	render(<Host mode={mode} />);
 	await press("open");
 };
@@ -84,6 +89,10 @@ beforeEach(() => {
 	auth.enable.mockReset().mockResolvedValue(SETUP);
 	auth.verifyTotp.mockReset().mockResolvedValue({ data: {}, error: null });
 	auth.disable.mockReset().mockResolvedValue({ data: {}, error: null });
+	auth.generateBackupCodes.mockReset().mockResolvedValue({
+		data: { status: true, backupCodes: ["new-one", "new-two"] },
+		error: null,
+	});
 });
 afterEach(() => {
 	cleanup();
@@ -122,6 +131,13 @@ describe("Turning two-factor sign-in on", () => {
 		expect(changed).toHaveBeenCalledWith(true);
 		expect(screen.getByText("code-one")).toBeTruthy();
 		expect(screen.getByText("code-two")).toBeTruthy();
+		expect(third).toHaveTextContent(
+			"If you lose these codes, choose Get new codes under Settings, Account. If you lose your phone too, you can only get back in with a command in your LinkDen folder.",
+		);
+		expect(screen.getByRole("link", { name: /^How to get back in/ })).toHaveAttribute(
+			"href",
+			expect.stringMatching(/\/docs\/guide\/security#account-recovery$/),
+		);
 
 		fireEvent.click(screen.getByRole("checkbox", { name: "I saved these codes" }));
 		await press("Done");
@@ -233,6 +249,62 @@ describe("Turning two-factor sign-in on", () => {
 		await press("Copy key");
 		expect(writeText).toHaveBeenCalledWith("ABCDEFGHIJ");
 		expect(screen.getByText("Key copied")).toHaveAttribute("role", "status");
+		writeText.mockRejectedValue(new Error("refused"));
+		await press("Copy key");
+		expect(screen.getByText("Couldn't copy. Select the key and copy it yourself.")).toHaveAttribute(
+			"role",
+			"status",
+		);
+	});
+});
+
+describe("New backup codes", () => {
+	const NO_ANSWER =
+		"LinkDen didn't get an answer, so your old backup codes may no longer work. Try again to get new ones.";
+	const ask = async () => {
+		await start("renew");
+		type("Current password", "secret-password");
+		await press("Continue");
+	};
+
+	it("shows the new codes after the password, and leaves two-factor sign-in on", async () => {
+		await start("renew");
+		expect(
+			screen.getByRole("dialog", { name: "Get new backup codes" }),
+		).toHaveAccessibleDescription(
+			"Enter your current password. Your old backup codes stop working as soon as you get new ones.",
+		);
+		type("Current password", "secret-password");
+		await press("Continue");
+		expect(auth.generateBackupCodes).toHaveBeenCalledWith({ password: "secret-password" });
+		const codes = await screen.findByRole("dialog", { name: "Save your backup codes" });
+		expect(codes).toHaveAccessibleDescription(/^Your old backup codes no longer work\./);
+		expect(screen.getByText("new-one")).toBeTruthy();
+		await press("Done");
+		await expectAsked();
+		fireEvent.click(screen.getByRole("checkbox", { name: "I saved these codes" }));
+		await press("Done");
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(toast.success).toHaveBeenCalledWith("Your new backup codes work now", expect.anything());
+		expect(auth.enable).not.toHaveBeenCalled();
+		expect(auth.disable).not.toHaveBeenCalled();
+		expect(changed).not.toHaveBeenCalled();
+	});
+
+	it("shows a wrong password at its field", async () => {
+		auth.generateBackupCodes.mockResolvedValue(refused("INVALID_PASSWORD"));
+		await ask();
+		await waitFor(() =>
+			expect(screen.getByLabelText("Current password")).toHaveAccessibleDescription(
+				"That isn't your current password",
+			),
+		);
+	});
+
+	it("says the old codes may be gone when no answer came", async () => {
+		auth.generateBackupCodes.mockRejectedValue(new Error("PRIVATE_TRANSPORT_PAYLOAD"));
+		await ask();
+		expect(await screen.findByRole("alert")).toHaveTextContent(NO_ANSWER);
 	});
 });
 
@@ -434,6 +506,22 @@ describe("An answer that is late or lost", () => {
 		await press("Continue");
 		await screen.findByLabelText("Code from the app");
 		expect(auth.enable).toHaveBeenCalledTimes(2);
+	});
+
+	it("says in a toast that the old backup codes are gone when the new ones came after Close", async () => {
+		await start("renew");
+		const answer = hold(auth.generateBackupCodes);
+		type("Current password", "secret-password");
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		await press("Continue");
+		await wait20();
+		await close("Close");
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		await act(async () => answer.resolve({ data: { backupCodes: ["new-one"] }, error: null }));
+		expect(toast.error).toHaveBeenCalledWith(
+			"Your old backup codes no longer work. Choose Get new codes to see new ones.",
+			expect.anything(),
+		);
 	});
 
 	it("says in a toast that turning off failed after Close", async () => {

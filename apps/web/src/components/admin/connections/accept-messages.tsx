@@ -21,6 +21,13 @@ const UNKNOWN = "Couldn't check whether messages are on.";
  * same id along with it. */
 const TOAST_LEAVES_MS = 400;
 
+// Both outlive the page: a change or a check goes on after it is left, and must know of a press
+// made after coming back.
+/** The `wanted` of the switch that was pressed last, while its change runs. An older one stops. */
+let newestPress: object | null = null;
+/** Goes up with every press, on the switch or on Try again: only the newest Try again may answer. */
+let turn = 0;
+
 const LINK =
 	"rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75";
 
@@ -32,6 +39,21 @@ const FORM_STEP = {
 } as const;
 
 const LIMIT_REACHED = "Messages are on, but your page reached its daily limit";
+const KEY_MISSING = "Messages are on, but a spam protection key is missing";
+
+/** A spam check is on without both its keys, so the server refuses every message. */
+export const isSpamKeyMissing = (settings: Settings | undefined) => {
+	const provider = settings?.captcha_provider;
+	return (
+		!!provider && provider !== "none" && !(settings.captcha_site_key && settings.captcha_secret_key)
+	);
+};
+
+/** Why nothing arrives although messages are on, or null. */
+const stoppedBy = (needsKey: boolean, isLimitReached: boolean) => {
+	if (needsKey) return KEY_MISSING;
+	return isLimitReached ? LIMIT_REACHED : null;
+};
 
 /** What the switch does right now, and when the page shows a change. */
 export function acceptHint(
@@ -39,24 +61,26 @@ export function acceptHint(
 	form: FormState,
 	{ mode, canPublish }: SaveEffect,
 	isLimitReached = false,
+	needsKey = false,
 ): string {
 	if (isAccepting && (form === "none" || form === "hidden")) return FORM_STEP[form];
+	const stopped = stoppedBy(needsKey, isLimitReached);
 	let now = "Visitors can't write to you. Messages you already have stay here.";
 	// Only here is the form on the page now, and gone as soon as this is off.
 	if (!isAccepting && form === "live" && mode === "direct") {
 		now =
 			"Your page doesn't show the contact form while this is off. Messages you already have stay here.";
 	}
-	if (isAccepting && isLimitReached) now = `${LIMIT_REACHED}.`;
+	if (isAccepting && stopped) now = `${stopped}.`;
 	else if (isAccepting) {
 		now =
 			form === "live" && mode === "direct"
 				? "Visitors can write to you."
 				: "Visitors can write to you when a contact form is on your page.";
 	}
-	// After the limit there is nothing that takes effect.
+	// While no message gets through there is nothing that takes effect.
 	if (mode === "direct") {
-		return isAccepting && isLimitReached ? now : `${now} Takes effect right away.`;
+		return isAccepting && stopped ? now : `${now} Takes effect right away.`;
 	}
 	if (mode === undefined) return now;
 	return canPublish
@@ -73,6 +97,8 @@ export function useAcceptMessages(
 	const qc = useQueryClient();
 	const saveEffect = useSaveEffect();
 	const { mode, canPublish } = saveEffect;
+	const needsKey = isSpamKeyMissing(settings);
+	const stopped = stoppedBy(needsKey, isLimitReached);
 	// One after the other, also after leaving the page and coming back: the last press is the last one saved.
 	const { mutateAsync } = useMutation({
 		...trpc.settings.update.mutationOptions(),
@@ -82,8 +108,6 @@ export function useAcceptMessages(
 	const [chosen, setChosen] = useState<boolean | null>(null);
 	/** The newest choice while a request runs. A second press waits for its turn, so the last one wins. */
 	const wanted = useRef<boolean | null>(null);
-	/** Goes up with every press, on the switch or on Try again: only the newest may answer. */
-	const turn = useRef(0);
 
 	const confirm = (isOn: boolean) => {
 		notify.dismiss(TOAST_ID);
@@ -93,11 +117,8 @@ export function useAcceptMessages(
 			notify.success(`Messages are on. ${step} so people can write to you.`, { id: TOAST_ID });
 		} else if (form === undefined || mode === "static") {
 			// A static page shows the form only after the next publish.
-			notify.saved(isLimitReached ? LIMIT_REACHED : "Messages are on", { canPublish });
-		} else
-			notify.success(isLimitReached ? LIMIT_REACHED : "Visitors can write to you", {
-				id: TOAST_ID,
-			});
+			notify.saved(stopped ?? "Messages are on", { canPublish });
+		} else notify.success(stopped ?? "Visitors can write to you", { id: TOAST_ID });
 	};
 
 	const show = (isStored: boolean) =>
@@ -124,13 +145,13 @@ export function useAcceptMessages(
 	/** Try again, when nobody knows what is stored: asks, and changes nothing. */
 	const check = async () => {
 		// A change that is running gives its own answer, and needs its own read.
-		if (wanted.current !== null) return;
-		const mine = ++turn.current;
+		if (newestPress) return;
+		const mine = ++turn;
 		// The pressed toast fades out, and would take a new one with the same id along.
 		const isGone = new Promise((done) => setTimeout(done, TOAST_LEAVES_MS));
 		const [stored] = await Promise.all([readStored(), isGone]);
 		// So does a press made meanwhile, also one that is done by now: this read is older.
-		if (turn.current !== mine) return;
+		if (turn !== mine) return;
 		if (stored === null) {
 			notify.error(UNKNOWN, { id: TOAST_ID, retry: () => void check() });
 			return;
@@ -140,12 +161,14 @@ export function useAcceptMessages(
 	};
 
 	const change = async (isOn: boolean) => {
-		turn.current += 1;
+		turn += 1;
+		newestPress = wanted;
 		setChosen(isOn);
 		const isRunning = wanted.current !== null;
 		wanted.current = isOn;
 		if (isRunning) return;
 		let sent = isOn;
+		const isNewest = () => newestPress === wanted;
 		try {
 			do {
 				sent = wanted.current ?? sent;
@@ -155,9 +178,9 @@ export function useAcceptMessages(
 				} catch (error) {
 					// A newer choice is sent whatever became of this one: it may have arrived, with
 					// only its answer lost. With no newer one, a read tells.
-					if (wanted.current !== sent) continue;
+					if (!isNewest() || wanted.current !== sent) continue;
 					const stored = await readStored();
-					if (wanted.current !== sent) continue;
+					if (!isNewest() || wanted.current !== sent) continue;
 					if (stored === null) {
 						notify.error(failureText(error, UNKNOWN), {
 							id: TOAST_ID,
@@ -172,18 +195,22 @@ export function useAcceptMessages(
 						return;
 					}
 				}
-			} while (wanted.current !== sent);
+			} while (isNewest() && wanted.current !== sent);
+			// The newer press gives the answer.
+			if (!isNewest()) return;
 			confirm(sent);
 			// Covers getAll and every settings.get({ key }).
 			void qc.invalidateQueries({ queryKey: trpc.settings.pathKey() });
 		} finally {
+			if (isNewest()) newestPress = null;
 			wanted.current = null;
 			setChosen(null);
 		}
 	};
 
 	const isAccepting = chosen ?? settings?.contact_form_enabled === "true";
-	return { isAccepting, hint: acceptHint(isAccepting, form, saveEffect, isLimitReached), change };
+	const hint = acceptHint(isAccepting, form, saveEffect, isLimitReached, needsKey);
+	return { isAccepting, hint, change };
 }
 
 interface AcceptMessagesProps {
@@ -246,6 +273,8 @@ export function AcceptMessages({
 						checked={isAccepting}
 						onCheckedChange={onChange}
 						disabled={!isLoaded}
+						// Not known yet: drawn, it would say that messages are off.
+						className={cn(!isLoaded && !hasFailed && "invisible")}
 					/>
 				)}
 			</FormField>

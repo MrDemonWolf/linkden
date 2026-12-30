@@ -229,7 +229,7 @@ The docs site has the same colors in its own file, `apps/docs/src/app/global.css
 | Exact values | JetBrains Mono | JetBrains Mono | `next/font/google` in `apps/web/src/app/layout.tsx` (`--font-mono`, weights 400 and 500) |
 | Wallet pass card | System stack | System stack | `-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui` in `wallet-pass-preview.tsx` |
 
-On the public page `h1` to `h4` are Sora without a class. In the editor a heading is Roboto unless it carries `font-display`, so Montserrat appears only where it is asked for: page, card, dialog and sheet titles, the title of a Heading block in the list, section labels, the site name in the sidebar and the owner's initials.
+On the public page `h1` to `h4` are Sora without a class. In the editor a heading is Roboto unless it carries `font-display`, so Montserrat appears only where it is asked for: page, card, dialog and sheet titles, the title of a Heading block in the list, the site name in the sidebar and the owner's initials.
 
 ### Editor type
 
@@ -316,7 +316,7 @@ Text never touches the edge of a card or a page, and space that is left over goe
 
 These are source constraints. Don't add more width wrappers inside the shell.
 
-Layers have fixed numbers: raised content and the save bar 10, the sidebar 20, the top bar 30, the tab bar 40, menus, popovers, dialogs and sheets 50, and the skip link 100. Toasts sit above all of them.
+Layers have fixed numbers: raised content and the save bar 10, the sidebar 20, the top bar 30, the tab bar 40, menus, popovers, dialogs and sheets 50, and the skip link 100. Toasts sit above all of them, except while a dialog, a menu or a select list is open: then they wait under it at 45, so they never cover its buttons.
 
 ### Icons
 
@@ -407,7 +407,7 @@ The admin is a dense tool with tighter corners; the public page is softer. Both 
 | --- | --- | --- |
 | `rounded-sm` | 6px | Menu and select items, segments, chips inside a control |
 | `rounded-md` | 8px | Buttons, fields, choice tiles |
-| `rounded-lg` | 12px | Menus, popovers, dialogs, the save bar, inner panels |
+| `rounded-lg` | 12px | Menus, popovers, dialogs, toasts, the save bar, alerts, notice strips, sidebar items, inner panels |
 | `rounded-xl` | 16px | Cards |
 | `rounded-full` | Full | Badges, avatars, the publishing status |
 

@@ -64,7 +64,7 @@ export default function EmailSettingsPage() {
 			<SectionCard
 				icon={Inbox}
 				title="New messages"
-				description="Where messages from your contact form go"
+				description="Where messages from your contact form go."
 			>
 				<FormField
 					id="contactDelivery"

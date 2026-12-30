@@ -18,6 +18,7 @@ const FILTERS: readonly { value: ReadFilter; label: string }[] = [
 
 /** Never a stored id: `Select` needs a value for "no form filter". */
 const ALL_FORMS = "all";
+const ALL_FORMS_LABEL = "All forms";
 
 /** The two toolbars share one place, as tall as the taller one, so the rows never move. */
 function Bar({ isShown, children }: { isShown: boolean; children: ReactNode }) {
@@ -26,7 +27,7 @@ function Bar({ isShown, children }: { isShown: boolean; children: ReactNode }) {
 			inert={!isShown}
 			aria-hidden={!isShown || undefined}
 			className={cn(
-				"flex min-w-0 flex-wrap items-center gap-2 [grid-area:1/1]",
+				"flex min-w-0 flex-wrap content-start items-center gap-2 [grid-area:1/1]",
 				!isShown && "invisible",
 			)}
 		>
@@ -93,6 +94,17 @@ interface InboxToolbarProps {
 	onDelete: () => void;
 }
 
+/** Two forms can have one title, or the title of the first choice: those say which form on the page they are. */
+function formItems(forms: InboxToolbarProps["forms"]) {
+	const titles = forms.map((form) => form.title?.trim() || "Untitled form");
+	return forms.map((form, index) => {
+		const title = titles[index] as string;
+		const isShared =
+			title === ALL_FORMS_LABEL || titles.indexOf(title) !== titles.lastIndexOf(title);
+		return { value: form.id, label: isShared ? `${title} (form ${index + 1})` : title };
+	});
+}
+
 /** Filters and list actions, or in select mode what to do with the selected messages. */
 export function InboxToolbar(props: InboxToolbarProps) {
 	const { filter, forms, formId, isSelecting, selected, marking } = props;
@@ -129,13 +141,7 @@ export function InboxToolbar(props: InboxToolbarProps) {
 						aria-label="Filter by form"
 						value={formId ?? ALL_FORMS}
 						onValueChange={(next) => props.onForm(next === ALL_FORMS ? null : next)}
-						items={[
-							{ value: ALL_FORMS, label: "All forms" },
-							...forms.map((form) => ({
-								value: form.id,
-								label: form.title?.trim() || "Untitled form",
-							})),
-						]}
+						items={[{ value: ALL_FORMS, label: ALL_FORMS_LABEL }, ...formItems(forms)]}
 						className="w-full sm:w-56"
 					/>
 				)}

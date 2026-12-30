@@ -76,6 +76,20 @@ it("labels every field, and puts owner text in its own direction", async () => {
 	expect(bioField().rows).toBe(3);
 });
 
+it("marks its card title with an icon", async () => {
+	await open();
+	const title = screen.getByRole("heading", { level: 2, name: "Your profile" });
+	expect(title.querySelector("svg[aria-hidden=true]")).toBeTruthy();
+});
+
+it("says where the check mark by the name is set, and has no switch for it", async () => {
+	await open();
+	const link = screen.getByRole("link", { name: "Theme" });
+	expect(link.getAttribute("href")).toBe("/admin/design");
+	expect(link.parentElement?.textContent).toBe("To show a check mark by your name, go to Theme.");
+	expect(screen.queryByRole("switch")).toBeNull();
+});
+
 it("keeps its fields 16px apart", async () => {
 	await open();
 	const stack = nameField().closest("[data-slot=form-field]")?.parentElement;

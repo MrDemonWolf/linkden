@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
+import { LegalLinks } from "@/app/admin/login/legal-links";
 import {
 	AuthFormError,
 	AuthFormStatus,
@@ -14,6 +15,7 @@ import {
 	SERVER_UNREACHABLE,
 	useAuthErrors,
 	useRefusedField,
+	WIDE_BUTTON,
 } from "@/components/admin/auth-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -51,7 +53,10 @@ function NewLinkView({
 	return (
 		<AuthView title={title} description={description} focus={focus}>
 			<div className="flex flex-col gap-3">
-				<Link href={`${LOGIN}?forgot=1`} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+				<Link
+					href={`${LOGIN}?forgot=1`}
+					className={cn(buttonVariants({ size: "lg" }), WIDE_BUTTON)}
+				>
 					Get a new link
 				</Link>
 				<BackToSignIn />
@@ -154,7 +159,7 @@ function NewPasswordForm({
 					<Button
 						type="submit"
 						size="lg"
-						className="w-full"
+						className={WIDE_BUTTON}
 						loading={isSaving}
 						loadingText="Saving…"
 					>
@@ -189,7 +194,7 @@ export default function ResetPasswordPage() {
 					description="Sign in with your new password."
 					focus="heading"
 				>
-					<Link href={LOGIN} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+					<Link href={LOGIN} className={cn(buttonVariants({ size: "lg" }), WIDE_BUTTON)}>
 						Sign in
 					</Link>
 				</AuthView>
@@ -223,5 +228,12 @@ export default function ResetPasswordPage() {
 		);
 	};
 
-	return <AuthFrame logoUrl={setup?.branding.logoUrl ?? null}>{screen()}</AuthFrame>;
+	return (
+		<AuthFrame
+			logoUrl={setup?.branding.logoUrl ?? null}
+			footer={<LegalLinks branding={setup?.branding} />}
+		>
+			{screen()}
+		</AuthFrame>
+	);
 }

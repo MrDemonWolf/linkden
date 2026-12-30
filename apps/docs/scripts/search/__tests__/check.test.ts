@@ -60,9 +60,9 @@ describe("search index", () => {
 		expect(found.some(({ url }) => url.startsWith(SETTINGS_PAGE))).toBe(true);
 	});
 
-	it("keeps only titles and headings of the design system and the changelog", () => {
+	it("keeps only titles and headings of the design system, the changelog and the API reference", () => {
 		for (const { url, structuredData } of pages) {
-			if (!/^\/docs\/(design-system|changelog)/.test(url)) continue;
+			if (!/^\/docs\/(design-system|changelog|reference\/api)/.test(url)) continue;
 			expect(structuredData.contents, url).toEqual([]);
 			expect(structuredData.headings.length, url).toBeGreaterThan(0);
 		}

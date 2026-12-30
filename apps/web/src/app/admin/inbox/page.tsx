@@ -3,10 +3,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
-import { AcceptMessages, useAcceptMessages } from "@/components/admin/connections/accept-messages";
+import {
+	AcceptMessages,
+	isSpamKeyMissing,
+	useAcceptMessages,
+} from "@/components/admin/connections/accept-messages";
 import { BackToInbox, ConnectionDetail } from "@/components/admin/connections/connection-detail";
 import { GoTo } from "@/components/admin/connections/go-to";
-import { contactFormState, InboxEmpty } from "@/components/admin/connections/inbox-empty";
+import {
+	canSendEmail,
+	contactFormState,
+	EMAIL_NOT_SET_UP,
+	InboxEmpty,
+} from "@/components/admin/connections/inbox-empty";
 import { InboxNotices, useDailyLimit } from "@/components/admin/connections/inbox-notices";
 import { InboxToolbar, type ReadFilter } from "@/components/admin/connections/inbox-toolbar";
 import {
@@ -510,7 +519,7 @@ export default function InboxPage() {
 		isEmpty && (isFiltered || !(settingsQuery.isPending || blocksQuery.isPending));
 	const isLoading = !listFailed && !hasRows && !isEmptyKnown;
 	const hasToolbar = isFiltered || hasRows || (isLoading && !isEmpty);
-	const hasPane = openId !== null || !isEmptyKnown;
+	const hasPane = openId !== null || !(isEmptyKnown || listFailed);
 	const pages = list.data?.pages ?? [];
 	const isOpen = openId !== null;
 	const many = checkedIds.length;
@@ -530,10 +539,10 @@ export default function InboxPage() {
 					actions={
 						<AcceptMessages
 							isAccepting={accept.isAccepting}
-							// Without messages the empty state says this.
+							// Without messages the empty state says this. Without a spam protection key nothing arrives.
 							hint={
-								hasRows && isEmailOnly
-									? `${accept.hint} New messages go to your email.`
+								hasRows && isEmailOnly && !isSpamKeyMissing(settings)
+									? `${accept.hint} ${canSendEmail(settings) ? "New messages go to your email." : EMAIL_NOT_SET_UP}`
 									: accept.hint
 							}
 							link={

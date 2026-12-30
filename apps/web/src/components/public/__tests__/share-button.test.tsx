@@ -104,6 +104,13 @@ describe("ShareButton", () => {
 		expect(menu).not.toHaveClass("min-w-44");
 		fireEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }));
 		expect(portal()).toContainElement(await screen.findByText("Link copied"));
+		// In the page's own colors, and above the privacy banner.
+		const toast = screen.getByText("Link copied").closest<HTMLElement>("[data-sonner-toast]")!;
+		expect(toast).not.toHaveAttribute("data-rich-colors", "true");
+		expect(toast).toHaveStyle({ fontSize: "0.875rem" });
+		expect(toast.parentElement!.style.getPropertyValue("--offset-bottom")).toContain(
+			"--ld-consent-h",
+		);
 
 		press();
 		fireEvent.click(await screen.findByRole("menuitem", { name: "QR code" }));

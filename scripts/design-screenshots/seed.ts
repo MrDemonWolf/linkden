@@ -26,8 +26,8 @@ import { join } from "node:path";
 import type { APIRequestContext } from "@playwright/test";
 import fixture from "./fixture.json";
 import {
+	assertDisposableStack,
 	BASE_URL,
-	env,
 	hasAdmin,
 	launchBrowser,
 	newContext,
@@ -48,21 +48,6 @@ interface ExportedBackup {
 		settings: Record<string, string>;
 		contactSubmissions: (Record<string, unknown> & { id: string; email: string })[];
 	};
-}
-
-// ─── Safety ──────────────────────────────────────────────────────────────────
-
-function assertDisposableStack(): void {
-	const url = new URL(BASE_URL);
-	if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || url.protocol !== "http:") {
-		throw new Error(`Refusing to seed ${BASE_URL}: seed.ts only targets a local http stack.`);
-	}
-	if (url.port === "3001" && env("DESIGN_SHOTS_ALLOW_DEFAULT_PORT") !== "1") {
-		throw new Error(
-			"Refusing to seed :3001, the default dev stack. Start a disposable stack (README.md) " +
-				"or set DESIGN_SHOTS_ALLOW_DEFAULT_PORT=1 if :3001 really is disposable.",
-		);
-	}
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

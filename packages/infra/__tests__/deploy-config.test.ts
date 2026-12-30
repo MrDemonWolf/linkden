@@ -9,6 +9,9 @@ import {
 	MIN_AUTH_SECRET_LENGTH,
 	resolveResourceNames,
 	resolveServingConfiguration,
+	stageErrors,
+	stageHostErrors,
+	usesLocalState,
 } from "../deploy-config.ts";
 
 describe("resolveResourceNames", () => {
@@ -48,6 +51,71 @@ describe("resolveResourceNames", () => {
 	it("treats a blank override (unset GitHub variable) as unset", () => {
 		expect(resolveResourceNames("prod", { LINKDEN_DB_NAME: "" }).db).toBe("linkden-db");
 		expect(resolveResourceNames("dev", { LINKDEN_DB_NAME: " " }).ignoredOverrides).toEqual([]);
+	});
+});
+
+describe("stageErrors", () => {
+	it.each([
+		"api",
+		"api-qa",
+		"public",
+		"public-staging",
+		"public-production",
+		"Prod",
+		"a--b",
+		" qa",
+		"../x",
+	])("refuses %j", (stage) => {
+		expect(stageErrors(stage, {})).toHaveLength(1);
+	});
+
+	it.each(["prod", "qa", "dev", "pr-12", "apix"])("allows %j", (stage) => {
+		expect(stageErrors(stage, {})).toEqual([]);
+	});
+
+	it.each([
+		[{ LINKDEN_DB_NAME: "linkden-db-qa" }, "database"],
+		[{ LINKDEN_IMAGES_BUCKET: "linkden-images-qa" }, "bucket"],
+		[{ LINKDEN_IMAGES_BUCKET: "linkden-backups-qa" }, "bucket"],
+	])("refuses a stage that would use what prod uses (%j)", (env, word) => {
+		expect(stageErrors("qa", env)).toEqual([expect.stringContaining(word)]);
+		expect(stageErrors("prod", env)).toEqual([]);
+	});
+
+	it("allows a stage beside a production database of another name", () => {
+		expect(stageErrors("dev", { LINKDEN_DB_NAME: "linkden-database-runner" })).toEqual([]);
+	});
+});
+
+describe("stageHostErrors", () => {
+	it.each(["links.example.com", "aqa.example.com"])("refuses %s for stage qa", (hostname) => {
+		expect(stageHostErrors("qa", hostname)).toHaveLength(1);
+	});
+
+	it.each([
+		["qa", "qa.example.com"],
+		["qa", "links-qa.example.com"],
+		["qa", undefined],
+		["prod", "links.example.com"],
+	])("allows stage %s on %s", (stage, hostname) => {
+		expect(stageHostErrors(stage, hostname)).toEqual([]);
+	});
+});
+
+describe("usesLocalState", () => {
+	it("uses the shared store for a token and the folder only when asked", () => {
+		expect(usesLocalState({ ALCHEMY_STATE_TOKEN: "t" })).toBe(false);
+		expect(usesLocalState({ LINKDEN_STATE_STORE: "local" })).toBe(true);
+	});
+
+	it.each([
+		[{}, "Choose where Alchemy keeps its state"],
+		[{ ALCHEMY_STATE_TOKEN: "" }, "Choose where Alchemy keeps its state"],
+		[{ ALCHEMY_STATE_TOKEN: "t", LINKDEN_STATE_STORE: "local" }, "not both"],
+		[{ LINKDEN_STATE_STORE: "local", CI: "true" }, "does not work in CI"],
+		[{ LINKDEN_STATE_STORE: "locl" }, "must be local"],
+	])("stops on %j", (env, message) => {
+		expect(() => usesLocalState(env)).toThrow(message);
 	});
 });
 

@@ -18,6 +18,13 @@ apps/docs/out
 !.env.example
 .dev.vars*
 
+# Wallet certificates and keys (the Apple Wallet guide makes them)
+*.pem
+*.p12
+*.cer
+*.certSigningRequest
+*_base64.txt
+
 # IDEs and editors
 .vscode/*
 !.vscode/settings.json

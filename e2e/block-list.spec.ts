@@ -186,3 +186,45 @@ test("Undo is still there a minute after a delete, and works", async ({
 	expect(blocks.ids()).toEqual(["first", "second", "third"]);
 	await page.unrouteAll({ behavior: "wait" });
 });
+
+test("an Undo toast does not cover the menu of a row", async ({ page, baseURL }) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize({ width: 390, height: 844 });
+	const titles = Array.from({ length: 8 }, (_, i) => `Block ${i + 1}`);
+	const { ids } = await mockBlocks(page, titles);
+	const all = ids();
+	await page.goto("/admin/links");
+	await page.getByRole("button", { name: "More actions for Block 1" }).click();
+	await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Delete block" }).click();
+	const undo = page.getByRole("button", { name: "Undo" });
+	await expect(undo).toBeVisible();
+
+	// The page hands focus to the next row first. A menu opened before that is closed by it.
+	await expect(page.getByRole("button", { name: "Edit Block 2" })).toBeFocused();
+	for (const title of titles.slice(1)) {
+		await page.getByRole("button", { name: `More actions for ${title}` }).press("Enter");
+		await expect(page.getByRole("menuitem").first()).toBeFocused();
+		// Polled: the menu may still be moving into place.
+		await expect
+			.poll(
+				() =>
+					page.evaluate(() =>
+						[...document.querySelectorAll('[role="menuitem"]:not([aria-disabled="true"])')]
+							.filter((item) => {
+								const { x, y, width, height } = item.getBoundingClientRect();
+								return !item.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+							})
+							.map((item) => item.textContent),
+					),
+				title,
+			)
+			.toEqual([]);
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("menu")).toHaveCount(0);
+	}
+
+	await undo.click();
+	await expect.poll(() => shown(page)).toEqual(all);
+	await page.unrouteAll({ behavior: "wait" });
+});

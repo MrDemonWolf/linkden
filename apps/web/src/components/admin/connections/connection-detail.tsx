@@ -116,7 +116,7 @@ export function ConnectionDetail({
 							{senderName(connection)}
 						</h2>
 						{/* Text, not a second mail link: Reply is the one way to write from here. */}
-						<div className="flex flex-wrap items-center gap-x-1 text-ui">
+						<div className="flex items-center gap-x-1 text-ui @max-[14rem]:flex-wrap">
 							<bdi dir="ltr" className="min-w-0 select-all">
 								{connection.email}
 							</bdi>

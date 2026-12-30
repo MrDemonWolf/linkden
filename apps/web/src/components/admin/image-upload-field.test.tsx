@@ -59,7 +59,7 @@ async function uploadOnce() {
 it("names every action after its own field and always shows the limits", () => {
 	const props = { purpose: "favicon" as const, aspectRatio: "logo" as const, id: "icon" };
 	const { rerender } = render(
-		<ImageUploadField ariaLabel="Favicon" value="" onUploadComplete={vi.fn()} {...props} />,
+		<ImageUploadField label="Favicon" value="" onUploadComplete={vi.fn()} {...props} />,
 	);
 	const main = screen.getByRole("button", { name: "Upload Favicon" });
 	expect(main.id).toBe("icon");
@@ -572,6 +572,45 @@ describe("ImageUploadField", () => {
 			expect(status()).toBe("Couldn't upload the image. File content does not match its type."),
 		);
 		expect(screen.getByRole("img").getAttribute("src")).toBe(SAVED);
+	});
+
+	it("doesn't show the words of a server fault", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(JSON.stringify({ error: "Internal error" }), { status: 500 })),
+		);
+		render(<Harness />);
+		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
+		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
+		await waitFor(() => expect(status()).toBe("Couldn't upload the image. Try again."));
+	});
+
+	it("says to wait after too many uploads", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(
+				async () =>
+					new Response("Too many requests. Wait a minute and try again.", { status: 429 }),
+			),
+		);
+		render(<Harness />);
+		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
+		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
+		await waitFor(() =>
+			expect(status()).toBe("Couldn't upload the image. Wait a minute and try again."),
+		);
+	});
+
+	it("shows why when image storage isn't set up", async () => {
+		const error = "Image storage isn't set up yet.";
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(JSON.stringify({ error }), { status: 503 })),
+		);
+		render(<Harness />);
+		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
+		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
+		await waitFor(() => expect(status()).toBe(`Couldn't upload the image. ${error}`));
 	});
 
 	it("doesn't open the cropper on an image the server no longer has", async () => {

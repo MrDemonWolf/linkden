@@ -62,11 +62,12 @@ You need these to deploy.
 | `CLOUDFLARE_API_TOKEN` | A token for your account, with [these permissions](#cloudflare-token-permissions). Never put it in a value the browser can see. |
 | `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID. |
 | `ALCHEMY_PASSWORD` | Encrypts the secrets in Alchemy's records. Keep it, and your state store, for later deploys. |
-| `ALCHEMY_STATE_TOKEN` | The token for your shared state store. Leave it out if you [keep the state on your computer](/docs/self-hosting/cloudflare#local-alchemy-state). |
+| `LINKDEN_STATE_STORE` | Set it to `local` to [keep the state on your computer](/docs/self-hosting/cloudflare#local-alchemy-state). Leave it out if you use a shared store or deploy from GitHub. |
+| `ALCHEMY_STATE_TOKEN` | The token for your shared state store. Leave it out if you use `LINKDEN_STATE_STORE=local`. |
 | `ALCHEMY_STAGE` | `prod` unless you change it. Other stages add their name to every resource. Check the name before you deploy or delete. |
 | `LINKDEN_DB_NAME` | The name of a database you already have, for updates and restores. Only works on `prod`. |
 | `LINKDEN_IMAGES_BUCKET` | The name of an image bucket you already have. Only works on `prod`. |
-| `LINKDEN_CONFIRM_DESTROY_PROD` | Set to `yes` to let `bun run destroy` remove your live site. You don't need this for normal use. |
+| `LINKDEN_CONFIRM_DESTROY_PROD` | Set to `yes` to let `bun run destroy` remove your live site. See [Remove LinkDen](/docs/self-hosting/cloudflare#remove-linkden). |
 
 After a deploy has saved the setting, removing the live site keeps its database and buckets (`delete: false`). Don't rely on that instead of a backup.
 

@@ -11,6 +11,9 @@ Read [validator guidance](../validators/AGENTS.md) for accepted settings and pub
   `SQLiteTable` in `@linkden/db/schema` (user last), so new tables are wiped automatically.
   Both danger mutations run their one batch through `runForOwner` in `danger.ts`: every write
   there needs `ownerExists`, so a request signed in before a reset can't wipe the next site.
+  `resetEverything` also takes the current password and checks it before any write, because a
+  reset opens setup to whoever is there. A wrong password answers `BAD_REQUEST`, never
+  `UNAUTHORIZED`, which the browser reads as signed out.
 
 - **Block reorder refuses an old list.** `blocks.reorder` is one `UPDATE` that moves every listed
   block that still exists, or none. It answers `CONFLICT` when a block outside the list holds one
@@ -31,7 +34,7 @@ Read [validator guidance](../validators/AGENTS.md) for accepted settings and pub
   `requestPublication` creates a new one at a random generation. Never create it at a fixed
   number: a request from before a reset would then match the new row.
 
-- **Profile collection is retired.** `public.trackView` and `public.trackClick` reject bounded legacy payloads with NOT_FOUND. The public page and its buttons send no collection calls, and the admin shortcut performs no session probe. Historical tables and protected read queries remain available. `requestMeta` still derives transient security metadata from Cloudflare headers; no new analytics identities or event rows are stored. Better Auth IP header = `cf-connecting-ip`.
+- **Profile collection is retired.** `public.trackView` and `public.trackClick` reject bounded legacy payloads with NOT_FOUND. The public page and its buttons send no collection calls, and the admin shortcut performs no session probe. Historical tables and protected read queries remain available. `requestMeta` reads only the IP address Cloudflare sets, for CAPTCHA; no new analytics identities or event rows are stored. Better Auth IP header = `cf-connecting-ip`.
 
 - **CAPTCHA** (`packages/api/src/utils/captcha.ts`): provider enum (`turnstile` / `recaptcha` v2
   checkbox / `hcaptcha`), fails closed (empty secret = misconfigured), times out, sends
@@ -50,9 +53,14 @@ Read [validator guidance](../validators/AGENTS.md) for accepted settings and pub
   or site key differs. A new writer must go through `captchaRead` and `captchaGuard`, or
   `captchaForRestore` in a restore.
 
-- **Publication preflight and failures.** `freezeSource` refuses content the static renderer would reject (custom CSS; empty vCard block; contact form without CAPTCHA, or in split mode without `PUBLIC_CONTACT_URL`) with specific PRECONDITION_FAILED text before a request is queued; `publication.status` then adds `contentBlocked: true`, which the state pill shows as "Can't publish yet" instead of "Publishing not set up". Content failures found only in CI are stored as `content_*` codes; `PUBLICATION_CONTENT_FAILURES` (`@linkden/db/publication`) holds their owner text and `publication.status` returns it as `failureMessage`. Keep the mapping in `apps/public/publish.ts` in step with renderer error messages (tested).
+- **Publication preflight and failures.** `freezeSource` refuses content the static renderer would reject (custom CSS; empty vCard block; contact form without a CAPTCHA service, site key and stored secret key, or in split mode without `PUBLIC_CONTACT_URL`; the secret is only checked for being there and never enters the snapshot) with specific PRECONDITION_FAILED text before a request is queued; `publication.status` then adds `contentBlocked: true`, which the state pill shows as "Can't publish yet" instead of "Publishing not set up". Content failures found only in CI are stored as `content_*` codes; `PUBLICATION_CONTENT_FAILURES` (`@linkden/db/publication`) holds their owner text and `publication.status` returns it as `failureMessage`. Keep the mapping in `apps/public/publish.ts` in step with renderer error messages (tested).
 
 - **Daily contact cap.** `submitContact` logs one `stage: "quota"` line per refused submission and writes no audit row, so anonymous callers cannot grow `audit_log`.
+
+- **Plain-text stripping** (`packages/api/src/utils/sanitize.ts`). `stripHtml` runs on anonymous
+  contact messages before the daily cap. Search only up to the last `>`, or unclosed tags make
+  one message take seconds. Do not change the attribute part of `TAG_RE` to `[^<>]*`: a tag with
+  `<` in an attribute would stay in the text.
 
 - **Repeated contact message.** When delivery keeps messages in the Inbox (`database` or `both`), `submitContact` answers success after the spam check without storing, emailing or counting if the Inbox holds the same sender, name, text, `whereMet` and `blockId` from the last 15 minutes. With `both`, that includes a message whose email failed. Email-only delivery skips the check: a stored row there means its email failed, so a repeat is tried again. A failed lookup lets the message through.
 

@@ -34,6 +34,9 @@ describe("publicManifest", () => {
 	it.each([
 		["Rowan Ellis\u{1F43A} links", "Rowan Ellis\u{1F43A}"],
 		["Ada", "Ada"],
+		["Alexandra Johnson", "Alexandra"],
+		["The Wandering Wolf", "The Wanderin"],
+		["Christopherson", "Christophers"],
 	])("shortens %s without cutting a character", (branding_site_name, short_name) => {
 		expect(manifest({ branding_site_name })).toMatchObject({
 			name: branding_site_name,

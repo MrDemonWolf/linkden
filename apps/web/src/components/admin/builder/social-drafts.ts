@@ -11,7 +11,7 @@ import { useSaveEffect } from "@/hooks/use-save-effect";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useVisibleErrors } from "@/hooks/use-visible-errors";
 import { notify, SAVED_TOAST_ID } from "@/lib/notify";
-import { SAVE_TIMEOUT_MS, saveResultText } from "@/lib/save-result";
+import { before, SAVE_TIMEOUT_MS, saveResultText } from "@/lib/save-result";
 import { trpc } from "@/utils/trpc";
 
 // ─── The list ────────────────────────────────────────────────────────────────
@@ -329,7 +329,7 @@ export function useSocialForm({ root }: { root: RefObject<HTMLElement | null> })
 	// A running save can still change the saved values, so typing the old ones back is not clean.
 	const isDirty =
 		rows !== null && saved !== null && (isSaving || editedFields(rows, saved).length > 0);
-	useUnsavedChanges(isDirty);
+	useUnsavedChanges(isDirty, isSaving);
 
 	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(
 		useMemo(() => rowErrors(rows ?? [], saved ?? []), [rows, saved]),
@@ -512,7 +512,15 @@ export function useSocialForm({ root }: { root: RefObject<HTMLElement | null> })
 				),
 			});
 			if (editedFields(current, written).length === 0) clear();
-			void qc.invalidateQueries({ queryKey: list.queryKey });
+			const done = own.current;
+			void qc.invalidateQueries({ queryKey: list.queryKey }).then(() => {
+				if (own.current !== done) return;
+				// The answer may not be drawn yet, and this save explains it.
+				absorbLatest();
+				// An equal answer is the same object, so `merge` never saw it. From here on, the old
+				// value coming back is someone else's change.
+				own.current = null;
+			});
 			notify.success(saveResultText({ ...latestEffect.current, audience: "visitors" }), {
 				id: SAVED_TOAST_ID,
 			});
@@ -593,15 +601,4 @@ export function useSocialForm({ root }: { root: RefObject<HTMLElement | null> })
 			onDiscard: discard,
 		},
 	};
-}
-
-/** Rejects when `deadline` passes first. The late answer is ignored. */
-function before<R>(deadline: number, request: Promise<R>): Promise<R> {
-	return new Promise((resolve, reject) => {
-		const timer = setTimeout(
-			() => reject(new DOMException("The save timed out", "TimeoutError")),
-			Math.max(0, deadline - Date.now()),
-		);
-		request.then(resolve, reject).finally(() => clearTimeout(timer));
-	});
 }

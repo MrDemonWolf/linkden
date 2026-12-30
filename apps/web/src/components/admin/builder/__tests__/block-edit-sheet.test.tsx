@@ -130,6 +130,8 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 			"Edit link",
 		]);
 		expect(screen.queryByRole("button", { name: "Back to blocks" })).toBeNull();
+		// Room between the title and the rounded edge of the sheet.
+		expect(screen.getByRole("heading").parentElement!.className).toMatch(/\bpy-2\b/);
 		// With large text the buttons go under the title together, not Close alone.
 		const buttons = screen.getByRole("button", { name: "Close" }).parentElement!;
 		expect(buttons.textContent).toBe("Preview");

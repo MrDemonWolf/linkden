@@ -18,6 +18,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { signInFrom } from "@/app/admin/login/redirect";
 import { AdminFooter } from "@/components/admin/admin-footer";
+import { AuthFrame, AuthView } from "@/components/admin/auth-form";
 import { DiscardDialogHost } from "@/components/admin/discard-dialog";
 import { MobilePreviewSheet } from "@/components/admin/mobile-preview-sheet";
 import { activeNavItem, activeSection, isNavActive, NAV_ITEMS } from "@/components/admin/nav-list";
@@ -457,7 +458,12 @@ function MobilePreview() {
 				<Button
 					size="icon"
 					variant="ghost"
-					className={HEADER_ICON}
+					// The word shows from 360px. In rem, so with larger text it is the icon alone.
+					// The icon alone too on the narrowest tablets, where Share and View page need the row.
+					className={cn(
+						HEADER_ICON,
+						"@min-[22.5rem]:w-auto! @min-[22.5rem]:gap-[6px] @min-[22.5rem]:px-[8px]",
+					)}
 					aria-label="Show preview"
 					onClick={(event) => {
 						// Safari doesn't focus a pressed button, and focus comes back to it on close.
@@ -466,6 +472,7 @@ function MobilePreview() {
 					}}
 				>
 					<Smartphone className="size-[20px] md:size-4" aria-hidden="true" />
+					<span className="hidden @min-[22.5rem]:inline md:@max-[46rem]:hidden!">Preview</span>
 				</Button>
 			</TooltipHint>
 			<MobilePreviewSheet open={open} onOpenChange={setOpen} />
@@ -509,20 +516,25 @@ function SessionError({ isRetrying, onRetry }: { isRetrying: boolean; onRetry: (
 		};
 	}, []);
 	return (
-		<main className="flex min-h-dvh items-center justify-center p-4">
-			<div ref={box} className="flex max-w-md flex-col items-center gap-4 text-center">
-				<BrandMark className="size-12" />
-				<div role="alert">
-					<h1 className="font-display text-title-sm text-balance">Can't check your sign-in</h1>
-					<p className="mt-2 text-ui text-pretty text-muted-foreground">
-						Try again in a moment. You may still be signed in.
-					</p>
-				</div>
-				<Button onClick={onRetry} loading={isRetrying} loadingText="Trying again…">
-					Try again
-				</Button>
+		<AuthFrame logoUrl={null}>
+			<div ref={box}>
+				<AuthView
+					title="Can't check your sign-in"
+					description="Try again in a moment. You may still be signed in."
+					focus="heading"
+				>
+					<Button
+						size="lg"
+						className="w-full"
+						onClick={onRetry}
+						loading={isRetrying}
+						loadingText="Trying again…"
+					>
+						Try again
+					</Button>
+				</AuthView>
 			</div>
-		</main>
+		</AuthFrame>
 	);
 }
 
@@ -760,8 +772,8 @@ export function AdminShell({
 										<LoadingRegion
 											label={leaving === "done" ? "Signing out…" : "Loading the editor…"}
 										>
-											<Skeleton className="mb-2 h-8 w-40" />
-											<Skeleton className="mb-6 h-5 w-64" />
+											<Skeleton className="mb-2 h-8 w-40 max-w-full" />
+											<Skeleton className="mb-6 h-5 w-64 max-w-full" />
 											<SettingsSkeleton />
 										</LoadingRegion>
 									</div>

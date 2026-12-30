@@ -102,7 +102,7 @@ There is no component gallery route in the product. To see a component, open the
 
 | Layer | Path | What it holds |
 | --- | --- | --- |
-| App primitives | `apps/web/src/components/ui/` | Base UI + Tailwind building blocks: `Button`, `Input`, `Textarea`, `Select`, `Label`, `Card`, `Badge`, `Alert`, `Dialog`, `AlertDialog`, `Popover`, `DropdownMenu`, `Tooltip`, `ToggleGroup`, `Tabs`, `Sidebar`, `Skeleton`, `Empty`, `InputGroup`, `OwnerAvatar`, `SectionRule`, `ThemeToggle`, `FormField`, `SettingList`, `PasswordInput`, `SegmentedControl`, `ChoiceGroup`, `ScrollArea`, `BottomSheet`, `Spinner`, `Separator`, `Toaster` (Sonner) |
+| App primitives | `apps/web/src/components/ui/` | Base UI + Tailwind building blocks: `Button`, `Input`, `Textarea`, `Select`, `Label`, `Card`, `Badge`, `Alert`, `Dialog`, `AlertDialog`, `Popover`, `DropdownMenu`, `Tooltip`, `ToggleGroup`, `Tabs`, `Sidebar`, `Skeleton`, `Empty`, `InputGroup`, `OwnerAvatar`, `SectionRule`, `ThemeToggle`, `FormField`, `SettingList`, `PasswordInput`, `SegmentedControl`, `ChoiceGroup`, `BottomSheet`, `Spinner`, `Toaster` (Sonner) |
 | Shared package | `packages/ui/src/` | `Checkbox`, `Switch`, `Avatar`, `Tabs` and `DenScene`, plus theme presets, banner presets, social brands, `color-contrast` helpers and `cn` |
 | Admin building blocks | `apps/web/src/components/admin/` | `PageShell`, `DestinationHeader`, `PageHeader`, `SubTabs`, `SectionCard`, `SectionHeader`, `SectionLabel`, `ColorField`, `ImageUploadField`, `StickySaveBar`, `SaveStatus`, `StatePill`, `ConfirmDialog`, `EmptyState`, `LoadError`, `LoadingRegion`, `SkeletonRows`, `AdminFooter` |
 | Settings helpers | `apps/web/src/components/admin/settings/` | `FieldGroup`, `SwitchRow`, `SecretInput`, `DangerConfirmDialog`, `mutationErrorMessage` |
@@ -142,8 +142,8 @@ Import the existing component from its owning module. Do not install another com
 | Variant | Look | Used for |
 | --- | --- | --- |
 | `default` | `bg-primary text-primary-foreground`; hover `bg-primary-hover`, pressed `bg-primary-pressed` | The one primary action of a view, such as Save changes |
-| `outline` | `border-input-border bg-card text-foreground` with `state-layer`; the border turns `muted-foreground` on hover | Secondary actions |
-| `secondary` | `bg-secondary text-secondary-foreground` with `state-layer` | An action that is quieter than the primary one, such as in the password form |
+| `outline` | `border-input-border bg-card text-foreground` with `state-layer`; the border turns `muted-foreground` on hover | Secondary actions, and the submit button of a form that opens inside a card, such as Change password |
+| `secondary` | `bg-secondary text-secondary-foreground` with `state-layer` | A quiet action that is not the submit button of a form: its fill is also the fill of a disabled control |
 | `ghost` | No fill or border, `state-layer` | Discard, icon buttons and other quiet actions |
 | `destructive` | `bg-destructive-subtle text-destructive`; `border-destructive-border` on hover and press | Opens a confirmation |
 | `destructive-solid` | `bg-destructive text-destructive-foreground`; hover and pressed `bg-destructive-hover` | The last step inside a confirmation, in `ConfirmDialog`, `DiscardDialogHost` and `DangerConfirmDialog` |
@@ -213,8 +213,7 @@ import { Button } from "@/components/ui/button";
 | Invalid (`aria-invalid`) | `border-destructive` and a second 1px line inside it, so nothing moves. The focus outline shows as well | Same |
 | Disabled | `border-border bg-muted text-muted-foreground` at full opacity, `cursor-not-allowed` | Same |
 
-Pass `error` to `FormField` when the message should show. `useVisibleErrors` (`hooks/use-visible-errors.ts`) decides that: after somebody leaves a field with a wrong value, or after a save attempt; from then on the message follows each key. An empty field can wait for Save. `counter` shows `n/max` from 80% of the limit and turns `text-destructive` past it. `FieldError` and `CharCount` in `components/admin/field-feedback.tsx` are deprecated; do not use them in new code.
-
+Pass `error` to `FormField` when the message should show. `useVisibleErrors` (`hooks/use-visible-errors.ts`) decides that: after somebody leaves a field with a wrong value, or after a save attempt; from then on the message follows each key. An empty field can wait for Save. `counter` shows `n/max` from 80% of the limit and turns `text-destructive` past it.
 ```tsx
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -322,7 +321,7 @@ Some switches save at once and confirm with a toast: Inbox "Accept messages" (`c
 <Screenshot
   light={colorPassLight}
   dark={colorPassDark}
-  alt="The Primary color field with a hex value and a matching swatch, and a line with a green check: Easy to read on your background."
+  alt="The Primary color field with a hex value and a matching swatch, and a line with a green check: Easy to see on your background."
   caption="A color that passes: one line with a check, and no number."
   maxWidth={360}
 />
@@ -330,8 +329,8 @@ Some switches save at once and confirm with a toast: Inbox "Accept messages" (`c
 <Screenshot
   light={colorStatesLight}
   dark={colorStatesDark}
-  alt="Four color fields. Primary is hard to read on one background and shows the ratio, Accent contains the word teal with a red border and an error, and Secondary and Background are empty with the words Theme color."
-  caption="Design → Theme. Primary is hard to read on one of the theme's two backgrounds. Accent holds a wrong value. Secondary and Background are empty and use the theme's colors."
+  alt="Four color fields. Primary is hard to see on one background, with a line about what the page changes, Accent contains the word teal with a red border and an error, and Secondary and Background are empty with the words Theme color."
+  caption="Design → Theme. Primary is hard to see on one of the theme's two backgrounds. Accent holds a wrong value. Secondary and Background are empty and use the theme's colors."
 />
 
 | Prop | Type | Notes |
@@ -341,19 +340,18 @@ Some switches save at once and confirm with a toast: Inbox "Accept messages" (`c
 | `presetValue` | `string` | The color the swatch shows while the field is empty |
 | `presetName` | `"theme color"` (default) or `"pass default"` | What an empty field stands for: the words in it and the name of Reset |
 | `contrastChecks` | Array of `{ hex, label }` | The backgrounds this color is drawn on. `label` ends the sentence, such as "your light background" |
+| `contrastFor` | `"text"` (default) or `"fill"` | Text needs 4.5:1. A fill needs 3:1 |
 | `hint`, `error`, `onBlur` | | As on `FormField`. `error` is the form's own message |
-
-`placeholder`, `invalid` and `contrastAgainst` are deprecated.
 
 - On blur the value is normalized: `#RGB` becomes `#RRGGBB`, a missing `#` is added and the result is uppercased. For a value that is not a color, the form shows "Enter a hex color with 3 or 6 digits, like #0FACED".
 - The swatch only ever receives a valid 7-character value. It falls back to `presetValue`, then `#FFFFFF`.
-- Each check is one line with a `text-success` or `text-warning` icon. At 4.5:1 or more it says "Easy to read on your light background." Below that it adds the ratio: "Hard to read on your light background (3.1:1, needs 4.5:1)." It is help and never blocks a save.
-- When black or white would pass on every background, a failing field offers a button, "Use black" or "Use white".
+- Each check is one line with a `text-success` or `text-warning` icon. For text, 4.5:1 or more says "Easy to read on your light background." Below that it adds the ratio: "Hard to read on your light background (3.1:1, needs 4.5:1)." For a fill, 3:1 or more says "Easy to see on your light background." Below that it says "Hard to see on your light background." and adds "Buttons keep this color. Text and small marks change so people can still read them." It is help and never blocks a save.
+- When black or white would pass on every background, a failing text color offers a button, "Use black" or "Use white". A fill has no button.
 - The swatch is a direct child of the group, not an `InputGroupAddon`: the addon would refocus the text input and fight the native picker.
 
 | Where | Contrast checked against |
 | --- | --- |
-| Design → Theme: Primary | The custom background when set, else the theme's light and dark backgrounds |
+| Design → Theme: Primary | The custom background when set, else the theme's light and dark backgrounds, at 3:1 as a fill |
 | Design → Theme: Secondary, Accent, Background | Not checked: these are surface tints |
 | Settings → Wallet pass: Text color, Label color | The pass background |
 | Block editor: the button's text color | The button's own color |
@@ -378,7 +376,7 @@ Use `ImageUploadField` (`components/admin/image-upload-field.tsx`) for every ima
 
 | Prop | Values | Notes |
 | --- | --- | --- |
-| `label` | `string` | Names the field, the image and actions such as Replace and Remove. The old `ariaLabel` is deprecated |
+| `label` | `string` | Names the field, the image and actions such as Replace and Remove. |
 | `value`, `onUploadComplete` | `string`, `(url, size?) => void` | Stores the origin-relative `/api/images/…` path. `size` is the uploaded width and height in pixels, when known |
 | `purpose` | An `UPLOAD_PURPOSES` value | Selects the crop preset and the upload endpoint's purpose |
 | `aspectRatio` | `"square"` (default), `"banner"`, `"logo"` | An 80px circle, a full-width 112px-tall banner or an 80px rounded square |
@@ -387,7 +385,7 @@ Use `ImageUploadField` (`components/admin/image-upload-field.tsx`) for every ima
 | `error`, `onBlur` | | The form's own error, such as a missing image, and its `touch` |
 
 1. Choose, drop or paste a file. A file that can't be used is refused in the field itself, not in a toast: "That isn't an image. Choose a PNG, JPG, GIF or WebP file." or, over 5 MB (`MAX_UPLOAD_BYTES`), "That image is over 5 MB. Choose a smaller one."
-2. The crop dialog opens with the purpose's preset from `lib/image-crop-presets.ts`, for example avatar 512×512 JPEG, banner 1344×756 WebP, favicon 256×256 PNG and block thumbnail 256×256 WebP.
+2. The crop dialog opens with the purpose's preset from `lib/image-crop-presets.ts`, for example avatar 512×512 JPEG, banner 1344×448 WebP, favicon 256×256 PNG and block thumbnail 256×256 WebP.
 3. "Use this crop" uploads to `/api/upload`. The field shows the new image and says "Image uploaded" to screen readers. The form still needs saving.
 
 <Screenshot
@@ -442,7 +440,7 @@ Admin sections are matte cards. Pick the header that matches the section's role.
 | `CardTitle` | same | A native `h2` (`as="h3"` for a subsection), `font-display text-heading` |
 | `SectionHeader` | `components/admin/section-header.tsx` | `CardHeader` + `CardTitle` with a muted 16px icon, the same look as `SectionCard`'s heading, for cards that lay out their own content. A nonzero `count` appears in a neutral badge |
 | `SectionCard` | same | `Card` with a muted 16px heading icon, title, optional `text-helper` description, then aligned `CardContent` |
-| `SectionLabel` | same | An `h3` at `text-ui` with a `--rule` hairline to the edge, for groups inside a `SectionCard`. It has no dash, so the label starts on the edge its fields share |
+| `SectionLabel` | same | An `h3` in Roboto at `text-ui font-medium` with a `--rule` hairline to the edge, for groups inside a `SectionCard`. It has no dash, so the label starts on the edge its fields share |
 | `SectionRule` | `components/ui/section-rule.tsx` | 16×2px `--signal` dash, `font-display` heading, `--rule` hairline to the edge; `as` accepts `h1`–`h4`, `p` or `div` |
 | `FieldGroup` | `components/admin/settings/field-group.tsx` | `grid gap-4` in an `@container/admin-fields`; `columns={2}` splits at a 480px container |
 
@@ -492,13 +490,13 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
 | --- | --- |
 | `PageShell` | `space-y-4`, `sm:space-y-6`. Vertical rhythm only; no page fade |
 | `DestinationHeader` (`components/admin/destination-header.tsx`) | The section's label as the `h1`, its description, a line that says when visitors see a save, and `SubTabs` when the destination has more than one section. `actions` sit at the right |
-| `PageHeader` | `title` (an h1 with `font-display text-title-sm md:text-title`), `badge`, `actions`, `children` (description row). The deprecated `kicker` is ignored |
+| `PageHeader` | `title` (an h1 with `font-display text-title-sm md:text-title`), `badge`, `actions`, `children` (description row) |
 | `SubTabs` | `items` of `{ href, label }`, `ariaLabel` (default "Sections"). Route links with `aria-current="page"`, 4px gaps, `text-ui`, at least 44px tall (40px from `md` with a fine pointer), a 2px primary underline and horizontal scrolling. The side that has more tabs fades and shows an arrow. Long labels can wrap. The longest matching `href` wins |
 
 <Screenshot
   light={walletTabsLight}
   dark={walletTabsDark}
-  alt="Five tabs labeled Details, Images, When to show, Colors and Background, each with an icon; Details is underlined."
+  alt="Five tabs labeled Details, Images, When to show, Colors and Background; Details is underlined."
   caption="Settings → Wallet pass. Base UI Tabs with the same look as SubTabs. In a narrow column the strip scrolls and its edge fades while more tabs follow."
   maxWidth={460}
 />
@@ -593,8 +591,6 @@ Settings forms share one save bar per page. The block editor has the same words 
 | `changedElsewhere` | `boolean` | An edited field also changed in another tab or on another device |
 | `announce`, `announceCount` | `string`, `number` | A field error to read out, not shown |
 
-`message` and `hasErrors` are deprecated.
-
 | State | Words |
 | --- | --- |
 | Changed | Unsaved changes |
@@ -667,7 +663,7 @@ The screenshot stack has no publication target, so the next four captures rewrit
 
 ## Badges
 
-`Badge` (`components/ui/badge.tsx`) renders a `span` with `rounded-full text-caption`, at least 20px tall, with an optional 12px `icon`. The fill is always subtle, so a badge never looks like a button. Use `tone` instead of the deprecated `variant`. Do not badge what a switch beside it already shows.
+`Badge` (`components/ui/badge.tsx`) renders a `span` with `rounded-full text-caption`, at least 20px tall, with an optional 12px `icon`. The fill is always subtle, so a badge never looks like a button. Set the color with `tone`. Do not badge what a switch beside it already shows.
 
 <ScreenshotGrid>
   <Screenshot
@@ -724,8 +720,8 @@ Overlays are Base UI primitives, so they keep focus inside, close on Escape and 
 
 | Component | Props | Behavior |
 | --- | --- | --- |
-| `ConfirmDialog` (`components/admin/confirm-dialog.tsx`) | `open`, `onOpenChange`, `title`, `description`, `confirmLabel`, `cancelLabel` ("Cancel"), `variant` (`"default"` or `"destructive"`), `onConfirm`, `pendingLabel` | `AlertDialog` with `role="alertdialog"`. Return the request's promise from `onConfirm`: the dialog stays open and busy until it answers, and shows the reason when it fails. After 20 seconds it can be closed. `isPending` is deprecated |
-| `DangerConfirmDialog` (`components/admin/settings/danger-confirm-dialog.tsx`) | The same, plus `confirmWord`, `removes`, `keeps`, `note`, `warning` and `onBackup` | Lists what is deleted and what is kept, and offers a backup first when `onBackup` is set. Focus starts in the field, or on the title on touch and when the text has to scroll. The typed text is cleared each time it opens. The word matches in any case and with spaces around it. In a short window the text scrolls while the title, field and buttons stay in view |
+| `ConfirmDialog` (`components/admin/confirm-dialog.tsx`) | `open`, `onOpenChange`, `title`, `description`, `confirmLabel`, `cancelLabel` ("Cancel"), `variant` (`"default"` or `"destructive"`), `onConfirm`, `pendingLabel` | `AlertDialog` with `role="alertdialog"`. Return the request's promise from `onConfirm`: the dialog stays open and busy until it answers, and shows the reason when it fails. After 20 seconds it can be closed. A blank line in `description` starts a new paragraph |
+| `DangerConfirmDialog` (`components/admin/settings/danger-confirm-dialog.tsx`) | The same, plus `confirmWord`, `removes`, `keeps`, `note`, `warning`, `onBackup`, `children` (one more field, under the typed word) and `isReady` | Lists what is deleted and what is kept, and offers a backup first when `onBackup` is set. Focus starts in the field, or on the title on touch and when the text has to scroll. The typed text is cleared each time it opens. The word matches in any case and with spaces around it. In a short window the text scrolls while the title, field and buttons stay in view |
 | `AlertDialogContent` | `size` (`"default"` or `"sm"`) | At most 448px, or 384px for the small size. Cancel defaults to the outline variant |
 | `DialogContent` | `className` | At most 448px (`sm:max-w-md`). Use `sm:max-w-*` to change that limit |
 

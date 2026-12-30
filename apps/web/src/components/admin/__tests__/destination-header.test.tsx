@@ -85,7 +85,7 @@ describe("destination header", () => {
 		[{ mode: "direct", canPublish: false }, "Your page updates as soon as you save."],
 		[
 			{ mode: "static", canPublish: true },
-			"Saving doesn't change your page yet. Open the publishing status above, then select Publish.",
+			"Saving doesn't change your page yet. Open the publishing status above, then choose Publish.",
 		],
 		[
 			{ mode: "static", canPublish: false },

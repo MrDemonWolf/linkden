@@ -163,9 +163,10 @@ function nameSize(name: string, sizes: readonly [number, number, number, number]
 	return length <= 18 ? sizes[0] : length <= 32 ? sizes[1] : length <= 60 ? sizes[2] : sizes[3];
 }
 
-function bioSize(bio: string): number {
+/** Step down for long text. Limits: 90 and 180 columns. */
+function bioSize(bio: string, sizes: readonly [number, number, number]): number {
 	const length = columns(bio);
-	return length <= 90 ? 32 : length <= 180 ? 28 : 24;
+	return length <= 90 ? sizes[0] : length <= 180 ? sizes[1] : sizes[2];
 }
 
 /**
@@ -221,8 +222,8 @@ export function renderOgTemplate({ template, name, bio, theme }: OgParams, avata
 		align: "left" | "center",
 		maxWidth: number,
 		marginTop: number,
-		max = 32,
-		lineClamp = 7,
+		sizes: readonly [number, number, number] = [40, 36, 32],
+		lineClamp = 4,
 	) =>
 		bio ? (
 			<div
@@ -230,7 +231,7 @@ export function renderOgTemplate({ template, name, bio, theme }: OgParams, avata
 					display: "block",
 					maxWidth,
 					marginTop,
-					fontSize: Math.min(max, bioSize(bio)),
+					fontSize: bioSize(bio, sizes),
 					color: colors.soft,
 					lineHeight: 1.4,
 					textAlign: align,
@@ -384,7 +385,9 @@ export function renderOgTemplate({ template, name, bio, theme }: OgParams, avata
 							</div>
 						)}
 						{title(compact ? [56, 46, 40, 34] : largeName, "center", 800)}
-						{compact ? text("center", 800, 14, 24, 5) : text("center", 740, 14, 26, bioLines)}
+						{compact
+							? text("center", 800, 14, [24, 24, 24], 5)
+							: text("center", 740, 14, [26, 26, 24], bioLines)}
 						<div
 							style={{
 								display: "flex",
@@ -455,7 +458,7 @@ export function renderOgTemplate({ template, name, bio, theme }: OgParams, avata
 						}}
 					>
 						{title([72, 58, 42, 36], "left", 564, 4)}
-						{text("left", 564, 22, 30)}
+						{text("left", 564, 22, [30, 28, 24], 7)}
 					</div>
 				</div>
 			);

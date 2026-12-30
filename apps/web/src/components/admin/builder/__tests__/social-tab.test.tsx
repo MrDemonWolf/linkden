@@ -24,6 +24,8 @@ const server = vi.hoisted(() => ({
 	failLoad: 0,
 	failSave: null as Error | null,
 	hold: null as Promise<void> | null,
+	/** Holds the answer of a save that is already stored. */
+	holdAnswer: null as Promise<void> | null,
 }));
 
 vi.mock("@/utils/trpc", () => {
@@ -49,6 +51,7 @@ vi.mock("@/utils/trpc", () => {
 			const row = server.rows.find((r) => r.slug === slug);
 			if (row) row.addedAt = new Date(index + 1).toISOString();
 		});
+		await server.holdAnswer;
 	};
 	return {
 		trpc: {
@@ -167,6 +170,7 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 		server.failLoad = 0;
 		server.failSave = null;
 		server.hold = null;
+		server.holdAnswer = null;
 	});
 	afterEach(() => {
 		// Sonner keeps its toasts outside React.
@@ -489,6 +493,25 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 			expect(said.closest('[role="status"]')).toBeTruthy();
 		});
 
+		it("brings the new row on screen, but nothing when the dialog is only closed", async () => {
+			const scrolled: (string | null)[] = [];
+			// jsdom has no scrollIntoView.
+			Element.prototype.scrollIntoView = function () {
+				scrolled.push(this.getAttribute("data-network"));
+			};
+			try {
+				await open();
+				press(/^Add Twitch,/);
+				fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+				await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+				expect(scrolled).toEqual([]);
+				await add("Twitch", "ada");
+				await waitFor(() => expect(scrolled).toEqual(["twitch"]));
+			} finally {
+				Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+			}
+		});
+
 		it("lists only networks that are not above, and a removed one at once", async () => {
 			await open();
 			const search = screen.getByLabelText("Search networks");
@@ -559,6 +582,21 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 		type(field("YouTube"), "@ada");
 		expect(part("YouTube", "youtube.com/@")).toBeNull();
 		expect(part("YouTube", "youtube.com/")).toBeTruthy();
+	});
+
+	it("marks its card titles with an icon", async () => {
+		await open();
+		for (const name of ["Your social links", "Add a social link"]) {
+			const title = screen.getByRole("heading", { level: 2, name });
+			expect(title.querySelector("svg[aria-hidden=true]")).toBeTruthy();
+		}
+	});
+
+	it("lets the page scroll, not the list of networks", async () => {
+		await open();
+		const { classList } = screen.getByRole("list", { name: "Networks you can add" });
+		expect(classList.contains("overflow-y-auto")).toBe(false);
+		expect(classList.contains("max-h-100")).toBe(false);
 	});
 
 	it("draws a network's mark in its own color, with no square behind it", async () => {
@@ -859,6 +897,27 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 			type(field("X"), "mine");
 			save();
 			await settled();
+			await reload(client);
+			type(field("X"), "newer");
+			elsewhere("x", { url: "https://x.com/ada" });
+			save();
+			await waitFor(() => expect(barText()).toContain(CHANGED));
+			expect(server.requests).toHaveLength(1);
+		});
+
+		it("also when a refresh brought the saved value before the save was answered", async () => {
+			const { client } = await open();
+			let answer = () => {};
+			server.holdAnswer = new Promise((resolve) => {
+				answer = resolve;
+			});
+			type(field("X"), "mine");
+			save();
+			await waitFor(() => expect(server.rows.some(({ url }) => url.endsWith("/mine"))).toBe(true));
+			await reload(client);
+			answer();
+			await settled();
+			// The load after the save, with an answer equal to the last one.
 			await reload(client);
 			type(field("X"), "newer");
 			elsewhere("x", { url: "https://x.com/ada" });

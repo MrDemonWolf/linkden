@@ -9,15 +9,18 @@ import {
 	authErrorMessage,
 	EmailInput,
 	emailError,
+	LINK_BUTTON,
 	SERVER_UNREACHABLE,
 	useAuthErrors,
 	useRefusedField,
+	WIDE_BUTTON,
 } from "@/components/admin/auth-form";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth-client";
+import { cn } from "@/lib/utils";
 
 export interface Credentials {
 	email: string;
@@ -239,7 +242,7 @@ export function PasswordView({
 					<Button
 						type="button"
 						variant="link"
-						className="-mx-1 px-1"
+						className={LINK_BUTTON}
 						// An answer that is still on its way would replace the next screen.
 						disabled={busy !== null}
 						onClick={onForgot}
@@ -253,7 +256,7 @@ export function PasswordView({
 					<Button
 						type="submit"
 						size="lg"
-						className="w-full"
+						className={WIDE_BUTTON}
 						disabled={busy !== null}
 						loading={busy === "password"}
 						loadingText="Signing in…"
@@ -281,7 +284,7 @@ export function PasswordView({
 								type="button"
 								variant="outline"
 								size="lg"
-								className="w-full"
+								className={WIDE_BUTTON}
 								disabled={busy !== null}
 								loading={busy === "link"}
 								loadingText="Sending…"
@@ -296,7 +299,7 @@ export function PasswordView({
 							type="button"
 							variant="outline"
 							size="lg"
-							className="w-full border-dashed"
+							className={cn(WIDE_BUTTON, "border-dashed")}
 							disabled={busy !== null}
 							loading={busy === "dev"}
 							loadingText="Signing in…"

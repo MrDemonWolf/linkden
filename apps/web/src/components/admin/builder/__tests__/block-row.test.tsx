@@ -76,12 +76,25 @@ describe("BlockRow", { timeout: 30_000 }, () => {
 		show({ status: "draft", isEnabled: false, scheduledStart: start });
 		const text = description(editButton());
 		expect(text).toMatch(/^Link \| Starts Jan 5, \d{4}, 9:00 AM \| Draft · Hidden · example\.com$/);
-		// "On" alone would say that visitors see it.
-		expect(description(screen.getByRole("switch"))).toMatch(/^Starts Jan 5, \d{4}, 9:00 AM$/);
 		cleanup();
 		show({ isEnabled: false });
 		expect(description(editButton())).toBe("Link | Hidden · example.com");
 		expect(screen.getByRole("switch").hasAttribute("aria-describedby")).toBe(false);
+	});
+
+	it("tells the switch of a scheduled draft that it is a draft", () => {
+		const scheduledStart = new Date(new Date().getFullYear() + 1, 0, 5, 9);
+		show({ status: "draft", scheduledStart });
+		// "On" alone would say that visitors see it, and the start alone that they will.
+		expect(description(screen.getByRole("switch"))).toMatch(
+			/^Starts Jan 5, \d{4}, 9:00 AM \| Draft$/,
+		);
+		cleanup();
+		show({ status: "draft" });
+		expect(description(screen.getByRole("switch"))).toBe("Draft");
+		cleanup();
+		show({ scheduledStart });
+		expect(description(screen.getByRole("switch"))).toMatch(/^Starts Jan 5, \d{4}, 9:00 AM$/);
 	});
 
 	it("draws every type icon the same, with no tile", () => {

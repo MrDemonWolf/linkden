@@ -1,6 +1,9 @@
 {
+	"extends": "../../packages/config/tsconfig.base.json",
 	"compilerOptions": {
 		"baseUrl": ".",
+		// The base lists its own ambient types. null puts back the default: every @types package here.
+		"types": null,
 		"target": "ESNext",
 		"lib": ["dom", "dom.iterable", "esnext"],
 		"allowJs": true,

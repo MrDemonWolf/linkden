@@ -8,8 +8,8 @@ import {
 	useUnsavedChanges,
 } from "../use-unsaved-changes";
 
-function Form({ dirty }: { dirty: boolean }) {
-	useUnsavedChanges(dirty);
+function Form({ dirty, saving }: { dirty: boolean; saving?: boolean }) {
+	useUnsavedChanges(dirty, saving);
 	return null;
 }
 
@@ -114,7 +114,7 @@ describe("useUnsavedChanges", () => {
 			navigation.dispatchEvent(e);
 			return e;
 		};
-		render(<Page a b={false} />);
+		const { rerender } = render(<Page a b={false} />);
 		expect(back(window.location.href).defaultPrevented).toBe(false);
 		expect(confirm).not.toHaveBeenCalled();
 		expect(back("http://localhost/admin/inbox").defaultPrevented).toBe(true);
@@ -123,6 +123,13 @@ describe("useUnsavedChanges", () => {
 		);
 		// The form is still dirty, so the guard is still there.
 		expect(back("http://localhost/admin/inbox").defaultPrevented).toBe(true);
+
+		// While it saves, nothing can be said to be lost.
+		rerender(<Form dirty saving />);
+		expect(back("http://localhost/admin/inbox").defaultPrevented).toBe(true);
+		expect(confirm).toHaveBeenLastCalledWith(
+			"Leave this page now? A save may still finish. Changes it doesn't save will be lost.",
+		);
 	});
 
 	it("stops a reload without a Navigation API", () => {
@@ -300,10 +307,12 @@ describe("requestDiscard", () => {
 		const { rerender } = render(page(true));
 		expect(kind("See drafts")).toBe("saving");
 		await press("Keep");
-		expect(kind("Design")).toBe("page");
+		expect(kind("Design")).toBe("page-saving");
 		await press("Keep");
 		rerender(page(false));
 		expect(kind("See drafts")).toBe("block");
+		await press("Keep");
+		expect(kind("Design")).toBe("page");
 		window.history.replaceState(null, "", before);
 	});
 

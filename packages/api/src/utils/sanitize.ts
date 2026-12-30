@@ -15,7 +15,10 @@ export function stripHtml(str: string): string {
 	let prev: string;
 	do {
 		prev = out;
-		out = out.replace(TAG_RE, "");
+		// Every tag ends in `>`, so text after the last one is not searched. Without this each
+		// unclosed `<a ` scans to the end of the text again, in every round of the loop.
+		const end = out.lastIndexOf(">") + 1;
+		out = out.slice(0, end).replace(TAG_RE, "") + out.slice(end);
 	} while (out !== prev);
 	return out;
 }

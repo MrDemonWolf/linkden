@@ -13,7 +13,7 @@ import {
 } from "react";
 import { type SaveFailure, saveFailure } from "@/components/admin/settings/mutation-error";
 import { notify, SAVED_TOAST_ID } from "@/lib/notify";
-import { SAVE_TIMEOUT_MS, saveResultText, settingsAudience } from "@/lib/save-result";
+import { before, SAVE_TIMEOUT_MS, saveResultText, settingsAudience } from "@/lib/save-result";
 import { trpc } from "@/utils/trpc";
 import { useSaveEffect } from "./use-save-effect";
 import { useUnsavedChanges } from "./use-unsaved-changes";
@@ -24,13 +24,6 @@ interface Options<T> {
 	parse: (data: Record<string, string>) => T;
 	/** Map local form shape back to the [{key, value}] payload for updateBulk. */
 	serialize: (state: T) => Array<{ key: SettingKey; value: string }>;
-	/** @deprecated Ignored. The words come from the settings that were sent. */
-	successMessage?: string;
-	/**
-	 * @deprecated Its words are ignored. While a page still passes it, a failed save also
-	 * raises a toast, because that page may not show `saveError` yet.
-	 */
-	errorMessage?: string;
 	/** `{ fieldName: message }` for every invalid field, in form order. */
 	validate?: (state: T) => Record<string, string>;
 	/** Runs first in `save()`, for hex and web address fields. The form shows the result. */
@@ -63,7 +56,6 @@ interface Snapshot<T> {
 type Entries = Array<{ key: SettingKey; value: string }>;
 
 const NO_FIELDS: ReadonlySet<string> = new Set();
-const LEGACY_FAILURE = "save-failed";
 
 /**
  * Encapsulates the admin "settings dirty-save" pattern: load via
@@ -178,7 +170,7 @@ export function useSettingsForm<T>(opts: Options<T>) {
 	const [isSaving, setIsSaving] = useState(false);
 	// A running save can still change the saved values, so typing the old ones back is not clean.
 	const isDirty = state !== null && saved !== null && (isSaving || !same(state, saved));
-	useUnsavedChanges(isDirty);
+	useUnsavedChanges(isDirty, isSaving);
 
 	const heldNames = (form: T) => new Set((opts.heldBack?.(form) ?? []).map(String));
 	const errors = state && validate ? withoutNames(validate(state), heldNames(state)) : {};
@@ -227,7 +219,6 @@ export function useSettingsForm<T>(opts: Options<T>) {
 		if (now.current.state === null || now.current.saved === null) return false;
 		endUndo();
 		setSaveError(null);
-		if (opts.errorMessage) notify.dismiss(LEGACY_FAILURE);
 		if (opts.normalize) update({ state: opts.normalize(now.current.state) });
 
 		const pressed = now.current.state;
@@ -370,11 +361,7 @@ export function useSettingsForm<T>(opts: Options<T>) {
 			return true;
 		} catch (error) {
 			if (own.current?.isSaved === false) own.current.failedAt = Date.now();
-			const failure = saveFailure(error);
-			setSaveError(failure);
-			if (opts.errorMessage && isMounted.current) {
-				notify.error(failure.text, { id: LEGACY_FAILURE });
-			}
+			setSaveError(saveFailure(error));
 			return false;
 		} finally {
 			pressedKeys.current = NO_FIELDS;
@@ -466,17 +453,6 @@ export function useSettingsForm<T>(opts: Options<T>) {
 		discard,
 		reset,
 	};
-}
-
-/** Rejects when `deadline` passes first. The late answer is ignored. */
-function before<R>(deadline: number, request: Promise<R>): Promise<R> {
-	return new Promise((resolve, reject) => {
-		const timer = setTimeout(
-			() => reject(new DOMException("The save timed out", "TimeoutError")),
-			Math.max(0, deadline - Date.now()),
-		);
-		request.then(resolve, reject).finally(() => clearTimeout(timer));
-	});
 }
 
 const changedEntries = (entries: Entries, baseline: Entries): Entries => {

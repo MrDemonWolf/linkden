@@ -1,5 +1,6 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
+import { NamedCodeBlock } from "@/components/code-block";
 import {
 	ControlScale,
 	PresetPalette,
@@ -18,6 +19,7 @@ import { tableParts } from "@/components/table-parts";
 export function getMDXComponents(components?: MDXComponents): MDXComponents {
 	return {
 		...defaultMdxComponents,
+		pre: NamedCodeBlock,
 		table: TableBox,
 		...tableParts,
 		code: InlineCode,

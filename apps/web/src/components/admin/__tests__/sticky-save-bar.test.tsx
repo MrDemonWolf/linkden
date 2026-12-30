@@ -19,6 +19,8 @@ const spoken = () => screen.getByRole("status").textContent;
 const words = () => screen.getByRole("status").firstElementChild;
 const surface = () => document.querySelector("[data-save-surface]");
 const save = () => screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
+const describedBy = (element: HTMLElement) =>
+	document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent;
 
 describe("the save bar's states", () => {
 	it.each([
@@ -98,7 +100,9 @@ describe("the save bar's states", () => {
 		const { rerender } = render(
 			<StickySaveBar {...base} onSave={onSave} saveError={{ ...FAILED }} />,
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+		const retry = screen.getByRole("button", { name: "Try again" });
+		expect(describedBy(retry)).toBe(FAILED.text);
+		fireEvent.click(retry);
 		expect(onSave).toHaveBeenCalledOnce();
 		rerender(<StickySaveBar {...base} saveError={{ ...FAILED, canRetry: false }} />);
 		expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Discard"]);
@@ -181,15 +185,6 @@ describe("the save bar's states", () => {
 		expect(surface()?.className).toContain("bottom-[calc(56px");
 		expect(surface()?.className).toContain("max-md:bottom-[calc(3.5rem");
 	});
-
-	it("still takes the old hasErrors and message props", () => {
-		const { rerender } = render(<StickySaveBar {...base} hasErrors />);
-		expect(spoken()).toBe("Fix the highlighted fields to save");
-		expect(save().disabled).toBe(true);
-		rerender(<StickySaveBar {...base} message="Two forms changed" />);
-		expect(surface()?.textContent).toContain("Two forms changed");
-		expect(save().disabled).toBe(false);
-	});
 });
 
 describe("a mouse press", () => {
@@ -262,8 +257,34 @@ describe("SaveStatus", () => {
 		expect(save().getAttribute("aria-describedby")).toBe(line.id);
 		rerender(<SaveStatus {...props} saveError={FAILED} />);
 		const retry = screen.getByRole("button", { name: "Try again" });
-		expect(retry.getAttribute("aria-describedby")).toBeNull();
+		expect(retry.getAttribute("aria-describedby")).not.toBe(line.id);
+		expect(describedBy(retry)).toBe(FAILED.text);
 		expect(document.querySelector(".text-muted-foreground")).toBeNull();
+	});
+
+	it("draws a second way to save", () => {
+		const onSave = vi.fn();
+		const onClick = vi.fn();
+		const props = {
+			...base,
+			onSave,
+			action: { label: "Save and add to page", shortLabel: "Save and add", onClick },
+		};
+		const { rerender } = render(<SaveStatus {...props} />);
+		const second = () => screen.getByRole("button", { name: "Save and add to page" });
+		fireEvent.click(second());
+		expect(onClick).toHaveBeenCalledOnce();
+		expect(onSave).not.toHaveBeenCalled();
+		fireEvent.keyDown(document.body, { key: "s", metaKey: true });
+		expect(onSave).toHaveBeenCalledOnce();
+		expect(onClick).toHaveBeenCalledOnce();
+
+		second().focus();
+		rerender(<SaveStatus {...props} isSaving />);
+		expect(second().getAttribute("aria-disabled")).toBe("true");
+		expect(document.activeElement).toBe(second());
+		rerender(<SaveStatus {...props} saveError={{ ...FAILED, canRetry: false }} />);
+		expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Discard"]);
 	});
 
 	it("shows idleText also when clean, with Save and no Discard", () => {
@@ -285,7 +306,7 @@ describe("SaveStatus", () => {
 
 	it("puts a Sign in link that opens a new tab before the buttons", () => {
 		render(<SaveStatus {...base} saveError={{ ...FAILED, signIn: true }} />);
-		const link = screen.getByRole("link", { name: /^Sign in ?\(opens in a new tab\)$/ });
+		const link = screen.getByRole("link", { name: /^Sign in ?\(opens in new tab\)$/ });
 		expect(link.getAttribute("href")).toBe("/admin/login?tab=1");
 		expect(link.getAttribute("target")).toBe("_blank");
 		const discard = screen.getByRole("button", { name: "Discard" });

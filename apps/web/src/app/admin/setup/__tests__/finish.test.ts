@@ -111,7 +111,7 @@ describe("the finish screen", () => {
 	] as const)("%s", (_case, state, site, title, text, primary, secondary) => {
 		const view = finishView(state, site);
 		expect(view).toMatchObject({ title, text, primary, secondary });
-		expect(view.showsAddress).toBe(text.includes(site.address));
+		expect(view.canCopy).toBe(!site.isLocal && text.includes(site.address));
 		expect(`${view.title} ${view.text}`).not.toMatch(/\blive\b/i);
 	});
 });

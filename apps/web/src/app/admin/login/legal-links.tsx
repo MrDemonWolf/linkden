@@ -20,7 +20,7 @@ function LegalLink({
 		return (
 			<a href={url} target="_blank" rel="noopener noreferrer" className={LINK}>
 				{title}
-				<span className="sr-only"> (opens in a new tab)</span>
+				<span className="sr-only"> (opens in new tab)</span>
 			</a>
 		);
 	}

@@ -2,8 +2,6 @@ import { cn } from "@/lib/utils";
 
 interface PageHeaderProps {
 	title: React.ReactNode;
-	/** @deprecated Ignored: the header bar reads the section from the address. */
-	kicker?: string;
 	actions?: React.ReactNode;
 	badge?: React.ReactNode;
 	/** The description, and lines like it. */
@@ -13,15 +11,7 @@ interface PageHeaderProps {
 }
 
 /** Page heading and description. Actions sit right of them, or under them on a phone. */
-export function PageHeader({
-	title,
-	kicker: _kicker,
-	actions,
-	badge,
-	children,
-	className,
-	style,
-}: PageHeaderProps) {
+export function PageHeader({ title, actions, badge, children, className, style }: PageHeaderProps) {
 	return (
 		<header
 			style={style}

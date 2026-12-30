@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe("version.checkUpdate", () => {
-	it("is admin-only (no anonymous GitHub proxy / version fingerprint)", async () => {
+	it("is admin-only (strangers can't cause calls to GitHub)", async () => {
 		await expect(anon.version.checkUpdate()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
@@ -108,9 +108,11 @@ describe("version.checkUpdate", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 
-	it("shares one GitHub request between concurrent misses", async () => {
-		fetchMock.mockImplementation(async () => Response.json({ tag_name: APP_VERSION }));
-		await Promise.all([admin.version.checkUpdate(), admin.version.checkUpdate({ force: true })]);
-		expect(fetchMock).toHaveBeenCalledTimes(1);
+	it("a check that never ends does not hold up the next one", async () => {
+		fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+		void admin.version.checkUpdate();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+		fetchMock.mockResolvedValue(Response.json({ tag_name: APP_VERSION }));
+		expect(await admin.version.checkUpdate()).toMatchObject({ status: "ok" });
 	});
 });

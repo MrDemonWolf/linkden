@@ -6,6 +6,10 @@ describe("image crop presets", () => {
 		expect(CROP_PRESETS.banner.maxSize).toBeLessThanOrEqual(1344);
 	});
 
+	it("frames a banner in about the shape the page draws", () => {
+		expect(CROP_PRESETS.banner.aspect).toBe(3);
+	});
+
 	it.each(Object.entries(CROP_PRESETS))("describes the size %s is saved at", (_, preset) => {
 		const [width, height] = preset.dimensions.match(/\d+/g)!.map(Number);
 		expect(width).toBe(preset.maxSize);

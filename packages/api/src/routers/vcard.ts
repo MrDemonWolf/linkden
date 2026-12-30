@@ -11,6 +11,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
 import { protectedProcedure, router } from "../index";
+import { logAudit } from "../utils/audit";
 import { sanitizeSetting } from "../utils/sanitize-setting";
 import { publicBlockWhere } from "../utils/schedule";
 import { buildSettingsMap, runBatch, settingUpsertStmt } from "../utils/settings";
@@ -110,6 +111,7 @@ export const vcardRouter = router({
 				);
 			}
 			await runBatch(stmts);
+			await logAudit("vcard.updateConfig", "setting");
 			return { success: true };
 		}),
 });

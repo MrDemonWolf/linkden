@@ -1,0 +1,153 @@
+---
+title: Nightly copies and restore
+description: What the nightly copy of your database holds, how to restore one, and how to make a full copy yourself.
+---
+
+Every day at 03:00 UTC, after the daily cleanup, LinkDen tries to save a copy of the whole database to the private `linkden-backups` bucket in your Cloudflare account. The API Worker makes it. There's nothing to turn on and no key to keep, and the data doesn't leave your account. **Settings → Data** shows the time, size and file name of the last copy. It warns you when a copy failed. When a copy wasn't made at all, the warning comes about an hour after it was due.
+
+- The file is `d1/<date>.sql`, with the UTC date. Cloudflare deletes each one about 30 days after it's made.
+- It holds everything in the database, as it was at one moment: your account, blocks, settings, messages and published versions. It doesn't hold your images.
+- Until your site has an account, no copy is made. A failed copy never replaces an earlier one.
+- The database has to fit in the Worker's memory while it's copied. The limit is about 12 MB of content, or roughly 20,000 ordinary messages. Published versions count too: LinkDen keeps up to 100, and a large page can take up to about 2.3 MB for each. Above the limit, no copy is made and Settings says so. Then [make a full copy yourself](#copy-by-hand), which also says how to get back under the limit.
+- **On Workers Free, don't rely on it.** The daily job may need more than the 10 ms of CPU that plan allows. If it's cut off, Settings warns you. Use Workers Paid, or make a copy yourself. See [Workers Free and Paid](/docs/self-hosting/cloudflare#workers-free-and-paid).
+
+**Keep the bucket private.** The files hold password hashes, sign-in sessions, contact messages and any email, CAPTCHA and Wallet keys you saved. LinkDen doesn't encrypt them. Cloudflare encrypts what it stores, but anyone who can open the bucket in your account can read them. Never connect a public address to it.
+
+**It isn't a copy outside Cloudflare.** If you lose the account, you lose these too. From time to time, [download a backup](/docs/guide/export-import) and keep your original images somewhere else.
+
+## Restore a nightly copy [#restore-a-nightly-copy]
+
+Restore into a new, empty database and look at it before you use it. **Do this once before you need it.** Steps 1 to 3 don't change your live site.
+
+You need the file name. **Settings → Data** shows the last one. If it shows none, or you want an older one, open **R2 Object Storage** in Cloudflare, then the backup bucket, then the `d1` folder. Files named `d1/<date>.sql` were made at night. They can include copies that GitHub made before this version, and copies from before you reset LinkDen. Files that start with `d1/manual-` were made by hand and are restored in the same way. The dates are UTC.
+
+Run everything from the main `linkden` folder, in one terminal window. [Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) there first. Then set these three names. `KEY` is your file name. `RESTORED` is the name of the new database, so choose one that you have never used:
+
+```bash
+BUCKET=linkden-backups
+KEY=d1/2026-12-24.sql
+RESTORED=linkden-restored-2026-12-24
+```
+
+Those are the names of a normal deploy (the `prod` stage). For another stage, set `BUCKET=linkden-backups-<stage>`.
+
+1. Get the file and load it into a new database. Run one of the two blocks below. Each makes `restored-copy.sql` in this folder and replaces a file with that name, so rename your own file first if it's called that. `umask 077` makes the new file readable only by you. The `d1 create` command prints a database ID, so note it. Before the load, Wrangler warns that the database will be unavailable. It means the new one, so type `y`.
+
+   If the file is in the backup bucket:
+
+   ```bash
+   (umask 077 && ./apps/server/node_modules/.bin/wrangler r2 object get "$BUCKET/$KEY" --remote --file=restored-copy.sql) &&
+     ./apps/server/node_modules/.bin/wrangler d1 create "$RESTORED" &&
+     ./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --file=restored-copy.sql
+   ```
+
+   If the file is already on your computer, put its full path in place of `/path/to/your-copy.sql`. Keep the quotes, because a path can have spaces in it. Don't start it with `~`, which doesn't work inside quotes. Your own file stays where it is, and you don't need `BUCKET` or `KEY`:
+
+   ```bash
+   (umask 077 && cp "/path/to/your-copy.sql" restored-copy.sql) &&
+     ./apps/server/node_modules/.bin/wrangler d1 create "$RESTORED" &&
+     ./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --file=restored-copy.sql
+   ```
+
+   Each command runs only if the one before it worked. If the first one fails, there is no new database yet: check the file name or path and run the block again. **If it says that a database with that name already exists, stop.** That can be a database your site uses. Set `RESTORED` to another name and run the same block again. If only the load failed, run the last line of the block again. A load that fails changes nothing.
+
+2. Check it. `accounts` must be 1. For a copy made by this version of LinkDen, `migrations` must be 16, `newest` must be `0015_publication_approvals.sql` and `triggers` must be 5. An older copy can have fewer, and the next deploy adds the rest. The other numbers should look right for your site. The second command looks for rows that point to something missing. It must finish and show none. An error isn't a pass: if either command stops with one, run both again before you go on:
+
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --command "SELECT (SELECT count(*) FROM user) AS accounts, (SELECT count(*) FROM d1_migrations) AS migrations, (SELECT max(name) FROM d1_migrations) AS newest, (SELECT count(*) FROM sqlite_master WHERE type = 'trigger') AS triggers, (SELECT count(*) FROM block) AS blocks, (SELECT count(*) FROM contact_submission) AS messages;" &&
+     ./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --command "PRAGMA foreign_key_check;"
+   ```
+
+   If `accounts` isn't 1, a number for this version is wrong, or the second command shows a row, don't use this copy. Do step 3, delete the new database too, and start again with another file and another name. Your live site hasn't changed.
+
+3. Delete `restored-copy.sql`, because it holds your secrets. If you copied it from a file of your own, that one holds them too, so keep it somewhere private:
+
+   ```bash
+   rm restored-copy.sql
+   ```
+
+   If this was only a test, or a check failed, delete the new database too and stop here. **You can't undo this.** Wrangler shows the name and ID of the database and asks before it deletes. Type `y` only if the ID is the one you noted in step 1:
+
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 delete "$RESTORED"
+   ```
+
+   Only the `prod` stage can go live with another database, because the other stages ignore `LINKDEN_DB_NAME`. On another stage, stop here too.
+
+4. Clear what must not come back to life. The first command signs everyone out of the copy, because a session you ended after that night would work again. It also makes unused sign-in and password reset links in it stop working. The second cancels the publishing approval in it, so an old scheduled change can't go out before you've looked. The second runs only if the first one worked. **If the first one fails, don't go on.** Run both again. Setting a new password in step 5 doesn't replace it. Change `publication_state` by hand only in these restore steps, and only in a database your site isn't using. If the second one says `no such table` or `no such column`, the copy is older than static publishing and has nothing to cancel, so go on. After any other error, run both again:
+
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --command "DELETE FROM session; DELETE FROM verification;" &&
+     ./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --command "UPDATE publication_state SET approval_revision = NULL, current_revision = NULL, generation = generation + 1, next_visibility_boundary = NULL, last_schedule_attempt_at = NULL, schedule_failure_code = NULL, recovery_required = 0, recovery_revision = NULL;"
+   ```
+
+5. Set a new password in the new database. The old password, two-factor setup and backup codes from that night then stop working, used codes too. Use your own sign-in email. The command asks for the password. Go on only when it says `Password reset.`:
+
+   ```bash
+   bun reset:password -- --email you@example.com --remote --db "$RESTORED" --disable-2fa
+   ```
+
+   If you've replaced a saved key since that night (email, CAPTCHA, maps or Wallet), the copy has the old one. Before you go on, make sure the old key no longer works at that service.
+
+6. Only with [static publishing](/docs/self-hosting/cloudflare#split-deployment-and-public-publication): tell the publishing workflow to use the new database. Without this, a publish can't find its version. On GitHub, open your repository, then **Actions → Publish public revision**, and wait until no run is active. Then open **Settings → Environments → public-production**, or **public-staging** if your `PUBLICATION_TARGET` is `staging`. This isn't the `production` environment of the next step. Under the environment variables, find `PUBLICATION_DATABASE_ID` and note its value, because you need it if you go back. Then change it to the ID of the new database, which you noted in step 1.
+
+7. This step puts the copy live, so read all of it first.
+
+   **Your page goes back to that night.** Without static publishing, visitors see it as soon as the deploy is done, including anything you've removed since.
+
+   **Save newer images first.** The next daily cleanup, at 03:00 UTC, can delete images that the copy doesn't use, such as ones you added after that night. It deletes each one that was uploaded at least 24 hours earlier, and later cleanups delete the rest. Going back to the old database doesn't bring them back. If you don't have the originals, open **R2 Object Storage** in Cloudflare, then the `linkden-images` bucket (or your `LINKDEN_IMAGES_BUCKET`), and download them.
+
+   Then set `LINKDEN_DB_NAME` to the new name, such as `linkden-restored-2026-12-24`, and keep the same `BETTER_AUTH_SECRET`:
+
+   - **If you deploy from your computer,** open `packages/infra/.env` in a text editor. On a Mac, `open -e packages/infra/.env` does that. Add `LINKDEN_DB_NAME`, or change it if it's there, save the file and run `bun run deploy`.
+   - **If you deploy from GitHub,** open your repository there, then **Settings → Environments → production**. Under the environment variables, add `LINKDEN_DB_NAME`, or change it if it's there. Then open **Actions → Deploy** and choose the newest run with a green check mark. That's the version your site runs now. Select **Re-run jobs**, then **Re-run all jobs**. Don't use a skipped run: it's skipped again. If a newer run failed, or the green one is more than 30 days old, push a new commit to `main` instead. The deploy starts when its checks pass.
+
+   When the deploy has finished, look at the API Worker's bindings, as in [Find the database name](/docs/self-hosting/cloudflare#database-name). `DB` must now have the new name. If it doesn't, the copy isn't live yet.
+
+8. Sign in with the new password straight away and turn two-factor sign-in on again under **Settings → Account**. Save your newer keys again under **Settings**.
+
+9. Check your content, and remove anything that shouldn't be there. With static publishing, visitors still see the version that was live before; select **Publish** when the content is right. Scheduled changes start again after that. If this publish fails while it goes live, LinkDen tries to put back the last version it checked in the restored database, from the night of the copy or earlier. So look at your page after a failure. If the editor says it can't tell which version is live, follow [Recover a stuck publish](/docs/self-hosting/cloudflare#recover-publishing).
+
+Messages and changes from after the copy are only in the old database, so keep that one until you're sure. If you saved newer images, upload the ones you need again. **Settings → Data** can say that a copy wasn't made until the next daily run.
+
+**To go back,** run both commands from step 4 on the old database, with its name in place of `"$RESTORED"`. The same rules apply: don't go on if the first one fails. Then set `LINKDEN_DB_NAME` to what it was before, or remove it if you had none, set `PUBLICATION_DATABASE_ID` back to the ID you noted in step 6 if you changed it, and deploy in the same way as in step 7. If a daily cleanup ran in between, images that only the old database uses may be gone, so check your page and upload them again. That database still has its old password and keys. If someone else may know them, do step 5 on it before you deploy.
+
+## Make a full copy yourself [#copy-by-hand]
+
+This copies the whole database, but not your images. Do it before a big change, or when the database is too large for the nightly copy. Cloudflare makes this export, so it doesn't depend on LinkDen's daily job. Your site can't use the database while it runs.
+
+[Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) in your terminal first. Then set the two names. [Look up the database name](/docs/self-hosting/cloudflare#database-name) of the site you want to copy, and put it in place of `your-database-name`. On another stage, also change `BUCKET` to the one in your stage's row. The table shows both names:
+
+| Your deploy | `DB` | `BUCKET` |
+|-------------|------|----------|
+| Normal (`prod`) | `linkden-db`, or your `LINKDEN_DB_NAME` if you set one | `linkden-backups` |
+| Another stage | `linkden-db-<stage>` | `linkden-backups-<stage>` |
+
+```bash
+DB=your-database-name
+BUCKET=linkden-backups
+```
+
+Then run this from the main `linkden` folder. It exports the database, checks that your account is in the file, and only then uploads it. The file name has the UTC date and time in it, to the second, so a later run doesn't replace it:
+
+```bash
+FILE="manual-$(date -u +%F-%H%M%S).sql"
+(umask 077 && ./apps/server/node_modules/.bin/wrangler d1 export "$DB" --remote --output="$FILE" --skip-confirmation) &&
+  grep -qE '^INSERT INTO "?user"? ' "$FILE" &&
+  ./apps/server/node_modules/.bin/wrangler r2 object put "$BUCKET/d1/$FILE" --remote --file="$FILE" &&
+  echo "Saved as d1/$FILE" || echo "Not saved to the bucket"
+```
+
+If it says "Not saved to the bucket" and Wrangler shows no error, the file has no account in it, so check the name in `DB`.
+
+**If Wrangler says that it only supports uploading files up to 300 MiB,** the file is too large for the bucket step, and it's your only copy. (A Mac shows that size as about 315 MB.) Move it to an encrypted disk that only you can open, and skip the next command.
+
+Otherwise, don't leave the file in your `linkden` folder. It holds the same secrets as a nightly copy. When you see "Saved as", or if you don't need a file that wasn't uploaded, delete it in the same terminal window:
+
+```bash
+rm "$FILE"
+```
+
+Cloudflare deletes the uploaded one about 30 days after you made it. Settings shows only nightly copies, not this one. To restore it, follow [the steps above](#restore-a-nightly-copy) with its name, or with its path if you kept it on a disk.
+
+**To get back under the limit for nightly copies,** delete messages you don't need in your Inbox, or [delete old published versions](/docs/self-hosting/cloudflare#prune-publication-revisions). Then look at **Settings → Data** after the next daily run. Until it shows a new copy, the database may still be too large, so keep making your own.

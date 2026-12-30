@@ -12,7 +12,15 @@ vi.mock("@/utils/trpc", () => ({
 			getSetupStatus: {
 				queryOptions: () => ({
 					queryKey: ["getSetupStatus"],
-					queryFn: async () => ({ branding: { logoUrl: null } }),
+					queryFn: async () => ({
+						branding: {
+							logoUrl: null,
+							ppUrl: "https://example.com/privacy",
+							ppText: null,
+							tosUrl: null,
+							tosText: null,
+						},
+					}),
 				}),
 			},
 		},
@@ -63,6 +71,12 @@ describe("reset password", () => {
 		expect(
 			forms.map((form) => ["method", "action", "enctype"].map((name) => form.getAttribute(name))),
 		).toEqual([["post", null, null]]);
+	});
+
+	it("has the legal links under the card, like sign-in", async () => {
+		open("?token=abc");
+		const link = await screen.findByRole("link", { name: /^Privacy Policy/ });
+		expect(screen.getByRole("main").contains(link)).toBe(false);
 	});
 
 	it("has one field, with the name a password manager looks for", () => {

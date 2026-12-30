@@ -58,7 +58,7 @@ describe("CaptchaSection", () => {
 	])("links to where %s shows its keys", (captchaProvider, name, href) => {
 		render(<Host start={{ captchaProvider, captchaSiteKey: "", captchaSecretKey: "" }} />);
 		const link = screen.getByRole("link", {
-			name: new RegExp(`^Get keys from ${name} ?\\(opens in a new tab\\)$`),
+			name: new RegExp(`^Get keys from ${name} ?\\(opens in new tab\\)$`),
 		});
 		expect(link).toHaveAttribute("href", href);
 		expect(link).toHaveClass("py-1.25", "pointer-coarse:py-3.75");

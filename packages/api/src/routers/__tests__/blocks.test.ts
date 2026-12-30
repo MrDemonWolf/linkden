@@ -504,7 +504,7 @@ describe("blocks.create", () => {
 		expect(refused).toHaveLength(1);
 		expect(refused[0]?.reason).toMatchObject({
 			code: "BAD_REQUEST",
-			message: `Page is limited to ${MAX_BLOCKS} blocks`,
+			message: `Page is limited to ${MAX_BLOCKS} blocks. Delete some, then try again.`,
 		});
 		expect(await db.$count(block)).toBe(MAX_BLOCKS);
 	});

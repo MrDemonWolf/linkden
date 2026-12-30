@@ -52,4 +52,16 @@ describe("the line under Accept messages", () => {
 	] as const)("at the daily limit, on: %s, form: %s, %o", (isOn, form, effect, text) => {
 		expect(acceptHint(isOn, form, effect, true)).toBe(text);
 	});
+
+	it.each([
+		[true, "live", false, "Messages are on, but a spam protection key is missing."],
+		[true, "live", true, "Messages are on, but a spam protection key is missing."],
+		[true, "none", false, "Add a contact form so people can write to you."],
+		[false, "live", false, `${OFF_PAGE} Takes effect right away.`],
+	] as const)(
+		"without a spam protection key, on: %s, form: %s, at the limit: %s",
+		(isOn, form, isLimitReached, text) => {
+			expect(acceptHint(isOn, form, DIRECT, isLimitReached, true)).toBe(text);
+		},
+	);
 });

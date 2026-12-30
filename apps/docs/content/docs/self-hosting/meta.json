@@ -1,4 +1,11 @@
 {
 	"title": "Self-hosting",
-	"pages": ["deploy", "custom-domain", "environment-variables", "cloudflare", "troubleshooting"]
+	"pages": [
+		"deploy",
+		"custom-domain",
+		"environment-variables",
+		"cloudflare",
+		"nightly-copies",
+		"troubleshooting"
+	]
 }

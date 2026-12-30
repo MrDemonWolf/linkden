@@ -6,7 +6,7 @@ import {
 	type Locator,
 	type Page,
 } from "@playwright/test";
-import { LATE_MARKERS } from "../scripts/public-page-js";
+import { gzipSize, LATE_MARKERS } from "../scripts/public-page-js";
 import { sideways } from "./page-checks";
 import { buildPages, type PublicSite, servePage } from "./public-site";
 
@@ -18,6 +18,8 @@ import { buildPages, type PublicSite, servePage } from "./public-site";
 const FORM = LATE_MARKERS["the contact form"];
 const BANNER = LATE_MARKERS["the privacy banner"];
 const MENU = LATE_MARKERS["the share menu"];
+/** Bytes gzip of a page of links: 106,274 measured, plus 5%. It only goes down. */
+const FIRST_VISIT_LIMIT = 111_588;
 
 let built = "";
 interface Visit extends BrowserContextOptions {
@@ -103,6 +105,9 @@ test.describe("what the page asks for", () => {
 		expect(site.scripts.length).toBeGreaterThan(0);
 		for (const [part, marker] of Object.entries(LATE_MARKERS))
 			expect(site.scripts.filter((script) => script.includes(marker)).length, part).toBe(0);
+		// The build check counts static imports only. This counts what the browser really asked for.
+		const total = site.scripts.reduce((sum, script) => sum + gzipSize(script), 0);
+		expect(total, `${total} bytes gzip`).toBeLessThan(FIRST_VISIT_LIMIT);
 		expect([...site.outside]).toEqual([]);
 		// React logs an error here when the server's page and its own don't match.
 		expect(site.errors).toEqual([]);
@@ -130,7 +135,8 @@ test.describe("what the page asks for", () => {
 			"href",
 			"https://example.com/",
 		);
-		await expect(page.getByRole("link", { name: /^Our film/ })).toHaveAttribute(
+		// Chromium puts a space before the part that is only read aloud.
+		await expect(page.getByRole("link", { name: /^Open on YouTube ?: Our film/ })).toHaveAttribute(
 			"href",
 			/^https:\/\/www\.youtube\.com\/watch/,
 		);
@@ -198,6 +204,8 @@ test.describe("light and dark", () => {
 		test(`${engine} fades between the two`, async ({ playwright, isMobile }) => {
 			test.skip(isMobile, "Phone emulation is Chromium's own");
 			const other = await playwright[engine].launch().catch(() => null);
+			// CI installs both, so there a browser that does not start is a failure.
+			if (process.env.CI) expect(other, `${engine} did not start`).not.toBeNull();
 			test.skip(!other, `${engine} is not installed: bunx playwright install ${engine}`);
 			if (!other) return;
 			const context = await other.newContext({ serviceWorkers: "block" });
@@ -248,11 +256,36 @@ test.describe("Share", () => {
 
 			await share(page).press("Enter");
 			await page.getByRole("menuitem", { name: "QR code" }).press("Enter");
-			await expect(page.getByRole("dialog")).toBeVisible();
+			const close = page.getByRole("dialog").getByRole("button", { name: "Close" });
+			await expect(close).toBeVisible();
+			// The closing menu may take focus back a moment later.
+			await page.waitForTimeout(500);
+			await expect(close).toBeFocused();
+			await page.keyboard.press("Tab");
+			await expect(close).toBeFocused();
 			await page.keyboard.press("Escape");
 			await expect(page.getByRole("dialog")).toHaveCount(0);
 			await expect(share(page)).toBeFocused();
 		}
+	});
+
+	test("the address to copy keeps focus when the menu has closed", async ({ visit }) => {
+		const { page } = await visit("links", {
+			reducedMotion: "no-preference",
+			before: (_site, page) =>
+				page.addInitScript(() => {
+					Object.defineProperty(navigator, "share", { value: undefined });
+					Object.defineProperty(navigator, "clipboard", { value: undefined });
+				}),
+		});
+		await share(page).press("Enter");
+		await page.getByRole("menuitem", { name: "Copy link" }).press("Enter");
+		const dialog = page.getByRole("dialog", { name: "Copy this link" });
+		await expect(dialog).toBeVisible();
+		await page.waitForTimeout(500);
+		await expect(dialog.getByRole("textbox", { name: "Link" })).toBeFocused();
+		await page.keyboard.press("Tab");
+		await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
 	});
 
 	for (const key of ["Tab", "Escape"])
@@ -508,12 +541,18 @@ test.describe("the privacy banner and embeds", () => {
 				await page.getByRole("button", { name: "Essential only" }).click();
 				await expect(banner(page)).toHaveCount(0);
 				const box = page.getByRole("group", { name: "Our film" });
-				const height = () => box.evaluate((element) => element.getBoundingClientRect().height);
+				// The card and the link under it.
+				const height = () =>
+					page
+						.locator(".ld-embed-block")
+						.first()
+						.evaluate((element) => element.getBoundingClientRect().height);
 				const before = await height();
 				await page.getByRole("button", { name: "Load YouTube" }).press("Enter");
 				await expect(page.locator("iframe")).toHaveCount(1);
 				expect(Math.abs((await height()) - before)).toBeLessThanOrEqual(1);
 				await outlined(box);
+				await expect(page.getByRole("link", { name: /^Open on YouTube/ })).toBeVisible();
 			}
 	});
 });

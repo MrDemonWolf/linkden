@@ -12,9 +12,8 @@ vi.mock("@linkden/db", async () => {
 });
 
 const { db } = await import("@linkden/db");
-const { block, contactSubmission, linkClick, siteSettings, socialNetwork, user } = await import(
-	"@linkden/db/schema/index"
-);
+const { auditLog, block, contactSubmission, linkClick, siteSettings, socialNetwork, user } =
+	await import("@linkden/db/schema/index");
 const { MAX_BLOCKS, MAX_IMPORT_CONTACTS } = await import("@linkden/validators");
 const { appRouter } = await import("../index");
 const { asc, eq } = await import("drizzle-orm");
@@ -102,6 +101,76 @@ describe("backup export → import round-trip", () => {
 		expect(c?.createdAt.toISOString()).toBe(T0.toISOString());
 		const [s] = await db.select().from(socialNetwork);
 		expect(s?.addedAt.toISOString()).toBe(T0.toISOString());
+	});
+
+	it("reads the whole backup in one batch", async () => {
+		const spy = vi.spyOn(db, "batch");
+		try {
+			await caller.backup.export();
+			expect(spy).toHaveBeenCalledTimes(1);
+			expect(spy.mock.calls[0]?.[0]).toHaveLength(4);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it.each(["merge", "replace"] as const)("refuses two messages with one ID (%s)", async (mode) => {
+		await wipe();
+		const message = { id: "m1", name: "Ada", email: "ada@example.com" };
+		await expect(
+			caller.backup.import({
+				mode,
+				data: {
+					contactSubmissions: [
+						{ ...message, message: "old", createdAt: T0 },
+						{ ...message, message: "new", createdAt: START },
+					],
+				},
+			}),
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringContaining("Two messages in this backup have the same ID"),
+		});
+		expect(await db.select().from(contactSubmission)).toHaveLength(0);
+	});
+
+	it.each(["merge", "replace"] as const)("refuses two blocks with one ID (%s)", async (mode) => {
+		const copy = { id: "b1", type: "link", url: "https://example.com" };
+		await expect(
+			caller.backup.import({
+				mode,
+				data: {
+					blocks: [
+						{ ...copy, title: "First", position: 0 },
+						{ ...copy, title: "Second", position: 1 },
+					],
+				},
+			}),
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringContaining("Two blocks in this backup have the same ID"),
+		});
+		expect(await db.select().from(block)).toMatchObject([{ id: "b1", title: "Site" }]);
+	});
+
+	it.each(["merge", "replace"] as const)("refuses one social network twice (%s)", async (mode) => {
+		await expect(
+			caller.backup.import({
+				mode,
+				data: {
+					socialNetworks: [
+						{ slug: "github", url: "https://github.com/first" },
+						{ slug: "github", url: "https://github.com/second" },
+					],
+				},
+			}),
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringContaining("One social network is in this backup twice"),
+		});
+		expect(await db.select().from(socialNetwork)).toMatchObject([
+			{ slug: "github", url: "https://github.com/ada" },
+		]);
 	});
 
 	it("restores a social address saved before the address rule", async () => {
@@ -566,7 +635,25 @@ describe("backup.importLinkStack", () => {
 
 	const options = { importLinks: true, importProfile: true, importTheme: true };
 
+	it("refuses links that don't fit, in words for the owner", async () => {
+		const rows = Array.from({ length: MAX_BLOCKS - 2 }, (_, i) => ({
+			id: `full-${i}`,
+			type: "divider" as const,
+			position: i + 1,
+		}));
+		for (let i = 0; i < rows.length; i += 50) await db.insert(block).values(rows.slice(i, i + 50));
+		const links = [1, 2].map((n) => ({ link: `https://${n}.example`, title: `${n}`, order: n }));
+		await expect(caller.backup.importLinkStack({ data: { links }, options })).rejects.toMatchObject(
+			{
+				code: "BAD_REQUEST",
+				message: `These links would put ${MAX_BLOCKS + 1} blocks on your page, and it can hold ${MAX_BLOCKS}. Delete some blocks, then try again.`,
+			},
+		);
+		expect(await db.$count(block)).toBe(MAX_BLOCKS - 1);
+	});
+
 	it("appends links after the existing page and writes a matching theme to theme_preset", async () => {
+		await db.delete(auditLog);
 		const result = await caller.backup.importLinkStack({
 			data: {
 				littlelink_name: "Ada L",
@@ -593,6 +680,10 @@ describe("backup.importLinkStack", () => {
 			.from(siteSettings)
 			.where(eq(siteSettings.key, "theme_preset"));
 		expect(preset?.value).toBe("ocean-blue");
+		const logged = await db.select().from(auditLog);
+		expect(logged).toHaveLength(1);
+		expect(logged[0]?.action).toBe("backup.importLinkStack");
+		expect(JSON.parse(logged[0]?.details ?? "")).toEqual({ links: 2, settings: true });
 	});
 
 	it("two imports at once give every link its own place", async () => {

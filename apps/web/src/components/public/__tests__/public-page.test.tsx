@@ -82,7 +82,9 @@ describe("PublicPage chrome", () => {
 		expect(cookieSettings()).toBeTruthy();
 		expect(await screen.findByRole("region", { name: "Cookie consent" })).toBeTruthy();
 		expect(document.querySelector("iframe")).toBeNull();
-		expect(screen.getByRole("button", { name: "Load YouTube" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Load YouTube" })).toHaveClass(
+			"forced-colors:border",
+		);
 	});
 
 	// The API and the publication snapshot drop hidden, draft and out-of-schedule
@@ -121,6 +123,7 @@ describe("PublicPage chrome", () => {
 		expect(toolbar).toContainElement(screen.getByRole("button", { name: "Share this page" }));
 		expect(toolbar?.querySelector("[data-ld-mode-toggle]")).not.toBeNull();
 		expect(toolbar).toContainElement(screen.getByRole("link", { name: "Admin" }));
+		expect(screen.getByRole("link", { name: "Admin" })).toHaveClass("whitespace-nowrap");
 		expect(toolbar?.className).toContain("max-w-2xl");
 		expect(screen.getByRole("main").className).toContain("max-w-2xl");
 		// One side margin, so their edges line up at every text size.
@@ -230,8 +233,7 @@ describe("PublicPage colors", () => {
 		expect(style.paddingBottom).toBe("var(--ld-consent-h, 0px)");
 		expect(style.transition).toBe("background-color 0.5s ease, color 0.5s ease");
 		expect(live.querySelector('a[href="#main-content"]')?.textContent).toBe("Skip to content");
-		expect(live.querySelectorAll("noscript")).toHaveLength(1);
-		expect(live.querySelector("noscript")?.innerHTML).toContain("[data-ld-needs-js]");
+		expect(live.querySelector("noscript style")).toBeNull();
 		expect(lastElementChild?.id).toBe("ld-portal");
 		expect(lastElementChild?.childElementCount).toBe(0);
 

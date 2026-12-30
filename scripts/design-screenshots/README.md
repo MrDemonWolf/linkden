@@ -69,8 +69,8 @@ From the main checkout (the scripts only need the stack's URL):
 bunx --package=tsx tsx scripts/design-screenshots/seed.ts
 ```
 
-`DESIGN_SHOTS_URL` overrides the default `http://localhost:3101`. The seed refuses
-non-loopback URLs and `:3001`. It:
+`DESIGN_SHOTS_URL` overrides the default `http://localhost:3101`. The seed and
+the capture refuse non-loopback URLs and `:3001`. The seed:
 
 1. Creates the admin on first run, exactly as `/admin/setup` step 1 does
    (`POST /api/auth/sign-up/email`): **Rowan Ellis**, `rowan@example.com`, password

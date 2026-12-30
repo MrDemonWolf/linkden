@@ -23,6 +23,20 @@ export function FontPreloads() {
 	));
 }
 
+/**
+ * Without JavaScript: hides what needs it and shows the written privacy policy. In the
+ * head, the only place HTML allows a style inside noscript.
+ */
+export function NoScriptStyle() {
+	return (
+		<noscript>
+			<style>
+				{"[data-ld-needs-js]{display:none!important}.ld-privacy-noscript{display:block!important}"}
+			</style>
+		</noscript>
+	);
+}
+
 /** An invite, a chat or a payment link is something to do, not a page about the owner. */
 const NOT_PROFILES = new Set<string>([
 	"discord",

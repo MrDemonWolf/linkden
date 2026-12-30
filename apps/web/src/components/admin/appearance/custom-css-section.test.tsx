@@ -108,16 +108,15 @@ it("uses the latest CSS after chunks load and opens advanced controls for an err
 	expect(mocks.attributes.mock.calls[0]?.[0]()).toEqual({
 		"aria-label": "Custom CSS",
 		"aria-invalid": "true",
-		"aria-describedby": `custom-css-help custom-css-keys ${CUSTOM_CSS_ERROR_ID}`,
+		"aria-describedby": `custom-css-help ${CUSTOM_CSS_ERROR_ID}`,
 	});
-	// The help, the way out and the error are all on screen.
+	// The help and the error are both on screen.
 	expect(document.getElementById("custom-css-help")?.textContent).toContain(
 		"To remove all of it, clear the box and save.",
 	);
-	expect(document.getElementById("custom-css-keys")?.textContent).toBe(
-		"Press Escape, then Tab, to leave the box.",
-	);
 	expect(document.getElementById(CUSTOM_CSS_ERROR_ID)?.textContent).toBe("Shorten this");
+	// Tab alone leaves the box.
+	expect(screen.queryByText(/Press Escape/)).toBeNull();
 	expect(onChange).not.toHaveBeenCalled();
 });
 
@@ -132,6 +131,25 @@ it("keeps the help on screen and the list of names closed until it is opened", (
 	expect(names.getAttribute("aria-expanded")).toBe("false");
 	fireEvent.click(names);
 	expect(screen.getByText(".ld-page").tagName).toBe("DT");
+	expect(screen.getByRole("heading", { name: "Theme colors" })).toBeTruthy();
+	expect(screen.getByText(/^Use one like this: var\(--ld-primary\)\./)).toBeTruthy();
+});
+
+it("says when the preview leaves the CSS out", () => {
+	const css = (customCss: string) => (
+		<CustomCssSection customCss={customCss} onCustomCssChange={vi.fn()} open />
+	);
+	const said = () => screen.getAllByRole("status").map((status) => status.textContent);
+	const text =
+		"A brace, a quote or a comment isn't closed, or there is a } too many. The preview leaves out all your CSS, but your page will use it once you save.";
+	const { rerender } = render(css(".a{color:red"));
+	expect(said()).toContain(text);
+	expect(document.querySelector("[aria-invalid=true]")).toBeNull();
+	// The last is over the limit: the preview cuts it mid-rule, and the field's own error speaks.
+	for (const fine of [".a{color:red}", "", "  ", ".a{color:red}".repeat(1539)]) {
+		rerender(css(fine));
+		expect(said()).not.toContain(text);
+	}
 });
 
 it("gives a plain text box when the code editor takes over 8 seconds", async () => {
@@ -143,6 +161,7 @@ it("gives a plain text box when the code editor takes over 8 seconds", async () 
 		// Nothing awaited yet, so the chunks have not arrived.
 		act(() => vi.advanceTimersByTime(8000));
 		const box = screen.getByRole("textbox", { name: "Custom CSS" });
+		expect(box.getAttribute("aria-describedby")).toBe("custom-css-help");
 		expect(
 			screen.getByText(
 				"The code editor didn't load, so this is a plain text box. Your CSS still saves.",

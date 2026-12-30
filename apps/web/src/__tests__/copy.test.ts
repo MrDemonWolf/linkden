@@ -13,6 +13,7 @@ const ROOT = resolve(__dirname, "../../../..");
 /** The app, and the packages whose messages it shows or mails. */
 const FOLDERS = [
 	"apps/web/src",
+	"apps/public",
 	"apps/server/src",
 	"packages/api/src",
 	"packages/auth/src",
@@ -41,6 +42,11 @@ type Fault = { file: string; line: number; word: string; text: string };
 
 /** One that nothing needs fails too, so the list holds only what is in the code. */
 const EXCEPTIONS: { file: string; text: RegExp; reason: string }[] = [
+	{
+		file: "apps/web/src/app/admin/login/reset-command.tsx",
+		text: /^--disable-2fa$/,
+		reason: "Part of a command to copy. The script has this name for it.",
+	},
 	{
 		file: "apps/web/src/components/admin/image-crop-dialog.tsx",
 		text: /^Failed to load image$/,
@@ -81,19 +87,74 @@ const PROTECTED = [
 	"— Loads videos and music from third parties (YouTube, Spotify…)",
 ];
 
+/** The ending of the name decides: in a .ts file `<T>(` is a type, in a .tsx file it is markup. */
+const parse = (file: string, text: string) =>
+	ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+const lineOf = (source: ts.SourceFile, node: ts.Node) =>
+	source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+
+/** A label is read aloud or shown, even when it is one lower-case word. */
+const isLabel = (node: ts.Node) =>
+	ts.isJsxAttribute(node.parent) &&
+	/^(?:aria-label|alt|title|label|placeholder)$/.test(node.parent.name.getText());
+
+const isPlus = (node: ts.Node): node is ts.BinaryExpression =>
+	ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken;
+
+/** The fixed text of `"a " + b + "c"`, with … for a value. */
+const joined = (node: ts.Node): string => {
+	if (isPlus(node)) return joined(node.left) + joined(node.right);
+	if (ts.isParenthesizedExpression(node)) return joined(node.expression);
+	return ts.isStringLiteralLike(node) ? node.text : "…";
+};
+
+/** Help lines (`hint` and `description`) with no full stop, or another mark, at their end. */
+function openHelpLines(file: string, text: string): string[] {
+	const source = parse(file, text);
+	const open: string[] = [];
+	const check = (node: ts.Node | undefined) => {
+		if (!node) return;
+		if (ts.isJsxExpression(node) || ts.isParenthesizedExpression(node)) check(node.expression);
+		if (ts.isConditionalExpression(node)) {
+			check(node.whenTrue);
+			check(node.whenFalse);
+		}
+		if (ts.isCallExpression(node)) for (const item of node.arguments) check(item);
+		// Not a comparison: `mode === "dark"` holds a value, not words.
+		if (ts.isBinaryExpression(node) && /^(?:&&|\|\||\?\?|\+)$/.test(node.operatorToken.getText()))
+			check(node.right);
+		// A template that ends with a value has no fixed end.
+		const words = ts.isStringLiteralLike(node)
+			? node.text
+			: ts.isTemplateExpression(node)
+				? node.templateSpans.at(-1)?.literal.text
+				: "";
+		// The one line that ends with an example.
+		if (!words?.trim() || words.endsWith("Rowan <hi@example.com>")) return;
+		if (!/[.?!:…]$/.test(words.trim())) open.push(`${file}:${lineOf(source, node)} ${words}`);
+	};
+	const visit = (node: ts.Node) => {
+		if (ts.isJsxAttribute(node) && /^(?:hint|description)$/.test(node.name.getText()))
+			check(node.initializer);
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return open;
+}
+
 function scan(file: string, text: string): Fault[] {
-	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+	const source = parse(file, text);
 	const faults: Fault[] = [];
 
 	const check = (node: ts.Node, value: string) => {
 		const words = value.replace(/\s+/g, " ");
 		if (PROTECTED.includes(words.trim())) return;
 		// A lone lower-case or hyphenated word is a value, such as a state or a header name.
-		if (!ts.isJsxText(node) && /^(?:[a-z][\w-]*|\w+(?:-\w+)+)$/.test(words)) return;
+		if (!ts.isJsxText(node) && !isLabel(node) && /^(?:[a-z][\w-]*|\w+(?:-\w+)+)$/.test(words))
+			return;
 		for (const { word, pattern } of OLD_WORDS) {
 			if (pattern.test(words)) {
-				const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-				faults.push({ file, line, word, text: words.trim() });
+				faults.push({ file, line: lineOf(source, node), word, text: words.trim() });
 			}
 		}
 	};
@@ -102,6 +163,7 @@ function scan(file: string, text: string): Fault[] {
 		if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isTypeNode(node)) return;
 		// Log lines are for whoever runs the server.
 		if (ts.isCallExpression(node) && /^console\./.test(node.expression.getText())) return;
+		if (isPlus(node) && !isPlus(node.parent)) check(node, joined(node));
 		if (ts.isJsxText(node)) check(node, node.text);
 		else if (ts.isStringLiteralLike(node)) check(node, node.text);
 		else if (ts.isTemplateExpression(node)) {
@@ -120,7 +182,8 @@ function scan(file: string, text: string): Fault[] {
 const FILES = FOLDERS.flatMap((folder) =>
 	readdirSync(resolve(ROOT, folder), { recursive: true, encoding: "utf8" })
 		.filter(
-			(path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$|__tests__|\.generated\.ts$/.test(path),
+			(path) =>
+				/\.tsx?$/.test(path) && !/node_modules|\.test\.tsx?$|__tests__|\.generated\.ts$/.test(path),
 		)
 		.map((path) => resolve(ROOT, folder, path)),
 ).map((path) => ({
@@ -150,6 +213,13 @@ describe("words the owner and visitors read", () => {
 		expect(unused.map(({ file, text }) => `${file} ${text}`)).toEqual([]);
 	});
 
+	it("help lines end with a full stop", () => {
+		const editor = FILES.filter(({ file }) =>
+			/^apps\/web\/src\/(?:components|app)\/admin\//.test(file),
+		);
+		expect(editor.flatMap(({ file, text }) => openHelpLines(file, text))).toEqual([]);
+	});
+
 	it("still finds every consent sentence word for word", () => {
 		const all = FILES.filter(({ file }) => file.startsWith("apps/web/src/components/public/"))
 			.map(({ text }) => text.replace(/\s+/g, " "))
@@ -175,6 +245,8 @@ describe("the check finds what it should", () => {
 		["const a = <p><b>Images</b> &mdash; five</p>;", " — "],
 		["const a = <button>Retry</button>;", "Retry"],
 		['const a = busy ? "Trying" : "Retry";', "Retry"],
+		['toast.error("Failed " + "to save");', "Failed to"],
+		['const a = <b aria-label="retry" />;', "Retry"],
 	])("%s", (code, word) => {
 		expect(wordsIn(code)).toEqual([word]);
 	});
@@ -189,6 +261,24 @@ describe("the check finds what it should", () => {
 		`const a = <p>${PROTECTED[2]}</p>;`,
 	])("lets %s through", (code) => {
 		expect(wordsIn(code)).toEqual([]);
+	});
+
+	it("finds a help line without its full stop", () => {
+		const lines = (value: string) => openHelpLines("sample.tsx", `const a = <F hint=${value} />;`);
+		expect(lines('"Shown under your name"')).toHaveLength(1);
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: source text for the scan
+		expect(lines('{on ? "Shown." : `Hidden for ${days} days`}')).toHaveLength(1);
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: source text for the scan
+		expect(lines('{on ? "Shown." : `Hidden for ${days}`}')).toEqual([]);
+		expect(lines('{hintFor(on, "Shown under your name")}')).toHaveLength(1);
+		expect(lines('{hintFor(on, off ? "Hidden." : "Shown under your name")}')).toHaveLength(1);
+		expect(lines('{saved && "Shown under your name"}')).toHaveLength(1);
+		expect(lines('{hintFor(mode === "dark mode", "Shown.")}')).toEqual([]);
+	});
+
+	it("reads a .ts file as TypeScript, where <T> is not markup", () => {
+		expect(scan("sample.ts", "const f = <T>(v: T) => v;\n// a \u2014 b")).toEqual([]);
+		expect(scan("sample.ts", 'const f = <T>(v: T) => v;\nconst a = "Retry now";')).toHaveLength(1);
 	});
 
 	it("names the line", () => {

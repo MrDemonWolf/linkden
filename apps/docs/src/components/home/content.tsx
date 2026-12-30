@@ -4,10 +4,7 @@ import type { ReactNode } from "react";
 /** Lists on the landing page. The page itself holds the layout and the longer text. */
 
 export const safeguards = [
-	[
-		"One admin",
-		"The first person to finish setup becomes the only admin. The database refuses a second account.",
-	],
+	["One admin", "The first person to create an account owns the site. Nobody else can sign up."],
 	[
 		"Two-factor sign-in",
 		"Add an authenticator app to your password, and keep the backup codes somewhere safe.",
@@ -16,7 +13,10 @@ export const safeguards = [
 		"Your own backups",
 		"Download your content as a file and restore it later. Images and saved keys aren't in the file.",
 	],
-	["Messages expire", "Contact messages are deleted after 365 days."],
+	[
+		"Messages expire",
+		"Inbox messages are deleted after 365 days. Emailed copies stay in your mailbox.",
+	],
 ] as const;
 
 export const suits = [
@@ -51,9 +51,9 @@ export const requirements: readonly (readonly [string, ReactNode])[] = [
 	[
 		"An Alchemy state store",
 		<>
-			Alchemy is the deploy tool. You need{" "}
-			<Link href="/docs/self-hosting/cloudflare#alchemy-state">a state store of your own</Link>. The
-			one named in the repository belongs to MrDemonWolf.
+			Alchemy is the deploy tool. It keeps its records in{" "}
+			<Link href="/docs/self-hosting/cloudflare#alchemy-state">a state store</Link>. A folder on
+			your computer is enough.
 		</>,
 	],
 ];

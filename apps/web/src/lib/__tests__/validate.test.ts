@@ -9,6 +9,9 @@ describe("fallback messages", () => {
 			"Shorten this to 40 characters or fewer.",
 		);
 		expect(fieldError(z.object({ a: z.string() }), {})).toBe("Fill this in");
+		expect(configErrors("link", { customBgColor: "blue" })).toEqual({
+			customBgColor: "Enter a hex color with 3 or 6 digits, like #0FACED",
+		});
 		expect(fieldError(z.string(), "fine")).toBeNull();
 	});
 

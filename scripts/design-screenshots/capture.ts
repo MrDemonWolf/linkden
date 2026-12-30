@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { BrowserContext } from "@playwright/test";
 import {
+	assertDisposableStack,
 	BASE_URL,
 	type CaptureContext,
 	FOLDER_BUDGET_BYTES,
@@ -96,6 +97,7 @@ async function main(): Promise<void> {
 		console.log(available.length ? available.join("\n") : "(no group modules in groups/)");
 		return;
 	}
+	assertDisposableStack();
 	const requested = args.length > 0 ? args : available;
 	const missing = requested.filter((group) => !existsSync(join(GROUPS_DIR, `${group}.ts`)));
 	if (missing.length > 0) {

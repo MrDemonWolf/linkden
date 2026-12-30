@@ -77,8 +77,7 @@ export async function assertMagicLinkAllowed(
 	if (!transport || transport.apiKey === SECRET_MASK) {
 		throw new TRPCError({
 			code: "BAD_REQUEST",
-			message:
-				"Set up Resend with an API key and a sender address before you turn on sign-in links",
+			message: "Email isn't set up. Add a Resend API key and a from address under Settings, Email.",
 		});
 	}
 	const [admin] = await db.select({ twoFactorEnabled: user.twoFactorEnabled }).from(user).limit(1);

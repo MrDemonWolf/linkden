@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Holds the editor and the shared kit to the design tokens. It parses the source, so comments never
- * count and each fault is named by file and line. The rules are in DESIGN.md.
+ * count and each fault is named by file and line. The rules are in DESIGN.md. It reads whole class
+ * names. One put together from pieces, and a color name in `style`, are not seen.
  */
 const ROOT = resolve(__dirname, "../../../..");
 const FOLDERS = [
@@ -179,7 +180,11 @@ function classFaults(token: string): Rule[] {
 	is("state-fill", base.startsWith("bg-state-"));
 	is("hover-muted", base === "bg-muted" && variants.some((name) => /hover/.test(name)));
 	is("text-primary", base === "text-primary");
-	is("transition-all", base === "transition-all" || /^transition-\[.*\ball\b/.test(base));
+	is(
+		"transition-all",
+		base === "transition-all" ||
+			/^(?:transition-\[|\[transition(?:-property)?:)(?:.*[^a-z-])?all(?![a-z-])/.test(base),
+	);
 	is("backdrop-blur", base.startsWith("backdrop-blur"));
 	is(
 		"focus-ring-shadow",
@@ -206,8 +211,9 @@ function sourceFiles(folder: string): string[] {
 		.map((path) => resolve(folder, path));
 }
 
+/** The ending of the name decides: in a .ts file `<T>(` is a type, in a .tsx file it is markup. */
 const parse = (file: string, text: string) =>
-	ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+	ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
 
 /** The fixed text of a string or one piece of a template; undefined for anything else. */
 function fixedText(node: ts.Node): string | undefined {
@@ -263,6 +269,12 @@ const isEmptyValue = (item: ts.JsxAttribute) =>
 				!item.initializer.expression.text.trim()) ||
 			item.initializer.expression.getText() === "undefined"));
 
+/** `aria-hidden`, unless it plainly says false. */
+const isHidden = (node: Element) => {
+	const value = attribute(node, "aria-hidden");
+	return !!value && !/^(?:"false"|\{false\})$/.test(value.initializer?.getText() ?? "");
+};
+
 /** Whether the element can say something: text, or a value that is not plainly a picture. */
 function hasWords(node: ts.Node): boolean {
 	if (ts.isJsxText(node)) return node.text.trim() !== "";
@@ -272,8 +284,7 @@ function hasWords(node: ts.Node): boolean {
 	if (ts.isBinaryExpression(node)) return hasWords(node.right);
 	if (ts.isJsxFragment(node)) return node.children.some(hasWords);
 	if (isElement(node)) {
-		const hidden = attribute(node, "aria-hidden");
-		if (hidden && hidden.initializer?.getText() !== '"false"') return false;
+		if (isHidden(node)) return false;
 		const label =
 			attribute(node, "aria-label") ?? attribute(node, "alt") ?? attribute(node, "label");
 		if (label && !isEmptyValue(label)) return true;
@@ -293,12 +304,12 @@ function isUnnamedButton(node: Element): boolean {
 	const both = inner ? [node, inner] : [node];
 	const isButton = (item: Element) =>
 		BUTTON.test(tagOf(item)) || (ts.isJsxElement(item) && BUTTON_PART.test(tagOf(item)));
-	if (!both.some(isButton) || both.some((item) => attribute(item, "aria-hidden"))) return false;
+	if (!both.some(isButton) || both.some(isHidden)) return false;
 	// A part that passes its props on is named where it is used, and that use is checked.
 	const passesOn = both.some((item) =>
 		opening(item).attributes.properties.some(ts.isJsxSpreadAttribute),
 	);
-	const children = attribute(node, "children");
+	const children = attribute(node, "children")?.initializer;
 	const named = both.some((item) =>
 		["aria-label", "aria-labelledby"].some((name) => {
 			const label = attribute(item, name);
@@ -306,7 +317,7 @@ function isUnnamedButton(node: Element): boolean {
 		}),
 	);
 	const words = both.some((item) => ts.isJsxElement(item) && item.children.some(hasWords));
-	return !named && !words && !children && !passesOn;
+	return !named && !words && !(children && hasWords(children)) && !passesOn;
 }
 
 /** Words directly beside a link, so it stands in a sentence. */
@@ -357,7 +368,11 @@ function scan(file: string, text: string): Fault[] {
 		if (words !== undefined && !ts.isImportDeclaration(node.parent)) {
 			for (const token of words.split(/\s+/).filter(Boolean)) {
 				for (const rule of classFaults(token)) add(rule, node, token);
-				if (/^outline-(?:none|hidden)$/.test(splitClass(token).base)) {
+				if (
+					/^(?:outline-(?:none|hidden|0|\[0(?:px)?\])$|\[outline(?:-style|-width)?:(?:none|hidden|0(?:px)?)(?![\w.]))/.test(
+						splitClass(token).base,
+					)
+				) {
 					const list = classList(node);
 					// The page's main takes focus from the skip link. It is a place, not a control.
 					const onMain = ts.isJsxAttribute(list) && /^<main\b/.test(list.parent.parent.getText());
@@ -463,6 +478,15 @@ describe("the rules find what they should", () => {
 		["supports-[backdrop-filter]:backdrop-blur-sm", "backdrop-blur"],
 		["outline-none", "outline-removed"],
 		["focus:outline-hidden", "outline-removed"],
+		["[outline:none]", "outline-removed"],
+		["focus:[outline-style:none]", "outline-removed"],
+		["focus-visible:outline-0", "outline-removed"],
+		["outline-[0]", "outline-removed"],
+		["outline-[0px]", "outline-removed"],
+		["[outline:0px]", "outline-removed"],
+		["[outline-width:0]", "outline-removed"],
+		["[transition:all_0.2s]", "transition-all"],
+		["transition-[all_0.2s]", "transition-all"],
 		["focus-visible:ring-2", "focus-ring-shadow"],
 		["text-xs", "text-size"],
 		["md:text-sm", "text-size"],
@@ -483,6 +507,7 @@ describe("the rules find what they should", () => {
 		"text-[length:var(--field-font-size)] outline-none focus-ring",
 		"bg-[image:var(--avatar-fill)] w-1/2 rounded-[inherit] rounded-md ring-1",
 		"transition-colors duration-fast bg-muted state-layer text-(--swatch)",
+		"outline-2 outline-offset-0 outline-[0.5px] [outline-width:0.5px] [outline:0.5px_solid]",
 	])("lets %s through", (names) => {
 		expect(rulesIn(`const a = <p className="${names}" />;`)).toEqual([]);
 	});
@@ -493,6 +518,11 @@ describe("the rules find what they should", () => {
 		]);
 	});
 
+	it("reads a .ts file as TypeScript, where <T> is not markup", () => {
+		const found = scan("sample.ts", 'const f = <T>(v: T) => v;\nconst c = "outline-none";');
+		expect(found.map(({ rule }) => rule)).toEqual(["outline-removed"]);
+	});
+
 	it.each([
 		"<button><X /></button>",
 		'<Button size="icon" aria-label=""><Trash2 aria-hidden="true" /></Button>',
@@ -500,6 +530,8 @@ describe("the rules find what they should", () => {
 		"<Button>{icon}</Button>",
 		'<DialogClose render={<Button size="icon" />}><X /></DialogClose>',
 		'<Link href="/admin"><House /></Link>',
+		"<button aria-hidden={false}><X /></button>",
+		"<button children={<X />} />",
 	])("finds no name in %s", (jsx) => {
 		expect(rulesIn(`const a = ${jsx};`)).toEqual(["unnamed-icon-button"]);
 	});
@@ -512,6 +544,8 @@ describe("the rules find what they should", () => {
 		'<button><X /><span className="sr-only">Close</span></button>',
 		'<DialogClose render={<Button size="icon" aria-label="Close" />}><X /></DialogClose>',
 		"<Button {...props} />",
+		'<button children="Save" />',
+		'<button aria-hidden="true"><X /></button>',
 	])("finds the name in %s", (jsx) => {
 		expect(rulesIn(`const a = ${jsx};`)).toEqual([]);
 	});

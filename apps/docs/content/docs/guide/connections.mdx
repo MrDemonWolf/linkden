@@ -68,18 +68,18 @@ A visitor may ask what you have about them, or ask you to correct or delete it.
 
 To correct a message:
 
-1. [Make a full copy of the database](/docs/self-hosting/cloudflare#copy-by-hand). Go on only if the copy was saved.
+1. [Make a full copy of the database](/docs/self-hosting/nightly-copies#copy-by-hand). Go on only if the copy was saved.
 2. Find the message. From the main `linkden` folder, while you're [signed in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in), run this with [your site's database name](/docs/self-hosting/cloudflare#database-name) in place of `your-database-name` and the visitor's address in place of `visitor@example.com`. It only reads:
 
-```bash
-./apps/server/node_modules/.bin/wrangler d1 execute your-database-name --remote --command "SELECT id, name, email, message FROM contact_submission WHERE email = 'visitor@example.com';"
-```
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 execute your-database-name --remote --command "SELECT id, name, email, message FROM contact_submission WHERE email = 'visitor@example.com';"
+   ```
 
 3. Go on only if it shows the message you want to change. Copy its `id`. Then run this with the same database name, that `id` in place of `message-id` and the right name in place of `New name`. It changes that one message:
 
-```bash
-./apps/server/node_modules/.bin/wrangler d1 execute your-database-name --remote --command "UPDATE contact_submission SET name = 'New name' WHERE id = 'message-id';"
-```
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 execute your-database-name --remote --command "UPDATE contact_submission SET name = 'New name' WHERE id = 'message-id';"
+   ```
 
 4. Run the command from step 2 again and check that the message is right.
 
@@ -91,4 +91,4 @@ Deleting a message from the Inbox doesn't reach:
 
 - Emails in your own mailbox, and what Resend keeps about the emails it sent
 - Backups you've downloaded. If you restore an older one, the message comes back, so delete it again.
-- [Nightly copies](/docs/self-hosting/cloudflare#nightly-copies), which Cloudflare deletes about 30 days after they're made
+- [Nightly copies](/docs/self-hosting/nightly-copies), which Cloudflare deletes about 30 days after they're made

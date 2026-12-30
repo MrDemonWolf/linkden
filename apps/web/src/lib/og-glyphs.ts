@@ -55,6 +55,10 @@ export function familyCoverage(
 	return [...families.values()];
 }
 
+/** What is left hanging at the start when the words before it could not be drawn. */
+// shortcut: a sign typed right against the next word ("🐺|Wolf") stays, it may be ".NET" or "-5".
+const LEFT_OVER = /^[\s.,;:!?·•|…)\-–—]+(?=\s|$)\s*/;
+
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
@@ -77,16 +81,38 @@ export function supportedText(text: string, faces?: readonly ReadonlySet<number>
 		if (able.length === 0) continue;
 		kept += able.every((face) => marks.every((mark) => hasGlyph(face, mark))) ? segment : base;
 	}
-	return kept.replace(/ +/g, " ").trim();
+	const line = kept.replace(/ +/g, " ").trim();
+	// Only when the start was dropped: punctuation the owner typed first stays.
+	return text.normalize("NFC").trimStart().startsWith(line.slice(0, 1))
+		? line
+		: line.replace(LEFT_OVER, "");
 }
+
+const letterCount = (text: string) => text.match(/\p{L}/gu)?.length ?? 0;
 
 /**
  * A name is also drawn as capital initials, so a letter goes too when its capital is
- * missing (the micro sign, whose capital is Greek).
+ * missing (the micro sign, whose capital is Greek). A word that loses a letter goes
+ * whole, and so do signs and numbers left without any word: a scrap of a name is worse
+ * than none.
  */
 export function supportedName(name: string, faces?: readonly ReadonlySet<number>[]): string {
-	const letters = [...name.normalize("NFC")].filter(
-		(letter) => /\s/.test(letter) || supportedText(letter.toUpperCase(), faces),
-	);
-	return supportedText(letters.join(""), faces);
+	const words = name
+		.normalize("NFC")
+		.split(/\s+/)
+		.flatMap((word) => {
+			const letters = [...word].filter((letter) => supportedText(letter.toUpperCase(), faces));
+			const drawn = supportedText(letters.join(""), faces);
+			return drawn && letterCount(drawn) === letterCount(word) ? [drawn] : [];
+		});
+	// Once more as a whole: an accent that starts a word joins the space before it.
+	const kept = supportedText(words.join(" "), faces);
+	return letterCount(name) > 0 && letterCount(kept) === 0 ? "" : kept;
 }
+
+/**
+ * Whether the cards leave out part of `name`. The editor has no font files, so this goes by script.
+ * shortcut: a rare Latin letter the fonts lack is not noticed, read the coverage if that matters.
+ */
+export const hasUndrawnLetters = (name: string): boolean =>
+	/[^\P{L}\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Common}]/u.test(name);

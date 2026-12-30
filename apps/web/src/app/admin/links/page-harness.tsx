@@ -66,6 +66,7 @@ vi.mock("@linkden/validators/blocks", async (load) => ({
 	...(await load<typeof import("@linkden/validators/blocks")>()),
 	MAX_BLOCKS: 25,
 }));
+vi.mock("@linkden/env/web", () => ({ env: { NEXT_PUBLIC_SITE_URL: "https://public.example" } }));
 vi.mock("next/navigation", () => ({
 	useSearchParams: () => new URLSearchParams(address.search),
 	useRouter: () => ({ push: vi.fn() }),
@@ -270,6 +271,7 @@ export const edit = async (id: string) => {
 export const title = () => screen.getByLabelText("Title") as HTMLInputElement;
 export const type = (value: string) => fireEvent.change(title(), { target: { value } });
 export const save = () => fireEvent.click(button("Save changes"));
+export const saveAndAdd = () => press(button("Save and add to page"));
 export const editorGone = () => waitFor(() => expect(screen.queryByLabelText("Title")).toBeNull());
 export const discardQuestion = () =>
 	screen.findByRole("alertdialog", { name: "Close this block without saving?" });

@@ -150,8 +150,7 @@ export function previewCaption({
 	empty: "all-hidden" | "other" | null;
 	now?: Date;
 }): string {
-	if (isSample) return "Example links. Add a block to replace them.";
-	const lines: string[] = [];
+	const lines = isSample ? ["Example links. They go when you add your own."] : [];
 	if (open?.featureOff) {
 		lines.push(
 			open.type === "vcard"
@@ -176,8 +175,9 @@ export function previewCaption({
 				: `${outsideSchedule} blocks are outside their schedule.`,
 		);
 	}
-	if (empty === "all-hidden") lines.push("All your blocks are hidden.");
-	else if (empty === "other") lines.push("No blocks to show. The blocks list says why.");
+	if (!isSample && empty === "all-hidden") lines.push("All your blocks are hidden.");
+	else if (!isSample && empty === "other")
+		lines.push("No blocks to show. The blocks list says why.");
 	if (lines.length === 0) {
 		if (mode === "direct") return "What visitors see";
 		lines.push("Your saved page.");
@@ -437,7 +437,7 @@ export function PagePreview({
 								rel="noopener"
 								className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75"
 							>
-								View page<span className="sr-only"> (opens in a new tab)</span>
+								View page<span className="sr-only"> (opens in new tab)</span>
 							</a>
 						</>
 					)}

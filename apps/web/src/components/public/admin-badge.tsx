@@ -9,7 +9,7 @@ export function AdminBadge() {
 	return (
 		<a
 			href="/admin"
-			className="inline-flex min-h-11 items-center gap-2 rounded-md px-4 text-micro font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+			className="inline-flex min-h-11 items-center gap-2 rounded-md px-4 whitespace-nowrap text-micro font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
 			style={glassStyle()}
 		>
 			<GearIcon className="h-4 w-4" />

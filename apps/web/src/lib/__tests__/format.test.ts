@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	initials,
-	isoToLocal,
-	letterInitials,
-	localToIso,
-	relativeTime,
-	replaceTemplateVars,
-} from "../format";
+import { initials, isoToLocal, letterInitials, localToIso, replaceTemplateVars } from "../format";
 
 // Local-zone constructor, so nothing here depends on the machine's time zone.
 const now = new Date(2026, 0, 5, 9, 3);
@@ -103,23 +96,5 @@ describe("datetime-local conversion", () => {
 	it("gives an empty value for missing or invalid dates", () => {
 		for (const value of [null, "", "nope"]) expect(isoToLocal(value)).toBe("");
 		for (const value of ["", "nope"]) expect(localToIso(value)).toBe("");
-	});
-});
-
-describe("relativeTime", () => {
-	const second = 1000;
-	const minute = 60 * second;
-	const hour = 60 * minute;
-	const day = 24 * hour;
-	const ago = (ms: number) => new Date(now.getTime() - ms);
-	it.each([
-		[59 * second, "Just now"],
-		[59 * minute, "59m ago"],
-		[60 * minute, "1h ago"],
-		[24 * hour, "1d ago"],
-		[7 * day, ago(7 * day).toLocaleDateString()],
-	])("describes %d ms ago as %s", (ms, expected) => {
-		expect(relativeTime(ago(ms))).toBe(expected);
-		expect(relativeTime(ago(ms).toISOString())).toBe(expected);
 	});
 });

@@ -273,8 +273,17 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 		await press("Change password");
 		await openEmailForm();
 		for (const name of ["Change password", "Change email"]) {
-			expect(within(form(name)).getByRole("button", { name })).toHaveClass("whitespace-normal");
+			const submit = within(form(name)).getByRole("button", { name });
+			expect(submit).toHaveClass("whitespace-normal", "bg-card");
+			// The fill of a switched-off button.
+			expect(submit).not.toHaveClass("bg-secondary");
 		}
+	});
+
+	it.each([true, false])("offers new backup codes only with two-factor on (%s)", (isOn) => {
+		auth.user = { email: "admin@example.com", twoFactorEnabled: isOn };
+		renderTab();
+		expect(screen.queryAllByRole("button", { name: "Get new codes" })).toHaveLength(isOn ? 1 : 0);
 	});
 
 	describe("password", () => {
@@ -470,6 +479,87 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			return toggle;
 		};
 		const said = (kind: "success" | "error") => toast[kind].mock.calls.map(([text]) => text);
+
+		it("sends a press made after coming back only when the first one is answered", async () => {
+			const server = serve();
+			const { client, unmount } = renderTab();
+			fireEvent.click(await ready());
+			await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+			unmount();
+			render(tree(client));
+			fireEvent.click(await ready());
+			await act(async () => {});
+			expect(api.updateBulk).toHaveBeenCalledTimes(1);
+			await server.answer("ok");
+			await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(2));
+			await server.answer("ok");
+			expect(server.isStored()).toBe(true);
+			await waitFor(async () => expect(await links()).toBeChecked());
+		});
+
+		it.each(["ok", "lost", "refused"] as const)(
+			"drops a press that still waits when a newer one is made after coming back (first answer %s)",
+			async (first) => {
+				const server = serve();
+				const { client, unmount } = renderTab();
+				const toggle = await ready();
+				fireEvent.click(toggle);
+				await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+				fireEvent.click(toggle);
+				unmount();
+				render(tree(client));
+				fireEvent.click(await ready());
+				await server.answer(first);
+				await server.answer("ok");
+				await waitFor(() => expect(said("success")).toEqual(["Email sign-in links are on"]));
+				await act(async () => {});
+				expect(api.updateBulk.mock.calls.map(([[entry]]) => entry.value)).toEqual(["true", "true"]);
+				expect(server.isStored()).toBe(true);
+				expect(await links()).toBeChecked();
+				expect(toast.error).not.toHaveBeenCalled();
+			},
+		);
+
+		it("ignores Try again from before leaving the page while a newer press is saved", async () => {
+			const server = serve();
+			const { client, unmount } = renderTab();
+			fireEvent.click(await ready());
+			api.get.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+			await server.answer("lost");
+			await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+			const options = toast.error.mock.calls[0]?.[1] as { action: { onClick: () => void } };
+			unmount();
+			render(tree(client));
+			const toggle = await ready();
+			const reads = api.get.mock.calls.length;
+			fireEvent.click(toggle);
+			await act(async () => options.action.onClick());
+			expect(api.get).toHaveBeenCalledTimes(reads);
+			await server.answer("ok");
+			await waitFor(() => expect(said("success")).toHaveLength(1));
+		});
+
+		it("drops a slow Try again from before leaving the page once a newer press is saved", async () => {
+			const server = serve();
+			const { client, unmount } = renderTab();
+			fireEvent.click(await ready());
+			api.get.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+			await server.answer("lost");
+			await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+			const options = toast.error.mock.calls[0]?.[1] as { action: { onClick: () => void } };
+			unmount();
+			render(tree(client));
+			const toggle = await ready();
+			await waitFor(() => expect(toggle).toBeChecked());
+			await act(async () => options.action.onClick());
+			fireEvent.click(toggle);
+			await server.answer("ok");
+			await waitFor(() => expect(said("success")).toEqual(["Email sign-in links are off"]));
+			// Try again itself waits 400ms.
+			await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+			expect(said("success")).toEqual(["Email sign-in links are off"]);
+			expect(toggle).not.toBeChecked();
+		});
 
 		it("shows what is stored when the answer to a change is lost", async () => {
 			const server = serve();
@@ -687,7 +777,7 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			renderTab();
 			const toggle = await links();
 			await waitFor(() =>
-				expect(toggle).toHaveAccessibleDescription("Not available while two-factor sign-in is on"),
+				expect(toggle).toHaveAccessibleDescription("Not available while two-factor sign-in is on."),
 			);
 			expect(toggle).toHaveAttribute("data-disabled");
 		});

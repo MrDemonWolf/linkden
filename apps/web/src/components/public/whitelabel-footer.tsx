@@ -9,7 +9,7 @@ interface WhitelabelFooterProps {
 	/** Optional http(s) URL the footer text links to; anything else renders plain text. */
 	link?: string | null;
 	profileName?: string;
-	/** The Privacy / Cookie settings row sits directly above: keep the two together. */
+	/** The Privacy Policy / Cookie settings row sits directly above: keep the two together. */
 	compact?: boolean;
 }
 
@@ -33,7 +33,7 @@ export function WhitelabelFooter({ text, link, profileName, compact }: Whitelabe
 	const href = safeHttpUrl(link);
 
 	return (
-		<footer className={`ld-footer mt-auto pb-6 text-center ${compact ? "pt-2" : ""}`}>
+		<div className={`ld-footer mt-auto pb-6 text-center ${compact ? "pt-2" : ""}`}>
 			<p className="text-xs" style={{ color: palette.mutedFg, transition: "color 0.5s ease" }}>
 				{href ? (
 					<a
@@ -52,6 +52,6 @@ export function WhitelabelFooter({ text, link, profileName, compact }: Whitelabe
 					line
 				)}
 			</p>
-		</footer>
+		</div>
 	);
 }

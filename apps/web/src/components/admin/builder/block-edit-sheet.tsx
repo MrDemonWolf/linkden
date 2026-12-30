@@ -118,7 +118,7 @@ export function BlockEditSheet({
 		>
 			{/* With large text the buttons go under the title. */}
 			<div className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-1 border-b border-border ps-4 pe-2">
-				<div className="min-w-0 grow basis-20 py-1">
+				<div className="min-w-0 grow basis-20 py-2">
 					<h2
 						ref={heading}
 						tabIndex={-1}

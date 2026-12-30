@@ -63,6 +63,13 @@ describe("ConfirmDialog", () => {
 		await waitFor(() => expect(document.activeElement).toBe(button("Open")));
 	});
 
+	it("starts a paragraph at a blank line", async () => {
+		await open({ description: "One.\n\nTwo." });
+		const box = screen.getByRole("alertdialog", { description: "One. Two." });
+		const parts = [...box.querySelectorAll("p")].map((part) => part.textContent).filter(Boolean);
+		expect(parts).toEqual(["One.", "Two."]);
+	});
+
 	it("puts focus where finalFocus says when it closes", async () => {
 		await open({ finalFocus: () => screen.getByText("Next row") });
 		await press("Delete block");
@@ -262,11 +269,5 @@ describe("ConfirmDialog", () => {
 		});
 		await press("Delete block");
 		expect(screen.getByRole("alert").textContent).toBe("Couldn't finish this. Try again.");
-	});
-
-	it("leaves closing to callers that still pass isPending", async () => {
-		await open({ isPending: false });
-		await press("Delete block");
-		expect(dialog()).toBeTruthy();
 	});
 });

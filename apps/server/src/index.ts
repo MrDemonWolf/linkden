@@ -12,7 +12,7 @@
 // IPv6 collapsed to its /64 so address rotation inside one allocation shares a
 // bucket:
 //   - RL_AUTH (10 req/60s): login, 2FA, contact form — generous for real users
-//   - RL_STRICT (5 req/60s): password reset, magic link, signup — tight to prevent abuse
+//   - RL_STRICT (5 req/60s): password reset, magic link, signup, Reset LinkDen — tight to prevent abuse
 //   - RL_UPLOAD (20 req/60s): image uploads — higher since admin may batch-upload
 //   - RL_PUBLIC (60 req/60s): view/click tracking, vCard download — unauthenticated traffic
 //   - RL_SIGNIN (30 req/60s, optional): one shared bucket per auth route (per
@@ -405,6 +405,8 @@ const TRPC_LIMITS = new Map<string, Limiter>([
 	["public.submitContact", (env) => env.RL_AUTH],
 	["public.trackView", (env) => env.RL_PUBLIC],
 	["public.trackClick", (env) => env.RL_PUBLIC],
+	// It checks the current password, and auth.api has no limit of its own.
+	["danger.resetEverything", (env) => env.RL_STRICT],
 ]);
 const trpcBodyLimit = countedBodyLimit(TRPC_BODY_LIMIT);
 const backupBodyLimit = countedBodyLimit(BACKUP_BODY_LIMIT);
@@ -501,7 +503,12 @@ app.post("/api/upload", async (c) => {
 
 	const bucket = c.env.IMAGES_BUCKET;
 	if (!bucket) {
-		return c.json({ error: "Image storage not configured" }, 503);
+		return c.json(
+			{
+				error: "Image storage isn't connected on the server. Deploy LinkDen again to connect it.",
+			},
+			503,
+		);
 	}
 
 	if (c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase() !== "multipart/form-data")
@@ -513,7 +520,7 @@ app.post("/api/upload", async (c) => {
 		return c.json({ error: contentLength.error }, contentLength.status);
 	}
 	if (!(await bodyWithinLimit(c, MAX_UPLOAD_BODY_SIZE))) {
-		return c.json({ error: "File too large. Maximum size is 5MB." }, 413);
+		return c.json({ error: "It's over 5 MB. Choose a smaller one." }, 413);
 	}
 
 	let formData: FormData;
@@ -521,18 +528,15 @@ app.post("/api/upload", async (c) => {
 		formData = await c.req.formData();
 	} catch {
 		// No boundary, or one that never appears: the client's mistake, not a 500.
-		return c.json({ error: "Invalid upload form" }, 400);
+		return c.json({ error: "The file didn't arrive. Try again." }, 400);
 	}
 	// `unknown` + instanceof: the Node and Workers type libs disagree on
 	// FormData.get's return type (string-only in the 2021 Workers types).
 	const file: unknown = formData.get("file");
 	const purpose: unknown = formData.get("purpose");
 
-	if (!file) {
-		return c.json({ error: "No file provided" }, 400);
-	}
 	if (!(file instanceof File)) {
-		return c.json({ error: "Invalid file provided" }, 400);
+		return c.json({ error: "The file didn't arrive. Try again." }, 400);
 	}
 
 	const result = validateUpload({

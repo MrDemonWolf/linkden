@@ -12,7 +12,7 @@ export const DEFAULT_OG_THEME = "#0d4d8c";
  * cards are cached for days under their URL, so an unchanged URL keeps showing the
  * old design.
  */
-export const OG_DESIGN_VERSION = "2";
+export const OG_DESIGN_VERSION = "3";
 const NAME_MAX = SETTING_REGISTRY.seo_title?.maxLength ?? 100;
 const BIO_MAX = SETTING_REGISTRY.bio?.maxLength ?? 300;
 

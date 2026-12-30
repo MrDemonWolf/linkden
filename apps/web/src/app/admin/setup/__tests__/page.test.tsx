@@ -114,6 +114,11 @@ async function press(name: string) {
 	await settle();
 }
 const alertText = () => screen.getByRole("alert").textContent;
+const described = (label: string) =>
+	field(label)
+		.getAttribute("aria-describedby")
+		?.split(" ")
+		.map((id) => document.getElementById(id)?.textContent);
 
 const PAGE = "What should your page say?";
 const LOOK = "Pick a look";
@@ -245,6 +250,20 @@ describe("step 1: account", () => {
 		expect(document.querySelectorAll("form input")).toHaveLength(3);
 	});
 
+	it("says before the account is made that the page shows the name", async () => {
+		await open();
+		expect(described("Name")).toContain(
+			"Your page shows this name. Visitors may see it as soon as you create your account.",
+		);
+	});
+
+	it("says that the email is the sign-in name and is not checked", async () => {
+		await open();
+		expect(described("Email")).toContain(
+			"You sign in with this. Check the spelling, because LinkDen doesn't send an email to confirm it.",
+		);
+	});
+
 	it("names each empty field and goes to the first", async () => {
 		await open();
 		await press("Create account");
@@ -350,6 +369,8 @@ describe("step 1: account", () => {
 		await open();
 		await create();
 		expect(alertText()).toBe("This LinkDen already has an account. Sign in to it.");
+		const { classList } = screen.getByRole("link", { name: "Sign in to it" });
+		expect([...classList]).toEqual(expect.arrayContaining(["min-h-11", "inline-flex"]));
 	});
 });
 
@@ -486,6 +507,34 @@ describe("step 2: your page", () => {
 		expect(mocks.updateBlock).not.toHaveBeenCalled();
 	});
 
+	it("says what an empty name does", async () => {
+		await openPageStep();
+		expect(described("Name on your page")).toContain(
+			"If you leave this empty, your page shows your account name.",
+		);
+	});
+
+	it("says on Look that skipped text is not saved", async () => {
+		const note = () => screen.queryByText(/^You skipped saving what you typed for your page\./);
+		await openPageStep();
+		type("Bio", "Hello");
+		await press("Skip for now");
+		await title(LOOK);
+		expect(note()).toBeTruthy();
+		await press("Back");
+		await title(PAGE);
+		await press("Save and continue");
+		await title(LOOK);
+		expect(note()).toBeNull();
+	});
+
+	it("says nothing on Look when nothing was typed", async () => {
+		await openPageStep();
+		await press("Skip for now");
+		await title(LOOK);
+		expect(screen.queryByText(/^You skipped saving/)).toBeNull();
+	});
+
 	it("skips without a request", async () => {
 		await openPageStep({ linkTitle: "My shop", linkUrl: "https://example.com" });
 		await press("Skip for now");
@@ -499,9 +548,9 @@ describe("step 2: your page", () => {
 	describe("when a save fails", () => {
 		const PROFILE = "Couldn't save your profile. Try again, or skip this for now.";
 		const LINK =
-			"Your name and bio are saved. Couldn't save the link. Try again, or skip this for now.";
+			"Couldn't save the link, but your name and bio were saved. Try again, or skip this for now.";
 		const UNKNOWN =
-			"Your name and bio are saved. Couldn't check whether your link was saved. Try again, or skip this for now.";
+			"Your name and bio were saved. Couldn't check whether your link was saved too. Try again, or skip this for now.";
 
 		const staysWithText = () => {
 			expect(heading().textContent).toBe(PAGE);
@@ -637,6 +686,12 @@ describe("step 3: look", () => {
 		expect(document.body.innerHTML).not.toContain("lg:max-w-[960px]");
 	});
 
+	it("puts three looks in a row beside the preview", async () => {
+		await openLook();
+		const { classList } = screen.getByRole("radiogroup", { name: "Look" });
+		expect(classList.contains("@min-[30rem]/choices:grid-cols-3")).toBe(true);
+	});
+
 	it("shows the choice in the preview and saves it", async () => {
 		await openLook();
 		pick();
@@ -717,7 +772,7 @@ describe("finish", () => {
 		mocks.listBlocks.mockResolvedValue([{ id: "1", status: "draft" }]);
 		await finish();
 		await title("Your page is ready");
-		expect(links()).toEqual(["Add your first link", "View page (opens in a new tab)"]);
+		expect(links()).toEqual(["Add your first link", "View page (opens in new tab)"]);
 	});
 
 	it("shows the page and copies its address", async () => {
@@ -726,7 +781,7 @@ describe("finish", () => {
 		mocks.listBlocks.mockResolvedValue([{ id: "1", status: "published" }]);
 		await finish();
 		await title("Your page is ready");
-		expect(links()).toEqual(["View page (opens in a new tab)", "Add more links"]);
+		expect(links()).toEqual(["View page (opens in new tab)", "Add more links"]);
 		const view = screen.getByRole("link", { name: /^View page/ });
 		expect(view.getAttribute("href")).toBe("https://links.example.com");
 		expect(view.getAttribute("target")).toBe("_blank");
@@ -753,7 +808,7 @@ describe("finish", () => {
 		expect(mocks.listBlocks).toHaveBeenCalledTimes(1);
 		await blocks.answer([]);
 		await title("Your page is ready");
-		expect(links()).toEqual(["Add your first link", "View page (opens in a new tab)"]);
+		expect(links()).toEqual(["Add your first link", "View page (opens in new tab)"]);
 	});
 
 	it("puts the focus on the heading after Try again", async () => {

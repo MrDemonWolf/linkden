@@ -9,6 +9,7 @@ import { copyTime } from "@/components/admin/settings/nightly-copy";
 import { resolvePrivacyNotice } from "@/components/public/privacy-notice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { trpc } from "@/utils/trpc";
+import { isSpamKeyMissing } from "./accept-messages";
 import type { FormState } from "./inbox-empty";
 import { useMinute } from "./received";
 
@@ -35,8 +36,10 @@ interface InboxNoticesProps {
 export function InboxNotices({ settings, isAccepting, form, quota }: InboxNoticesProps) {
 	const timeZone = useAdminTimeZone();
 	const now = useMinute();
-	// The reset opens a form again only when one is on the page.
-	const again = form === "live" ? "Visitors can write to you again" : "The limit resets";
+	const needsKey = isSpamKeyMissing(settings);
+	// The reset opens a form again only when one is on the page and can send.
+	const again =
+		form === "live" && !needsKey ? "Visitors can write to you again" : "The limit resets";
 	const page = settings && resolvePublicPageSettings(settings, false);
 	const hasNoSpamCheck = page !== undefined && page.captchaProvider === "none";
 	const hasNoPolicy =
@@ -47,6 +50,17 @@ export function InboxNotices({ settings, isAccepting, form, quota }: InboxNotice
 
 	return (
 		<>
+			{isAccepting && form === "live" && needsKey && (
+				<Alert variant="warning">
+					<TriangleAlert aria-hidden="true" />
+					<AlertDescription>
+						<p>Your contact form can't take messages, because a spam protection key is missing.</p>
+						<Link href="/admin/settings/integrations" className={LINK}>
+							Add the key
+						</Link>
+					</AlertDescription>
+				</Alert>
+			)}
 			{quota?.reached && isAccepting && (
 				<Alert variant="warning">
 					<TriangleAlert aria-hidden="true" />

@@ -14,6 +14,9 @@ import {
 	deployEnvErrors,
 	resolveResourceNames,
 	resolveServingConfiguration,
+	stageErrors,
+	stageHostErrors,
+	usesLocalState,
 } from "./deploy-config.ts";
 import { assertSplitAliasClosure } from "./split-alias-guard.ts";
 
@@ -32,6 +35,12 @@ const isDestroy = process.argv.includes("--destroy");
 const isDev = process.argv.includes("--dev") || process.argv.includes("--local");
 const isDeploy = !isDestroy && !isDev;
 
+// On every run, a destroy too: a stage with a clashing name would delete what is not its own.
+const stageProblems = stageErrors(stage, process.env);
+if (stageProblems.length > 0) {
+	throw new Error(`This stage is not safe to use:\n  - ${stageProblems.join("\n  - ")}`);
+}
+
 // The app-level .env files hold dev values (localhost URLs, a dev auth secret).
 // They feed `bun dev` only: a deploy must take every value from the infra .env
 // or the CI environment, never silently fall back to a dev secret.
@@ -39,6 +48,8 @@ if (isDev) {
 	config({ path: "../../apps/web/.env" });
 	config({ path: "../../apps/server/.env" });
 }
+
+const localState = usesLocalState(process.env);
 
 // `bun run destroy` defaults to the prod stage. Make tearing production down a
 // deliberate act. The D1 database and R2 buckets below are declared with
@@ -51,10 +62,11 @@ if (isDestroy && isProd && process.env.LINKDEN_CONFIRM_DESTROY_PROD !== "yes") {
 	);
 }
 
-// Physical resource names are pinned (with adopt: true) so re-deploys find the
-// same D1/R2/Workers. Any stage other than prod gets a suffix, so a throwaway
-// `ALCHEMY_STAGE=dev` deploy really is independent instead of adopting — and
-// on destroy, deleting — the production database and buckets.
+// Physical resource names are pinned so re-deploys find the same D1/R2/Workers.
+// Only prod adopts a database or bucket that exists: this run may not have the
+// settings that name production's. Any stage other than prod gets a suffix, so a
+// throwaway `ALCHEMY_STAGE=dev` deploy really is independent instead of adopting
+// — and on destroy, deleting — the production database and buckets.
 const suffix = isProd ? "" : `-${stage}`;
 const names = resolveResourceNames(stage, process.env);
 if (names.ignoredOverrides.length > 0) {
@@ -82,7 +94,7 @@ const siteDomain = serving.webDomain;
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "";
 if (isDeploy) {
 	// Every value the Workers cannot run safely without, reported by name.
-	const errors = deployEnvErrors(process.env);
+	const errors = [...deployEnvErrors(process.env), ...stageHostErrors(stage, siteDomain)];
 	if (errors.length > 0) {
 		throw new Error(`Deploy configuration is invalid:\n  - ${errors.join("\n  - ")}`);
 	}
@@ -117,12 +129,15 @@ const app = await alchemy("linkden", {
 	// Durable Object shared by every MrDemonWolf Alchemy app (website, wolfathon,
 	// dirework, linkden). Alchemy namespaces state by app, so linkden's state
 	// lives under the "linkden" scope inside it. Every app MUST pass the same
-	// ALCHEMY_STATE_TOKEN or the store rejects it.
-	stateStore: (scope) =>
-		new CloudflareStateStore(scope, {
-			scriptName: "alchemy-state",
-			stateToken: alchemy.secret(process.env.ALCHEMY_STATE_TOKEN),
-		}),
+	// ALCHEMY_STATE_TOKEN or the store rejects it. LINKDEN_STATE_STORE=local
+	// keeps the state in packages/infra/.alchemy instead.
+	stateStore: localState
+		? undefined
+		: (scope) =>
+				new CloudflareStateStore(scope, {
+					scriptName: "alchemy-state",
+					stateToken: alchemy.secret(process.env.ALCHEMY_STATE_TOKEN),
+				}),
 });
 
 // Upgrading from a deploy made before the names were pinned? Those CI deploys
@@ -135,14 +150,14 @@ const app = await alchemy("linkden", {
 // recovered with Time Travel). Deleting production data takes a code change.
 const db = await D1Database("database", {
 	name: names.db,
-	adopt: true,
+	adopt: isProd,
 	delete: !isProd,
 	migrationsDir: "../../packages/db/src/migrations",
 });
 
 const imagesBucket = await R2Bucket("images", {
 	name: names.images,
-	adopt: true,
+	adopt: isProd,
 	delete: !isProd,
 });
 
@@ -151,7 +166,7 @@ const imagesBucket = await R2Bucket("images", {
 // later. Private: never add a public domain.
 const backupsBucket = await R2Bucket("backups", {
 	name: names.backups,
-	adopt: true,
+	adopt: isProd,
 	delete: !isProd,
 	lifecycle: [
 		{
@@ -249,9 +264,10 @@ export const server = await Worker("server", {
 					: [],
 			}
 		: siteDomain && {
+				// Another stage never takes an address that is in use.
 				routes: [
-					{ pattern: `${siteDomain}/api/*`, adopt: true },
-					{ pattern: `${siteDomain}/trpc/*`, adopt: true },
+					{ pattern: `${siteDomain}/api/*`, adopt: isProd },
+					{ pattern: `${siteDomain}/trpc/*`, adopt: isProd },
 				],
 			}),
 	bindings: {
@@ -293,7 +309,7 @@ export const web = await Nextjs("linkden", {
 	// every /api/auth/* token link on workers.dev.
 	observability: { logs: { invocationLogs: false } },
 	...(serving.mode === "split" && { url: false, previewSubdomains: false }),
-	...(siteDomain && { domains: [{ domainName: siteDomain, adopt: true }] }),
+	...(siteDomain && { domains: [{ domainName: siteDomain, adopt: isProd }] }),
 	bindings: {
 		API: server,
 		LINKDEN_SERVING_MODE: serving.mode,

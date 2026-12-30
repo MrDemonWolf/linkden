@@ -33,6 +33,11 @@ const LIMIT_TEXT =
 	"Your page reached its limit of 7 messages a day. Visitors can write to you again on January 1 at 6:00 PM.";
 const POLICY_TEXT =
 	/Your form collects names and email addresses, but your page has no privacy policy\./;
+const EMAIL_ONLY = {
+	contact_delivery: "email",
+	email_api_key: "••••••",
+	email_from: "den@example.com",
+};
 /** As in a browser: a closing dialog stays in the page until its fade is done. */
 const withFade = () => {
 	Element.prototype.getAnimations = function () {
@@ -363,7 +368,7 @@ describe("Accept messages", () => {
 	});
 
 	it("says that new messages go to email while the list has older ones", async () => {
-		server.settings.contact_delivery = "email";
+		Object.assign(server.settings, EMAIL_ONLY);
 		renderInbox();
 		await row("Sam");
 		await waitFor(() =>
@@ -376,6 +381,17 @@ describe("Accept messages", () => {
 			"/admin/settings/email",
 		);
 		cleanup();
+		// The server stores what it can't send.
+		server.settings.email_api_key = "";
+		renderInbox();
+		await row("Sam");
+		await waitFor(() =>
+			expect(accept()).toHaveAccessibleDescription(
+				"Visitors can write to you. Takes effect right away. Email isn't set up, so new messages show up here. Email settings",
+			),
+		);
+		cleanup();
+		server.settings.email_api_key = EMAIL_ONLY.email_api_key;
 		// The missing step comes first.
 		server.blocks = [contactForm({ isEnabled: false })];
 		renderInbox();
@@ -389,6 +405,35 @@ describe("Accept messages", () => {
 		renderInbox();
 		await heading("Messages go to your email");
 		expect(accept()).not.toHaveAccessibleDescription(/email/);
+	});
+
+	it("promises no delivery while a spam protection key is missing", async () => {
+		const noSecret = { captcha_provider: "turnstile", captcha_site_key: "0x1" };
+		// A restored backup has neither secret.
+		for (const email_api_key of [EMAIL_ONLY.email_api_key, ""]) {
+			Object.assign(server.settings, EMAIL_ONLY, noSecret, { email_api_key });
+			renderInbox();
+			await row("Sam");
+			await waitFor(() =>
+				expect(accept()).toHaveAccessibleDescription(
+					"Messages are on, but a spam protection key is missing. Email settings",
+				),
+			);
+			cleanup();
+		}
+	});
+
+	it("does not draw the switch before the setting is known", async () => {
+		let answer = () => {};
+		server.getAll.mockReturnValue(
+			new Promise((done) => (answer = () => done({ ...server.settings }))),
+		);
+		renderInbox();
+		await row("Sam");
+		expect(accept()).toHaveClass("invisible");
+		await act(async () => answer());
+		await waitFor(() => expect(accept()).not.toHaveClass("invisible"));
+		expect(accept()).toBeChecked();
 	});
 
 	it("asks for the hidden form to be shown, not for a second one", async () => {
@@ -590,13 +635,8 @@ describe("Accept messages", () => {
 		expect(errorToasts()).toHaveLength(1);
 	});
 
-	it("saves one change at a time, also after leaving the Inbox and coming back", async () => {
-		const answer = hold();
-		const client = renderInbox();
-		await waitFor(() => expect(accept()).toBeChecked());
-		fireEvent.click(accept());
-		await waitFor(() => expect(server.update).toHaveBeenCalledTimes(1));
-		cleanup();
+	/** Opens the Inbox again after `cleanup()`, with the answers the app already has. */
+	const comeBack = async (client: QueryClient) => {
 		// Imported here, after the harness has set its mocks.
 		const { default: InboxPage } = await import("../page");
 		render(
@@ -604,6 +644,73 @@ describe("Accept messages", () => {
 				<InboxPage />
 			</QueryClientProvider>,
 		);
+	};
+
+	it.each(["ok", "lost", "refused"] as const)(
+		"drops a choice that waited from before leaving once it is pressed again (first answer %s)",
+		async (first) => {
+			const answer = hold();
+			const client = renderInbox();
+			await waitFor(() => expect(accept()).toBeChecked());
+			fireEvent.click(accept());
+			fireEvent.click(accept());
+			await waitFor(() => expect(server.update).toHaveBeenCalledTimes(1));
+			cleanup();
+			await comeBack(client);
+			await waitFor(() => expect(accept()).toBeChecked());
+			fireEvent.click(accept());
+			await answer(first);
+			await answer("ok");
+			await settle(50);
+			expect(server.update.mock.calls.map(([input]) => input.value)).toEqual(["false", "false"]);
+			expect(server.settings.contact_form_enabled).toBe("false");
+			expect(successToasts()).toEqual(["Visitors can't write to you"]);
+			expect(errorToasts()).toEqual([]);
+			expect(accept()).not.toBeChecked();
+		},
+	);
+
+	it("still sends the choice that waited when nobody presses again after leaving", async () => {
+		const answer = hold();
+		renderInbox();
+		await waitFor(() => expect(accept()).toBeChecked());
+		fireEvent.click(accept());
+		fireEvent.click(accept());
+		cleanup();
+		await answer("ok");
+		await answer("ok");
+		expect(server.update.mock.calls.map(([input]) => input.value)).toEqual(["false", "true"]);
+		expect(server.settings.contact_form_enabled).toBe("true");
+	});
+
+	it("says nothing from a Try again of before leaving once the switch is pressed again", async () => {
+		const answer = hold();
+		const client = renderInbox();
+		await waitFor(() => expect(accept()).toBeChecked());
+		server.getSetting.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		fireEvent.click(accept());
+		await answer("refused");
+		await waitFor(() => expect(errorToasts()).toHaveLength(1));
+		const action: unknown = vi.mocked(toast.error).mock.lastCall?.[1]?.action;
+		cleanup();
+		await comeBack(client);
+		await waitFor(() => expect(accept()).toBeChecked());
+		await act(async () => (action as { onClick: () => void }).onClick());
+		fireEvent.click(accept());
+		await settle(500);
+		expect(successToasts()).toEqual([]);
+		await answer("ok");
+		await waitFor(() => expect(successToasts()).toEqual(["Visitors can't write to you"]));
+	});
+
+	it("saves one change at a time, also after leaving the Inbox and coming back", async () => {
+		const answer = hold();
+		const client = renderInbox();
+		await waitFor(() => expect(accept()).toBeChecked());
+		fireEvent.click(accept());
+		await waitFor(() => expect(server.update).toHaveBeenCalledTimes(1));
+		cleanup();
+		await comeBack(client);
 		// Not saved yet, so it still shows on: off again, then on.
 		await waitFor(() => expect(accept()).toBeChecked());
 		fireEvent.click(accept());
@@ -656,6 +763,25 @@ describe("filters", () => {
 		server.blocks = [contactForm()];
 		renderInbox("?form=deleted-block");
 		await waitFor(() => expect(server.list.mock.lastCall?.[0]).toEqual({ limit: 51 }));
+	});
+
+	it("tells two forms with one title apart", async () => {
+		server.blocks = ["Contact", "Contact", "All forms", "Hire me"].map((title, i) =>
+			contactForm({ id: `form-${i + 1}`, title }),
+		);
+		renderInbox("?form=form-2");
+		await row("Sam");
+		const box = screen.getByRole("combobox", { name: "Filter by form" });
+		expect(box).toHaveTextContent("Contact (form 2)");
+		fireEvent.click(box);
+		await screen.findByRole("option", { name: "Hire me" });
+		expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+			"All forms",
+			"Contact (form 1)",
+			"Contact (form 2)",
+			"All forms (form 3)",
+			"Hire me",
+		]);
 	});
 
 	it("marks all as read only for the form that is chosen", async () => {
@@ -913,7 +1039,7 @@ describe("an empty Inbox", () => {
 	});
 
 	it("delivery by email only", async () => {
-		server.settings.contact_delivery = "email";
+		Object.assign(server.settings, EMAIL_ONLY);
 		renderInbox();
 		await heading("Messages go to your email");
 		expect(screen.getByText("Change this in Settings if you want them here too.")).toBeTruthy();
@@ -921,6 +1047,31 @@ describe("an empty Inbox", () => {
 			"href",
 			"/admin/settings/email",
 		);
+	});
+
+	it("delivery by email only while email isn't set up", async () => {
+		server.settings.contact_delivery = "email";
+		renderInbox();
+		await heading("No messages yet");
+		expect(screen.getByText("Email isn't set up, so new messages show up here.")).toBeTruthy();
+		expect(screen.getByRole("link", { name: "Email settings" })).toHaveAttribute(
+			"href",
+			"/admin/settings/email",
+		);
+	});
+
+	it("delivery by email only while the blocks failed to load", async () => {
+		Object.assign(server.settings, EMAIL_ONLY);
+		server.listBlocks.mockRejectedValue(new Error("no"));
+		renderInbox();
+		await heading("Messages go to your email");
+	});
+
+	it("settings failed to load", async () => {
+		server.getAll.mockRejectedValue(new Error("no"));
+		renderInbox();
+		await heading("No messages yet");
+		expect(screen.queryByText("New messages show up here.")).toBeNull();
 	});
 
 	it("ready", async () => {
@@ -1031,8 +1182,50 @@ describe("notices", () => {
 		).toBeTruthy();
 	});
 
-	it("leaves out the spam protection link when a check is set up", async () => {
+	it("says that a spam protection key is missing", async () => {
+		const text = "Your contact form can't take messages, because a spam protection key is missing.";
+		const noSecret = { captcha_provider: "turnstile", captcha_site_key: "0x1" };
+		const both = { ...noSecret, captcha_secret_key: "••••••" };
+		const saved = { ...server.settings };
+		for (const [settings, form, isShown] of [
+			[noSecret, contactForm(), true],
+			[both, contactForm(), false],
+			[{ ...noSecret, contact_form_enabled: "false" }, contactForm(), false],
+			[noSecret, contactForm({ isEnabled: false }), false],
+		] as const) {
+			server.settings = { ...saved, ...settings };
+			server.blocks = [form];
+			renderInbox();
+			await row("Sam");
+			await waitFor(() =>
+				expect(screen.getByRole("switch")).not.toHaveAttribute("aria-disabled", "true"),
+			);
+			if (isShown) {
+				await screen.findByText(text);
+				expect(screen.getByRole("link", { name: "Add the key" })).toHaveAttribute(
+					"href",
+					"/admin/settings/integrations",
+				);
+			} else expect(screen.queryByText(text)).toBeNull();
+			cleanup();
+		}
+	});
+
+	it("does not promise messages after the limit while a spam protection key is missing", async () => {
 		server.settings.captcha_provider = "turnstile";
+		server.quota.mockReturnValue({ limit: 7, reached: true, resetsAt: "2026-01-02T00:00:00.000Z" });
+		renderInbox();
+		expect(
+			await screen.findByText(/its limit of 7 messages a day\. The limit resets/),
+		).toBeTruthy();
+	});
+
+	it("leaves out the spam protection link when a check is set up", async () => {
+		Object.assign(server.settings, {
+			captcha_provider: "turnstile",
+			captcha_site_key: "0x1",
+			captcha_secret_key: "••••••",
+		});
 		server.quota.mockReturnValue({ limit: 7, reached: true, resetsAt: "2026-01-02T00:00:00.000Z" });
 		renderInbox();
 		await screen.findByText(LIMIT_TEXT);
@@ -2173,6 +2366,7 @@ it("keeps Try again on screen while the list loads again", async () => {
 	server.list.mockRejectedValueOnce(new Error("no"));
 	renderInbox();
 	expect(await screen.findByText("Couldn't load your messages")).toBeTruthy();
+	expect(screen.queryByText("Select a message to read it.")).toBeNull();
 	let answer = (_rows: Message[]) => {};
 	server.list.mockImplementationOnce(() => new Promise<Message[]>((done) => (answer = done)));
 	const retry = button("Try again");

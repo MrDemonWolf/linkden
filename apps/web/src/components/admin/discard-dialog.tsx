@@ -35,6 +35,11 @@ const WORDS: Record<DiscardKind, { title: string; body: string; leave: string }>
 		body: "A save may still finish. Changes it doesn't save will be lost.",
 		leave: "Close block",
 	},
+	"page-saving": {
+		title: "Leave this page now?",
+		body: "A save may still finish. Changes it doesn't save will be lost.",
+		leave: "Leave page",
+	},
 };
 
 /** The question behind `requestDiscard`. The shell mounts it once. */

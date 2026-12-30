@@ -85,7 +85,7 @@ export function normalize(form: ThemeForm): ThemeForm {
 
 const NOT_A_COLOR = "Enter a hex color with 3 or 6 digits, like #0FACED";
 // The public page only injects the first 20k characters of custom CSS.
-const CSS_MAX = SETTING_REGISTRY.custom_css?.maxLength ?? 20_000;
+export const CSS_MAX = SETTING_REGISTRY.custom_css?.maxLength ?? 20_000;
 
 export function validate(form: ThemeForm): Record<string, string> {
 	const errors: Record<string, string> = {};

@@ -71,7 +71,9 @@ describe("Providers", () => {
 		render(<Providers>page</Providers>);
 		act(() => void toast.success("Saved"));
 		const row = (await screen.findByText("Saved")).closest("[data-sonner-toast]");
-		expect(row).toHaveAttribute("data-rich-colors", "false");
+		expect(row).toBeInTheDocument();
+		// Sonner leaves the attribute off unless a caller asks for its tinted look.
+		expect(row).not.toHaveAttribute("data-rich-colors", "true");
 	});
 
 	it("the admin layout mounts them; the root layout, which visitors get, does not", () => {

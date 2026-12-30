@@ -158,6 +158,7 @@ describe("the form on the page", () => {
 		const { Loader, finish } = await heldBack();
 		view(Loader);
 		expect(line()).toBe("Loading the form…");
+		expect(screen.getByRole("status")).toHaveAttribute("dir", "ltr");
 		expect(box()).toHaveAttribute("aria-busy", "true");
 		expect(box()).toContainElement(screen.getByTestId("boxes"));
 		// The words stand over the faded boxes, for everyone to see.

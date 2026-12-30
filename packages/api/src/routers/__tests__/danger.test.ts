@@ -15,7 +15,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // until resetEverything covers it.
 type TestClient = Awaited<ReturnType<typeof import("@linkden/db/testing").createTestDb>>["client"];
 const store = vi.hoisted(() => ({ client: null as TestClient | null }));
+const verifyPassword = vi.hoisted(() => vi.fn(async (_request: unknown) => ({ status: true })));
 vi.mock("@linkden/env/server", () => ({ env: {} }));
+vi.mock("@linkden/auth", () => ({ auth: { api: { verifyPassword } } }));
 vi.mock("@linkden/db", async () => {
 	const { createTestDb } = await import("@linkden/db/testing");
 	const test = await createTestDb();
@@ -29,10 +31,13 @@ const { appRouter } = await import("../index");
 const { getTableName, is, sql } = await import("drizzle-orm");
 const { SQLiteTable } = await import("drizzle-orm/sqlite-core");
 
-const caller = appRouter.createCaller({
-	session: { user: { id: "u1" } },
-	headers: new Headers(),
-} as never);
+const headers = new Headers({ cookie: "session=t1" });
+const caller = appRouter.createCaller({ session: { user: { id: "u1" } }, headers } as never);
+const password = "current-password";
+const runAction = (action: "deleteAllContent" | "resetEverything") =>
+	action === "resetEverything"
+		? caller.danger.resetEverything({ password })
+		: caller.danger.deleteAllContent();
 
 const tables = (Object.values(schema) as unknown[]).filter(
 	(t): t is InstanceType<typeof SQLiteTable> => is(t, SQLiteTable),
@@ -109,10 +114,45 @@ describe("danger zone", () => {
 		for (const table of tables) {
 			expect(await count(table), `${getTableName(table)} seeded`).toBeGreaterThan(0);
 		}
-		await caller.danger.resetEverything();
+		await caller.danger.resetEverything({ password });
 		for (const table of tables) {
 			expect(await count(table), `${getTableName(table)} survived the reset`).toBe(0);
 		}
+		expect(verifyPassword).toHaveBeenLastCalledWith({ body: { password }, headers });
+	});
+
+	for (const [name, authCode, code, message] of [
+		[
+			"the password is wrong",
+			"INVALID_PASSWORD",
+			"BAD_REQUEST",
+			"That isn't your current password",
+		],
+		["the session is gone", "UNAUTHORIZED", "UNAUTHORIZED", "Authentication required"],
+	] as const)
+		it(`resetEverything changes nothing when ${name}`, async () => {
+			for (const table of tables) await db.delete(table);
+			await seedAll();
+			verifyPassword.mockRejectedValueOnce({ body: { code: authCode } });
+			await expect(caller.danger.resetEverything({ password: "a guess" })).rejects.toMatchObject({
+				code,
+				message,
+			});
+			for (const table of tables) {
+				expect(await count(table), `${getTableName(table)} kept`).toBeGreaterThan(0);
+			}
+		});
+
+	it("resetEverything changes nothing when the password can't be checked or is missing", async () => {
+		for (const table of tables) await db.delete(table);
+		await seedAll();
+		verifyPassword.mockRejectedValueOnce(new Error("database is down"));
+		await expect(caller.danger.resetEverything({ password })).rejects.toThrow("database is down");
+		await expect(caller.danger.resetEverything({ password: "" })).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+		});
+		expect(await count(schema.user)).toBe(1);
+		expect(await count(schema.block)).toBe(1);
 	});
 });
 
@@ -347,7 +387,7 @@ describe("deleteAllContent and the saved page copies", () => {
 			// The session is checked. Before the writes start, a second request resets LinkDen and setup runs again.
 			const run = db.batch.bind(db);
 			vi.spyOn(db, "batch").mockImplementationOnce((async (writes: never) => {
-				await caller.danger.resetEverything();
+				await caller.danger.resetEverything({ password });
 				await seedAll();
 				await db.delete(schema.user);
 				await db.insert(schema.user).values({ id: "u2", name: "B", email: "b@b.co" });
@@ -365,7 +405,7 @@ describe("deleteAllContent and the saved page copies", () => {
 				newSite = await read();
 				return run(writes);
 			}) as never);
-			await expect(caller.danger[action]()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+			await expect(runAction(action)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
 			expect(newSite?.user).toHaveLength(1);
 			expect(newSite?.block).toHaveLength(1);
 			expect(newSite?.audit_log).toHaveLength(1);
@@ -378,7 +418,7 @@ describe("deleteAllContent and the saved page copies", () => {
 		await db.delete(schema.auditLog);
 		await db.update(schema.user).set({ id: "u2" });
 		for (const action of ["deleteAllContent", "resetEverything"] as const)
-			await expect(caller.danger[action]()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+			await expect(runAction(action)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
 		expect(await count(schema.auditLog)).toBe(0);
 	});
 

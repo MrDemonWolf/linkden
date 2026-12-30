@@ -98,7 +98,7 @@ const pictures = () =>
 	});
 const press = (name: string) => fireEvent.click(screen.getByText(name));
 const allShow = (value: string) => {
-	expect(pictures().length).toBeGreaterThan(0);
+	expect(pictures()).toHaveLength(2);
 	expect(new Set(pictures())).toEqual(new Set([value]));
 };
 
@@ -110,7 +110,7 @@ it("the account button changes when the profile is saved, not before", async () 
 	);
 	await screen.findByText("Choose photo");
 	await waitFor(() => allShow("RE"));
-	const [button] = accountButtons();
+	const buttons = accountButtons();
 
 	press("Choose photo");
 	await screen.findAllByText("Save changes");
@@ -135,8 +135,9 @@ it("the account button changes when the profile is saved, not before", async () 
 	pressSave();
 	await waitFor(() => allShow(NEW_PHOTO));
 
-	// The same button all along, no page change, and never another address.
-	expect(accountButtons()[0]).toBe(button);
+	// The same two buttons all along, no page change, and never another address.
+	const now = accountButtons();
+	for (const [index, button] of buttons.entries()) expect(now[index]).toBe(button);
 	expect(new Set(asked)).toEqual(new Set([NEW_PHOTO]));
 	for (const call of Object.values(router)) expect(call).not.toHaveBeenCalled();
 }, 30_000);

@@ -1,6 +1,8 @@
 "use client";
 
 import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
+import { UserRound } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useRef } from "react";
 import { DesignForm, DesignLoading } from "@/components/admin/appearance/design-form";
 import { ImageUploadField } from "@/components/admin/image-upload-field";
@@ -103,7 +105,7 @@ export function ProfileTab({
 				onDiscard: form.discard,
 			}}
 		>
-			<SectionCard title="Your profile">
+			<SectionCard icon={UserRound} title="Your profile">
 				<div className="space-y-4">
 					<ImageUploadField
 						id="profile-photo"
@@ -133,6 +135,16 @@ export function ProfileTab({
 							/>
 						)}
 					</FormField>
+					<p className="text-helper text-muted-foreground">
+						To show a check mark by your name, go to{" "}
+						<Link
+							href="/admin/design"
+							className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75"
+						>
+							Theme
+						</Link>
+						.
+					</p>
 					<FormField
 						id="profile-bio"
 						label="Bio"

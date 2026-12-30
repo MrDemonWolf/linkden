@@ -83,6 +83,8 @@ export interface BlockSaveRequest {
 	changes: Partial<Block>;
 	/** The same fields with their values from when the editor opened the block. */
 	base: Partial<Block>;
+	/** Put the draft on the page once it is saved. */
+	add?: true;
 }
 
 export function changedBlockFields(saved: Block, edited: Partial<Block>): BlockSaveRequest {

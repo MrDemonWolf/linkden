@@ -60,6 +60,12 @@ describe("DiscardDialogHost", () => {
 			"A save may still finish. Changes it doesn't save will be lost.",
 			"Close block",
 		],
+		[
+			"page-saving",
+			"Leave this page now?",
+			"A save may still finish. Changes it doesn't save will be lost.",
+			"Leave page",
+		],
 	] as const)("asks about the %s", async (kind, title, body, leave) => {
 		render(<Page />);
 		const answer = ask(kind);

@@ -14,7 +14,6 @@ vi.mock("cloudflare:workers", () => ({ env: { CORS_ORIGIN: "https://admin.exampl
 vi.mock("@linkden/auth", () => ({
 	auth: { api: { getSession }, handler: vi.fn() },
 	authConfigProblem: null,
-	getSessionQuery: () => ({}),
 }));
 vi.mock("@linkden/db", async () => {
 	const { createTestDb } = await import("@linkden/db/testing");

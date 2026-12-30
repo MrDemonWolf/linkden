@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { toast } from "sonner";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { StickySaveBar } from "@/components/admin/sticky-save-bar";
+import { Toaster } from "@/components/ui/sonner";
 
 /** Selectors in src/index.css that depend on another file's markup. */
 const css = readFileSync(resolve(__dirname, "../../../index.css"), "utf8");
@@ -39,6 +41,37 @@ describe("index.css hooks", () => {
 		for (const s of selectors) expect(container.querySelector(s)).not.toBeNull();
 		rerender(bar(false));
 		for (const s of selectors) expect(container.querySelector(s)).toBeNull();
+	});
+
+	it("a toast waits under an open dialog, menu or select list", () => {
+		const [, open] =
+			css.match(
+				/\nbody\.admin-scope:has\(([^)]+)\) ol\[data-sonner-toaster\] \{\s*z-index: 45;\s*\}/,
+			) ?? [];
+		// A sheet measures its own footer, and the share popover raises toasts itself.
+		expect(open?.split(", ")).toEqual([
+			'[data-slot="dialog-content"]',
+			'[data-slot="alert-dialog-content"]',
+			'[data-slot="dropdown-menu-content"]',
+			'[data-slot="select-content"][data-open]',
+		]);
+	});
+
+	it("a toast's button goes under its words when the text is very large", async () => {
+		vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn() }));
+		onTestFinished(() => void vi.unstubAllGlobals());
+		render(<Toaster theme="light" />);
+		act(() => {
+			toast.success("Changes discarded", { action: { label: "Undo", onClick: vi.fn() } });
+		});
+		const button = await screen.findByRole("button", { name: "Undo" });
+		expect(button.closest("[data-sonner-toast]")?.className).toContain("max-[18rem]:flex-wrap!");
+		expect(button.className).toContain("max-[18rem]:basis-full!");
+		expect(screen.getByRole("button", { name: "Dismiss" }).className).toContain(
+			"max-[18rem]:order-1!",
+		);
+		const list = button.closest<HTMLElement>("[data-sonner-toaster]");
+		expect(list?.style.getPropertyValue("--width")).toBe("min(22.25rem, calc(100vw - 48px))");
 	});
 
 	it("a focused control scrolls clear of the header, save bar and toasts", () => {

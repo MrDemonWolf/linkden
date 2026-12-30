@@ -25,8 +25,13 @@ const REFRESH = "Couldn't refresh. You're seeing the last loaded version.";
 
 const stops: Array<() => void> = [];
 /** A query that some screen shows: it has an observer. */
-function onScreen(key: string, queryFn: () => Promise<unknown>) {
-	const observer = new QueryObserver(queryClient, { queryKey: [key], queryFn, retry: false });
+function onScreen(key: string, queryFn: () => Promise<unknown>, meta?: Record<string, unknown>) {
+	const observer = new QueryObserver(queryClient, {
+		queryKey: [key],
+		queryFn,
+		retry: false,
+		meta,
+	});
 	const stop = observer.subscribe(() => {});
 	stops.push(stop);
 	return { stop, refetch: () => queryClient.refetchQueries({ queryKey: [key], exact: true }) };
@@ -82,6 +87,32 @@ describe("a failed background refresh", () => {
 		await first.refetch();
 		expect(toast.dismiss).not.toHaveBeenCalled();
 		await second.refetch();
+		await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("refresh-failed"));
+	});
+
+	it("goes when only a query that says its own failure is left", async () => {
+		const a = vi.fn().mockResolvedValue("ok");
+		const quiet = vi.fn().mockResolvedValue("ok");
+		const never = vi.fn().mockRejectedValue(new Error("x"));
+		const first = onScreen("a", a);
+		const second = onScreen("quiet", quiet, { skipErrorToast: true });
+		onScreen("never", never);
+		await Promise.all([dataOf("a"), dataOf("quiet")]);
+		await vi.waitFor(() => expect(queryClient.getQueryState(["never"])?.status).toBe("error"));
+		a.mockRejectedValueOnce(new Error("x"));
+		quiet.mockRejectedValueOnce(new Error("x"));
+		await Promise.all([first.refetch(), second.refetch()]);
+
+		// "Try again" asks only for what the toast is about.
+		lastToast()?.action?.onClick.call(undefined, {});
+		await vi.waitFor(() => expect(a).toHaveBeenCalledTimes(3));
+		expect(quiet).toHaveBeenCalledTimes(2);
+		expect(never).toHaveBeenCalledOnce();
+
+		a.mockRejectedValueOnce(new Error("x"));
+		await first.refetch();
+		expect(toast.dismiss).not.toHaveBeenCalled();
+		await first.refetch();
 		await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("refresh-failed"));
 	});
 
@@ -166,8 +197,11 @@ describe("the 30 second limit", () => {
 	};
 
 	it.each([
+		"settings.update",
 		"settings.updateBulk",
 		"blocks.update",
+		"blocks.toggleEnabled",
+		"blocks.reorder",
 		"social.updateBulk",
 		"vcard.updateConfig",
 		"wallet.updateConfig",

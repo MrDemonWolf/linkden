@@ -3,7 +3,7 @@ import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PageData } from "../page-data";
-import { FontPreloads, PRELOADED_FONTS, ProfileJsonLd } from "../page-head";
+import { FontPreloads, NoScriptStyle, PRELOADED_FONTS, ProfileJsonLd } from "../page-head";
 import { pageData } from "./page-fixture";
 
 const web = path.resolve(process.cwd(), "apps/web");
@@ -24,6 +24,14 @@ describe("FontPreloads", () => {
 		const html = renderToStaticMarkup(<FontPreloads />);
 		expect(html.match(/as="font"/g)).toHaveLength(PRELOADED_FONTS.length);
 		expect(html.match(/crossorigin="anonymous"/gi)).toHaveLength(PRELOADED_FONTS.length);
+	});
+});
+
+describe("NoScriptStyle", () => {
+	it("hides what needs JavaScript and shows the written policy", () => {
+		expect(renderToStaticMarkup(<NoScriptStyle />)).toBe(
+			"<noscript><style>[data-ld-needs-js]{display:none!important}.ld-privacy-noscript{display:block!important}</style></noscript>",
+		);
 	});
 });
 

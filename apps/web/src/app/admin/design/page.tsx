@@ -124,9 +124,12 @@ export default function DesignThemePage() {
 				saveError: form.saveError,
 				changedElsewhere: form.changedElsewhere,
 				announce: form.blurError,
-				onSave: () => {
-					setCleared(null);
-					return form.save();
+				onSave: async () => {
+					const atPress = cleared;
+					const isSaved = await form.save();
+					// Only a save that worked ends the Undo: the colors it holds were never saved.
+					if (isSaved) setCleared((now) => (now === atPress ? null : now));
+					return isSaved;
 				},
 				onDiscard: () => {
 					setCleared(null);
@@ -153,6 +156,7 @@ export default function DesignThemePage() {
 					light && dark ? { light: light.background, dark: dark.background } : undefined
 				}
 				presetText={light && dark ? { light: light.text, dark: dark.text } : undefined}
+				presetPrimary={light && dark ? { light: light.primary, dark: dark.primary } : undefined}
 				errors={errors}
 				touch={touch}
 				onColorModeChange={(v) => set("colorMode", v)}

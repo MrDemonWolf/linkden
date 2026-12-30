@@ -56,7 +56,7 @@ export function ThemePresetsSection({
 		<SectionCard
 			icon={Palette}
 			title="Themes"
-			description="The look of your page. Each picture shows light and dark."
+			description="The look of your page. Each picture shows light and dark. New pages start with Classic."
 			className="overflow-clip"
 		>
 			{/* While the line sticks, a tile that takes focus scrolls clear of it. */}
@@ -77,7 +77,8 @@ export function ThemePresetsSection({
 								title={theme.label}
 								media={
 									<span
-										className="flex h-20"
+										// The colors are the picture, so forced colors must not replace them.
+										className="flex h-20 forced-color-adjust-none"
 										style={{
 											background: `linear-gradient(90deg, ${light["--ld-background"]} 50%, ${dark["--ld-background"]} 50%)`,
 										}}
@@ -98,7 +99,11 @@ export function ThemePresetsSection({
 					"sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom)+16px+var(--save-bar-height,0px))] z-1 mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-input-border bg-card px-3 py-2 md:bottom-[calc(1.5rem+var(--save-bar-height,0px))] short:static [[data-keyboard]_&]:static"
 				}
 			>
-				<p role="status" className="min-w-0 text-helper text-muted-foreground">
+				{/* On a phone the words take the room beside Undo, so it needs no row of its own. */}
+				<p
+					role="status"
+					className="min-w-0 flex-1 basis-36 text-helper text-muted-foreground sm:flex-initial"
+				>
 					{onUndo && `Custom colors cleared so you can see ${label} as designed.`}
 				</p>
 				{onUndo && (

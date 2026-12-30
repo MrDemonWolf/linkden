@@ -11,13 +11,23 @@ interface Query {
 }
 
 /** What the search client reports, and the address it was asked to load the index from. */
-const client = vi.hoisted(() => ({ query: {} as Query, from: [] as string[] }));
+const client = vi.hoisted(() => ({
+	query: {} as Query,
+	from: [] as string[],
+	searched: [] as string[],
+}));
+vi.mock("fumadocs-core/search/client/orama-static", () => ({
+	oramaStaticClient: ({ from }: { from: string }) => {
+		client.from.push(from);
+		return { search: (query: string) => client.searched.push(query) };
+	},
+}));
 vi.mock("fumadocs-core/search/client", async () => {
 	const { useState } = await import("react");
 	return {
-		useDocsSearch: ({ from }: { from: string }) => {
+		useDocsSearch: (options: { client: { search: (query: string) => unknown } }) => {
 			const [search, setSearch] = useState("");
-			client.from.push(from);
+			if (search) options.client.search(search);
 			return { search, setSearch, query: client.query };
 		},
 	};
@@ -170,6 +180,15 @@ describe("search dialog", () => {
 		expect(screen.getByRole("link", { name: "browse the docs" }).getAttribute("href")).toBe(
 			"/docs",
 		);
+	});
+
+	it("searches for the words that count and keeps the typed ones in the message", () => {
+		show();
+		client.query = { isLoading: false, data: [] };
+		type("zebras not running");
+		wait(500);
+		expect(client.searched.at(-1)).toBe("zebra runn");
+		expect(status()).toContain("No results for “zebras not running”.");
 	});
 
 	it("asks for the index again after a failed load", () => {

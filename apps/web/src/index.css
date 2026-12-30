@@ -655,6 +655,12 @@ body.admin-scope:has([data-sonner-toast]) {
     bottom: calc(var(--save-bar-reach, 16px) + 8px);
   }
 }
+/* A menu, list or dialog can't scroll clear of a toast, so the toast waits under it.
+   Sheets measure their own footer, and the share popover raises toasts itself.
+   A closed select list stays in the page, hidden, so only an open one counts. */
+body.admin-scope:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"][data-open]) ol[data-sonner-toaster] {
+  z-index: 45;
+}
 /* The on-screen keyboard is open (useKeyboardInset sets these on <html>). The tab
    bar is hidden, so the save bar sits 8px above the keyboard, also in a short
    window, and toasts sit above the bar. */

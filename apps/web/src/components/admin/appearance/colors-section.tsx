@@ -36,6 +36,17 @@ function textSwapLine(background: string | null, text?: { light: string; dark: s
 	return `In ${light ? "light" : "dark"} mode, the theme's ${end}`;
 }
 
+/** A blank Primary keeps the theme's own, which a background of one's own can hide (WCAG 1.4.11, 3:1). */
+function hiddenButtonsLine(background: string | null, primary?: { light: string; dark: string }) {
+	if (!background || !primary) return null;
+	const isHidden = (hex: string) => getContrastRatio(hex, background) < 3;
+	const [light, dark] = [isHidden(primary.light), isHidden(primary.dark)];
+	if (!light && !dark) return null;
+	const end = "buttons are hard to see on this background. Pick a Primary color to fix that.";
+	if (light && dark) return `The theme's ${end}`;
+	return `In ${light ? "light" : "dark"} mode, the theme's ${end}`;
+}
+
 export function ColorsSection({
 	colorMode,
 	primaryColor,
@@ -45,6 +56,7 @@ export function ColorsSection({
 	presetColors,
 	presetBackgrounds,
 	presetText,
+	presetPrimary,
 	errors = {},
 	touch,
 	onColorModeChange,
@@ -67,6 +79,8 @@ export function ColorsSection({
 	presetBackgrounds?: { light: string; dark: string };
 	/** The preset's text color in each mode, to say when a background makes the page replace it. */
 	presetText?: { light: string; dark: string };
+	/** The preset's primary in each mode, to say when a background hides the theme's buttons. */
+	presetPrimary?: { light: string; dark: string };
 	/** The messages to show now, by form field. */
 	errors?: Partial<Record<string, string>>;
 	touch?: (name: string, label: string) => void;
@@ -87,6 +101,7 @@ export function ColorsSection({
 				]
 			: [];
 	const swapLine = textSwapLine(ownBackground, presetText);
+	const buttonsLine = primaryColor.trim() ? null : hiddenButtonsLine(ownBackground, presetPrimary);
 
 	return (
 		<SectionCard
@@ -95,7 +110,12 @@ export function ColorsSection({
 			description="Light or dark for new visitors, and colors of your own."
 		>
 			<div className="space-y-6">
-				<FormField id="color-mode" label="Color mode for new visitors" group>
+				<FormField
+					id="color-mode"
+					label="Color mode for new visitors"
+					hint="System follows each visitor's device."
+					group
+				>
 					{(control) => (
 						<SegmentedControl
 							{...control}
@@ -124,6 +144,7 @@ export function ColorsSection({
 							error={errors.primaryColor}
 							onBlur={() => touch?.("primaryColor", "Primary")}
 							contrastChecks={backgrounds}
+							contrastFor="fill"
 						/>
 						{/* No contrast check: secondary is a surface tint, never text on the
 						    background. The light presets keep it close to the background by design. */}
@@ -154,6 +175,7 @@ export function ColorsSection({
 								<>
 									The page behind everything.
 									{swapLine && <span className="mt-1 block text-foreground">{swapLine}</span>}
+									{buttonsLine && <span className="mt-1 block text-foreground">{buttonsLine}</span>}
 								</>
 							}
 							value={bgColor}

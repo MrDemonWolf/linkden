@@ -310,7 +310,11 @@ function BlockRowView({
 							    outside the box and is cut off, so no line starts or ends with a dot. */}
 							<span className="-ms-[1em] flex min-w-0 flex-wrap">
 								{states.map((state, index) => (
-									<span key={state} className="flex max-w-full min-w-0 text-foreground">
+									<span
+										key={state}
+										id={state === "Draft" ? `${id}-draft` : undefined}
+										className="flex max-w-full min-w-0 text-foreground"
+									>
 										<span className={DOT}>{index > 0 && " · "}</span>
 										<span className="min-w-0">{state}</span>
 									</span>
@@ -347,9 +351,13 @@ function BlockRowView({
 				<Switch
 					checked={block.isEnabled}
 					onCheckedChange={(isEnabled) => act?.({ kind: "toggle", isEnabled })}
-					// Its name stays; the state says on or off. The chip says why "on" isn't enough.
+					// Its name stays; the state says on or off. The chip, and Draft when the chip says
+					// something else, say why "on" isn't enough.
 					aria-label={`Show ${name} on page`}
-					aria-describedby={chip ? `${id}-chip` : undefined}
+					aria-describedby={joinIds(
+						chip && `${id}-chip`,
+						states.includes("Draft") && `${id}-draft`,
+					)}
 					className="pointer-events-auto z-10 me-2 shrink-0 @max-[16rem]/block-row:ms-auto"
 				/>
 

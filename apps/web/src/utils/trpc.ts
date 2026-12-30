@@ -31,12 +31,21 @@ function shouldRetry(failures: number, error: unknown): boolean {
 	return failures < MAX_RETRIES && !refused && navigator.onLine !== false;
 }
 
-/** Every query on the screen that is in error. */
+/**
+ * Every query on the screen whose refresh failed. Not one that says so itself, never
+ * loaded, or was refused as signed out.
+ */
 const failedQueries = (): Query[] =>
 	queryClient
 		.getQueryCache()
 		.findAll({ type: "active" })
-		.filter((query) => query.state.status === "error");
+		.filter(
+			({ state, meta }) =>
+				state.status === "error" &&
+				state.data !== undefined &&
+				!meta?.skipErrorToast &&
+				httpStatus(state.error) !== 401,
+		);
 
 let isRefreshToastOpen = false;
 
@@ -95,13 +104,16 @@ const withCredentials: typeof fetch = (url, options) =>
 	fetch(url, { ...options, credentials: "include" });
 
 /**
- * Saves that write fixed values, so sending one twice does no harm. Only these
- * stop waiting. Creating, publishing, deleting, restoring and uploads never do.
+ * Saves that write fixed values, so sending one twice does no harm (a repeated
+ * reorder is refused as CONFLICT). Only these stop waiting. Creating, publishing,
+ * deleting, restoring and uploads never do.
  */
 const TIMED_SAVES: ReadonlySet<string> = new Set([
 	"settings.update",
 	"settings.updateBulk",
 	"blocks.update",
+	"blocks.toggleEnabled",
+	"blocks.reorder",
 	"forms.setRead",
 	"forms.markAllRead",
 	"social.updateBulk",

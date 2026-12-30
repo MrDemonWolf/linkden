@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { account, verification } from "@linkden/db/schema/auth";
+import { createTestDb } from "@linkden/db/testing";
+import { betterAuth } from "better-auth";
 import { describe, expect, it, vi } from "vitest";
+import { createAuthOptions } from "../auth-options";
 import {
 	EMAIL,
 	enableTotp,
@@ -9,6 +12,7 @@ import {
 	setSetting,
 	setupAdmin,
 	signInCookie,
+	TEST_SECRET,
 	type TestAuth,
 	totpFromURI,
 } from "./auth-test-utils";
@@ -105,6 +109,33 @@ describe("magic link sign-in", () => {
 		} finally {
 			logged.mockRestore();
 		}
+	});
+
+	it("answers for the admin's address without waiting for the email", async () => {
+		const { db } = await createTestDb();
+		const background: Promise<unknown>[] = [];
+		const auth = betterAuth(
+			createAuthOptions({
+				db,
+				secret: TEST_SECRET,
+				baseURL: "http://localhost:3000",
+				trustedOrigins: ["http://localhost:3000"],
+				// A mail provider that never answers.
+				sendEmail: () => new Promise(() => {}),
+				isEmailConfigured: async () => true,
+				runInBackground: (work) => {
+					background.push(work);
+				},
+			}),
+		);
+		await auth.api.signUpEmail({ body: { email: EMAIL, password: PASSWORD, name: "Admin" } });
+		await setSetting(db, "magic_link_enabled", "true");
+
+		await expect(requestLink(auth, EMAIL)).resolves.toEqual({ status: true });
+		await expect(auth.api.requestPasswordReset({ body: { email: EMAIL } })).resolves.toMatchObject({
+			status: true,
+		});
+		expect(background).toHaveLength(2);
 	});
 
 	it.each<[string, number, (email: string) => unknown, Record<string, string>?]>([

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentProps, useContext } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
@@ -74,6 +74,16 @@ it("has one header with the title, the light and dark control and Close, and no 
 	expect(await screen.findByText("page in sheet, dark")).toBeTruthy();
 	expect(screen.queryByRole("button", { name: /share/i })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Close" }));
+	expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+it("starts on the sheet, so one Escape closes it", async () => {
+	const onOpenChange = mount({});
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Preview" })),
+	);
+	expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull();
+	fireEvent.keyDown(document.activeElement!, { key: "Escape" });
 	expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 

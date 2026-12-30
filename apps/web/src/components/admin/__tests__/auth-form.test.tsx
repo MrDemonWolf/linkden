@@ -86,7 +86,7 @@ describe("AuthFrame", () => {
 
 	it("is wide only when asked, and only from 1024px", () => {
 		const { container, rerender } = render(<AuthFrame logoUrl={null}>x</AuthFrame>);
-		expect(container.innerHTML).not.toContain("960px");
+		expect(container.innerHTML).not.toMatch(/960px|lg:mt-0/);
 		rerender(
 			<AuthFrame logoUrl={null} width="wide">
 				x
@@ -94,6 +94,14 @@ describe("AuthFrame", () => {
 		);
 		expect(container.innerHTML).toContain("max-w-[420px]");
 		expect(container.innerHTML).toContain("lg:max-w-[960px]");
+		expect(container.innerHTML).toContain("lg:mt-0");
+	});
+
+	it("starts at a fixed place, so late content does not move the form", () => {
+		render(<AuthFrame logoUrl={null}>x</AuthFrame>);
+		const classes = [...(screen.getByRole("main").parentElement?.classList ?? [])];
+		expect(classes).toContain("mx-auto");
+		expect(classes).not.toContain("m-auto");
 	});
 
 	it("has 24px around its content from 640px, 16px on phones", () => {
@@ -135,6 +143,12 @@ describe("AuthView focus", () => {
 		expect(classList.contains("outline-none")).toBe(false);
 	});
 
+	it("draws the ring round the words, not the card", () => {
+		render(view("heading"));
+		const classes = [...screen.getByRole("heading", { level: 1 }).classList];
+		expect(classes).toEqual(expect.arrayContaining(["w-fit", "max-w-full", "focus-ring"]));
+	});
+
 	it("leaves the focus in a field the person is already in", () => {
 		pointer(false);
 		render(
@@ -145,6 +159,16 @@ describe("AuthView focus", () => {
 		);
 		expect(focused()).toBe("Second");
 	});
+});
+
+it("names the browser tab after its heading", () => {
+	document.title = "Sign in · LinkDen";
+	const { rerender, unmount } = render(<AuthView title="Enter your code" focus="heading" />);
+	expect(document.title).toBe("Enter your code · LinkDen");
+	rerender(<AuthView title="Check your email" focus="heading" />);
+	expect(document.title).toBe("Check your email · LinkDen");
+	unmount();
+	expect(document.title).toBe("Sign in · LinkDen");
 });
 
 it("describes the heading with the step and the sentence", () => {

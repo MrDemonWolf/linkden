@@ -35,6 +35,9 @@ describe("static response security", () => {
 		expect(policy).toContain(
 			"Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()",
 		);
+		// Same as apps/web/next.config.ts: this host only, so no includeSubDomains.
+		expect(policy).toMatch(/^ {2}Strict-Transport-Security: max-age=31536000$/m);
+		expect(policy).toMatch(/^ {2}Cross-Origin-Opener-Policy: same-origin$/m);
 	});
 
 	it("allows only the deliberate contact action and selected CAPTCHA", () => {

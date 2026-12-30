@@ -38,8 +38,6 @@ const MISSING = "This image didn't load. Try again, or choose Replace to use ano
 interface ImageUploadFieldProps {
 	id?: string;
 	label?: string;
-	/** @deprecated Use `label`. */
-	ariaLabel?: string;
 	value: string;
 	purpose: ImagePurpose;
 	/** `size` is the uploaded file's pixel size; missing when unknown or on Remove (`url` is ""). */
@@ -49,8 +47,6 @@ interface ImageUploadFieldProps {
 	previewFit?: "contain" | "cover";
 	/** Stands before the accepted types and the size limit, which always show. */
 	hint?: string;
-	/** @deprecated The field always lines up with the others. */
-	align?: "center" | "start";
 	/** The form's error, such as a missing image. A failed upload shows its own instead. */
 	error?: string;
 	/** The form's `touch`. Runs when focus leaves the whole field. */
@@ -65,7 +61,6 @@ interface ImageUploadFieldProps {
 export function ImageUploadField({
 	id,
 	label,
-	ariaLabel,
 	value,
 	purpose,
 	onUploadComplete,
@@ -112,7 +107,7 @@ export function ImageUploadField({
 
 	const preset = CROP_PRESETS[purpose];
 	// Names the image and every button.
-	const name = label || ariaLabel || "Image";
+	const name = label || "Image";
 
 	// Leaving the page, or signing out, asks first while a picture is on its way.
 	const isBusy = cropOpen || uploading;
@@ -151,7 +146,7 @@ export function ImageUploadField({
 			setStatus("Uploading…");
 			const request = new AbortController();
 			requestRef.current = request;
-			// The endpoint's own reason (size, type, signature) beats the general one.
+			// The endpoint's own reason (size, type, no storage) beats the general one. A fault's doesn't.
 			let failure = FAILED;
 			let result = "";
 			try {
@@ -175,7 +170,10 @@ export function ImageUploadField({
 						// Imported here, so a form with a picture in it doesn't need the sign-in client.
 						void import("@/hooks/use-admin-session").then((session) => session.reportSignedOut());
 						failure = "Couldn't upload the image. You're signed out.";
-					} else if (typeof body?.error === "string") {
+					} else if (res.status === 429) {
+						// The rate limiter answers in plain text, so there is no reason to read.
+						failure = "Couldn't upload the image. Wait a minute and try again.";
+					} else if (typeof body?.error === "string" && (res.status < 500 || res.status === 503)) {
 						failure = `Couldn't upload the image. ${body.error}`;
 					}
 					throw new Error("Upload failed");

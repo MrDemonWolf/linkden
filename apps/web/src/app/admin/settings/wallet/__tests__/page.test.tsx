@@ -482,6 +482,89 @@ describe("Allow downloads, pressed again or refused", () => {
 		expect(toast.success.mock.calls[0]?.[0]).toBe("Downloads are on");
 	});
 
+	it("sends one choice at a time, also after leaving the page and coming back", async () => {
+		const { answer } = serve(true);
+		const { unmount } = renderPage();
+		fireEvent.click(await downloads());
+		await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
+		unmount();
+		renderPage();
+		const toggle = await downloads();
+		fireEvent.click(toggle);
+		fireEvent.click(toggle);
+		// Long enough for a request that doesn't wait to go out.
+		await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+		expect(api.update).toHaveBeenCalledTimes(1);
+		await answer(0);
+		await answer(1);
+		await waitFor(() => expect(api.update.mock.lastCall?.[0]).toEqual({ enabled: true }));
+	});
+
+	/** Long enough for a request that should not go out, or an answer nobody should see. */
+	const settle = (ms = 50) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
+	it.each([null, "lost"] as const)(
+		"drops a choice that waited from before leaving once it is pressed again (first answer: %s)",
+		async (how) => {
+			const { server, answer } = serve(true, how);
+			const { unmount } = renderPage();
+			const old = await downloads();
+			fireEvent.click(old);
+			fireEvent.click(old);
+			await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
+			unmount();
+			renderPage();
+			fireEvent.click(await downloads());
+			await answer(0);
+			await answer(1);
+			await settle();
+			expect(api.update.mock.calls.map(([input]) => input)).toEqual([
+				{ enabled: false },
+				{ enabled: false },
+			]);
+			expect(server.stored).toBe(false);
+			expect(toast.success.mock.calls.map(([text]) => text)).toEqual(["Downloads are off"]);
+			expect(toast.error).not.toHaveBeenCalled();
+			expect(await isOn()).toBe("false");
+		},
+	);
+
+	it("still sends the choice that waited when nobody presses again after leaving", async () => {
+		const { server, answer } = serve(true);
+		const { unmount } = renderPage();
+		const toggle = await downloads();
+		fireEvent.click(toggle);
+		fireEvent.click(toggle);
+		unmount();
+		await answer(0);
+		await answer(1);
+		expect(api.update.mock.lastCall?.[0]).toEqual({ enabled: true });
+		expect(server.stored).toBe(true);
+	});
+
+	it("says nothing from a Try again of before leaving once the switch is pressed again", async () => {
+		const { answer } = serve(false, "lost");
+		const { unmount } = renderPage();
+		fireEvent.click(await downloads());
+		await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
+		api.config.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+		await answer(0);
+		await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+		const [, options] = toast.error.mock.calls[0] ?? [];
+		const { action } = options as { action: { onClick: () => void } };
+		unmount();
+		renderPage();
+		const toggle = await downloads();
+		await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+		await act(async () => action.onClick());
+		fireEvent.click(toggle);
+		await settle(500);
+		expect(toast.success).not.toHaveBeenCalled();
+		await answer(1);
+		await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+		expect(toast.success.mock.calls[0]?.[0]).toBe("Downloads are off");
+	});
+
 	it("goes back and says so when the person is signed out", async () => {
 		api.update.mockRejectedValue({ message: "UNAUTHORIZED", data: { httpStatus: 401 } });
 		renderPage();

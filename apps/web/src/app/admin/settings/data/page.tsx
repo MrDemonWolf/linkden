@@ -10,7 +10,7 @@ import { DangerConfirmDialog } from "@/components/admin/settings/danger-confirm-
 import {
 	BackupSection,
 	dataWrite,
-	useBackupDownload,
+	useDialogBackup,
 	useWaitReason,
 	VersionSection,
 	WRAPS,
@@ -20,6 +20,8 @@ import { mutationErrorMessage } from "@/components/admin/settings/mutation-error
 import { NightlyCopy } from "@/components/admin/settings/nightly-copy";
 import { Button } from "@/components/ui/button";
 import { SettingList } from "@/components/ui/form-field";
+import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 import { useSaveEffect } from "@/hooks/use-save-effect";
 import { requestDiscard } from "@/hooks/use-unsaved-changes";
 import { authClient } from "@/lib/auth-client";
@@ -34,7 +36,11 @@ const RETENTION: { label: string; time: string; help?: string }[] = [
 		time: `${DEFAULT_RETENTION.auditDays} days`,
 		help: "A list of changes such as deletes and restores, kept for troubleshooting. You can't open it in the editor.",
 	},
-	{ label: "Old visit and click records", time: `${DEFAULT_RETENTION.analyticsDays} days` },
+	{
+		label: "Old visit and click records",
+		time: `${DEFAULT_RETENTION.analyticsDays} days`,
+		help: "From earlier versions of LinkDen. This version doesn't record visits or clicks.",
+	},
 	{ label: "Nightly copies", time: `About ${NIGHTLY_COPY_DAYS} days` },
 ];
 
@@ -140,7 +146,8 @@ function DeleteRow({
 
 function DeleteContent() {
 	const qc = useQueryClient();
-	const { download, isDownloading } = useBackupDownload();
+	const [isOpen, setIsOpen] = useState(false);
+	const backup = useDialogBackup(isOpen);
 	const remove = useMutation({
 		...trpc.danger.deleteAllContent.mutationOptions(),
 		meta: dataWrite("delete"),
@@ -152,7 +159,6 @@ function DeleteContent() {
 		meta: { skipErrorToast: true },
 		retry: false,
 	});
-	const [isOpen, setIsOpen] = useState(false);
 	const [openedAt, setOpenedAt] = useState<number | null>(null);
 	// An answer from before this opening may be old, so it is never used.
 	const publishingNow =
@@ -215,8 +221,7 @@ function DeleteContent() {
 						"Deleting doesn't restart paused publishing. The guide linked above shows how to recover it, and what to do if a publish stopped but still shows as publishing. Recovery needs the last version LinkDen checked and found live to have the same target and public address as the interrupted one. If it doesn't, or if there is no such version, only Reset LinkDen starts publishing again.",
 					NIGHTLY_COPIES_STAY,
 				)}
-				onBackup={download}
-				isBackupRunning={isDownloading}
+				{...backup}
 				confirmWord="DELETE"
 				confirmLabel="Delete page content"
 				pendingLabel="Deleting…"
@@ -238,57 +243,88 @@ function DeleteContent() {
 
 function ResetLinkDen() {
 	const router = useRouter();
-	const { download, isDownloading } = useBackupDownload();
+	const [isOpen, setIsOpen] = useState(false);
+	const backup = useDialogBackup(isOpen);
 	const reset = useMutation({
 		...trpc.danger.resetEverything.mutationOptions(),
 		meta: dataWrite("delete"),
 	});
 	const mayBeStatic = useSaveEffect().mode !== "direct";
-	const [isOpen, setIsOpen] = useState(false);
+	const [password, setPassword] = useState("");
+	const [isRefused, setIsRefused] = useState(false);
+	const passwordId = useId();
 
 	return (
 		<DeleteRow
 			title="Reset LinkDen"
 			text="Deletes everything, including your account, then starts setup again."
-			onOpen={() => setIsOpen(true)}
+			onOpen={() => {
+				setPassword("");
+				setIsRefused(false);
+				setIsOpen(true);
+			}}
 		>
 			<DangerConfirmDialog
 				open={isOpen}
-				onOpenChange={setIsOpen}
+				onOpenChange={(open) => {
+					setIsOpen(open);
+					if (!open) setPassword("");
+				}}
 				title="Reset LinkDen?"
 				description=""
 				removes={[
+					"Your account",
 					"Blocks and messages",
 					"Old visit and click records",
-					"Settings and theme",
+					"Settings and theme, including your saved keys for email, spam protection and Wallet",
 					"Social links",
 					"Scheduled publishing, and any version waiting to publish",
 					"All saved copies of your page, including versions that never finished publishing",
 					"Admin activity log",
-					"Your account",
 				]}
 				note={paragraphs(
+					"The backup doesn't include your account or your saved keys. Make sure you have your keys somewhere else first.",
 					mayBeStatic &&
 						"If you publish a static page, this doesn't take it down. To replace it, publish again after setup.",
 					"You'll be signed out and setup will start again. The daily cleanup deletes unused images once they are at least 24 hours old.",
 					NIGHTLY_COPIES_STAY,
 				)}
-				onBackup={download}
-				isBackupRunning={isDownloading}
+				{...backup}
 				confirmWord="RESET"
 				confirmLabel="Reset LinkDen"
 				pendingLabel="Resetting…"
-				errorMessage={(error) =>
-					mutationErrorMessage(error, "Couldn't reset LinkDen. Reload this page, then try again.")
-				}
+				isReady={password !== ""}
+				errorMessage={(error) => {
+					const text = mutationErrorMessage(
+						error,
+						"Couldn't reset LinkDen. Reload this page, then try again.",
+					);
+					if (text === "That isn't your current password") setIsRefused(true);
+					return text;
+				}}
 				onConfirm={async () => {
-					await reset.mutateAsync();
+					await reset.mutateAsync({ password });
 					// The account is gone by now, so a failure here changes nothing.
 					await authClient.signOut().catch(() => undefined);
 					notify.success("LinkDen was reset. Starting setup…");
 					router.push("/admin/setup");
 				}}
-			/>
+			>
+				<div data-slot="form-field" className="flex flex-col gap-2">
+					<Label htmlFor={passwordId}>Current password</Label>
+					<PasswordInput
+						id={passwordId}
+						name="password"
+						autoComplete="current-password"
+						value={password}
+						aria-invalid={isRefused || undefined}
+						onChange={(event) => {
+							setPassword(event.target.value);
+							setIsRefused(false);
+						}}
+					/>
+				</div>
+			</DangerConfirmDialog>
 		</DeleteRow>
 	);
 }

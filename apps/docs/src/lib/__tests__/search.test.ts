@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { searchable } from "../search-index";
-import { rankResults } from "../search-rank";
+import { rankResults, searchTerms } from "../search-rank";
 import { shorten, snippet } from "../search-short";
 
 const page = (url: string, content: string) => ({ type: "page" as const, url, content });
@@ -9,6 +9,18 @@ const heading = (url: string, content: string) => ({ type: "heading" as const, u
 const text = (url: string, content: string) => ({ type: "text" as const, url, content });
 
 describe("search results", () => {
+	it("leaves common words and endings out of a search", () => {
+		expect(searchTerms("Emails not sending")).toBe("Email send");
+		expect(searchTerms("how to")).toBe("how to");
+		expect(searchTerms("dns")).toBe("dns");
+		expect(searchTerms("address")).toBe("address");
+		expect(searchTerms("import links")).toBe("import links");
+		expect(searchTerms("emails not sending?")).toBe("email send");
+		expect(searchTerms("Why are my emails not sending?")).toBe("email send");
+		expect(searchTerms("why?")).toBe("why");
+		expect(searchTerms("WALLET_SIGNER_KEY")).toBe("WALLET_SIGNER_KEY");
+	});
+
 	it("puts titles before headings, headings before text, and contributor pages last", () => {
 		const system = [page("/docs/design-system", "<mark>Theme</mark> tokens")];
 		const mention = [page("/docs/a", "First"), text("/docs/a", "a <mark>theme</mark>")];
@@ -103,5 +115,13 @@ describe("searchable text", () => {
 			"Plain",
 		]);
 		expect(searchable("/docs/self-hosting/environment-variables", data)).toBe(data);
+	});
+
+	it("keeps only the headings of the long pages for contributors", () => {
+		expect(searchable("/docs/reference/api", data)).toEqual({
+			headings: data.headings,
+			contents: [],
+		});
+		expect(searchable("/docs/reference/faq", data).contents).toHaveLength(2);
 	});
 });

@@ -11,7 +11,7 @@ The first person to create an account at `/admin/setup` owns the site, even if t
 
 After that, nobody else can sign up. They get "Registration is closed" (403), and the database refuses a second account even if that check fails.
 
-## Two-factor sign-in
+## Two-factor sign-in (2FA) [#two-factor-sign-in]
 
 Two-factor sign-in asks for a code from an app on your phone after your password. Turn it on before you share your site.
 
@@ -21,9 +21,9 @@ Two-factor sign-in asks for a code from an app on your phone after your password
 4. Save your backup codes somewhere other than your phone. Check **I saved these codes** and select **Done**.
 5. Sign out and back in to check that it works.
 
-It isn't on until that first code works. Each backup code works once. You can choose to trust a device for 30 days.
+It isn't on until that first code works. Each backup code works once. To replace them, open **Settings → Account** and select **Get new codes**. The old ones stop working. You can choose to trust a device for 30 days.
 
-After five wrong codes you have to enter your password again. Five wrong codes in a row also lock two-factor sign-in for an hour.
+Five wrong codes in a row lock two-factor sign-in for an hour. Wait, then start again with your password.
 
 ## Email sign-in links [#email-sign-in-links]
 
@@ -56,7 +56,7 @@ It asks for the new password, so the password never ends up in your command hist
 
 ## How your data is protected
 
-- **Your keys stay on the server.** The editor never shows a saved key again, and **Download backup** leaves them out. [Nightly copies](/docs/self-hosting/cloudflare#nightly-copies), and full copies you make yourself, hold the whole database with your saved keys in it, so keep them private. Don't put a key in a `NEXT_PUBLIC_*` value, because anyone can read those.
+- **Your keys stay on the server.** The editor never shows a saved key again, and **Download backup** leaves them out. [Nightly copies](/docs/self-hosting/nightly-copies), and full copies you make yourself, hold the whole database with your saved keys in it, so keep them private. Don't put a key in a `NEXT_PUBLIC_*` value, because anyone can read those.
 - **The Wallet pass is only for you.** You must be signed in to download it, it has no public address and browsers don't keep a copy.
 - **Logs leave out private details.** They have page paths without the rest of the address. Reset links and database values are hidden, and errors don't show how the server works inside. Cloudflare's own request logs are turned off when you deploy.
 - **CAPTCHA services get some visitor data.** They need it to check your contact form. See [Contact form](/docs/guide/contact-form).

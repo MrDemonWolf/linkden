@@ -11,7 +11,7 @@ function Example({ onChange }: { onChange?: (value: Layout) => void }) {
 	const [value, setValue] = useState<Layout>("split");
 	return (
 		<ChoiceGroup<Layout>
-			label="Page layout"
+			aria-label="Page layout"
 			value={value}
 			onValueChange={(next) => {
 				setValue(next);
@@ -117,7 +117,7 @@ describe("ChoiceGroup as a field", () => {
 		rerender(
 			<>
 				<h3 id="heading">Page layout</h3>
-				<ChoiceGroup labelledBy="heading" value="split" onValueChange={vi.fn()}>
+				<ChoiceGroup aria-labelledby="heading" value="split" onValueChange={vi.fn()}>
 					{tiles}
 				</ChoiceGroup>
 			</>,

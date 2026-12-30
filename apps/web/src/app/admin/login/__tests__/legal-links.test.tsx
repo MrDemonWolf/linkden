@@ -30,7 +30,7 @@ describe("legal links under the sign-in card", () => {
 
 	it("opens a link in a new tab", () => {
 		render(<LegalLinks branding={{ ...none, ppUrl: "https://example.com/privacy" }} />);
-		const link = screen.getByRole("link", { name: /^Privacy Policy ?\(opens in a new tab\)$/ });
+		const link = screen.getByRole("link", { name: /^Privacy Policy ?\(opens in new tab\)$/ });
 		expect(link.getAttribute("href")).toBe("https://example.com/privacy");
 		expect(link.getAttribute("target")).toBe("_blank");
 		expect(screen.queryByText("Terms of Service")).toBeNull();

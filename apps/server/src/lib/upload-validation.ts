@@ -48,7 +48,7 @@ export function validateUploadContentLength(raw: string | null | undefined) {
 		return {
 			ok: false as const,
 			status: 413 as const,
-			error: "File too large. Maximum size is 5MB.",
+			error: "It's over 5 MB. Choose a smaller one.",
 		};
 	}
 	return { ok: true as const, length };
@@ -74,7 +74,7 @@ export function validateUpload(args: {
 	const { fileName, fileSize, mimeType, purpose } = args;
 
 	if (fileSize > MAX_FILE_SIZE) {
-		return { ok: false, status: 413, error: "File too large. Maximum size is 5MB." };
+		return { ok: false, status: 413, error: "It's over 5 MB. Choose a smaller one." };
 	}
 
 	const ext = (fileName.split(".").pop() || "").toLowerCase();

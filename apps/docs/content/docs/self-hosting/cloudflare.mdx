@@ -1,6 +1,6 @@
 ---
 title: Cloudflare guide
-description: How LinkDen runs on Cloudflare, plus updates, static publishing, backups, costs and undoing a deploy.
+description: How LinkDen runs on Cloudflare, plus updates, static publishing, costs and undoing a deploy.
 ---
 
 To put LinkDen online for the first time, follow [Deploy your page](/docs/self-hosting/deploy). This page has the details behind those steps and everything that comes later.
@@ -72,31 +72,33 @@ Before it changes anything, the deploy checks your addresses and your sign-in se
 
 Alchemy keeps a record of what it made in your account. That record is its state, and the place it's kept is the state store.
 
-The code in this repository uses MrDemonWolf's shared `alchemy-state` Worker and an `ALCHEMY_STATE_TOKEN`. If you host your own copy, you must set up your own state store. You can't use MrDemonWolf's by copying the example.
+If you host your own copy, you need a state store of your own. The shared one named in the code belongs to MrDemonWolf, and you can't use it. The deploy stops until you choose one.
 
 Pick one of these. Whichever you use, keep the state store and `ALCHEMY_PASSWORD`. Later deploys need both.
 
 #### Keep the state on your computer [#local-alchemy-state]
 
-Use this if you always deploy from the same computer. Open `packages/infra/alchemy.run.ts` in a text editor and delete these lines:
+Use this if you always deploy from the same computer. Add this line to `packages/infra/.env`:
 
-```ts
-	stateStore: (scope) =>
-		new CloudflareStateStore(scope, {
-			scriptName: "alchemy-state",
-			stateToken: alchemy.secret(process.env.ALCHEMY_STATE_TOKEN),
-		}),
+```bash
+LINKDEN_STATE_STORE=local
 ```
 
-Leave `ALCHEMY_STATE_TOKEN` out. Alchemy now keeps its state in `packages/infra/.alchemy`. Git ignores that folder, so back it up with `ALCHEMY_PASSWORD` after each deploy. A deploy from another computer or from GitHub won't have it. Make the same edit again if an update brings those lines back.
+Leave `ALCHEMY_STATE_TOKEN` out. If both are set, or neither, the deploy stops before it changes anything. Alchemy then keeps its state in `packages/infra/.alchemy`. Git ignores that folder, so back it up with `ALCHEMY_PASSWORD` after each deploy. A deploy from another computer won't have it, and a deploy from GitHub stops if you use this setting.
 
 #### Use a shared store [#shared-alchemy-state]
 
-You need this one to deploy from GitHub or from several computers. These guides don't have the steps, so expect to work some of it out yourself. If this is your first deploy, [keep the state on your computer](#local-alchemy-state) instead. The [Alchemy state store documentation](https://alchemy.run/state-store) explains how to set one up. Compare it with the Alchemy version installed here before you change anything, because the examples on the website can differ. The `stateStore` option in `packages/infra/alchemy.run.ts` picks the store, and `ALCHEMY_STATE_TOKEN` is the token for it.
+You need this one to deploy from GitHub or from several computers. These guides don't have the steps, so expect to work some of it out yourself. If this is your first deploy, [keep the state on your computer](#local-alchemy-state) instead. The [Alchemy state store documentation](https://alchemy.run/state-store) explains how to set one up. Compare it with the Alchemy version installed here before you change anything, because the examples on the website can differ. Leave `LINKDEN_STATE_STORE` out and set `ALCHEMY_STATE_TOKEN` to the token of your store. The `stateStore` option in `packages/infra/alchemy.run.ts` names the Worker it uses.
 
 #### Stages [#alchemy-stage]
 
 `ALCHEMY_STAGE` is `prod` unless you change it. Any other stage adds its name to the end of every resource name, which gives you a separate copy. Check the names and the stage before you deploy or delete anything.
+
+- **The name** has only lowercase letters, digits and single hyphens. It can't start with `api` or `public`, because LinkDen uses those names for its own Workers.
+- **The address** has to be its own, with the stage name in it. A stage called `test` can use `test.example.com` in `SITE_DOMAIN` and the four URLs. Or leave `SITE_DOMAIN` out and use the stage's `workers.dev` address. Never use the address of your live site.
+- **Another stage never takes over** a database, a bucket or an address that already exists. The deploy stops instead.
+
+If you deployed another stage with an older version, look at its database, buckets and addresses in Cloudflare before you delete it. An older version could share them with your live site.
 
 ## Deploy and claim your site [#deploy-and-initialize]
 
@@ -116,9 +118,18 @@ There's no setup code. The first person to create an account owns the site, even
 ## Update LinkDen
 
 1. Read the [changelog](/docs/changelog) for anything you need to do first.
-2. [Make a full copy of your database](#copy-by-hand). To undo a bad update, you need a copy from before it.
-3. Get the new code, run `bun install --frozen-lockfile`, then `bun run deploy`. Use the same settings file and state store as last time.
+2. [Make a full copy of your database](/docs/self-hosting/nightly-copies#copy-by-hand). To undo a bad update, you need a copy from before it.
+3. If you deploy from your computer: in your `linkden` folder, get the new code and deploy it. Use the same settings file and state store as last time. Each command runs only if the one before it worked:
+
+   ```bash
+   git pull --ff-only && bun install --frozen-lockfile && bun run deploy
+   ```
+
+   If you deploy from GitHub, don't run this. Bring the new code into your repository's `main` (on a fork, select **Sync fork** on its GitHub page). The deploy starts when its checks pass.
+
 4. Sign in and check your page.
+
+**If Git says that your local changes would be overwritten,** you changed a file that the update changes too. An older version of this guide had you delete the `stateStore` lines in `packages/infra/alchemy.run.ts`. If that's your only change, run `git checkout -- packages/infra/alchemy.run.ts`, add `LINKDEN_STATE_STORE=local` to `packages/infra/.env` and start step 3 again. Your state in `packages/infra/.alchemy` stays. The checkout throws away your edits to that file, so copy any others first.
 
 ### From a version before 0.5.0 [#upgrading-a-deploy-made-before-050]
 
@@ -260,41 +271,41 @@ DB=your-database-name
 
 2. Export the database, because the delete in step 4 can't be undone. **Your site can't use the database while the export runs.** Wrangler says so and asks `Ok to proceed?`, so type `y`. If you type `n`, it says `Not exporting.` and makes no file. Go on only when it says that the file was downloaded successfully. Its name starts with `before-prune-` and has the UTC date and time in it, to the second, so a later export doesn't replace it. The file holds password hashes, saved keys and private messages, so keep it private, never commit it, and delete it when you no longer need it.
 
-```bash
-(umask 077 && ./apps/server/node_modules/.bin/wrangler d1 export "$DB" --remote --output="before-prune-$(date -u +%F-%H%M%S).sql")
-```
+   ```bash
+   (umask 077 && ./apps/server/node_modules/.bin/wrangler d1 export "$DB" --remote --output="before-prune-$(date -u +%F-%H%M%S).sql")
+   ```
 
 3. List the versions. This only reads.
 
-```bash
-./apps/server/node_modules/.bin/wrangler d1 execute "$DB" --remote --command "
-SELECT r.revision, r.status, r.request_kind,
-  datetime(r.created_at / 1000, 'unixepoch') AS created_utc,
-  EXISTS (
-    SELECT 1 FROM publication_state s
-    WHERE r.revision IN (s.current_revision, s.last_good_revision, s.approval_revision, s.recovery_revision)
-  ) AS in_use
-FROM publication_revision r
-ORDER BY r.created_at;"
-```
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 execute "$DB" --remote --command "
+   SELECT r.revision, r.status, r.request_kind,
+     datetime(r.created_at / 1000, 'unixepoch') AS created_utc,
+     EXISTS (
+       SELECT 1 FROM publication_state s
+       WHERE r.revision IN (s.current_revision, s.last_good_revision, s.approval_revision, s.recovery_revision)
+     ) AS in_use
+   FROM publication_revision r
+   ORDER BY r.created_at;"
+   ```
 
-`in_use` is `1` for the current version, the last one that was checked and live (used to go back), the copy that scheduled changes use, and any version being recovered. Keep these.
+   `in_use` is `1` for the current version, the last one that was checked and live (used to go back), the copy that scheduled changes use, and any version being recovered. Keep these.
 
 4. Delete the versions that aren't in use. This keeps every row marked `in_use`, and any `draft` or `publishing` row that is a day old or newer. An older `draft` row that a newer request replaced can never start, and a publishing run ends after 20 minutes, so older ones are safe to remove.
 
-```bash
-./apps/server/node_modules/.bin/wrangler d1 execute "$DB" --remote --command "
-DELETE FROM publication_revision
-WHERE (
-    status IN ('published', 'failed')
-    OR (status = 'draft' AND created_at < (unixepoch() - 86400) * 1000)
-    OR (status = 'publishing' AND started_at < (unixepoch() - 86400) * 1000)
-  )
-  AND NOT EXISTS (
-    SELECT 1 FROM publication_state s
-    WHERE publication_revision.revision IN (s.current_revision, s.last_good_revision, s.approval_revision, s.recovery_revision)
-  );"
-```
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 execute "$DB" --remote --command "
+   DELETE FROM publication_revision
+   WHERE (
+       status IN ('published', 'failed')
+       OR (status = 'draft' AND created_at < (unixepoch() - 86400) * 1000)
+       OR (status = 'publishing' AND started_at < (unixepoch() - 86400) * 1000)
+     )
+     AND NOT EXISTS (
+       SELECT 1 FROM publication_state s
+       WHERE publication_revision.revision IN (s.current_revision, s.last_good_revision, s.approval_revision, s.recovery_revision)
+     );"
+   ```
 
 5. Run the query from step 3 again and check that the `in_use` rows are still there. Then publish.
 
@@ -302,160 +313,13 @@ On your live database, never change `publication_state`, and never delete a vers
 
 ## Nightly copies [#nightly-copies]
 
-Every day at 03:00 UTC, after the daily cleanup, LinkDen tries to save a copy of the whole database to the private `linkden-backups` bucket in your Cloudflare account. The API Worker makes it. There's nothing to turn on and no key to keep, and the data doesn't leave your account. **Settings → Data** shows the time, size and file name of the last copy. It warns you when a copy failed. When a copy wasn't made at all, the warning comes about an hour after it was due.
-
-- The file is `d1/<date>.sql`, with the UTC date. Cloudflare deletes each one about 30 days after it's made.
-- It holds everything in the database, as it was at one moment: your account, blocks, settings, messages and published versions. It doesn't hold your images.
-- Until your site has an account, no copy is made. A failed copy never replaces an earlier one.
-- The database has to fit in the Worker's memory while it's copied. The limit is about 12 MB of content, or roughly 20,000 ordinary messages. Published versions count too: LinkDen keeps up to 100, and a large page can take up to about 2.3 MB for each. Above the limit, no copy is made and Settings says so. Then [make a full copy yourself](#copy-by-hand), which also says how to get back under the limit.
-- **On Workers Free, don't rely on it.** The daily job may need more than the 10 ms of CPU that plan allows. If it's cut off, Settings warns you. Use Workers Paid, or make a copy yourself. See [Workers Free and Paid](#workers-free-and-paid).
-
-**Keep the bucket private.** The files hold password hashes, sign-in sessions, contact messages and any email, CAPTCHA and Wallet keys you saved. LinkDen doesn't encrypt them. Cloudflare encrypts what it stores, but anyone who can open the bucket in your account can read them. Never connect a public address to it.
-
-**It isn't a copy outside Cloudflare.** If you lose the account, you lose these too. From time to time, [download a backup](/docs/guide/export-import) and keep your original images somewhere else.
-
-### Restore a nightly copy [#restore-a-nightly-copy]
-
-Restore into a new, empty database and look at it before you use it. **Do this once before you need it.** Steps 1 to 3 don't change your live site.
-
-You need the file name. **Settings → Data** shows the last one. If it shows none, or you want an older one, open **R2 Object Storage** in Cloudflare, then the backup bucket, then the `d1` folder. Files named `d1/<date>.sql` were made at night. They can include copies that GitHub made before this version, and copies from before you reset LinkDen. Files that start with `d1/manual-` were made by hand and are restored in the same way. The dates are UTC.
-
-Run everything from the main `linkden` folder, in one terminal window. [Sign in to Cloudflare](#terminal-sign-in) there first. Then set these three names. `KEY` is your file name. `RESTORED` is the name of the new database, so choose one that you have never used:
-
-```bash
-BUCKET=linkden-backups
-KEY=d1/2026-12-24.sql
-RESTORED=linkden-restored-2026-12-24
-```
-
-Those are the names of a normal deploy (the `prod` stage). For another stage, set `BUCKET=linkden-backups-<stage>`.
-
-1. Get the file and load it into a new database. Run one of the two blocks below. Each makes `restored-copy.sql` in this folder and replaces a file with that name, so rename your own file first if it's called that. `umask 077` makes the new file readable only by you. The `d1 create` command prints a database ID, so note it. Before the load, Wrangler warns that the database will be unavailable. It means the new one, so type `y`.
-
-If the file is in the backup bucket:
-
-```bash
-(umask 077 && ./apps/server/node_modules/.bin/wrangler r2 object get "$BUCKET/$KEY" --remote --file=restored-copy.sql) &&
-  ./apps/server/node_modules/.bin/wrangler d1 create "$RESTORED" &&
-  ./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --file=restored-copy.sql
-```
-
-If the file is already on your computer, put its full path in place of `/path/to/your-copy.sql`. Keep the quotes, because a path can have spaces in it. Don't start it with `~`, which doesn't work inside quotes. Your own file stays where it is, and you don't need `BUCKET` or `KEY`:
-
-```bash
-(umask 077 && cp "/path/to/your-copy.sql" restored-copy.sql) &&
-  ./apps/server/node_modules/.bin/wrangler d1 create "$RESTORED" &&
-  ./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --file=restored-copy.sql
-```
-
-Each command runs only if the one before it worked. If the first one fails, there is no new database yet: check the file name or path and run the block again. **If it says that a database with that name already exists, stop.** That can be a database your site uses. Set `RESTORED` to another name and run the same block again. If only the load failed, run the last line of the block again. A load that fails changes nothing.
-
-2. Check it. `accounts` must be 1. For a copy made by this version of LinkDen, `migrations` must be 16, `newest` must be `0015_publication_approvals.sql` and `triggers` must be 5. An older copy can have fewer, and the next deploy adds the rest. The other numbers should look right for your site. The second command looks for rows that point to something missing. It must finish and show none. An error isn't a pass: if either command stops with one, run both again before you go on:
-
-```bash
-./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --command "SELECT (SELECT count(*) FROM user) AS accounts, (SELECT count(*) FROM d1_migrations) AS migrations, (SELECT max(name) FROM d1_migrations) AS newest, (SELECT count(*) FROM sqlite_master WHERE type = 'trigger') AS triggers, (SELECT count(*) FROM block) AS blocks, (SELECT count(*) FROM contact_submission) AS messages;" &&
-  ./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --command "PRAGMA foreign_key_check;"
-```
-
-If `accounts` isn't 1, a number for this version is wrong, or the second command shows a row, don't use this copy. Do step 3, delete the new database too, and start again with another file and another name. Your live site hasn't changed.
-
-3. Delete `restored-copy.sql`, because it holds your secrets. If you copied it from a file of your own, that one holds them too, so keep it somewhere private:
-
-```bash
-rm restored-copy.sql
-```
-
-If this was only a test, or a check failed, delete the new database too and stop here. **You can't undo this.** Wrangler shows the name and ID of the database and asks before it deletes. Type `y` only if the ID is the one you noted in step 1:
-
-```bash
-./apps/server/node_modules/.bin/wrangler d1 delete "$RESTORED"
-```
-
-Only the `prod` stage can go live with another database, because the other stages ignore `LINKDEN_DB_NAME`. On another stage, stop here too.
-
-4. Clear what must not come back to life. The first command signs everyone out of the copy, because a session you ended after that night would work again. It also makes unused sign-in and password reset links in it stop working. The second cancels the publishing approval in it, so an old scheduled change can't go out before you've looked. The second runs only if the first one worked. **If the first one fails, don't go on.** Run both again. Setting a new password in step 5 doesn't replace it. Change `publication_state` by hand only in these restore steps, and only in a database your site isn't using. If the second one says `no such table` or `no such column`, the copy is older than static publishing and has nothing to cancel, so go on. After any other error, run both again:
-
-```bash
-./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --command "DELETE FROM session; DELETE FROM verification;" &&
-  ./apps/server/node_modules/.bin/wrangler d1 execute "$RESTORED" --remote --command "UPDATE publication_state SET approval_revision = NULL, current_revision = NULL, generation = generation + 1, next_visibility_boundary = NULL, last_schedule_attempt_at = NULL, schedule_failure_code = NULL, recovery_required = 0, recovery_revision = NULL;"
-```
-
-5. Set a new password in the new database. The old password, two-factor setup and backup codes from that night then stop working, used codes too. Use your own sign-in email. The command asks for the password. Go on only when it says `Password reset.`:
-
-```bash
-bun reset:password -- --email you@example.com --remote --db "$RESTORED" --disable-2fa
-```
-
-If you've replaced a saved key since that night (email, CAPTCHA, maps or Wallet), the copy has the old one. Before you go on, make sure the old key no longer works at that service.
-
-6. Only with [static publishing](#split-deployment-and-public-publication): tell the publishing workflow to use the new database. Without this, a publish can't find its version. On GitHub, open your repository, then **Actions → Publish public revision**, and wait until no run is active. Then open **Settings → Environments → public-production**, or **public-staging** if your `PUBLICATION_TARGET` is `staging`. This isn't the `production` environment of the next step. Under the environment variables, find `PUBLICATION_DATABASE_ID` and note its value, because you need it if you go back. Then change it to the ID of the new database, which you noted in step 1.
-
-7. This step puts the copy live, so read all of it first.
-
-**Your page goes back to that night.** Without static publishing, visitors see it as soon as the deploy is done, including anything you've removed since.
-
-**Save newer images first.** The next daily cleanup, at 03:00 UTC, can delete images that the copy doesn't use, such as ones you added after that night. It deletes each one that was uploaded at least 24 hours earlier, and later cleanups delete the rest. Going back to the old database doesn't bring them back. If you don't have the originals, open **R2 Object Storage** in Cloudflare, then the `linkden-images` bucket (or your `LINKDEN_IMAGES_BUCKET`), and download them.
-
-Then set `LINKDEN_DB_NAME` to the new name, such as `linkden-restored-2026-12-24`, and keep the same `BETTER_AUTH_SECRET`:
-
-- **If you deploy from your computer,** open `packages/infra/.env` in a text editor. On a Mac, `open -e packages/infra/.env` does that. Add `LINKDEN_DB_NAME`, or change it if it's there, save the file and run `bun run deploy`.
-- **If you deploy from GitHub,** open your repository there, then **Settings → Environments → production**. Under the environment variables, add `LINKDEN_DB_NAME`, or change it if it's there. Then open **Actions → Deploy** and choose the newest run with a green check mark. That's the version your site runs now. Select **Re-run jobs**, then **Re-run all jobs**. Don't use a skipped run: it's skipped again. If a newer run failed, or the green one is more than 30 days old, push a new commit to `main` instead. The deploy starts when its checks pass.
-
-When the deploy has finished, look at the API Worker's bindings, as in [Find the database name](#database-name). `DB` must now have the new name. If it doesn't, the copy isn't live yet.
-
-8. Sign in with the new password straight away and turn two-factor sign-in on again under **Settings → Account**. Save your newer keys again under **Settings**.
-
-9. Check your content, and remove anything that shouldn't be there. With static publishing, visitors still see the version that was live before; select **Publish** when the content is right. Scheduled changes start again after that. If this publish fails while it goes live, LinkDen tries to put back the last version it checked in the restored database, from the night of the copy or earlier. So look at your page after a failure. If the editor says it can't tell which version is live, follow [Recover a stuck publish](#recover-publishing).
-
-Messages and changes from after the copy are only in the old database, so keep that one until you're sure. If you saved newer images, upload the ones you need again. **Settings → Data** can say that a copy wasn't made until the next daily run.
-
-**To go back,** run both commands from step 4 on the old database, with its name in place of `"$RESTORED"`. The same rules apply: don't go on if the first one fails. Then set `LINKDEN_DB_NAME` to what it was before, or remove it if you had none, set `PUBLICATION_DATABASE_ID` back to the ID you noted in step 6 if you changed it, and deploy in the same way as in step 7. If a daily cleanup ran in between, images that only the old database uses may be gone, so check your page and upload them again. That database still has its old password and keys. If someone else may know them, do step 5 on it before you deploy.
-
-### Make a full copy yourself [#copy-by-hand]
-
-This copies the whole database, but not your images. Do it before a big change, or when the database is too large for the nightly copy. Cloudflare makes this export, so it doesn't depend on LinkDen's daily job. Your site can't use the database while it runs.
-
-[Sign in to Cloudflare](#terminal-sign-in) in your terminal first. Then set the two names. [Look up the database name](#database-name) of the site you want to copy, and put it in place of `your-database-name`. On another stage, also change `BUCKET` to the one in your stage's row. The table shows both names:
-
-| Your deploy | `DB` | `BUCKET` |
-|-------------|------|----------|
-| Normal (`prod`) | `linkden-db`, or your `LINKDEN_DB_NAME` if you set one | `linkden-backups` |
-| Another stage | `linkden-db-<stage>` | `linkden-backups-<stage>` |
-
-```bash
-DB=your-database-name
-BUCKET=linkden-backups
-```
-
-Then run this from the main `linkden` folder. It exports the database, checks that your account is in the file, and only then uploads it. The file name has the UTC date and time in it, to the second, so a later run doesn't replace it:
-
-```bash
-FILE="manual-$(date -u +%F-%H%M%S).sql"
-(umask 077 && ./apps/server/node_modules/.bin/wrangler d1 export "$DB" --remote --output="$FILE" --skip-confirmation) &&
-  grep -qE '^INSERT INTO "?user"? ' "$FILE" &&
-  ./apps/server/node_modules/.bin/wrangler r2 object put "$BUCKET/d1/$FILE" --remote --file="$FILE" &&
-  echo "Saved as d1/$FILE" || echo "Not saved to the bucket"
-```
-
-If it says "Not saved to the bucket" and Wrangler shows no error, the file has no account in it, so check the name in `DB`.
-
-**If Wrangler says that it only supports uploading files up to 300 MiB,** the file is too large for the bucket step, and it's your only copy. (A Mac shows that size as about 315 MB.) Move it to an encrypted disk that only you can open, and skip the next command.
-
-Otherwise, don't leave the file in your `linkden` folder. It holds the same secrets as a nightly copy. When you see "Saved as", or if you don't need a file that wasn't uploaded, delete it in the same terminal window:
-
-```bash
-rm "$FILE"
-```
-
-Cloudflare deletes the uploaded one about 30 days after you made it. Settings shows only nightly copies, not this one. To restore it, follow [the steps above](#restore-a-nightly-copy) with its name, or with its path if you kept it on a disk.
-
-**To get back under the limit for nightly copies,** delete messages you don't need in your Inbox, or [delete old published versions](#prune-publication-revisions). Then look at **Settings → Data** after the next daily run. Until it shows a new copy, the database may still be too large, so keep making your own.
+Every night, LinkDen tries to save a copy of its database to a private bucket in your Cloudflare account. [Nightly copies and restore](/docs/self-hosting/nightly-copies) says what a copy holds, how to restore one and how to make one yourself.
 
 ## Deploy from GitHub [#github-deployment-and-backups]
 
 `.github/workflows/deploy.yml` deploys when you push to this repository's `main` and its checks pass. It uses the `production` environment and never cancels a deploy that's running. It won't deploy a commit when a newer one on `main` has already passed its checks, so running an old one again can't put old code back. That still holds while the newer one's checks run again, or if they fail the second time. To fill it in, open your repository on GitHub, then **Settings → Environments → production**, and use the names in the [settings list](/docs/self-hosting/environment-variables). Add `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CORS_ORIGIN`, `NEXT_PUBLIC_SERVER_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ALCHEMY_PASSWORD`, `ALCHEMY_STATE_TOKEN`, any `WALLET_*` values, `PUBLICATION_GITHUB_TOKEN` and the `CF_ACCESS_*` values as secrets, if you use them. These are variables: `NEXT_PUBLIC_SITE_URL`, `SITE_DOMAIN`, `LINKDEN_DB_NAME`, `LINKDEN_IMAGES_BUCKET`, `LINKDEN_SERVING_MODE`, `ADMIN_SITE_URL`, `PUBLIC_SITE_URL`, `PUBLIC_CONTACT_URL`, `PUBLICATION_ENABLED`, `PUBLICATION_TARGET`, `PUBLICATION_RENDERER_SOURCE_ID` and `PUBLICATION_SCHEDULER_ENABLED`. The workflow doesn't read any other name. It ignores `ALCHEMY_STAGE` and always deploys your live site (`prod`). The workflow checks your settings, notes a point you can restore the database to, deploys, then tests the live site. Any of those can fail, so read the result.
 
-GitHub doesn't make your nightly copies. [LinkDen does](#nightly-copies). For this release there's also a workflow you can start yourself, **Copy the database by hand (fallback)**. It writes `d1/manual-<date>.sql` to the same bucket, and a second run on the same day replaces the first file. It sends the whole database through a GitHub computer, so [making the copy on your own computer](#copy-by-hand) is more private. It needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `production`, and it will be removed in a later release.
+GitHub doesn't make your nightly copies. [LinkDen does](#nightly-copies). For this release there's also a workflow you can start yourself, **Copy the database by hand (fallback)**. It writes `d1/manual-<date>.sql` to the same bucket, and a second run on the same day replaces the first file. It sends the whole database through a GitHub computer, so [making the copy on your own computer](/docs/self-hosting/nightly-copies#copy-by-hand) is more private. It needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `production`, and it will be removed in a later release.
 
 ## Costs and limits [#resource-use]
 
@@ -492,7 +356,27 @@ Before a big change, save a database export, the code and Worker versions you're
 - **Going back to older code doesn't undo database changes.** Check that the old version works with the current database. New migrations only add things, and anything old is removed in a later release. But `0002`, `0008` and `0010` removed data or columns, and `0011` changed stored upload addresses.
 - **If you deploy from GitHub, undo the change in a new commit on `main`.** Running an older deploy again stops with "Superseded" once a newer commit has passed its checks, even if you've run those checks again since.
 - **D1 Time Travel rewinds the whole database,** so anything newer is lost. Read [Cloudflare's guide](https://developers.cloudflare.com/d1/reference/time-travel/) and check the database and bookmark first.
+- **If a deploy stops during a database change, don't run it again first.** On GitHub, open the summary of the run that failed first and use its bookmark. The bookmark of a later run already holds the half-finished change. If you deploy from your computer, there's no bookmark, so go back to a time just before the first deploy that failed.
 - **Static publishing has its own way back.** If a publish fails while it goes live, LinkDen tries to put back the last version that was checked and live. If it can't, or if a publish was cut off, [recover it](#recover-publishing).
 - **Deleting content in the editor doesn't take down a published page.** Resetting the database doesn't either. Publish again to replace the page, or turn the static site off in Cloudflare.
 
 If you're not sure what went wrong, start with [Troubleshooting](/docs/self-hosting/troubleshooting) before you change anything in Cloudflare.
+
+## Remove LinkDen [#remove-linkden]
+
+To uninstall LinkDen, take the site down first and then delete its data. **You can't undo either.**
+
+These steps remove your live site (the `prod` stage). First check that `ALCHEMY_STAGE` in `packages/infra/.env` is `prod` or not there. On another stage, the same command also deletes that stage's database and tries to delete its buckets.
+
+1. [Download a backup](/docs/guide/export-import) and keep the originals of your images, if you may want them later.
+2. If you deploy from GitHub, first put the same `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ALCHEMY_PASSWORD` and `ALCHEMY_STATE_TOKEN` in `packages/infra/.env` on your computer.
+
+   In your `linkden` folder, with the settings file and state store you deploy with, run this. It takes your page and the editor offline:
+
+   ```bash
+   LINKDEN_CONFIRM_DESTROY_PROD=yes bun run destroy
+   ```
+
+3. In the Cloudflare dashboard, delete the database `linkden-db` and the buckets `linkden-images` and `linkden-backups`. The command normally keeps them, so your account, messages and saved keys are still there until you do. Check each name first: yours can differ if you set `LINKDEN_DB_NAME` or `LINKDEN_IMAGES_BUCKET`. Cloudflare may ask you to empty a bucket before you delete it.
+4. With static publishing, also delete the Worker `linkden-public-production`. Until then your published page stays online.
+5. Delete the Cloudflare token you made for LinkDen, then `packages/infra/.env` and any copies of the database on your computer.

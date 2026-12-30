@@ -175,10 +175,10 @@ jobs:
       # branding stub with no `runs:` section and fails at resolution time.
       #
       # Report-only: a green job does NOT mean the lockfile is clean, so read
-      # this step's table. As of 2026-12-23 it lists advisories in runtime
-      # packages (better-auth) as well as dev tooling. Flip this to blocking once
-      # `osv-scanner scan --lockfile=bun.lock` is clean, and use
-      # osv-scanner.toml dated ignores for anything triaged after that.
+      # this step's table. As of 2026-12-29 advisories in two packages are left:
+      # node-forge 1.4.5 (1.4.6 fixes them, and was under three days old) and esbuild
+      # inside drizzle-kit, a build tool. The change that updates node-forge gives the
+      # esbuild one a dated ignore in osv-scanner.toml and makes this step block.
       - name: Dependency & advisory scan (OSV)
         uses: google/osv-scanner-action/osv-scanner-action@9a498708959aeaef5ef730655706c5a1df1edbc2 # v2.3.8
         continue-on-error: true
@@ -195,8 +195,9 @@ jobs:
           output-file: sbom.cyclonedx.json
           artifact-name: sbom.cyclonedx.json
 
-  # The one check to require on main. GitHub counts a skipped job as passed, so
-  # this one always runs and accepts nothing but success. Add new jobs to needs.
+  # The one check of this workflow to require on main. GitHub counts a skipped job as passed, so
+  # this one always runs and accepts nothing but success. Add new jobs to needs. The browser tests
+  # are a check of their own, Playwright in e2e.yml: a merge can wait for it, a deploy does not.
   ci-ok:
     name: CI OK
     if: always()

@@ -4,6 +4,7 @@ import { create } from "@orama/orama";
 import { usePathname } from "fumadocs-core/framework";
 import type { SortedResult } from "fumadocs-core/search";
 import { useDocsSearch } from "fumadocs-core/search/client";
+import { oramaStaticClient } from "fumadocs-core/search/client/orama-static";
 import {
 	SearchDialog,
 	SearchDialogClose,
@@ -20,7 +21,7 @@ import {
 } from "fumadocs-ui/components/dialog/search";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { rankResults } from "../lib/search-rank";
+import { rankResults, searchTerms } from "../lib/search-rank";
 import { shorten } from "../lib/search-short";
 import { basePath } from "../lib/site";
 import { PAGE_CHOSEN } from "./search-button";
@@ -120,12 +121,15 @@ export default function DocsSearchDialog(props: SharedProps) {
 	};
 	const [attempt, setAttempt] = useState(0);
 	const [activeRow, setActiveRow] = useState<string>();
+	const index = oramaStaticClient({
+		// The client keeps a failed download under its address, so a retry needs a new one.
+		from: `${basePath}/api/search${attempt ? `?retry=${attempt}` : ""}`,
+		initOrama,
+	});
 	const { search, setSearch, query } = useDocsSearch(
 		{
-			type: "static",
-			// The client keeps a failed download under its address, so a retry needs a new one.
-			from: `${basePath}/api/search${attempt ? `?retry=${attempt}` : ""}`,
-			initOrama,
+			// Only the search gets the shorter terms. The field and the messages keep what was typed.
+			client: { search: (typed) => index.search(searchTerms(typed)) },
 			// The index is in memory. Without a delay, results never lag behind the field.
 			delayMs: 0,
 		},
@@ -133,7 +137,10 @@ export default function DocsSearchDialog(props: SharedProps) {
 	);
 	const term = search.trim();
 	const found = useMemo(
-		() => (query.data && query.data !== "empty" ? shorten(rankResults(query.data, search)) : null),
+		() =>
+			query.data && query.data !== "empty"
+				? shorten(rankResults(query.data, searchTerms(search)))
+				: null,
 		[query.data, search],
 	);
 

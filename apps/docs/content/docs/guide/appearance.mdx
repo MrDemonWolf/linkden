@@ -190,6 +190,8 @@ LinkDen removes unsafe CSS. In the editor, your styles only change the preview, 
 
 `--ld-primary`, `--ld-accent`, `--ld-background`, `--ld-foreground`, `--ld-card`, `--ld-card-foreground`, `--ld-border`, `--ld-muted`, `--ld-muted-foreground`
 
+These hold your theme's colors. Use one like this: `var(--ld-primary)`. Setting one yourself changes nothing. To change a color the theme sets, end your rule with `!important`, like `.ld-bio { color: red !important; }`.
+
 ```css
 /* Example: a gradient behind the page */
 .ld-page {

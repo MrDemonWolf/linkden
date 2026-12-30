@@ -4,7 +4,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { type SaveFailure, saveFailure } from "@/components/admin/settings/mutation-error";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useVisibleErrors } from "@/hooks/use-visible-errors";
-import { SAVE_TIMEOUT_MS } from "@/lib/save-result";
+import { before, SAVE_TIMEOUT_MS } from "@/lib/save-result";
 
 /** How long a save that got no answer may take to find out what is stored. */
 const CHECK_MS = 5_000;
@@ -234,7 +234,7 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 	const isUnsure = unsure !== null && options.loadedAt <= unsure.since;
 	const isEdited = form !== null && saved !== null && editedNames(form, saved).length > 0;
 	const isDirty = isEdited || isSaving;
-	useUnsavedChanges(isDirty);
+	useUnsavedChanges(isDirty, isSaving);
 
 	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(
 		form ? options.validate(form) : {},
@@ -478,17 +478,6 @@ export function useWalletPart<T extends object, Data>(options: Options<T, Data>)
 		blurError,
 		touch,
 	};
-}
-
-/** Rejects when `deadline` passes first. */
-function before<R>(deadline: number, request: Promise<R>): Promise<R> {
-	return new Promise((resolve, reject) => {
-		const timer = setTimeout(
-			() => reject(new DOMException("The save timed out", "TimeoutError")),
-			Math.max(0, deadline - Date.now()),
-		);
-		request.then(resolve, reject).finally(() => clearTimeout(timer));
-	});
 }
 
 /** The server said no, so nothing was stored. */

@@ -44,6 +44,7 @@ vi.mock("sonner", () => ({ toast }));
 
 import { StickySaveBar } from "@/components/admin/sticky-save-bar";
 import { useSettingsForm } from "../use-settings-form";
+import { confirmDiscard } from "../use-unsaved-changes";
 
 type Form = { text: string; link: string };
 const parse = (d: Record<string, string>): Form => ({
@@ -238,7 +239,7 @@ describe("save", () => {
 
 	it("says what the keys it sent mean for visitors, whatever the page asks for", async () => {
 		publication.mockResolvedValue({ mode: "static", available: true });
-		const { save } = await edited({ text: "Mine" }, { successMessage: "Theme saved" });
+		const { save } = await edited({ text: "Mine" });
 		await save();
 		expect(words()).toEqual(["Changes saved. Publish to update your page."]);
 		expect(toast.success.mock.calls[0]?.[1]).toMatchObject({ id: "saved" });
@@ -262,6 +263,31 @@ describe("save", () => {
 		updateBulk.mockResolvedValue({});
 		expect(await save()).toBe(true);
 		expect(result.current.saveError).toBeNull();
+	});
+
+	it("promises no loss to a person who leaves while it runs, and does again once it failed", async () => {
+		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+		try {
+			const { result } = await edited({ text: "Mine" });
+			const answer = deferred<unknown>();
+			updateBulk.mockReturnValue(answer.promise);
+			const saved = press(result);
+			await waitFor(() => expect(updateBulk).toHaveBeenCalled());
+			expect(confirmDiscard()).toBe(false);
+			expect(confirm).toHaveBeenLastCalledWith(
+				"Leave this page now? A save may still finish. Changes it doesn't save will be lost.",
+			);
+			await act(async () => {
+				answer.reject({ message: "x", data: { httpStatus: 500 } });
+				await saved;
+			});
+			expect(confirmDiscard()).toBe(false);
+			expect(confirm).toHaveBeenLastCalledWith(
+				"Leave without saving? Your changes on this page will be lost.",
+			);
+		} finally {
+			confirm.mockRestore();
+		}
 	});
 
 	it("counts a failed fresh read as a failed save", async () => {
@@ -420,7 +446,7 @@ describe("save", () => {
 	);
 
 	it("sends nothing when the page closed during the read", async () => {
-		const { result, unmount } = await edited({ text: "Mine" }, { errorMessage: "Failed to save" });
+		const { result, unmount } = await edited({ text: "Mine" });
 		const read = deferred<Record<string, string>>();
 		getAll.mockReturnValue(read.promise);
 		const saved = press(result);
@@ -448,17 +474,6 @@ describe("save", () => {
 		read.resolve({ ...OLD, branding_link: "https://late.example" });
 		await act(() => vi.advanceTimersByTimeAsync(10));
 		expect(result.current.saved?.link).toBe(OLD.branding_link);
-	});
-
-	it("raises one toast for a page that still passes errorMessage, gone at the next save", async () => {
-		const { save } = await edited({ text: "Mine" }, { errorMessage: "Failed to save theme" });
-		toast.error.mockImplementation((_text, options) => options?.id);
-		updateBulk.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-		await save();
-		expect(toast.error).toHaveBeenCalledOnce();
-		expect(toast.error.mock.calls[0]?.[0]).toBe(OFFLINE);
-		await save();
-		expect(toast.dismiss).toHaveBeenCalledWith("save-failed");
 	});
 
 	it("shows a failure once on the bar and says it once, without a toast", async () => {

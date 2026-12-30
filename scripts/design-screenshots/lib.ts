@@ -30,6 +30,21 @@ export const env = (name: string): string | undefined => process.env[name] || un
 /** Web origin of the screenshot stack (never the owner's review stack on :3001). */
 export const BASE_URL = (env("DESIGN_SHOTS_URL") ?? "http://localhost:3101").replace(/\/+$/, "");
 
+export function assertDisposableStack(url = BASE_URL): void {
+	const { hostname, protocol, port } = new URL(url);
+	if (!["localhost", "127.0.0.1", "[::1]"].includes(hostname) || protocol !== "http:") {
+		throw new Error(
+			`Refusing ${url}: the screenshot scripts change saved data, so they only run against a local http stack.`,
+		);
+	}
+	if (port === "3001" && env("DESIGN_SHOTS_ALLOW_DEFAULT_PORT") !== "1") {
+		throw new Error(
+			"Refusing :3001, the default dev stack. Start a disposable stack (README.md) " +
+				"or set DESIGN_SHOTS_ALLOW_DEFAULT_PORT=1 if :3001 really is disposable.",
+		);
+	}
+}
+
 export const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(SCRIPT_DIR, "../..");
 export const IMAGES_DIR = join(REPO_ROOT, "apps/docs/content/docs/design-system/images");

@@ -1,6 +1,6 @@
 import { safeHttpUrl, safeImageSrc } from "@/lib/safe-url";
 import { palette } from "./page-colors";
-import { ownerWords } from "./page-direction";
+import { english, ownerWords } from "./page-direction";
 
 interface ImageBlockProps {
 	block: {
@@ -37,8 +37,8 @@ export function ImageBlock({ block, config, eager }: ImageBlockProps) {
 			: undefined;
 	// Reserve the image's box before it loads, so the blocks below don't jump:
 	// its own size when the upload recorded one, else a common ratio that the
-	// loaded image's real ratio replaces. A failed image keeps no empty box:
-	// the inline page script marks it, and `aspect-auto!` beats both.
+	// loaded image's real ratio replaces. A failed image leaves the view and its words
+	// take its place: the inline page script marks it.
 	const width = pixelSize(config.width);
 	const height = pixelSize(config.height);
 	const reservedRatio = aspectRatio || (width && height) ? undefined : "auto 4 / 3";
@@ -46,10 +46,14 @@ export function ImageBlock({ block, config, eager }: ImageBlockProps) {
 	// A link whose only content is an image is named by its alt text; without
 	// one, name it from the caption or the destination host (WCAG 2.4.4).
 	const linkName = href && !alt && ownerWords(caption, `Open ${new URL(href).hostname}`);
+	// What a failed picture shows in its place.
+	const instead = described
+		? { dir: "auto" as const, children: described }
+		: linkName || { ...english, children: alt };
 
 	const picture = (
 		<span
-			className="relative block min-w-0 w-full overflow-hidden rounded-2xl border shadow-card"
+			className="relative block min-w-0 w-full overflow-hidden rounded-2xl border shadow-card has-[img[data-ld-failed]]:grid has-[img[data-ld-failed]]:place-items-center has-[img[data-ld-failed]]:overflow-visible"
 			style={{ borderColor: palette.border, backgroundColor: palette.card, aspectRatio }}
 		>
 			<img
@@ -62,9 +66,17 @@ export function ImageBlock({ block, config, eager }: ImageBlockProps) {
 				loading={eager ? undefined : "lazy"}
 				data-ld-img=""
 				suppressHydrationWarning
-				className={`data-ld-failed:aspect-auto! ${aspectRatio ? "absolute inset-0 block h-full w-full" : "block h-auto w-full"}`}
+				className={`peer data-ld-failed:sr-only ${aspectRatio ? "absolute inset-0 block h-full w-full" : "block h-auto w-full"}`}
 				style={{ objectFit: fit, aspectRatio: reservedRatio }}
 			/>
+			<span
+				// The alt text or the link's hidden name says it to screen readers.
+				aria-hidden="true"
+				className="hidden min-w-0 max-w-full p-4 text-center text-small peer-data-ld-failed:block"
+				style={{ color: palette.cardFg }}
+			>
+				<span {...instead} />
+			</span>
 		</span>
 	);
 

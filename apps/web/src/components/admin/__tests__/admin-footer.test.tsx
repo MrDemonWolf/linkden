@@ -14,6 +14,7 @@ describe("admin footer", () => {
 		const link = screen.getByRole("link", { name: /Powered by LinkDen/ });
 		expect(link.getAttribute("target")).toBe("_blank");
 		expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+		expect(link.classList).toContain("gap-2");
 		expect(screen.getByRole("contentinfo")).not.toBeNull();
 		expect(screen.getByText("Version 0.5.0")).not.toBeNull();
 	});

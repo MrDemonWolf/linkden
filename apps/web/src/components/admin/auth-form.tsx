@@ -4,6 +4,7 @@ import { CircleAlert } from "lucide-react";
 import { type RefObject, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { SignInLink } from "@/components/admin/sticky-save-bar";
 import { BrandMark } from "@/components/brand-mark";
+import { useErrorTitle } from "@/components/page-load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input, type InputProps } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -13,6 +14,14 @@ import { cn } from "@/lib/utils";
 
 /** Shown when an auth request never got an answer (offline, API down). */
 export const SERVER_UNREACHABLE = "Couldn't reach the server. Check your connection and try again.";
+
+/** A large button as wide as the card. With enlarged text its words wrap instead of crossing its edge. */
+export const WIDE_BUTTON =
+	"h-auto min-h-(--control-height-large) w-full py-2 text-center whitespace-normal max-sm:px-3";
+
+/** A link button in a row of the card. Its words start on the card's edge, and wrap there with enlarged text. */
+export const LINK_BUTTON =
+	"-mx-1 h-auto min-h-(--control-height) max-w-[calc(100%+0.5rem)] px-1 text-left whitespace-normal";
 
 export interface AuthError {
 	code?: string;
@@ -97,8 +106,13 @@ export function AuthFrame({
 }) {
 	return (
 		<div className="flex min-h-dvh flex-col bg-background px-4 py-6 text-foreground sm:px-6 sm:py-8 lg:px-8">
-			{/* Auto margins, not centring: a tall card then starts at the top and scrolls. */}
-			<div className={cn("m-auto w-full max-w-[420px]", width === "wide" && "lg:max-w-[960px]")}>
+			{/* From a fixed place, not centred: what arrives late then only grows downwards. */}
+			<div
+				className={cn(
+					"mx-auto w-full max-w-[420px] sm:mt-[10dvh]",
+					width === "wide" && "lg:mt-0 lg:max-w-[960px]",
+				)}
+			>
 				<main className="rounded-xl border border-border bg-card p-4 text-card-foreground shadow-surface sm:p-6">
 					<div className="mb-6">
 						<AuthLogo logoUrl={logoUrl} />
@@ -155,6 +169,8 @@ export function AuthView({
 		(takesField ? field : heading.current)?.focus();
 	});
 	useEffect(() => arrive(), []);
+	// The tab says which screen is open. The layouts' titles are for the first paint.
+	useErrorTitle(`${title} · LinkDen`);
 
 	return (
 		<div ref={root} className="flex flex-col gap-6">
@@ -168,7 +184,7 @@ export function AuthView({
 							.filter(Boolean)
 							.join(" ") || undefined
 					}
-					className="rounded-sm font-display text-title-sm text-balance focus-ring"
+					className="w-fit max-w-full rounded-sm font-display text-title-sm text-balance focus-ring"
 				>
 					{title}
 				</h1>

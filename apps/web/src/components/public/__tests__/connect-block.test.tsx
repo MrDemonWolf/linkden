@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { actionButtonProps } from "../action-button";
 import { ConnectBlock } from "../connect-block";
 import ContactForm from "../contact-form";
 import type { ContactFormProps } from "../contact-form-layout";
@@ -61,6 +62,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ContactForm", () => {
+	it("Send has the size of the page's other full-width buttons", () => {
+		form();
+		const size = ["min-h-13", "px-6", "py-3", "text-body", "font-medium"];
+		expect(screen.getByRole("button", { name: "Send message" })).toHaveClass(...size);
+		expect(actionButtonProps({}).className.split(" ")).toEqual(expect.arrayContaining(size));
+	});
+
 	it("submits without a tracking beacon and sends the honeypot only when filled", async () => {
 		const fetchFn = vi.fn();
 		vi.stubGlobal("fetch", fetchFn);
@@ -201,7 +209,21 @@ describe("ContactForm errors", () => {
 		// Not when the label stands above the box, at its edge.
 		expect(first.firstElementChild).toHaveClass("ps-4", "@max-[11rem]/field:ps-0");
 		expect(first).toHaveClass("@container/field");
-		expect(error(screen.getByRole("checkbox")).firstElementChild).toHaveClass("ms-6");
+		const box = screen.getByRole("checkbox");
+		expect(error(box).firstElementChild).toHaveClass("ms-6");
+		expect(error(box).parentElement).toBe(box.closest("label")?.nextElementSibling);
+		expect(error(box).parentElement).toHaveClass("self-stretch");
+	});
+
+	it("the agreement's error stands before the policy link", () => {
+		form({ privacyNotice: { kind: "url", url: "https://ada.test/privacy" } });
+		const box = screen.getByRole("checkbox");
+		expect(box.style.boxShadow).toBe("");
+		send();
+		expect(box.style.boxShadow).toContain(palette.errorInk);
+		const error = document.getElementById(box.getAttribute("aria-describedby")!)!;
+		const policy = screen.getByRole("link", { name: /^Privacy Policy/ });
+		expect(error.compareDocumentPosition(policy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
 	it("says the same words again on a second press, in a new element", () => {
@@ -253,6 +275,24 @@ describe("ContactForm errors", () => {
 		expect(field("Where did we meet?")).toHaveAttribute("aria-invalid", "true");
 		type("Where did we meet?", "Other");
 		expect(field("Where we met")).not.toHaveAttribute("aria-invalid");
+	});
+
+	it("gives back what was typed under Other, and sends only the chosen answer", async () => {
+		form(withWhereMet);
+		fillRequired();
+		const choose = (option: string) => type("Where did we meet?", option);
+		choose("Other");
+		type("Where we met", "At the den");
+		choose("Online");
+		choose("Other");
+		expect(field("Where we met").value).toBe("At the den");
+		choose("Online");
+		send();
+		await waitFor(() => expect(submitFn).toHaveBeenCalledOnce());
+		expect(submitFn.mock.calls[0]?.[0].whereMet).toBe("Online");
+		fireEvent.click(await screen.findByRole("button", { name: "Send another message" }));
+		choose("Other");
+		expect(field("Where we met").value).toBe("");
 	});
 });
 

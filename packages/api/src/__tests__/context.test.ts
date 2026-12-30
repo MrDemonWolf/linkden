@@ -1,14 +1,10 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// createContext reads the session behind every API call. The caching rule itself
-// is the real getSessionQuery; only the session lookup is mocked.
+// createContext reads the session behind every API call; only the session lookup is mocked.
 vi.mock("@linkden/env/server", () => ({ env: {} }));
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
-vi.mock("@linkden/auth", async () => {
-	const { getSessionQuery } = await import("@linkden/auth/auth-options");
-	return { auth: { api: { getSession } }, getSessionQuery };
-});
+vi.mock("@linkden/auth", () => ({ auth: { api: { getSession } } }));
 
 const { createContext } = await import("../context");
 
@@ -28,18 +24,17 @@ beforeEach(() => {
 });
 
 describe("createContext", () => {
-	it.each([
-		["GET", false],
-		["POST", true],
-	])("%s passes the request headers (skips the cookie cache: %s)", async (method, skipsCache) => {
-		getSession.mockResolvedValue(session);
-		const { raw, result } = call(method);
-		await expect(result).resolves.toEqual({ session, headers: raw.headers });
-		expect(getSession).toHaveBeenCalledTimes(1);
-		const options = getSession.mock.calls[0]?.[0];
-		expect(options.headers).toBe(raw.headers);
-		expect(options.query).toEqual({ disableCookieCache: skipsCache });
-	});
+	it.each(["GET", "POST"])(
+		"%s reads the session with the request headers and nothing else",
+		async (method) => {
+			getSession.mockResolvedValue(session);
+			const { raw, result } = call(method);
+			await expect(result).resolves.toEqual({ session, headers: raw.headers });
+			expect(getSession).toHaveBeenCalledTimes(1);
+			expect(getSession.mock.calls[0]).toEqual([{ headers: raw.headers }]);
+			expect(getSession.mock.calls[0]?.[0].headers).toBe(raw.headers);
+		},
+	);
 
 	it("hands the signer's check to the router", async () => {
 		getSession.mockResolvedValue(session);

@@ -1,25 +1,17 @@
 "use client";
 
-import {
-	CircleAlert,
-	Image as ImageIcon,
-	LayoutList,
-	type LucideIcon,
-	MapPin,
-	PaintBucket,
-	Palette,
-} from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ARROW_WIDTH, fade, MoreTabs, moreTabs } from "../sub-tabs";
 import type { WalletTab } from "./wallet-validation";
 
-const TABS: ReadonlyArray<{ value: WalletTab; label: string; icon: LucideIcon }> = [
-	{ value: "details", label: "Details", icon: LayoutList },
-	{ value: "images", label: "Images", icon: ImageIcon },
-	{ value: "when", label: "When to show", icon: MapPin },
-	{ value: "colors", label: "Colors", icon: Palette },
-	{ value: "background", label: "Background", icon: PaintBucket },
+const TABS: ReadonlyArray<{ value: WalletTab; label: string }> = [
+	{ value: "details", label: "Details" },
+	{ value: "images", label: "Images" },
+	{ value: "when", label: "When to show" },
+	{ value: "colors", label: "Colors" },
+	{ value: "background", label: "Background" },
 ];
 
 /** With very large text a tab needs the room of the arrows, so the strip has only its fade. */
@@ -96,7 +88,7 @@ export function PassTabs({
 				}
 				style={{ maskImage: hasArrows ? fade({ before, after }) : endFade }}
 			>
-				{TABS.map(({ value, label, icon: Icon }) => {
+				{TABS.map(({ value, label }) => {
 					const hasErrors = value !== active && invalid.has(value);
 					return (
 						<TabsTrigger
@@ -105,12 +97,7 @@ export function PassTabs({
 							// Large text on a small screen: a name wraps, so the whole tab fits beside the fade.
 							className="@max-[15rem]/pass-tabs:max-w-[calc(100cqi-24px)] @max-[15rem]/pass-tabs:flex-wrap @max-[15rem]/pass-tabs:px-[6px] @max-[15rem]/pass-tabs:whitespace-normal"
 						>
-							{hasErrors ? (
-								<CircleAlert className="size-4 text-destructive" aria-hidden="true" />
-							) : (
-								// On a phone the words need the room: a fourth tab comes into view without icons.
-								<Icon className="size-4 max-sm:hidden" aria-hidden="true" />
-							)}
+							{hasErrors && <CircleAlert className="size-4 text-destructive" aria-hidden="true" />}
 							{label} {hasErrors && <span className="sr-only">has errors</span>}
 						</TabsTrigger>
 					);

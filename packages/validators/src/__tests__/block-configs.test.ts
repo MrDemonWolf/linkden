@@ -354,7 +354,11 @@ describe("createBlockSchema", () => {
 			scheduledEnd: "2026-01-01T00:00:00.000Z",
 		});
 		expect(result.success).toBe(false);
-		if (!result.success) expect(result.error.issues[0]?.path).toEqual(["scheduledEnd"]);
+		if (!result.success)
+			expect(result.error.issues[0]).toMatchObject({
+				path: ["scheduledEnd"],
+				message: "Choose an end time after the start time",
+			});
 	});
 
 	it("rejects an unparseable schedule string", () => {
@@ -769,7 +773,7 @@ describe("embed URL must match its provider (create/update)", () => {
 		expect(res.success).toBe(false);
 		expect(res.error?.issues[0]).toMatchObject({
 			path: ["embedUrl"],
-			message: "This doesn't look like a YouTube URL",
+			message: "That isn't a YouTube link. Check it, or pick another service.",
 		});
 	});
 

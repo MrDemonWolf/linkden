@@ -140,6 +140,14 @@ interface SaveStatusProps extends SaveProps {
 	idleText?: string;
 	/** Shows in the place of `idleText`, with its button. */
 	notice?: { text: string; action: { label: string; onClick: () => void } };
+	/** A second way to save, drawn as the filled button. Save becomes the outline one. */
+	action?: {
+		label: string;
+		shortLabel: string;
+		onClick: () => void;
+		disabled?: boolean;
+		describedBy?: string;
+	};
 }
 
 const countText = (count: number) =>
@@ -266,21 +274,22 @@ function SaveSurface({
 	changedElsewhere,
 	idleText,
 	notice,
-	saveDisabled,
+	action,
 	scrollsText = false,
 }: Omit<SaveStatusProps, "announce" | "announceCount"> & {
 	isSlow: boolean;
-	saveDisabled?: boolean;
 	/** For a bar that sticks to the screen: a long message never pushes its buttons out of view. */
 	scrollsText?: boolean;
 }) {
 	const surface = useRef<HTMLDivElement>(null);
 	const discard = useRef<HTMLButtonElement>(null);
 	const outcomeId = useId();
+	const failureId = useId();
 	const failure = isSaving ? null : saveError;
 	// Signing in comes first, and trying again once this tab knows about the new session.
 	const mustSignIn = useSignedOut() && failure?.signIn === true;
-	const canSave = failure?.canRetry !== false && !saveDisabled;
+	const canSave = failure?.canRetry !== false;
+	const second = canSave && !mustSignIn ? action : undefined;
 
 	const saveFromKeyboard = useEffectEvent((event: KeyboardEvent) => {
 		if (event.key.toLowerCase() !== "s" || !(event.metaKey || event.ctrlKey)) return;
@@ -300,7 +309,7 @@ function SaveSurface({
 	else if (failure) {
 		text = (
 			<>
-				<Problem>{failure.text}</Problem>
+				<Problem id={failureId}>{failure.text}</Problem>
 				{/* Try again replaces the other edit. */}
 				{isDirty && changedElsewhere && failure.canRetry && (
 					<span className="mt-1 block">{CHANGED_ELSEWHERE}</span>
@@ -375,17 +384,16 @@ function SaveSurface({
 						Discard
 					</Button>
 				)}
-				{canSave || saveDisabled ? (
+				{canSave && (
 					<SaveButton
 						discard={discard}
-						variant={mustSignIn ? "outline" : "default"}
+						variant={mustSignIn || second ? "outline" : "default"}
 						loading={isSaving}
 						loadingText="Saving…"
-						disabled={saveDisabled}
 						{...FOCUS_ON_RELEASE}
 						onClick={() => void onSave()}
 						aria-label={failure || isSaving ? undefined : "Save changes"}
-						aria-describedby={isOutcome ? outcomeId : undefined}
+						aria-describedby={isOutcome ? outcomeId : failure ? failureId : undefined}
 						aria-keyshortcuts="Meta+S Control+S"
 					>
 						{failure ? (
@@ -397,14 +405,28 @@ function SaveSurface({
 							</>
 						)}
 					</SaveButton>
-				) : null}
+				)}
+				{second && (
+					<SaveButton
+						discard={discard}
+						disabled={isSaving || second.disabled}
+						focusableWhenDisabled
+						{...FOCUS_ON_RELEASE}
+						onClick={second.onClick}
+						aria-label={second.label}
+						aria-describedby={second.describedBy}
+					>
+						<span className="md:hidden">{second.shortLabel}</span>
+						<span className="hidden md:inline">{second.label}</span>
+					</SaveButton>
+				)}
 			</div>
 		</div>
 	);
 }
 
 /**
- * Leaves when saving can't work any more, and the focus with it: Discard gets it then. A
+ * Either save button. Leaves when saving can't work any more, and the focus with it: Discard gets it then. A
  * component of its own for the reason given at `StickyFrame`.
  */
 function SaveButton({
@@ -423,9 +445,9 @@ function SaveButton({
 	return <Button ref={button} {...props} />;
 }
 
-function Problem({ children }: { children: React.ReactNode }) {
+function Problem({ id, children }: { id?: string; children: React.ReactNode }) {
 	return (
-		<span className="inline-flex gap-2 text-start text-destructive">
+		<span id={id} className="inline-flex gap-2 text-start text-destructive">
 			<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 			<span className="min-w-0">{children}</span>
 		</span>
@@ -442,7 +464,7 @@ export function SignInLink({ variant = "link" }: { variant?: "default" | "link" 
 			className={cn(buttonVariants({ variant }), variant === "link" && "px-1")}
 			{...FOCUS_ON_RELEASE}
 		>
-			Sign in<span className="sr-only"> (opens in a new tab)</span>
+			Sign in<span className="sr-only"> (opens in new tab)</span>
 		</a>
 	);
 }
@@ -475,29 +497,11 @@ export function SaveStatus({ announce, announceCount, ...props }: SaveStatusProp
  * the shell's 3.5rem bottom tab bar (+ safe area). Its status region stays in the
  * page while the bar is away.
  */
-export function StickySaveBar({
-	announce,
-	announceCount,
-	message,
-	hasErrors = false,
-	...props
-}: SaveProps & {
-	/** @deprecated Use `saveError` or `errorCount`. */
-	message?: string;
-	/** @deprecated Use `errorCount`. Save is disabled and the message says so. */
-	hasErrors?: boolean;
-}) {
+export function StickySaveBar({ announce, announceCount, ...props }: SaveProps) {
 	const { isDirty, isSaving } = props;
 	const bar = useRef<HTMLDivElement>(null);
 	const isSlow = useIsSlow(isSaving);
-	const oldText = message ?? (hasErrors ? "Fix the highlighted fields to save" : undefined);
-	const spoken = useSpokenStatus({
-		...props,
-		announce,
-		announceCount,
-		isSlow,
-		noticeText: isDirty ? oldText : undefined,
-	});
+	const spoken = useSpokenStatus({ ...props, announce, announceCount, isSlow });
 	// A failure stays in view when the old values were typed back during the save.
 	const isShown = isDirty || isSaving || !!props.saveError;
 	const [isInFlow, setIsInFlow] = useState(false);
@@ -539,13 +543,7 @@ export function StickySaveBar({
 			</div>
 			{isShown && (
 				<StickyFrame bar={bar} isInFlow={isInFlow}>
-					<SaveSurface
-						{...props}
-						isSlow={isSlow}
-						idleText={oldText}
-						saveDisabled={hasErrors}
-						scrollsText
-					/>
+					<SaveSurface {...props} isSlow={isSlow} scrollsText />
 				</StickyFrame>
 			)}
 		</>

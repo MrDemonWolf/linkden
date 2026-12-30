@@ -7,15 +7,18 @@ import {
 	AuthFormStatus,
 	AuthView,
 	authErrorMessage,
+	LINK_BUTTON,
 	SERVER_UNREACHABLE,
 	useAuthErrors,
 	useRefusedField,
+	WIDE_BUTTON,
 } from "@/components/admin/auth-form";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { ResetCommand } from "./reset-command";
 
 type Mode = "app" | "backup";
 
@@ -184,7 +187,7 @@ export function CodeView({
 					<Button
 						type="submit"
 						size="lg"
-						className="w-full"
+						className={WIDE_BUTTON}
 						loading={isBusy}
 						loadingText="Checking…"
 					>
@@ -203,7 +206,7 @@ export function CodeView({
 					<Button
 						type="button"
 						variant="link"
-						className="-mx-1 px-1"
+						className={LINK_BUTTON}
 						disabled={isBusy}
 						focusableWhenDisabled
 						onClick={switchMode}
@@ -213,7 +216,7 @@ export function CodeView({
 					<Button
 						type="button"
 						variant="link"
-						className="-mx-1 px-1"
+						className={LINK_BUTTON}
 						disabled={isBusy}
 						focusableWhenDisabled
 						onClick={() => onStartOver()}
@@ -222,6 +225,16 @@ export function CodeView({
 					</Button>
 				</div>
 			</form>
+			{/* Outside the form, so nothing in it can send the form. */}
+			{mode === "backup" && (
+				<div className="border-t border-border pt-4 text-ui text-muted-foreground">
+					<p>
+						Lost your backup codes too? In your LinkDen folder, run this command with your sign-in
+						email. It sets a new password and turns off two-factor sign-in:
+					</p>
+					<ResetCommand disablesTwoFactor />
+				</div>
+			)}
 		</AuthView>
 	);
 }

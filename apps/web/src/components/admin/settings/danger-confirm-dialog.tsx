@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
 	type ConfirmAction,
 	ConfirmProgress,
+	paragraphs,
 	useConfirmRun,
 } from "@/components/admin/confirm-dialog";
 import { ScrollCue, ScrollingText } from "@/components/admin/field-feedback";
@@ -44,10 +45,12 @@ interface DangerConfirmDialogProps {
 	keeps?: string[];
 	/** After both lists. A blank line starts a new paragraph. */
 	note?: string;
-	/** Offers "Download a backup first". Return the download's promise. */
-	onBackup?: () => Promise<unknown>;
+	/** Offers "Download a backup first". Answers with the words for the result. */
+	onBackup?: () => Promise<BackupResult>;
 	/** A backup started outside this dialog is still downloading. Locks the button like its own. */
 	isBackupRunning?: boolean;
+	/** How the last download ended, whoever started it. Null before the first and while one runs. */
+	backupResult?: BackupResult | "failed" | null;
 	/** The word the person types to unlock the button, e.g. "DELETE". */
 	confirmWord: string;
 	confirmLabel: string;
@@ -55,11 +58,17 @@ interface DangerConfirmDialogProps {
 	pendingLabel?: string;
 	onConfirm: ConfirmAction;
 	errorMessage?: (error: unknown) => string;
-	/** @deprecated Return a promise from `onConfirm`. */
-	isPending?: boolean;
+	/** One more field, under the typed word. */
+	children?: React.ReactNode;
+	/** False keeps the button off until that field is filled in. */
+	isReady?: boolean;
 }
 
-const paragraphs = (text: string) => text.split(/\n\s*\n/).filter((part) => part.trim() !== "");
+/**
+ * How many open dialogs say how a download from elsewhere ended. The closed dialog that started
+ * it then shows no toast, which would be hidden under the open one.
+ */
+let sayingResult = 0;
 
 /** A text field would open the keyboard, so touch starts on the title instead. */
 const isTouch = () => window.matchMedia?.("(pointer: coarse)").matches ?? false;
@@ -82,12 +91,14 @@ export function DangerConfirmDialog({
 	note,
 	onBackup,
 	isBackupRunning = false,
+	backupResult,
 	confirmWord,
 	confirmLabel,
 	pendingLabel,
 	onConfirm,
 	errorMessage,
-	isPending,
+	children,
+	isReady = true,
 }: DangerConfirmDialogProps) {
 	const inputRef = useRef<HTMLInputElement>(null);
 	const titleRef = useRef<HTMLHeadingElement>(null);
@@ -102,12 +113,13 @@ export function DangerConfirmDialog({
 		title,
 		onConfirm,
 		errorMessage,
-		isPending,
 	});
 
 	/** Deleting while the backup downloads could empty it, also after the dialog was closed. */
 	const [backup, setBackup] = useState<BackupState>("idle");
 	const isBackingUp = backup === "running" || isBackupRunning;
+	const backupState = isBackingUp ? "running" : backup;
+	const backupHintId = useId();
 	/** A ref, because the running download holds the callback of the render it started in. */
 	const isShown = useRef(false);
 	useEffect(() => {
@@ -116,6 +128,14 @@ export function DangerConfirmDialog({
 			isShown.current = false;
 		};
 	}, [open]);
+	const saysResult = open && !!onBackup && backupResult !== undefined;
+	useEffect(() => {
+		if (!saysResult) return;
+		sayingResult += 1;
+		return () => {
+			sayingResult -= 1;
+		};
+	}, [saysResult]);
 
 	// A half-typed word or an old failure never carries over to the next opening.
 	const [wasOpen, setWasOpen] = useState(open);
@@ -124,6 +144,15 @@ export function DangerConfirmDialog({
 		if (open) {
 			setTyped("");
 			if (backup !== "running") setBackup("idle");
+		}
+	}
+
+	// A download from elsewhere ended. After its own, this dialog already has the result.
+	const [wasBackupRunning, setWasBackupRunning] = useState(isBackupRunning);
+	if (isBackupRunning !== wasBackupRunning) {
+		setWasBackupRunning(isBackupRunning);
+		if (open && !isBackupRunning && backup === "idle" && backupResult !== undefined) {
+			setBackup(backupResult ?? "failed");
 		}
 	}
 
@@ -159,15 +188,23 @@ export function DangerConfirmDialog({
 						onBackup && (
 							<BackupFirst
 								onBackup={onBackup}
-								state={isBackingUp ? "running" : backup}
+								state={backupState}
 								onStateChange={(next) => {
 									setBackup(next);
-									if (next === "failed" && !isShown.current) notify.error(BACKUP_FAILED_LATER);
+									// While the dialog is open a toast is under it, so the dialog says it.
+									if (isShown.current || sayingResult > 0) return;
+									if (next === "failed") notify.error(BACKUP_FAILED_LATER);
+									else if (typeof next === "object") {
+										if (next.isTooBig) notify.error(next.message);
+										else notify.success(next.message);
+									}
 								}}
 								disabled={busy}
+								hintId={backupHintId}
 							/>
 						)
 					}
+					pinnedNote={onBackup && <BackupNote state={backupState} hintId={backupHintId} />}
 				>
 					<AlertDialogDescription render={<div />} className="space-y-3">
 						{warning && (
@@ -183,7 +220,7 @@ export function DangerConfirmDialog({
 												className="rounded-sm py-1.25 focus-ring pointer-coarse:py-3.75"
 											>
 												{warningLink.label}
-												<span className="sr-only"> (opens in a new tab)</span>
+												<span className="sr-only"> (opens in new tab)</span>
 											</a>
 										</p>
 									)}
@@ -217,6 +254,7 @@ export function DangerConfirmDialog({
 						You can't undo this.
 					</p>
 				</div>
+				{children && <div className="shrink-0">{children}</div>}
 
 				<ConfirmProgress
 					error={error}
@@ -229,7 +267,7 @@ export function DangerConfirmDialog({
 						variant="destructive-solid"
 						loading={busy}
 						loadingText={pendingLabel}
-						disabled={!isArmed || isBackingUp}
+						disabled={!isArmed || !isReady || isBackingUp}
 						onClick={confirm}
 					>
 						{confirmLabel}
@@ -309,37 +347,38 @@ function Consequences({ label, items }: { label: string; items: string[] }) {
 	);
 }
 
-type BackupState = "idle" | "running" | "failed";
+interface BackupResult {
+	/** Too big to restore in the editor. */
+	isTooBig: boolean;
+	message: string;
+}
+
+type BackupState = "idle" | "running" | "failed" | BackupResult;
 
 function BackupFirst({
 	onBackup,
 	state,
 	onStateChange,
 	disabled,
+	hintId,
 }: {
-	onBackup: () => Promise<unknown>;
+	onBackup: () => Promise<BackupResult>;
 	state: BackupState;
 	onStateChange: (state: BackupState) => void;
 	disabled: boolean;
+	hintId: string;
 }) {
-	const hintId = useId();
-	const failedLine = useRef<HTMLParagraphElement>(null);
-	// The text around it scrolls, and this line comes in last. Once: not on every letter of the word.
-	useEffect(() => {
-		if (state === "failed") failedLine.current?.scrollIntoView?.({ block: "nearest" });
-	}, [state]);
 	const download = async () => {
 		if (state === "running") return;
 		onStateChange("running");
 		try {
-			await onBackup();
-			onStateChange("idle");
+			onStateChange(await onBackup());
 		} catch {
 			onStateChange("failed");
 		}
 	};
 	return (
-		<div className="@container space-y-2">
+		<div className="@container">
 			<Button
 				variant="outline"
 				loading={state === "running"}
@@ -353,22 +392,43 @@ function BackupFirst({
 				<Download className="@max-[12rem]:hidden" aria-hidden="true" />
 				Download a backup first
 			</Button>
-			<div>
-				<p id={hintId} className="text-helper text-muted-foreground">
-					The backup lists your images but doesn't include the image files or the saved copies of
-					your page. Save your original images too.
-				</p>
-				{/* In the page before its text, so a screen reader hears it arrive. */}
-				{state !== "idle" && (
-					<div role="alert">
-						{state === "failed" && (
-							<p ref={failedLine} className="mt-2 text-helper text-destructive">
-								{BACKUP_FAILED}
-							</p>
-						)}
-					</div>
-				)}
-			</div>
 		</div>
+	);
+}
+
+/** What a backup leaves out, and how the download ended. */
+function BackupNote({ state, hintId }: { state: BackupState; hintId: string }) {
+	const resultLine = useRef<HTMLParagraphElement>(null);
+	const message =
+		state === "failed" ? BACKUP_FAILED : typeof state === "object" ? state.message : null;
+	const isGood = typeof state === "object" && !state.isTooBig;
+	// This line comes in last, and can take the room that kept the note in view, so go to the end
+	// of the text. Once: not on every letter of the word.
+	useEffect(() => {
+		if (typeof state !== "object" && state !== "failed") return;
+		const text = resultLine.current?.closest("[data-scrolling-content]");
+		text?.scrollIntoView?.({ block: "end" });
+	}, [state]);
+	return (
+		<>
+			<p id={hintId} className="text-helper text-muted-foreground">
+				The backup lists your images but doesn't include the image files or the saved copies of your
+				page. Save your original images too. Before you delete, check that the backup is in your
+				downloads.
+			</p>
+			{/* In the page before its text, so a screen reader hears it arrive. */}
+			{state !== "idle" && (
+				<div role="alert">
+					{message && (
+						<p
+							ref={resultLine}
+							className={cn("mt-2 text-helper", isGood ? "text-foreground" : "text-destructive")}
+						>
+							{message}
+						</p>
+					)}
+				</div>
+			)}
+		</>
 	);
 }

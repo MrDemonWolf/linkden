@@ -9,7 +9,8 @@ import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/i
 import { normalizeHex } from "@/lib/validate";
 
 const NOT_A_COLOR = "Enter a hex color with 3 or 6 digits, like #0FACED";
-const AA = 4.5;
+/** WCAG 2.2: text needs 4.5:1 (1.4.3), a filled shape 3:1 (1.4.11). */
+const NEEDED = { text: 4.5, fill: 3 } as const;
 const FIXES = [
 	{ name: "black", hex: "#000000" },
 	{ name: "white", hex: "#FFFFFF" },
@@ -37,21 +38,18 @@ interface ColorFieldProps {
 	onBlur?: () => void;
 	/** The colors this one is drawn on. Help only: it never blocks a save. */
 	contrastChecks?: ContrastCheck[];
-	/** @deprecated Use `presetValue`. */
-	placeholder?: string;
-	/** @deprecated Use `error`. */
-	invalid?: boolean;
-	/** @deprecated Use `contrastChecks`. */
-	contrastAgainst?: ContrastCheck;
+	/** What the color is for. A fill needs less contrast: the page changes text and marks itself. */
+	contrastFor?: keyof typeof NEEDED;
 }
 
 /** Rounded down, so a color that just misses never reads as "4.5:1, needs 4.5:1". */
 const ratioText = (ratio: number) => (Math.floor(ratio * 10) / 10).toFixed(1);
 
-function contrastLines(hex: string, checks: ContrastCheck[]) {
+function contrastLines(hex: string, checks: ContrastCheck[], use: keyof typeof NEEDED) {
+	const verb = use === "fill" ? "see" : "read";
 	const results = checks.map((check) => {
 		const ratio = getContrastRatio(hex, check.hex);
-		return { ...check, ratio, passes: ratio >= AA };
+		return { ...check, ratio, passes: ratio >= NEEDED[use] };
 	});
 	const labels = checks.map((check) => check.label);
 	const isBothModes =
@@ -59,14 +57,13 @@ function contrastLines(hex: string, checks: ContrastCheck[]) {
 		labels.includes("your light background") &&
 		labels.includes("your dark background");
 	if (isBothModes && results.every((result) => result.passes)) {
-		return [{ text: "Easy to read on your light and dark backgrounds.", passes: true }];
+		return [{ text: `Easy to ${verb} on your light and dark backgrounds.`, passes: true }];
 	}
-	return results.map(({ label, ratio, passes }) => ({
-		passes,
-		text: passes
-			? `Easy to read on ${label}.`
-			: `Hard to read on ${label} (${ratioText(ratio)}:1, needs 4.5:1).`,
-	}));
+	return results.map(({ label, ratio, passes }) => {
+		if (passes) return { passes, text: `Easy to ${verb} on ${label}.` };
+		const numbers = use === "text" ? ` (${ratioText(ratio)}:1, needs 4.5:1)` : "";
+		return { passes, text: `Hard to ${verb} on ${label}${numbers}.` };
+	});
 }
 
 /**
@@ -79,15 +76,13 @@ export function ColorField({
 	label,
 	value,
 	onChange,
-	placeholder,
-	presetValue = placeholder,
+	presetValue,
 	presetName = "theme color",
 	hint,
 	error,
 	onBlur,
-	contrastAgainst,
-	contrastChecks = contrastAgainst ? [contrastAgainst] : [],
-	invalid = false,
+	contrastChecks = [],
+	contrastFor = "text",
 }: ColorFieldProps) {
 	const input = useRef<HTMLInputElement>(null);
 	const [hasLeft, setHasLeft] = useState(false);
@@ -95,18 +90,21 @@ export function ColorField({
 
 	// A form that passes neither `error` nor `onBlur` has no error of its own yet.
 	const isUnmanaged = error === undefined && onBlur === undefined;
-	const showsOwn = invalid || (isUnmanaged && hasLeft && value.trim() !== "" && !hex);
+	const showsOwn = isUnmanaged && hasLeft && value.trim() !== "" && !hex;
 
 	const checks = contrastChecks.flatMap((check) => {
 		const background = normalizeHex(check.hex);
 		return background ? [{ ...check, hex: background }] : [];
 	});
-	const lines = hex ? contrastLines(hex, checks) : [];
+	const lines = hex ? contrastLines(hex, checks, contrastFor) : [];
 	const lineId = (index: number) => `${id}-contrast-${index}`;
 	const hasFailed = lines.some((line) => !line.passes);
-	const fix = FIXES.find((color) =>
-		checks.every((check) => getContrastRatio(color.hex, check.hex) >= AA),
-	);
+	const fix =
+		contrastFor === "text"
+			? FIXES.find((color) =>
+					checks.every((check) => getContrastRatio(color.hex, check.hex) >= NEEDED.text),
+				)
+			: undefined;
 
 	const set = (next: string) => {
 		setHasLeft(false);
@@ -130,7 +128,7 @@ export function ColorField({
 							type="color"
 							value={hex ?? normalizeHex(presetValue ?? "") ?? "#FFFFFF"}
 							onChange={(event) => set(event.target.value.toUpperCase())}
-							aria-label={`${label} color picker`}
+							aria-label={`${label.replace(/ color$/, "")} color picker`}
 							className="ms-1 size-7 shrink-0 cursor-pointer appearance-none rounded-sm bg-transparent focus-ring pointer-coarse:-ms-px pointer-coarse:size-11 pointer-coarse:p-1.5 [&::-moz-color-swatch]:rounded-sm [&::-moz-color-swatch]:border [&::-moz-color-swatch]:border-solid [&::-moz-color-swatch]:border-input-border [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-input-border"
 						/>
 						<InputGroupInput
@@ -199,10 +197,9 @@ export function ColorField({
 					Use {fix.name}
 				</Button>
 			)}
-			{hasFailed && !fix && (
+			{hasFailed && contrastFor === "fill" && (
 				<p className="text-helper text-muted-foreground">
-					Neither black nor white is easy to read on both backgrounds. Try another color, or choose
-					Reset to use the theme's light and dark colors.
+					Buttons keep this color. Text and small marks change so people can still read them.
 				</p>
 			)}
 		</div>

@@ -16,6 +16,24 @@ function names(content: string, words: string[]): boolean {
 	return words.length > 0 && words.every((word) => found.some((other) => other.startsWith(word)));
 }
 
+const COMMON = new Set("a an and are do does for how i is my not no of or the to why".split(" "));
+
+/**
+ * The words worth searching for: "Why are my emails not sending?" becomes "email send". Common
+ * words stay when nothing else is left. "links" stays whole, because "link" also finds LinkDen and
+ * every LINKDEN_ setting.
+ */
+export function searchTerms(query: string): string {
+	const all = query
+		.trim()
+		.split(/\s+/)
+		.map((word) => word.replace(/(?<=\w)\p{P}+$/u, ""));
+	const kept = all.filter((word) => !COMMON.has(word.toLowerCase()));
+	return (kept.length ? kept : all)
+		.map((word) => word.replace(/(?<=\w{4})(ing|(?<!s|\blink)s)$/i, ""))
+		.join(" ");
+}
+
 /**
  * Puts the page that is about the search first: one with the words in its title, then one with
  * them in a heading, then pages that only mention them. Pages for contributors come last. Within

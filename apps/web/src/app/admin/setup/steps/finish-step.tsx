@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AuthView } from "@/components/admin/auth-form";
+import { AuthView, WIDE_BUTTON } from "@/components/admin/auth-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { localHttpUrl } from "@/lib/local-development";
 import { notify } from "@/lib/notify";
@@ -24,7 +24,7 @@ async function copyAddress(address: string) {
 		await navigator.clipboard.writeText(address);
 		notify.success("Link copied");
 	} catch {
-		notify.error("Couldn't copy the link. Select the address and copy it.");
+		notify.error("Couldn't copy. Select the address and copy it yourself.");
 	}
 }
 
@@ -58,13 +58,13 @@ export function FinishStep() {
 	const view = finishView(facts, { address, isLocal: localHttpUrl(address) !== null });
 
 	const action = (kind: NonNullable<typeof view.primary>, variant: "default" | "outline") => {
-		const look = cn(buttonVariants({ variant, size: "lg" }), "w-full");
+		const look = cn(buttonVariants({ variant, size: "lg" }), WIDE_BUTTON);
 		if (kind === "retry") {
 			return (
 				<Button
 					key="retry"
 					size="lg"
-					className="w-full"
+					className={WIDE_BUTTON}
 					onClick={() => {
 						setFacts(null);
 						setAttempt((count) => count + 1);
@@ -77,7 +77,7 @@ export function FinishStep() {
 		if (kind === "view") {
 			return (
 				<a key="view" href={address} target="_blank" rel="noopener" className={look}>
-					View page<span className="sr-only"> (opens in a new tab)</span>
+					View page<span className="sr-only"> (opens in new tab)</span>
 				</a>
 			);
 		}
@@ -103,7 +103,7 @@ export function FinishStep() {
 			focus="heading"
 		>
 			<div className="flex flex-col gap-3">
-				{view.showsAddress && (
+				{view.canCopy && (
 					<Button
 						key="copy"
 						type="button"

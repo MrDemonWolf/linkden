@@ -44,8 +44,8 @@ const PASS_FONT =
 // Accept hex (#abc / #aabbcc) or rgb(...) — pass.json uses rgb() but the admin stores hex.
 function parseColor(c: string): [number, number, number] {
 	if (c.startsWith("rgb")) {
-		const m = c.match(/\d+/g);
-		if (m && m.length >= 3) return [+m[0], +m[1], +m[2]];
+		const [r, g, b] = c.match(/\d+/g) ?? [];
+		if (r !== undefined && g !== undefined && b !== undefined) return [+r, +g, +b];
 		return [9, 21, 51];
 	}
 	let h = c.replace("#", "");

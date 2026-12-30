@@ -20,7 +20,6 @@ it("draws no glow around the doorways", () => {
 
 it("frames each picture once, with one corner", () => {
 	expect(css + read("../(home)/page.tsx")).not.toContain("ld-card");
-	expect(css).toMatch(/\.ld-home :is\([^)]*\.ld-people[^)]*\) p a \{ padding-block/);
 	expect(rule(".ld-stage")).toContain("border-radius: 12px;");
 	expect(rule(".ld-stage-pass")).not.toContain("border-radius");
 	// As wide as the text above it, from the same edge.
@@ -65,6 +64,53 @@ it("lets the landing page and the footer narrow with large text", () => {
 	expect(rule(".ld-home h2")).toContain("font-size: min(14.5vw,");
 	expect(rule(".ld-command span")).not.toContain("nowrap");
 	expect(rule(".ld-steps p code")).toContain("overflow-wrap: anywhere;");
+	expect(rule(".ld-map-stores")).toContain("repeat(auto-fit, minmax(min(100%, 8rem), 1fr))");
+	expect(rule(".ld-map")).toContain("overflow-wrap: anywhere;");
+	expect(rule(".ld-address")).toContain("overflow-wrap: anywhere;");
+});
+
+it("switches the header by text size, not by pixels", () => {
+	expect(rule("@media (min-width: 64rem)")).toContain(".ld-header-phone { display: none; }");
+	expect(rule("@media (min-width: 1024px)")).not.toContain("ld-header");
+	expect(read("../../components/home/site-header.tsx")).toContain("(min-width: 64rem)");
+});
+
+it("draws the 404 buttons like the app does", () => {
+	expect(rule(".ld-404 .ld-action")).toContain("padding: 0.5rem 1.25rem;");
+	expect(rule(".ld-404 .ld-action")).toContain("font-size: 0.875rem;");
+});
+
+it("starts the editor picture and the block list at one height", () => {
+	expect(css).toMatch(/\.ld-build \{[^}]*align-items: start;/);
+});
+
+it("lets words and inline code in an article grow with the reader's text", () => {
+	expect(rule(".ld-docs #nd-page :is(h1, h2, h3, h4)")).toContain("overflow-wrap: anywhere;");
+	expect(rule(".ld-docs #nd-page .prose code:not(:is(pre, h1, h2, h3) code)")).toContain(
+		"font-size: 0.8125rem;",
+	);
+});
+
+it("shows the whole description on the previous and next cards", () => {
+	const card = rule(".ld-docs #nd-page > main + div p");
+	expect(card).toContain("white-space: normal;");
+	expect(card).toContain("overflow-wrap: anywhere;");
+});
+
+it("gives links in sentences 24px with a mouse and 44px on touch", () => {
+	expect(rule(".ld-docs #nd-page .prose :is(p, li, td) a")).toContain("padding-block: 0.3125rem;");
+	expect(rule(".ld-home :is(p, dd) a")).toContain("padding-block: 0.3125rem;");
+	expect(css.split("@media (pointer: coarse)")[1]).toMatch(
+		/\.prose :is\(p, li, td\) a,\s+\.ld-home :is\(p, dd\) a \{ padding-block: 0\.9375rem; \}/,
+	);
+});
+
+it("keeps the edges and the theme swatches in forced colors", () => {
+	const forced = css.split("@media (forced-colors: active) {")[1]?.split("@media print {")[0];
+	expect(forced).toContain(
+		".ld-header :is(.ld-header-action, .ld-menu-action) {\n    border: 1px solid;",
+	);
+	expect(rule(".ld-swatch")).toContain("forced-color-adjust: none;");
 });
 
 it("draws a ring on the skip link's target unless it is the page's main", () => {

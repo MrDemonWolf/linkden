@@ -15,8 +15,6 @@ interface LoadErrorProps {
 	isRetrying?: boolean;
 	size?: "inline" | "page";
 	className?: string;
-	/** @deprecated Nothing passes it. It goes in the closing pass, with `QueryError`. */
-	retryLabel?: string;
 }
 
 /**
@@ -31,7 +29,6 @@ export function LoadError({
 	isRetrying = false,
 	size = "inline",
 	className,
-	retryLabel = "Try again",
 }: LoadErrorProps) {
 	const box = useRef<HTMLDivElement>(null);
 	const [failures, setFailures] = useState(1);
@@ -98,7 +95,7 @@ export function LoadError({
 						onRetry();
 					}}
 				>
-					{retryLabel}
+					Try again
 				</Button>
 			)}
 		</div>

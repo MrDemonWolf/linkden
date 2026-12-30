@@ -44,5 +44,7 @@ jobs:
           title: "chore: update license copyright year"
           body: |
             Automated annual update of the copyright year in LICENSE.
+
+            Close and reopen this pull request to start its checks. GitHub starts none for a pull request made by a workflow.
           branch: chore/update-license-year
           commit-message: "chore: update license copyright year"

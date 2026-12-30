@@ -130,16 +130,16 @@ async function renderCrop(
 const STEP = 24;
 
 const MOVES = [
-	{ key: "ArrowUp", way: "up", label: "Move picture up", x: 0, y: -STEP, icon: ArrowUp },
-	{ key: "ArrowDown", way: "down", label: "Move picture down", x: 0, y: STEP, icon: ArrowDown },
-	{ key: "ArrowLeft", way: "left", label: "Move picture left", x: -STEP, y: 0, icon: ArrowLeft },
-	{ key: "ArrowRight", way: "right", label: "Move picture right", x: STEP, y: 0, icon: ArrowRight },
+	{ key: "ArrowUp", way: "up", label: "Move image up", x: 0, y: -STEP, icon: ArrowUp },
+	{ key: "ArrowDown", way: "down", label: "Move image down", x: 0, y: STEP, icon: ArrowDown },
+	{ key: "ArrowLeft", way: "left", label: "Move image left", x: -STEP, y: 0, icon: ArrowLeft },
+	{ key: "ArrowRight", way: "right", label: "Move image right", x: STEP, y: 0, icon: ArrowRight },
 ];
 
 /** Over this many pixels a phone can run out of memory drawing the picture. */
 const MAX_PIXELS = 64_000_000;
 const TOO_MANY_PIXELS =
-	"This picture is too big to crop here. Choose one under 8,000 pixels wide and high.";
+	"This image is too big to crop here. Choose one under 8,000 pixels wide and high.";
 const TOO_LARGE = "The cropped image is over 5 MB. Crop a smaller area.";
 const UNUSABLE = "Couldn't use this image. Try a smaller one.";
 const UNREADABLE = "Couldn't open this image. Choose Cancel and try another one.";
@@ -243,7 +243,7 @@ export function ImageCropDialog({
 		};
 		const hasMoved = next.x !== crop.x || next.y !== crop.y;
 		setCrop(next);
-		setSaid(hasMoved ? positionText(next) : `The picture can't move further ${way}.`);
+		setSaid(hasMoved ? positionText(next) : `The image can't move further ${way}.`);
 	};
 
 	const turn = () => {
@@ -308,9 +308,9 @@ export function ImageCropDialog({
 				<DialogHeader>
 					<DialogTitle>Adjust image</DialogTitle>
 					<DialogDescription>
-						Drag the picture or use the arrows to move it. Use the slider to zoom.
+						Drag the image or use the arrows to move it. Use the slider to zoom.
 						{CAN_MOVE.test(fileName ?? "") &&
-							" If the picture is animated, only its first frame is saved."}
+							" If the image is animated, only its first frame is saved."}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -321,7 +321,7 @@ export function ImageCropDialog({
 				<div
 					ref={stageRef}
 					role="application"
-					aria-label="Picture position"
+					aria-label="Image position"
 					aria-describedby={positionId}
 					// biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys move the picture
 					tabIndex={0}
@@ -401,7 +401,7 @@ export function ImageCropDialog({
 							variant="outline"
 							size="icon"
 							className="ms-2"
-							aria-label="Turn the picture 90 degrees"
+							aria-label="Turn the image 90 degrees"
 							disabled={!isUsable}
 							onClick={turn}
 						>
@@ -431,7 +431,7 @@ export function ImageCropDialog({
 					</div>
 					<p role="status" className="sr-only">
 						{source && !isReady && !error ? (
-							"Opening the picture…"
+							"Opening the image…"
 						) : (
 							<span key={said.count}>{said.text}</span>
 						)}

@@ -96,7 +96,9 @@ export default function HomePage() {
 					<div className="ld-door ld-hero-door">
 						<div className="ld-door-page">
 							<p className="ld-address" aria-hidden="true">
-								links.example.com
+								links.
+								<wbr />
+								example.com
 							</p>
 							<div className="ld-hero-page">
 								<Image

@@ -81,7 +81,7 @@ R9 to R11 still need the owner to score them and choose a treatment.
 | Status | Items |
 |--------|-------|
 | Done | 2 (mask Wallet keys), 6 (automated D1 backup), 7 (retention, at 365 days for analytics), 12 (CSP header), 13 (admin route gate, as `apps/web/src/proxy.ts`) |
-| Partly done | 3 (audit log; publish requests are covered since 2026-12-24, reads of messages are not), 4 (health and structured logs; no alerting), 5 (OSV-Scanner report-only; no Dependabot), 8 (no infra password committed; secret rotation not documented), 22 (CI-gated deploys and rollback guide; no approval process) |
+| Partly done | 3 (audit log; publish requests are covered since 2026-12-24, reads of messages are not), 4 (health and structured logs; no alerting), 5 (OSV-Scanner report-only; weekly Dependabot updates set up on 2026-12-29), 8 (no infra password committed; secret rotation not documented), 22 (CI-gated deploys and rollback guide; no approval process) |
 | Open | 1, 9, 10, 11, 14, 15, 16, 17, 18, 19, 20, 21 |
 
 ---

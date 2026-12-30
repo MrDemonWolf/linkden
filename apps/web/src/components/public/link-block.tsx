@@ -179,7 +179,7 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 				</span>
 				{description && (
 					<span
-						className="mx-3 mt-5 line-clamp-2 px-4 text-small @max-[18rem]:mx-0 @max-[18rem]:px-3 @max-[18rem]:line-clamp-none"
+						className="mx-3 mt-5 block px-4 text-small @max-[18rem]:mx-0 @max-[18rem]:px-3"
 						style={{ color: palette.mutedFg }}
 						dir="auto"
 					>
@@ -239,9 +239,8 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 				{opensOutside}
 				{description && (
 					<span
-						className="line-clamp-2 text-small font-normal @max-[18rem]:line-clamp-none"
+						className="block text-small font-normal"
 						style={{ color: descriptionColor }}
-						title={description}
 						dir="auto"
 					>
 						{description}

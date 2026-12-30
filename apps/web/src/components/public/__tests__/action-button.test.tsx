@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { ActionButtonLabel, actionButtonProps } from "../action-button";
+import { sendButtonClasses } from "../contact-form-layout";
 import { LinkBlock } from "../link-block";
 import { modePair, palette } from "../page-colors";
 import { inkFor, pageColors } from "../page-palette";
@@ -12,6 +13,11 @@ afterEach(cleanup);
 const ink = inkFor(pageColors(pageData().settings));
 
 describe("action button", () => {
+	it("keeps an edge on a filled button in forced colours", () => {
+		for (const classes of [actionButtonProps({}).className, sendButtonClasses])
+			expect(classes.split(" ")).toContain("forced-colors:border");
+	});
+
 	it("picks readable text for a custom background without custom text", () => {
 		const style = (config: Record<string, unknown>) => actionButtonProps(config, ink).style;
 		expect(style({ customBgColor: "#ffffff" }).color).toBe("#000000");

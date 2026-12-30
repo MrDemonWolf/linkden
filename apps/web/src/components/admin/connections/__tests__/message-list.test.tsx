@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MessageList } from "../message-list";
@@ -52,6 +52,16 @@ afterEach(() => {
 	cleanup();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
+});
+
+it("says how long messages are kept, also in a short list", () => {
+	render(list({ rows: rows.slice(0, 2), hasPages: false }));
+	expect(screen.getByText(/^Messages are deleted after 365 days\./)).toBeTruthy();
+	expect(screen.getByRole("link", { name: "download a backup in Settings" })).toHaveAttribute(
+		"href",
+		"/admin/settings/data",
+	);
+	expect(screen.queryByRole("status")).toBeNull();
 });
 
 it("draws again only the rows that changed, and all of them each minute", () => {

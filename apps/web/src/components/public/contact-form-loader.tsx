@@ -131,7 +131,7 @@ function InlineForm({
 				}
 				style={waiting ? { backgroundColor: palette.card, color: palette.cardFg } : undefined}
 			>
-				<p role="status">
+				<p role="status" lang="en" dir="ltr">
 					{Part ? (
 						slow && "The form is ready."
 					) : status === "failed" ? (

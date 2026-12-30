@@ -375,6 +375,13 @@ const DOWNLOADS_UNKNOWN = "Couldn't check whether downloads are on.";
  * same id along with it. */
 const TOAST_LEAVES_MS = 400;
 
+// Both outlive the card: a change or a check goes on after the page is left, and must know of a
+// press made after coming back.
+/** The `wanted` of the switch that was pressed last, while its change runs. An older one stops. */
+let newestPress: object | null = null;
+/** Goes up with each press and each check, so an older check says nothing. */
+let turn = 0;
+
 /** Outside the form: its switch takes effect right away and never counts as an unsaved change. */
 function DownloadsCard({
 	isOn,
@@ -396,15 +403,16 @@ function DownloadsCard({
 	emailNote: string | null;
 }) {
 	const qc = useQueryClient();
-	const save = useMutation(trpc.wallet.updateConfig.mutationOptions());
+	// One after the other, also after leaving the page and coming back: the last press is the last one saved.
+	const save = useMutation({
+		...trpc.wallet.updateConfig.mutationOptions(),
+		scope: { id: "wallet_pass_enabled" },
+	});
 	/** What the person just chose, until the server has answered. */
 	const [chosen, setChosen] = useState<boolean | null>(null);
 	const isShownOn = chosen ?? isOn;
 	/** The newest choice while a request runs. A second press waits for its turn, so the last one wins. */
 	const wanted = useRef<boolean | null>(null);
-
-	/** Goes up with each press and each check, so an older check says nothing. */
-	const turn = useRef(0);
 
 	const { queryKey } = trpc.wallet.getConfig.queryOptions();
 	/** What the server has now; null when that can't be read. */
@@ -419,26 +427,28 @@ function DownloadsCard({
 	/** Try again, when nobody knows what is stored: asks, and changes nothing. */
 	const check = async () => {
 		// A change that is running gives its own answer, and needs its own read.
-		if (wanted.current !== null) return;
-		const mine = ++turn.current;
+		if (newestPress) return;
+		const mine = ++turn;
 		// The pressed toast fades out, and would take a new one with the same id along.
 		const isGone = new Promise((done) => setTimeout(done, TOAST_LEAVES_MS));
 		const [stored] = await Promise.all([readStored(), isGone]);
 		// So does a press made meanwhile, also one that is done by now: this read is older.
-		if (turn.current !== mine) return;
+		if (turn !== mine) return;
 		if (stored === null) {
 			notify.error(DOWNLOADS_UNKNOWN, { id: DOWNLOADS_TOAST, retry: () => void check() });
 		} else say(stored);
 	};
 
 	const change = async (enabled: boolean) => {
-		turn.current += 1;
+		turn += 1;
+		newestPress = wanted;
 		setChosen(enabled);
 		const isRunning = wanted.current !== null;
 		wanted.current = enabled;
 		if (isRunning) return;
 		/** The choice that was sent last. */
 		let sent = enabled;
+		const isNewest = () => newestPress === wanted;
 		try {
 			do {
 				sent = wanted.current ?? sent;
@@ -453,9 +463,9 @@ function DownloadsCard({
 				} catch (error) {
 					// A newer choice is sent whatever became of this one: it may have arrived, with only
 					// its answer lost. With no newer one, a read tells.
-					if (wanted.current !== sent) continue;
+					if (!isNewest() || wanted.current !== sent) continue;
 					const stored = await readStored();
-					if (wanted.current !== sent || stored === sent) continue;
+					if (!isNewest() || wanted.current !== sent || stored === sent) continue;
 					if (stored === null) {
 						notify.error(mutationErrorMessage(error, DOWNLOADS_UNKNOWN), {
 							id: DOWNLOADS_TOAST,
@@ -467,10 +477,13 @@ function DownloadsCard({
 					notify.error(mutationErrorMessage(error, failed), { id: DOWNLOADS_TOAST });
 					return;
 				}
-			} while (wanted.current !== sent);
+			} while (isNewest() && wanted.current !== sent);
+			// The newer press gives the answer.
+			if (!isNewest()) return;
 			say(sent);
 			void qc.invalidateQueries({ queryKey });
 		} finally {
+			if (isNewest()) newestPress = null;
 			wanted.current = null;
 			setChosen(null);
 		}
@@ -520,7 +533,7 @@ function DownloadsCard({
 								className={GUIDE_LINK}
 							>
 								Open the setup guide
-								<span className="sr-only"> (opens in a new tab)</span>
+								<span className="sr-only"> (opens in new tab)</span>
 							</a>
 						</p>
 						{readyCount !== null && (

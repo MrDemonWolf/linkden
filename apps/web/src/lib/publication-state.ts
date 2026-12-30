@@ -128,7 +128,7 @@ export function publicationView(
 		description =
 			(data.current?.status === "draft" ? "Waiting to publish." : "Publishing now.") +
 			(options.stoppedChecking
-				? " LinkDen stopped checking after 2 minutes. Select Check status to look again."
+				? " LinkDen stopped checking after 2 minutes. Choose Check status to look again."
 				: "") +
 			fixFirst;
 	} else if (data.contentBlocked && (expiry || data.status === "failed")) {

@@ -37,7 +37,7 @@ export function AccountTab() {
 	return (
 		<div className="space-y-6">
 			<LoginSection />
-			<SectionCard icon={Settings2} title="Preferences" description="Time zone and editor footer">
+			<SectionCard icon={Settings2} title="Preferences" description="Time zone and editor footer.">
 				{form.state ? (
 					<form
 						ref={root}

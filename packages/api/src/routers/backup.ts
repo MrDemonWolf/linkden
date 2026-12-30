@@ -107,12 +107,18 @@ function contactValues(c: ContactSubmissionImport): typeof contactSubmission.$in
 	};
 }
 
+/** Of two rows with one key, only the last would be stored, without a word. */
+const noRepeats = (keys: string[]) => new Set(keys).size === keys.length;
+
 export const backupRouter = router({
 	export: protectedProcedure.query(async () => {
-		const blocks = await db.select().from(block).orderBy(asc(block.position));
-		const settings = await db.select().from(siteSettings);
-		const socials = await db.select().from(socialNetwork).orderBy(asc(socialNetwork.slug));
-		const contacts = await db.select().from(contactSubmission);
+		// One batch, so the file holds one moment.
+		const [blocks, settings, socials, contacts] = await db.batch([
+			db.select().from(block).orderBy(asc(block.position)),
+			db.select().from(siteSettings),
+			db.select().from(socialNetwork).orderBy(asc(socialNetwork.slug)),
+			db.select().from(contactSubmission),
+		]);
 
 		// Secrets (API keys, signing certs) are excluded from backups —
 		// credentials should never leave the database. See settings-registry.
@@ -154,15 +160,33 @@ export const backupRouter = router({
 			z.object({
 				mode: z.enum(["merge", "replace"]),
 				data: z.object({
-					blocks: z.array(blockImportSchema).max(MAX_BLOCKS).optional(),
+					blocks: z
+						.array(blockImportSchema)
+						.max(MAX_BLOCKS)
+						.refine(
+							(rows) => noRepeats(rows.map((row) => row.id)),
+							"Two blocks in this backup have the same ID",
+						)
+						.optional(),
 					settings: z
 						.record(z.string().max(100), z.string().max(MAX_SETTING_VALUE_LENGTH))
 						.refine((o) => Object.keys(o).length <= MAX_BACKUP_SETTINGS, "Too many settings")
 						.optional(),
-					socialNetworks: z.array(socialNetworkImportSchema).max(500).optional(),
+					socialNetworks: z
+						.array(socialNetworkImportSchema)
+						.max(500)
+						.refine(
+							(rows) => noRepeats(rows.map((row) => row.slug)),
+							"One social network is in this backup twice",
+						)
+						.optional(),
 					contactSubmissions: z
 						.array(contactSubmissionImportSchema)
 						.max(MAX_BACKUP_CONTACTS)
+						.refine(
+							(rows) => noRepeats(rows.map((row) => row.id)),
+							"Two messages in this backup have the same ID",
+						)
 						.optional(),
 				}),
 			}),
@@ -489,7 +513,7 @@ export const backupRouter = router({
 				if (total > MAX_BLOCKS) {
 					throw new TRPCError({
 						code: "BAD_REQUEST",
-						message: `Import would leave ${total} blocks; the limit is ${MAX_BLOCKS}`,
+						message: `These links would put ${total} blocks on your page, and it can hold ${MAX_BLOCKS}. Delete some blocks, then try again.`,
 					});
 				}
 				for (const b of transformed.blocks) {
@@ -519,6 +543,10 @@ export const backupRouter = router({
 			const settingsUpdated = Object.keys(settingsToImport).length > 0;
 
 			await runBatch(stmts).catch(mapBlockCapError);
+			await logAudit("backup.importLinkStack", undefined, undefined, {
+				links: linksImported,
+				settings: settingsUpdated,
+			});
 
 			return {
 				success: true,

@@ -25,7 +25,7 @@ import {
 	useLeavableRequest,
 	WRAPS,
 } from "./password-form";
-import { TwoFactorDialog } from "./two-factor-dialog";
+import { TwoFactorDialog, type TwoFactorMode } from "./two-factor-dialog";
 
 // Padding on an inline link makes it 25px high, 45px on touch, without moving the lines.
 const LINK =
@@ -67,7 +67,7 @@ export function LoginSection() {
 		setLastReported(reported);
 		setIsTwoFactorOn(reported);
 	}
-	const [dialog, setDialog] = useState<{ mode: "on" | "off"; isOpen: boolean }>({
+	const [dialog, setDialog] = useState<{ mode: TwoFactorMode; isOpen: boolean }>({
 		mode: "on",
 		isOpen: false,
 	});
@@ -98,7 +98,7 @@ export function LoginSection() {
 				</EditRow>
 				<EditRow
 					title="Password"
-					text="Use one you don't use anywhere else"
+					text="Use one you don't use anywhere else."
 					action="Change password"
 				>
 					{(close) => <PasswordForm onClose={close} />}
@@ -109,7 +109,7 @@ export function LoginSection() {
 						<>
 							<span className="font-medium text-foreground">{isTwoFactorOn ? "On" : "Off"}</span>
 							<span className="block">
-								Asks for a code from an app on your phone when you sign in
+								Asks for a code from an app on your phone when you sign in.
 							</span>
 						</>
 					}
@@ -122,6 +122,13 @@ export function LoginSection() {
 						{isTwoFactorOn ? "Turn off" : "Turn on"}
 					</Button>
 				</Row>
+				{isTwoFactorOn && (
+					<Row title="Backup codes" text="Let you sign in without your phone. Each one works once.">
+						<Button variant="outline" onClick={() => setDialog({ mode: "renew", isOpen: true })}>
+							Get new codes
+						</Button>
+					</Row>
+				)}
 				<SignInLinksRow
 					isOn={settings.data?.magic_link_enabled === "true"}
 					email={email}
@@ -318,7 +325,7 @@ function EmailForm({
 					</Button>
 					<Button
 						type="submit"
-						variant="secondary"
+						variant="outline"
 						className={WRAPS}
 						loading={isSending}
 						loadingText="Sending…"
@@ -339,6 +346,13 @@ function EmailForm({
 const LINKS_TOAST = "sign-in-links";
 const LINKS_UNKNOWN = "Couldn't check whether email sign-in links are on.";
 
+// Both outlive the row: a change or a read goes on after its page is left, and must know of a press
+// made after coming back.
+/** The `wanted` of the row that was pressed last, while its change runs. An older row stops. */
+let newestPress: object | null = null;
+/** Goes up with every press, on the switch or on Try again: only the newest Try again may answer. */
+let turn = 0;
+
 function SignInLinksRow({
 	isOn,
 	email,
@@ -349,15 +363,17 @@ function SignInLinksRow({
 	isTwoFactorOn: boolean;
 }) {
 	const qc = useQueryClient();
-	const save = useMutation(trpc.settings.updateBulk.mutationOptions());
+	// One after the other, also after leaving the page and coming back: the last press is the last one saved.
+	const save = useMutation({
+		...trpc.settings.updateBulk.mutationOptions(),
+		scope: { id: "magic_link_enabled" },
+	});
 	/** What the person just chose, until the server has answered. */
 	const [chosen, setChosen] = useState<boolean | null>(null);
 	const isShownOn = chosen ?? isOn;
 	const isBlocked = email !== "ready" || isTwoFactorOn;
 	/** The newest choice while a request runs. A second press waits for its turn, so the last one wins. */
 	const wanted = useRef<boolean | null>(null);
-	/** Goes up with every press, on the switch or on Try again: only the newest may answer. */
-	const turn = useRef(0);
 
 	const { queryKey } = trpc.settings.getAll.queryOptions();
 	const show = (isStored: boolean) =>
@@ -386,14 +402,14 @@ function SignInLinksRow({
 	/** Try again, when nobody knows what is stored: asks, and changes nothing. */
 	const check = async () => {
 		// A change that is running gives its own answer, and needs its own read.
-		if (wanted.current !== null) return;
-		const mine = ++turn.current;
+		if (newestPress) return;
+		const mine = ++turn;
 		// Sonner removes the pressed toast after 200ms and two animation frames, and a new one with
 		// the same id along with it.
 		const isGone = new Promise((done) => setTimeout(done, 400));
 		const [stored] = await Promise.all([readStored(), isGone]);
 		// So does a press made meanwhile, also one that is done by now: this read is older.
-		if (turn.current !== mine) return;
+		if (turn !== mine) return;
 		if (stored === null) {
 			notify.error(LINKS_UNKNOWN, { id: LINKS_TOAST, retry: () => void check() });
 			return;
@@ -403,12 +419,14 @@ function SignInLinksRow({
 	};
 
 	const change = async (next: boolean) => {
-		turn.current += 1;
+		turn += 1;
+		newestPress = wanted;
 		setChosen(next);
 		const isRunning = wanted.current !== null;
 		wanted.current = next;
 		if (isRunning) return;
 		let sent = next;
+		const isNewest = () => newestPress === wanted;
 		try {
 			do {
 				sent = wanted.current ?? sent;
@@ -418,9 +436,9 @@ function SignInLinksRow({
 				} catch (error) {
 					// A newer choice is sent whatever became of this one: it may have arrived, with
 					// only its answer lost. With no newer one, a read tells.
-					if (wanted.current !== sent) continue;
+					if (!isNewest() || wanted.current !== sent) continue;
 					const stored = await readStored();
-					if (wanted.current !== sent) continue;
+					if (!isNewest() || wanted.current !== sent) continue;
 					if (stored === null) {
 						notify.error(mutationErrorMessage(error, LINKS_UNKNOWN), {
 							id: LINKS_TOAST,
@@ -435,10 +453,13 @@ function SignInLinksRow({
 						return;
 					}
 				}
-			} while (wanted.current !== sent);
+			} while (isNewest() && wanted.current !== sent);
+			// The newer press gives the answer.
+			if (!isNewest()) return;
 			say(sent);
 			void qc.invalidateQueries({ queryKey });
 		} finally {
+			if (isNewest()) newestPress = null;
 			wanted.current = null;
 			setChosen(null);
 		}
@@ -466,7 +487,7 @@ function SignInLinksRow({
 					isShownOn ? (
 						"Paused while two-factor sign-in is on. They work again when you turn two-factor off, unless you switch this off."
 					) : (
-						"Not available while two-factor sign-in is on"
+						"Not available while two-factor sign-in is on."
 					)
 				) : (
 					"Get a link by email instead of typing your password. Takes effect right away."

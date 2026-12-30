@@ -47,6 +47,65 @@ export function resolveResourceNames(stage: string, env: Env): ResourceNames {
 	};
 }
 
+/**
+ * Why a stage other than prod could reach something that is not its own (empty: it cannot).
+ * The web Worker is `linkden-<stage>`, so a stage named api or public-staging would take the name
+ * of the API Worker or of the static publisher's Worker.
+ */
+export function stageErrors(stage: string, env: Env): string[] {
+	if (stage === "prod") return [];
+	if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(stage))
+		return [
+			"ALCHEMY_STAGE must be lowercase letters and digits, with single hyphens between them.",
+		];
+	if (/^(?:api|public)(?:-|$)/.test(stage))
+		return [
+			`ALCHEMY_STAGE=${stage} would give a Worker the name of another LinkDen Worker. Choose a name that doesn't start with api or public.`,
+		];
+	const own = resolveResourceNames(stage, env);
+	const live = resolveResourceNames("prod", env);
+	const errors: string[] = [];
+	if (own.db === live.db)
+		errors.push(
+			`ALCHEMY_STAGE=${stage} would use the prod stage's database, ${live.db}. Choose another stage name.`,
+		);
+	const liveBuckets = [live.images, live.backups];
+	if ([own.images, own.backups].some((name) => liveBuckets.includes(name)))
+		errors.push(
+			`ALCHEMY_STAGE=${stage} would use a bucket of the prod stage. Choose another stage name.`,
+		);
+	return errors;
+}
+
+/** Another stage's own address carries its name, so it can never be the live one by accident. */
+export function stageHostErrors(stage: string, hostname: string | undefined): string[] {
+	if (stage === "prod" || !hostname) return [];
+	// `stage` passed stageErrors, so it has no character with a meaning in a pattern.
+	if (new RegExp(`(?:^|[.-])${stage}(?:[.-]|$)`).test(hostname)) return [];
+	return [
+		`Stage "${stage}" needs an address of its own with the stage name in it, such as ${stage}.example.com, or no custom address. ${hostname} may be the live site's.`,
+	];
+}
+
+/** Where Alchemy keeps its record. "local" is a choice, so a forgotten token never starts an empty one. */
+export function usesLocalState(env: Env): boolean {
+	const store = env.LINKDEN_STATE_STORE?.trim();
+	const token = env.ALCHEMY_STATE_TOKEN?.trim();
+	if (store && store !== "local")
+		throw new Error("LINKDEN_STATE_STORE must be local, or left out.");
+	if (store && token)
+		throw new Error("Set LINKDEN_STATE_STORE=local or ALCHEMY_STATE_TOKEN, not both.");
+	if (store && env.CI)
+		throw new Error(
+			"LINKDEN_STATE_STORE=local does not work in CI, because the state folder is not kept there. Set ALCHEMY_STATE_TOKEN.",
+		);
+	if (!store && !token)
+		throw new Error(
+			"Choose where Alchemy keeps its state: set LINKDEN_STATE_STORE=local to keep it on this computer, or ALCHEMY_STATE_TOKEN for a shared store.",
+		);
+	return store === "local";
+}
+
 function parsedOrigin(value: string): string | undefined {
 	try {
 		return new URL(value).origin;

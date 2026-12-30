@@ -89,6 +89,11 @@ describe("the value", () => {
 });
 
 describe("the field", () => {
+	it("doesn't say color twice in the name of the swatch", () => {
+		render(<Field label="Text color" />);
+		expect(screen.getByLabelText("Text color picker")).toBeTruthy();
+	});
+
 	it("ties hint, error and contrast lines to the hex input, and leaves the error to the form", () => {
 		const { rerender } = render(<Field value="blue" hint="Used for links" onBlur={vi.fn()} />);
 		fireEvent.blur(hex());
@@ -142,30 +147,25 @@ describe("contrast help", () => {
 		expect(screen.getByText("Easy to read on the pass background.")).toBeTruthy();
 	});
 
-	it("has a sentence and no button when neither black nor white works on both", () => {
-		render(<Field value="#111111" contrastChecks={[LIGHT, DARK]} />);
-		expect(
-			screen.getByText(
-				"Neither black nor white is easy to read on both backgrounds. Try another color, or choose Reset to use the theme's light and dark colors.",
-			),
-		).toBeTruthy();
+	it("for a fill asks 3:1, says what the page does and offers no button", () => {
+		const themeChecks = [
+			{ hex: "#F6F6F7", label: "your light background" },
+			{ hex: "#101012", label: "your dark background" },
+		];
+		const page =
+			"Buttons keep this color. Text and small marks change so people can still read them.";
+		render(<Field value="#777777" contrastFor="fill" contrastChecks={themeChecks} />);
+		expect(description()).toEqual(["Easy to see on your light and dark backgrounds."]);
+		expect(screen.queryByText(page)).toBeNull();
+
+		fireEvent.change(hex(), { target: { value: "#0B5394" } });
+		expect(description()).toEqual([
+			"Easy to see on your light background.",
+			"Hard to see on your dark background.",
+		]);
+		expect(screen.getByText(page)).toBeTruthy();
 		expect(screen.queryByRole("button", { name: /^Use/ })).toBeNull();
 		// Help only: the field itself is not wrong.
 		expect(hex().getAttribute("aria-invalid")).toBeNull();
 	});
-});
-
-it("still takes contrastAgainst, placeholder and invalid", () => {
-	const { rerender } = render(
-		<Field
-			value="#FFFFFF"
-			placeholder="#0FACED"
-			contrastAgainst={{ hex: "#FFFFFF", label: "background" }}
-		/>,
-	);
-	expect(screen.getByText("Hard to read on background (1.0:1, needs 4.5:1).")).toBeTruthy();
-	fireEvent.change(hex(), { target: { value: "" } });
-	expect(swatch().value).toBe("#0faced");
-	rerender(<Field invalid />);
-	expect(screen.getByText(ERROR)).toBeTruthy();
 });

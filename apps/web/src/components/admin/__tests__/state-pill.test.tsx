@@ -655,7 +655,7 @@ describe("explicit publication control", () => {
 			await advance(0);
 			expect(
 				screen.getByText(
-					"Publishing now. LinkDen stopped checking after 2 minutes. Select Check status to look again.",
+					"Publishing now. LinkDen stopped checking after 2 minutes. Choose Check status to look again.",
 				),
 			).toBeTruthy();
 			expect(spinning()).toBeNull();

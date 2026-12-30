@@ -2,7 +2,7 @@
 
 import { type SocialBrand, socialBrands } from "@linkden/ui/social-brands";
 import type { SocialSlug } from "@linkden/validators/social";
-import { Globe, Plus, Search } from "lucide-react";
+import { AtSign, Globe, Plus, Search } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { DesignForm, DesignLoading } from "@/components/admin/appearance/design-form";
 import { SectionCard } from "@/components/admin/section-header";
@@ -146,6 +146,7 @@ export function SocialTab({
 		<>
 			<DesignForm root={root} bar={form.bar}>
 				<SectionCard
+					icon={AtSign}
 					title="Your social links"
 					description={
 						rows.length > 1
@@ -205,7 +206,7 @@ export function SocialTab({
 					aria-label="Add a social link"
 					className="rounded-xl focus-ring"
 				>
-					<SectionCard title="Add a social link">
+					<SectionCard icon={Plus} title="Add a social link">
 						<div className="space-y-3">
 							<FormField id={SEARCH_ID} label="Search networks">
 								{(control) => (
@@ -256,7 +257,7 @@ export function SocialTab({
 								<div className="@container">
 									<ul
 										aria-label="Networks you can add"
-										className="-mx-2 grid max-h-100 overflow-y-auto @min-[500px]:grid-cols-2"
+										className="-mx-2 grid @min-[500px]:grid-cols-2"
 									>
 										{found.map((brand) => (
 											<li key={brand.slug} className="min-w-0">
@@ -301,7 +302,11 @@ export function SocialTab({
 					if (dialog) setDialog({ ...dialog, isOpen });
 				}}
 				onOpenChangeComplete={(isOpen) => {
-					if (!isOpen && added.current) form.sayAdded(added.current);
+					if (isOpen || !added.current) return;
+					// The dialog gives focus back without a scroll, and the new row can be far above.
+					const row = rowOf(added.current);
+					if (row) row.scrollIntoView?.({ block: "nearest" });
+					form.sayAdded(added.current);
 				}}
 			>
 				{dialog && (

@@ -72,6 +72,18 @@ Two deviations from the plan:
   graph. The override forces one shared instance. (This also newly-exposed a latent web-tsc
   break that CI never caught — web isn't typechecked.)
 
+### Forced versions (`overrides` in `package.json`)
+
+| Package | Why | Take it out when |
+|---|---|---|
+| `drizzle-orm` | One shared copy, see above | Bun gives every package the same copy without it |
+| `mdast-util-to-markdown` | Exact version set in the security upgrade of 2026-10-07 (841200c), which gives no reason for it | `bun install` and the docs build are clean without it |
+| `compression`, `undici`, `vite`, `ws` | Set in the same security upgrade (841200c) | `bun audit` lists nothing new without it |
+| `cross-spawn`, `body-parser`, `qs`, `systeminformation`, `ip-address`, `fast-uri`, `fast-xml-parser`, `postcss-selector-parser`, `semver`, `sharp`, `glob`, `terser`, `parse5`, `hast-util-raw`, `domutils` | A published fix that the packages using them do not all ask for yet, set on 2026-12-29 (f57e941) | `bun audit` lists nothing new without it |
+
+Take out one at a time, with the pinned Bun, and run the build after it: some force a different major
+version from the one a package asks for. Add a row here when you add an override.
+
 ## Batch B — structural convention
 
 - **Bun workspace `catalog:`** — the one real "format" gap. Scaffold centralizes every shared
@@ -128,8 +140,8 @@ cross-workspace deps (`@cloudflare/workers-types`, `@tailwindcss/postcss`, `@trp
 
 ## Local dev (how to run it)
 
-`bun dev` (Alchemy) needs `ALCHEMY_STATE_TOKEN`, because deploy state lives in the shared
-`alchemy-state` Worker.
+`bun dev` (Alchemy) needs a state store: `ALCHEMY_STATE_TOKEN` for the shared `alchemy-state`
+Worker, or `LINKDEN_STATE_STORE=local`.
 
 To run locally **without** Cloudflare, use the standalone dev path (miniflare, all local):
 - `bun dev:server` → Wrangler dev on :3000 (local D1/R2/rate-limits)

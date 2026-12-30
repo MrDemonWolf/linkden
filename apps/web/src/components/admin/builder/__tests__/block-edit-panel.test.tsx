@@ -767,11 +767,35 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 
 	it("asks for a service at its field before an embed address is saved", async () => {
 		const { onSave } = open({ type: "embed", url: null });
-		type("Link to the video, playlist or page", "https://youtu.be/dQw4w9WgXcQ");
+		type("Link to the video, playlist or page", "https://example.com/player");
 		save();
 		await waitFor(() => expect(document.activeElement?.id).toBe("edit-embed-type"));
 		expect(screen.getByText("Choose a service for this link")).toBeTruthy();
 		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		[null, "youtube"],
+		["custom", undefined],
+	])("picks the service from the link when it was %s", async (embedType, sent) => {
+		const { onSave } = open({ type: "embed", url: null, embedType });
+		type("Link to the video, playlist or page", "https://youtu.be/dQw4w9WgXcQ");
+		save();
+		await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+		// Only edited fields are in the request: Custom never changes by itself.
+		expect(lastRequest(onSave).changes.embedType).toBe(sent);
+	});
+
+	it("follows the link to another service, and keeps the service for a link nobody knows", async () => {
+		const { onSave } = open({ type: "embed", url: null });
+		const link = "Link to the video, playlist or page";
+		type(link, "https://youtu.be/dQw4w9WgXcQ");
+		type(link, "https://example.com/player");
+		expect(screen.getByRole("combobox", { name: "Service" }).textContent).toContain("YouTube");
+		type(link, "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC");
+		save();
+		await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+		expect(lastRequest(onSave).changes.embedType).toBe("spotify");
 	});
 
 	it.each([
@@ -1028,7 +1052,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 			"Edit embed",
 			{},
 			[
-				...["Service", "Link to the video, playlist or page", "Title (optional)", "Show title"],
+				...["Link to the video, playlist or page", "Service", "Title (optional)", "Show title"],
 				...["Shape", "Width"],
 			],
 		],
@@ -1165,7 +1189,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		open({ type: "embed", embedType });
 		expect(hintOf("edit-embed-url")).toBe(hint);
 		expect(hintOf("edit-embed-type")).toBe(
-			"For YouTube, Spotify, or SoundCloud, choose its name. For any other site, choose Custom.",
+			"LinkDen picks this from a YouTube, Spotify, or SoundCloud link. For any other site, choose Custom.",
 		);
 	});
 
@@ -1222,6 +1246,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		);
 		const personal = screen.getByText("Personal");
 		expect(line.compareDocumentPosition(personal)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+		expect(personal.className).toContain("font-medium");
 	});
 
 	it("links to the map for the address, or for the title", () => {
@@ -1229,7 +1254,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		expect(hintOf("edit-address")).toMatch(/^Add an address or a title\./);
 		const link = () =>
 			screen.getByRole("link", {
-				name: /^Check the place in Google Maps ?\(opens in a new tab\)$/,
+				name: /^Check the place in Google Maps ?\(opens in new tab\)$/,
 			});
 		const address = "https://www.google.com/maps/search/?api=1&query=";
 		expect(link().getAttribute("href")).toBe(`${address}1%20Main%20St`);
@@ -1554,12 +1579,86 @@ describe("BlockEditPanel outcome line", { timeout: 30_000 }, () => {
 		expect(footer()).toContain("Visitors won't see this block until it has an address.");
 	});
 
+	it("promises nothing while a value is wrong", async () => {
+		open();
+		await waitFor(() => expect(footer()).toContain("Saving updates your page."));
+		type("Address", "bad address");
+		expect(footer()).toContain("Unsaved changes");
+		expect(footer()).not.toMatch(/Visitors won't see|Saving updates/);
+		type("Address", "");
+		expect(footer()).toContain("Visitors won't see this block until it has an address.");
+	});
+
 	it("says Unsaved changes when the mode is not known", async () => {
 		server.publication = null;
 		open();
 		type("Title", "Work");
 		await settle();
 		expect(footer()).toContain("Unsaved changes");
+	});
+});
+
+describe("BlockEditPanel, a draft", { timeout: 30_000 }, () => {
+	const addButton = () => screen.getByRole("button", { name: "Save and add to page" });
+
+	it("saves and asks for the page with one press", async () => {
+		const { onSave } = open({ status: "draft" });
+		expect(saveButton()).toBeTruthy();
+		type("Title", "Work");
+		fireEvent.click(addButton());
+		await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+		expect(lastRequest(onSave)).toEqual({
+			changes: { title: "Work" },
+			base: { title: "Portfolio" },
+			add: true,
+		});
+	});
+
+	it("still asks for the page when the same edit was saved somewhere else", async () => {
+		const { onSave } = open({ status: "draft" });
+		onSave.mockResolvedValueOnce({
+			status: "conflict",
+			newest: makeBlock({ status: "draft", title: "Work" }),
+		});
+		type("Title", "Work");
+		fireEvent.click(addButton());
+		await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+		expect(lastRequest(onSave)).toEqual({ changes: {}, base: {}, add: true });
+	});
+
+	it.each([
+		["Save changes", save],
+		["Enter", () => fireEvent.keyDown(field("Title"), { key: "Enter" })],
+	])("stays a draft with %s", async (_, press) => {
+		const { onSave } = open({ status: "draft" });
+		type("Title", "Work");
+		press();
+		await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+		expect(lastRequest(onSave)).not.toHaveProperty("add");
+	});
+
+	it("goes to a wrong address and sends nothing", async () => {
+		const { onSave } = open({ status: "draft" });
+		type("Address", "bad address");
+		fireEvent.click(addButton());
+		await waitFor(() => expect(document.activeElement?.id).toBe("edit-url"));
+		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	it("says what is missing before it can be added", () => {
+		const { onSave } = open({ status: "draft", url: null });
+		expect(addButton().getAttribute("aria-disabled")).toBe("true");
+		const missing = addButton().getAttribute("aria-describedby") ?? "";
+		expect(document.getElementById(missing)?.textContent).toBe(
+			"This draft still needs an address.",
+		);
+		fireEvent.click(addButton());
+		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	it("has no such button for a block that is on the page", () => {
+		open();
+		expect(screen.queryByRole("button", { name: "Save and add to page" })).toBeNull();
 	});
 });
 

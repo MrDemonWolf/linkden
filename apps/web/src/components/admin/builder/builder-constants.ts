@@ -27,34 +27,34 @@ export const BLOCK_TYPES: ReadonlyArray<{
 	icon: LucideIcon;
 	description: string;
 }> = [
-	{ type: "link", label: "Link", icon: LinkIcon, description: "A button that opens a web page" },
-	{ type: "image", label: "Image", icon: Image, description: "A picture, with a caption or link" },
+	{ type: "link", label: "Link", icon: LinkIcon, description: "A button that opens a web page." },
+	{ type: "image", label: "Image", icon: Image, description: "A picture, with a caption or link." },
 	{
 		type: "embed",
 		label: "Embed",
 		icon: Code,
-		description: "A video, playlist or page from another site",
+		description: "A video, playlist or page from another site.",
 	},
-	{ type: "header", label: "Heading", icon: Type, description: "A title for a group of blocks" },
-	{ type: "text", label: "Text", icon: AlignLeft, description: "A short paragraph" },
-	{ type: "divider", label: "Divider", icon: Minus, description: "A line, dots or empty space" },
+	{ type: "header", label: "Heading", icon: Type, description: "A title for a group of blocks." },
+	{ type: "text", label: "Text", icon: AlignLeft, description: "A short paragraph." },
+	{ type: "divider", label: "Divider", icon: Minus, description: "A line, dots or empty space." },
 	{
 		type: "connect",
 		label: "Contact form",
 		icon: Users,
-		description: "Visitors send you a message",
+		description: "Visitors send you a message.",
 	},
 	{
 		type: "vcard",
 		label: "Contact card",
 		icon: Contact,
-		description: "Visitors save your details to their phone",
+		description: "Visitors save your details to their phone.",
 	},
 	{
 		type: "location",
 		label: "Location",
 		icon: MapPin,
-		description: "An address, with a map link if you want one",
+		description: "An address, with a map link if you want one.",
 	},
 ];
 

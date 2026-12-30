@@ -46,13 +46,9 @@ interface SkeletonRowsProps {
 	rows?: number;
 	/** One frame around rows with lines between them, like a list. */
 	variant?: "panel";
-	/** @deprecated Use `rows`. */
-	count?: number;
-	/** @deprecated Rows are as tall as a list row. */
-	height?: string;
 }
 
-export function SkeletonRows({ count = 3, rows = count, variant, height }: SkeletonRowsProps) {
+export function SkeletonRows({ rows = 3, variant }: SkeletonRowsProps) {
 	const list = Array.from({ length: rows }, (_, i) => `row-${i}`);
 	return (
 		<EnsureRegion>
@@ -74,7 +70,7 @@ export function SkeletonRows({ count = 3, rows = count, variant, height }: Skele
 			) : (
 				<div className="space-y-2">
 					{list.map((key) => (
-						<Skeleton key={key} className={height ?? "h-14"} />
+						<Skeleton key={key} className="h-14" />
 					))}
 				</div>
 			)}
@@ -90,13 +86,13 @@ export function SettingsSkeleton({ cards = 2 }: { cards?: number }) {
 				{Array.from({ length: cards }, (_, i) => `card-${i}`).map((key) => (
 					<Card key={key}>
 						<CardHeader>
-							<Skeleton className="h-5 w-36" />
+							<Skeleton className="h-5 w-full max-w-36" />
 							<Skeleton className="mt-1 h-3.5 w-3/5" />
 						</CardHeader>
 						<CardContent className="space-y-4">
 							{["first", "second"].map((field) => (
 								<div key={field} className="space-y-2">
-									<Skeleton className="h-4 w-28" />
+									<Skeleton className="h-4 w-full max-w-28" />
 									<Skeleton className="h-(--control-height) w-full" />
 								</div>
 							))}

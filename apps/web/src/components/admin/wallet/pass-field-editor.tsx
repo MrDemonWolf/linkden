@@ -298,7 +298,7 @@ function FieldRow({
 				    and the menu below: Tab goes in the order of the page, so no `order` here. */}
 				<button
 					type="button"
-					className="mt-7 -ms-2 @max-[15rem]/wallet-fields:mt-0 flex size-(--control-height) shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground state-layer focus-ring active:cursor-grabbing"
+					className="mt-7 -ms-1 pointer-coarse:-ms-2 @max-[15rem]/wallet-fields:mt-0 flex h-(--control-height) w-7 pointer-coarse:w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground state-layer focus-ring active:cursor-grabbing"
 					{...attributes}
 					{...listeners}
 					aria-label={`Reorder ${name}`}

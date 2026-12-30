@@ -68,7 +68,8 @@ export function TemplatePresetPicker({
 			</ChoiceGroup>
 			<p className="text-helper text-muted-foreground">
 				Choosing a template replaces the fields below. Undo brings back the fields you had, until
-				you edit one or save.
+				you edit one or save. To start the selected template again, choose another one, then choose
+				it again.
 			</p>
 		</div>
 	);

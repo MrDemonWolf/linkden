@@ -62,39 +62,39 @@ describe("crop dialog", () => {
 
 	it("starts on the picture, and moves it 24 pixels with the arrow keys and the buttons", async () => {
 		open();
-		const picture = screen.getByRole("application", { name: "Picture position" });
+		const picture = screen.getByRole("application", { name: "Image position" });
 		await waitFor(() => expect(document.activeElement).toBe(picture));
 		fireEvent.keyDown(picture, { key: "ArrowRight" });
 		expect(cropper.crop).toEqual({ x: 24, y: 0 });
-		press("Move picture left");
-		press("Move picture left");
+		press("Move image left");
+		press("Move image left");
 		expect(cropper.crop).toEqual({ x: -24, y: 0 });
 	});
 
 	it("stops at the edge of the picture, and the button keeps focus", () => {
 		open();
-		let button = screen.getByRole("button", { name: "Move picture right" });
-		for (let presses = 0; presses < 9; presses++) button = press("Move picture right");
+		let button = screen.getByRole("button", { name: "Move image right" });
+		for (let presses = 0; presses < 9; presses++) button = press("Move image right");
 		// (400 - 200) / 2: the frame is still full of picture.
 		expect(cropper.crop).toEqual({ x: 100, y: 0 });
 		expect((button as HTMLButtonElement).disabled).toBe(false);
 		expect(document.activeElement).toBe(button);
-		press("Move picture up");
+		press("Move image up");
 		expect(cropper.crop).toEqual({ x: 100, y: 0 });
 
 		// Twice as large, so there is room up and down too.
 		fireEvent.change(screen.getByRole("slider", { name: "Zoom" }), { target: { value: "2" } });
-		press("Move picture up");
+		press("Move image up");
 		expect(cropper.crop).toEqual({ x: 100, y: -24 });
 	});
 
 	it("swaps the sides of the picture when it is turned", () => {
 		open();
-		press("Turn the picture 90 degrees");
+		press("Turn the image 90 degrees");
 		expect(screen.getByRole("status").textContent).toBe("Turned 90 degrees");
-		press("Move picture right");
+		press("Move image right");
 		expect(cropper.crop).toEqual({ x: 0, y: 0 });
-		press("Move picture down");
+		press("Move image down");
 		expect(cropper.crop).toEqual({ x: 0, y: 24 });
 	});
 
@@ -109,7 +109,7 @@ describe("crop dialog", () => {
 	it("keeps a logo's own shape, also when it is turned", () => {
 		open("logo");
 		expect(cropper.aspect).toBe(2);
-		press("Turn the picture 90 degrees");
+		press("Turn the image 90 degrees");
 		expect(cropper.aspect).toBe(0.5);
 	});
 
@@ -147,8 +147,8 @@ describe("crop dialog", () => {
 				onConfirm={vi.fn()}
 			/>,
 		);
-		const how = "Drag the picture or use the arrows to move it. Use the slider to zoom.";
-		const still = " If the picture is animated, only its first frame is saved.";
+		const how = "Drag the image or use the arrows to move it. Use the slider to zoom.";
+		const still = " If the image is animated, only its first frame is saved.";
 		expect(screen.getByRole("dialog", { description: isSaid ? how + still : how })).toBeTruthy();
 	});
 
@@ -158,11 +158,11 @@ describe("crop dialog", () => {
 		const picture = screen.getByRole("application", { description: "In the middle." });
 		const where = () =>
 			document.getElementById(picture.getAttribute("aria-describedby") ?? "")?.textContent;
-		press("Move picture left");
+		press("Move image left");
 		expect(status()).toBe("Moved 24 pixels left from the middle.");
 		expect(where()).toBe("Moved 24 pixels left from the middle.");
-		for (let presses = 0; presses < 6; presses++) press("Move picture left");
-		expect(status()).toBe("The picture can't move further left.");
+		for (let presses = 0; presses < 6; presses++) press("Move image left");
+		expect(status()).toBe("The image can't move further left.");
 		expect(where()).toBe("Moved 100 pixels left from the middle.");
 		for (const text of [
 			"Turned 90 degrees",
@@ -170,7 +170,7 @@ describe("crop dialog", () => {
 			"Turned 270 degrees",
 			"Turned back to the start",
 		]) {
-			press("Turn the picture 90 degrees");
+			press("Turn the image 90 degrees");
 			expect(status()).toBe(text);
 		}
 	});
@@ -181,7 +181,7 @@ describe("crop dialog", () => {
 		natural = { naturalWidth: 20_000, naturalHeight: 20_000 };
 		open();
 		expect(screen.getByRole("alert").textContent).toBe(
-			"This picture is too big to crop here. Choose one under 8,000 pixels wide and high.",
+			"This image is too big to crop here. Choose one under 8,000 pixels wide and high.",
 		);
 		expect(screen.queryByTestId("cropper")).toBeNull();
 		expect(useCrop().disabled).toBe(true);
@@ -191,7 +191,7 @@ describe("crop dialog", () => {
 		isStuck = true;
 		open();
 		expect(useCrop().disabled).toBe(true);
-		expect(screen.getByRole("status").textContent).toBe("Opening the picture…");
+		expect(screen.getByRole("status").textContent).toBe("Opening the image…");
 		act(() => cropper.mediaProps?.onError?.({} as never));
 		expect(screen.getByRole("alert").textContent).toBe(
 			"Couldn't open this image. Choose Cancel and try another one.",
@@ -225,11 +225,11 @@ describe("crop dialog", () => {
 
 	it("moves, turns and zooms nothing while there is no picture, and says only that", () => {
 		const names = [
-			"Move picture up",
-			"Move picture down",
-			"Move picture left",
-			"Move picture right",
-			"Turn the picture 90 degrees",
+			"Move image up",
+			"Move image down",
+			"Move image left",
+			"Move image right",
+			"Turn the image 90 degrees",
 		];
 		const expectOff = (isOff: boolean) => {
 			for (const name of names) {
@@ -243,7 +243,7 @@ describe("crop dialog", () => {
 		isStuck = true;
 		open();
 		const region = screen.getByRole("alert");
-		const picture = screen.getByRole("application", { name: "Picture position" });
+		const picture = screen.getByRole("application", { name: "Image position" });
 		const where = () =>
 			document.getElementById(picture.getAttribute("aria-describedby") ?? "")?.textContent;
 		expect(region.textContent).toBe("");
@@ -253,7 +253,7 @@ describe("crop dialog", () => {
 		expect(screen.getByRole("alert")).toBe(region);
 		expect(region.textContent).toBe("Couldn't open this image. Choose Cancel and try another one.");
 		expectOff(true);
-		press("Turn the picture 90 degrees");
+		press("Turn the image 90 degrees");
 		// Not taken from the dialog either, so it can scroll.
 		expect(fireEvent.keyDown(picture, { key: "ArrowRight" })).toBe(true);
 		expect(cropper.crop).toEqual({ x: 0, y: 0 });
@@ -352,10 +352,10 @@ describe("crop dialog", () => {
 
 	it("says it again when the same move is stopped twice, also with the arrow keys", async () => {
 		open();
-		const picture = screen.getByRole("application", { name: "Picture position" });
-		for (let presses = 0; presses < 6; presses++) press("Move picture left");
+		const picture = screen.getByRole("application", { name: "Image position" });
+		for (let presses = 0; presses < 6; presses++) press("Move image left");
 		const status = screen.getByRole("status");
-		const text = "The picture can't move further left.";
+		const text = "The image can't move further left.";
 		expect(status.textContent).toBe(text);
 		const records: string[] = [];
 		const watch = new MutationObserver((list) => {
@@ -363,7 +363,7 @@ describe("crop dialog", () => {
 				for (const node of addedNodes) records.push(node.textContent ?? "");
 		});
 		watch.observe(status, { childList: true, subtree: true, characterData: true });
-		press("Move picture left");
+		press("Move image left");
 		await waitFor(() => expect(records).toEqual([text]));
 		fireEvent.keyDown(picture, { key: "ArrowLeft" });
 		await waitFor(() => expect(records).toEqual([text, text]));
@@ -420,7 +420,7 @@ describe("crop dialog", () => {
 
 	it("lets the picture buttons and the zoom slider wrap", () => {
 		open();
-		const row = screen.getByRole("button", { name: "Move picture up" }).parentElement;
+		const row = screen.getByRole("button", { name: "Move image up" }).parentElement;
 		const zoom = screen.getByRole("slider", { name: "Zoom" });
 		expect(row?.classList).toContain("flex-wrap");
 		expect(zoom.parentElement?.classList).toContain("flex-wrap");

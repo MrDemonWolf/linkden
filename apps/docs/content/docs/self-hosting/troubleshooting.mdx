@@ -61,14 +61,14 @@ If you've lost your authenticator app and your backup codes, add `--disable-2fa`
 **If someone else claimed your new site,** treat it as a break-in. There's no setup code, so the first person to create an account owns the site. Use these steps only while the site holds nothing of yours, because they delete everything in it.
 
 1. [Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) in your terminal. Then [look up the database name](/docs/self-hosting/cloudflare#database-name) of the site that was claimed. A test copy and your live site have different databases, so don't guess.
-2. [Make a full copy of that database](/docs/self-hosting/cloudflare#copy-by-hand), so you can look at it later. Go on only if the copy was saved.
+2. [Make a full copy of that database](/docs/self-hosting/nightly-copies#copy-by-hand), so you can look at it later. Go on only if the copy was saved.
 3. Reset the site. **This deletes the account, blocks, settings, messages and everything else in that database. You can't undo it.** From the main `linkden` folder, run this with the name from step 1 in place of `your-database-name`:
 
-```bash
-bun reset:factory -- --confirm --remote --db your-database-name
-```
+   ```bash
+   bun reset:factory -- --confirm --remote --db your-database-name
+   ```
 
-Before it deletes anything, the command shows the name of the database and the email address of its account, or says that it has no account yet. Then it asks you to type the name. Look at the API Worker's `DB` binding again, and type the name only if the two are the same. The address should be one you don't use. If it's your own, this may be a site you already have. If anything looks wrong, press Enter without typing anything, and nothing is changed.
+   Before it deletes anything, the command shows the name of the database and the email address of its account, or says that it has no account yet. Then it asks you to type the name. Look at the API Worker's `DB` binding again, and type the name only if the two are the same. The address should be one you don't use. If it's your own, this may be a site you already have. If anything looks wrong, press Enter without typing anything, and nothing is changed.
 
 4. When it says `Factory reset complete`, open the site and create your account straight away.
 
@@ -130,7 +130,7 @@ Your browser may be running an old LinkDen service worker, which saves pages for
 
 If it's still old, open your browser's developer tools, find the service workers and remove the one for `localhost`. You don't need to clear your database or other sites' data. Offline use is off on your own computer, so test it on a live site.
 
-## Email doesn't arrive [#email-does-not-arrive]
+## Email doesn't send or arrive [#email-does-not-arrive]
 
 1. Open **Settings → Email**. Check your Resend key, and that the from address uses a domain you verified in Resend.
 2. Look in your spam folder.
@@ -163,16 +163,16 @@ The daily job logs an error and marks its run as failed if the cleanup or the ni
 
 ## The nightly copy failed or wasn't made [#nightly-copy-failed]
 
-**Settings → Data** shows this. If it shows an earlier copy, that one is still in the bucket, and you can [restore it](/docs/self-hosting/cloudflare#restore-a-nightly-copy). If it shows none, there may still be one: those steps also say where to look in Cloudflare. Cloudflare deletes each copy about 30 days after it's made.
+**Settings → Data** shows this. If it shows an earlier copy, that one is still in the bucket, and you can [restore it](/docs/self-hosting/nightly-copies#restore-a-nightly-copy). If it shows none, there may still be one: those steps also say where to look in Cloudflare. Cloudflare deletes each copy about 30 days after it's made.
 
-**If you need a new copy now,** [make a full copy yourself](/docs/self-hosting/cloudflare#copy-by-hand). **Download backup** is quicker, but it's only part of your site: it leaves out your account, saved keys, image files, old visit and click records and published versions.
+**If you need a new copy now,** [make a full copy yourself](/docs/self-hosting/nightly-copies#copy-by-hand). **Download backup** is quicker, but it's only part of your site: it leaves out your account, saved keys, image files, old visit and click records and published versions.
 
 Then, in Cloudflare, open the API Worker. It's called `linkden-api`, or `linkden-api-<stage>` if you deploy to another stage.
 
 - **Settings says the copy wasn't made.** Look for the daily schedule, `0 3 * * *`. Cloudflare lists it under the Worker's Cron Triggers. If it isn't there, deploy LinkDen again. If it is, look at its last run: it may have reached its CPU limit during the cleanup. If you've just restored a database, wait for the next daily run.
 - **The last run failed.** Look for `nightly-copy` in the Worker's logs. The next daily run tries again.
 - **The run went over its CPU limit.** This can happen on the free plan. See [Workers Free and Paid](/docs/self-hosting/cloudflare#workers-free-and-paid).
-- **The database is too large.** [Make a full copy yourself](/docs/self-hosting/cloudflare#copy-by-hand), then get back under the limit with the steps at the end of that section.
+- **The database is too large.** [Make a full copy yourself](/docs/self-hosting/nightly-copies#copy-by-hand), then get back under the limit with the steps at the end of that section.
 - **Settings can't find the last copy.** Someone deleted or replaced the file, or the bucket was changed. The next daily run tries to make a new one.
 - **Settings says nightly copies are off.** The Worker has no `BACKUPS_BUCKET`. Deploy LinkDen again.
 - **Settings couldn't check the nightly copy.** Select **Try again**. If it keeps failing, look at the Worker's logs, and check in Cloudflare that R2 is on and the backup bucket is there.
@@ -182,7 +182,7 @@ Then, in Cloudflare, open the API Worker. It's called `linkden-api`, or `linkden
 Export the current database before you start. Going back to older code, restoring the database and restoring a published page are three separate jobs.
 
 - **To rewind the database,** use [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/). It replaces the whole database, so you lose anything newer than the point you pick.
-- **To use a nightly copy,** follow [Restore a nightly copy](/docs/self-hosting/cloudflare#restore-a-nightly-copy). Cloudflare deletes each copy about 30 days after it's made.
+- **To use a nightly copy,** follow [Restore a nightly copy](/docs/self-hosting/nightly-copies#restore-a-nightly-copy). Cloudflare deletes each copy about 30 days after it's made.
 - **To fix a published page,** see [Recover a stuck publish](/docs/self-hosting/cloudflare#recover-publishing). Restoring the database doesn't change the published files.
 
 Keep the record of applied migrations, the one-account rule and your `LINKDEN_DB_NAME` and `LINKDEN_IMAGES_BUCKET` settings when you restore. Don't edit the migration record to hide a "table already exists" error.

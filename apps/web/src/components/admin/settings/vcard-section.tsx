@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useVisibleErrors } from "@/hooks/use-visible-errors";
-import { SAVE_TIMEOUT_MS } from "@/lib/save-result";
+import { before, SAVE_TIMEOUT_MS } from "@/lib/save-result";
 import { normalizeUrl, schemaErrors } from "@/lib/validate";
 import { trpc } from "@/utils/trpc";
 import { FieldGroup } from "./field-group";
@@ -308,7 +308,7 @@ export function useVCardForm({
 		saved !== null &&
 		!card.enabled &&
 		(Object.keys(form.putAway) as Field[]).some((name) => !same(form.putAway[name], saved[name]));
-	useUnsavedChanges(isDirty || hasHeld);
+	useUnsavedChanges(isDirty || hasHeld, isSaving);
 
 	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(
 		card ? cardErrors(card) : {},
@@ -443,7 +443,16 @@ export function useVCardForm({
 				conflicts: new Set([...conflicts].filter((name) => name in putAway || !keys.has(name))),
 			});
 			if (same(now.current.card, sent)) clear();
-			void qc.invalidateQueries({ queryKey: options.queryKey });
+			const settled = own.current;
+			void qc.invalidateQueries({ queryKey: options.queryKey }).then(() => {
+				if (own.current !== settled) return;
+				// The answer may not be drawn yet, and this save explains it.
+				const refreshed = qc.getQueryData(options.queryKey);
+				if (refreshed) absorb(refreshed);
+				// An equal answer is the same object, so `merge` never saw it. From here on, the old
+				// value coming back is someone else's change.
+				own.current = null;
+			});
 			// The block list reads whether contact cards are on from the settings.
 			void qc.invalidateQueries({ queryKey: [["settings"]] });
 			return true;
@@ -511,17 +520,6 @@ export function useVCardForm({
 		isFetching: query.isFetching,
 		refetch: query.refetch,
 	};
-}
-
-/** Rejects when `deadline` passes first. */
-function before<R>(deadline: number, request: Promise<R>): Promise<R> {
-	return new Promise((resolve, reject) => {
-		const timer = setTimeout(
-			() => reject(new DOMException("The save timed out", "TimeoutError")),
-			Math.max(0, deadline - Date.now()),
-		);
-		request.then(resolve, reject).finally(() => clearTimeout(timer));
-	});
 }
 
 interface FieldInfo {

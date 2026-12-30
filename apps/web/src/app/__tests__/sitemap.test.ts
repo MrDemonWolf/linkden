@@ -22,12 +22,12 @@ describe("sitemap + robots", () => {
 		expect(JSON.stringify(result)).not.toContain("example.com");
 	});
 
-	it("robots lets crawlers fetch uploaded images and the editor's noindex, not the API", async () => {
+	it("robots lets crawlers fetch uploaded images and the noindex of the editor and the contact card, not the rest of the API", async () => {
 		const { default: robots } = await import("../robots");
 		expect(robots().rules).toEqual([
 			{
 				userAgent: "*",
-				allow: ["/", "/api/images/"],
+				allow: ["/", "/api/images/", "/api/vcard"],
 				disallow: ["/api/", "/trpc/"],
 			},
 		]);

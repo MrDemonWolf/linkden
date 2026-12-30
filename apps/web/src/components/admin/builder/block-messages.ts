@@ -98,11 +98,23 @@ export function addResultText({
 	added: readonly SavedBlock[] | null;
 	/** The blocks that were sent. */
 	candidates: readonly SavedBlock[];
-}): { kind: "success" | "info"; text: string } {
+}): {
+	kind: "success" | "info";
+	text: string;
+	/** Visitors can see it now. */
+	isOnPage: boolean;
+} {
 	if (published === 0) {
-		if (skipped > 0) return { kind: "info", text: `Nothing was added. ${stillNeed(skipped)}` };
+		if (skipped > 0) {
+			return {
+				kind: "info",
+				text: `Nothing was added. ${stillNeed(skipped)}`,
+				isOnPage: false,
+			};
+		}
 		return {
 			kind: "info",
+			isOnPage: false,
 			text:
 				sent === 1
 					? "Nothing was added. The draft was already added or deleted."
@@ -112,14 +124,17 @@ export function addResultText({
 	const lead = count(published, "block added", "blocks added");
 	const outcomes = (added ?? candidates).map((block) => cannotShow(block, { mode, canPublish }));
 	let text = lead;
+	let isOnPage = false;
 	if (outcomes.length > 0 && outcomes.every(Boolean)) {
 		text = `${lead}. ${published === 1 ? "It isn't" : "They aren't"} showing now. The blocks list says why.`;
 	} else if (!added && outcomes.some(Boolean)) {
 		// Some would show and some would not, and which ones made it is not known.
-	} else if (mode === "direct") text = `${lead} to your page`;
-	else if (canPublish) text = `${lead}. ${PUBLISH}`;
+	} else if (mode === "direct") {
+		text = `${lead} to your page`;
+		isOnPage = true;
+	} else if (canPublish) text = `${lead}. ${PUBLISH}`;
 	if (skipped > 0) text = `${text}${text.endsWith(".") ? "" : "."} ${stillNeed(skipped)}`;
-	return { kind: "success", text };
+	return { kind: "success", text, isOnPage };
 }
 
 // ── Adding, moving, hiding ──────────────────────────────────────────────────
@@ -130,7 +145,7 @@ export const addedText = (type: string) => `${blockTypeLabel(type)} added as a d
 export function orderNote(hasChip: boolean, isFinding: boolean): string | null {
 	if (isFinding) {
 		return hasChip
-			? "Clear the search and select All to change the order."
+			? "Clear the search and choose All to change the order."
 			: "Clear the search to change the order.";
 	}
 	return hasChip ? "Show all blocks to change the order." : null;

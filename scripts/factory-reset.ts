@@ -1,4 +1,5 @@
 import {
+	checkFlags,
 	fail,
 	findLocalD1Files,
 	getArg,
@@ -93,6 +94,12 @@ async function main() {
 		console.error(USAGE);
 		process.exit(1);
 	}
+	checkFlags(args, {
+		confirm: "boolean",
+		remote: "boolean",
+		db: "string",
+		"confirm-db": "string",
+	});
 	requireRemoteForTarget(args);
 	if (args.includes("--remote")) await resetRemote(args);
 	else await resetLocal();

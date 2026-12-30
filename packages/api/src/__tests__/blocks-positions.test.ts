@@ -78,7 +78,7 @@ describe("blocks.create page cap", () => {
 		);
 		await expect(caller.blocks.create({ ...link, id: "over" })).rejects.toMatchObject({
 			code: "BAD_REQUEST",
-			message: `Page is limited to ${MAX_BLOCKS} blocks`,
+			message: `Page is limited to ${MAX_BLOCKS} blocks. Delete some, then try again.`,
 		});
 	});
 
@@ -97,7 +97,7 @@ describe("blocks.create page cap", () => {
 		await add("last");
 		await expect(add("over").catch(mapBlockCapError)).rejects.toMatchObject({
 			code: "BAD_REQUEST",
-			message: `Page is limited to ${MAX_BLOCKS} blocks`,
+			message: `Page is limited to ${MAX_BLOCKS} blocks. Delete some, then try again.`,
 		});
 		expect(await db.$count(block)).toBe(MAX_BLOCKS);
 		expect(() => mapBlockCapError(new Error("other"))).toThrow("other");

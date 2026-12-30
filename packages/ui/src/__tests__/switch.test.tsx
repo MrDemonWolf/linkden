@@ -40,6 +40,13 @@ describe("Switch", () => {
 		expect(track.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 	});
 
+	it("keeps its thumb visible in forced colours", () => {
+		render(<Switch aria-label="Off" />);
+		expect(classes(screen.getByRole("switch").firstElementChild)).toContain(
+			"forced-colors:border-2",
+		);
+	});
+
 	it("is taller to touch than to see", () => {
 		render(<Switch aria-label="On" />);
 		// 20px less the 2px borders, plus 14px each way: 44px. A mouse gets 32px.

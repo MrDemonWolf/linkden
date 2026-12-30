@@ -22,10 +22,6 @@ interface ChoiceGroupBaseProps<T extends string>
 		AriaAttributes,
 		"aria-label" | "aria-labelledby" | "aria-describedby" | "aria-invalid"
 	> {
-	/** @deprecated Use `aria-label`. */
-	label?: string;
-	/** @deprecated Use `aria-labelledby`. */
-	labelledBy?: string;
 	id?: string;
 	/** Null or undefined leaves every tile unselected. */
 	value: T | null | undefined;
@@ -41,12 +37,7 @@ interface ChoiceGroupBaseProps<T extends string>
 
 /** One name is required. */
 type ChoiceGroupProps<T extends string> = ChoiceGroupBaseProps<T> &
-	(
-		| { "aria-label": string }
-		| { "aria-labelledby": string }
-		| { label: string }
-		| { labelledBy: string }
-	);
+	({ "aria-label": string } | { "aria-labelledby": string });
 
 /**
  * Pick one of several pictures or longer choices. A radio group: arrow keys move
@@ -54,10 +45,8 @@ type ChoiceGroupProps<T extends string> = ChoiceGroupBaseProps<T> &
  * visible heading; inside `FormField group` the label names it.
  */
 function ChoiceGroup<T extends string>({
-	label,
-	labelledBy,
-	"aria-label": ariaLabel = label,
-	"aria-labelledby": ariaLabelledBy = labelledBy,
+	"aria-label": ariaLabel,
+	"aria-labelledby": ariaLabelledBy,
 	"aria-invalid": ariaInvalid,
 	value,
 	onValueChange,

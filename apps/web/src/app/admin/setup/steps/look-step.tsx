@@ -3,10 +3,11 @@
 import { type ThemePreset, themePresets } from "@linkden/ui/themes";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { AuthFormError, AuthFormStatus, AuthView } from "@/components/admin/auth-form";
+import { AuthFormError, AuthFormStatus, AuthView, WIDE_BUTTON } from "@/components/admin/auth-form";
 import { PagePreview } from "@/components/admin/page-preview";
 import { Button } from "@/components/ui/button";
 import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
+import { cn } from "@/lib/utils";
 import { trpc } from "@/utils/trpc";
 import { type StepFailure, stepFailure } from "../requests";
 import { StepProgress, useIsHere } from "./step-parts";
@@ -38,11 +39,14 @@ function PresetPicture({ preset }: { preset: ThemePreset }) {
 }
 
 export function LookStep({
+	hasUnsavedPage,
 	preset,
 	onPresetChange,
 	onBack,
 	onDone,
 }: {
+	/** Step 2 was left with text that is not saved. */
+	hasUnsavedPage: boolean;
 	preset: string;
 	onPresetChange: (preset: string) => void;
 	onBack: () => void;
@@ -71,7 +75,17 @@ export function LookStep({
 	return (
 		<AuthView
 			title="Pick a look"
-			description="You can change colors and layout later."
+			description={
+				<>
+					<p>You can change colors and layout later.</p>
+					{hasUnsavedPage && (
+						<p className="mt-2">
+							You skipped saving what you typed for your page. Choose Back to save it, or finish
+							without it.
+						</p>
+					)}
+				</>
+			}
 			focus="heading"
 			progress={<StepProgress step={3} />}
 		>
@@ -83,6 +97,8 @@ export function LookStep({
 						onValueChange={onPresetChange}
 						// The request has the choice already: another one now would never be saved.
 						disabled={isSaving}
+						// Three in a row beside the preview, so the buttons are in view. In rem, so large text keeps fewer.
+						className="@min-[30rem]/choices:grid-cols-3"
 					>
 						{themePresets.map((option) => (
 							<ChoiceTile
@@ -95,7 +111,7 @@ export function LookStep({
 					</ChoiceGroup>
 					{/* Above the tiles below 1024px, so a choice shows without scrolling. */}
 					<PagePreview
-						className="order-first [--look-preview:320px] lg:sticky lg:top-6 lg:order-none lg:self-start lg:[--look-preview:600px]"
+						className="order-first [--look-preview:320px] lg:sticky lg:top-6 lg:order-none lg:self-start lg:[--look-preview:500px]"
 						showHeader={false}
 						maxHeight="var(--look-preview)"
 						overrides={{ settings: { themePreset: preset } }}
@@ -105,16 +121,22 @@ export function LookStep({
 				<div>
 					<AuthFormError message={failure?.text ?? ""} signIn={failure?.signIn} />
 					<div className="flex flex-wrap items-center gap-2">
-						<Button type="button" variant="ghost" size="lg" onClick={onBack}>
+						<Button type="button" variant="outline" size="lg" onClick={onBack}>
 							Back
 						</Button>
-						<Button type="button" variant="ghost" size="lg" onClick={onDone}>
+						<Button
+							type="button"
+							variant="outline"
+							size="lg"
+							className="max-w-full"
+							onClick={onDone}
+						>
 							Skip for now
 						</Button>
 						<Button
 							type="submit"
 							size="lg"
-							className="w-full sm:ml-auto sm:w-auto"
+							className={cn(WIDE_BUTTON, "sm:ml-auto sm:w-auto")}
 							loading={isSaving}
 							loadingText="Saving…"
 						>

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { create } from "@orama/orama";
 import { oramaStaticClient } from "fumadocs-core/search/client/orama-static";
-import { rankResults } from "../../src/lib/search-rank";
+import { rankResults, searchTerms } from "../../src/lib/search-rank";
 
 /** The page a reader should get first for each of these words. */
 export const FIRST_RESULTS = [
@@ -11,6 +11,10 @@ export const FIRST_RESULTS = [
 	["domain", "/docs/self-hosting/custom-domain"],
 	["backup", "/docs/guide/export-import"],
 	["password", "/docs/guide/security"],
+	["2FA", "/docs/guide/security"],
+	["import links", "/docs/guide/export-import"],
+	["emails not sending", "/docs/self-hosting/troubleshooting"],
+	["why are my emails not sending?", "/docs/self-hosting/troubleshooting"],
 ] as const;
 
 /** Bytes the first search may download, compressed as GitHub Pages does. */
@@ -22,7 +26,10 @@ export function searchIn(index: string) {
 		from: `data:application/json;base64,${Buffer.from(index).toString("base64")}`,
 		initOrama: () => create({ schema: { _: "string" }, language: "english" }),
 	});
-	return async (query: string) => rankResults(await client.search(query), query);
+	return async (query: string) => {
+		const terms = searchTerms(query);
+		return rankResults(await client.search(terms), terms);
+	};
 }
 
 /** What is wrong with an exported index. Empty when it is fine. */

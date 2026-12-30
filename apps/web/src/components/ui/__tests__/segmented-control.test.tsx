@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -135,6 +135,17 @@ it("takes a field's props, and draws its error around the track only", () => {
 		// A label is never cut.
 		expect(item.className).not.toContain("truncate");
 	}
+});
+
+it("chips are a toolbar with one Tab stop", () => {
+	render(
+		<ToggleGroup aria-label="Filter blocks" defaultValue={["all"]}>
+			<ToggleGroupItem value="all">All</ToggleGroupItem>
+			<ToggleGroupItem value="drafts">Drafts</ToggleGroupItem>
+		</ToggleGroup>,
+	);
+	const chips = within(screen.getByRole("toolbar", { name: "Filter blocks" }));
+	expect(chips.getAllByRole("button").filter((chip) => chip.tabIndex === 0)).toHaveLength(1);
 });
 
 it("a disabled chip still shows that it is pressed", () => {

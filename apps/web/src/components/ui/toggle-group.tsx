@@ -18,22 +18,19 @@ function ToggleGroup({
 	className,
 	variant: _variant,
 	size: _size,
-	spacing,
 	required = false,
-	style,
 	onValueChange,
 	...props
 }: ToggleGroupPrimitive.Props<string> &
 	LegacyToggleProps & {
-		/** @deprecated The gap in steps of 4px, in place of `style`. Use a `gap-*` class. */
-		spacing?: number;
 		/** One chip always stays pressed: pressing it again changes nothing. */
 		required?: boolean;
 	}) {
 	return (
 		<ToggleGroupPrimitive
+			// One Tab stop with arrow keys inside, which "group" does not tell.
+			role="toolbar"
 			data-slot="toggle-group"
-			style={spacing === undefined ? style : { gap: `${spacing * 0.25}rem` }}
 			className={cn(
 				"flex w-fit flex-row items-center gap-2 rounded-md data-vertical:flex-col data-vertical:items-stretch",
 				className,

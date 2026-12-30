@@ -51,6 +51,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const KEYS_SAVED =
+	"Your key and from address are saved. LinkDen hasn't tested them. To check them, choose Inbox and email below, save, then send a message from your page.";
+
 describe("supported Settings controls", () => {
 	it.each(["resend", ""])(
 		"shows the supported email provider for %j without a disabled future-provider choice",
@@ -58,7 +61,7 @@ describe("supported Settings controls", () => {
 			api.getAll.mockResolvedValue({ email_provider: emailProvider });
 			renderPage(<EmailSettingsPage />);
 			expect(await screen.findByLabelText("Resend API key")).toHaveAccessibleDescription(
-				"Starts with re_",
+				"It has re_ at the start.",
 			);
 			expect(screen.getByLabelText("From address")).toBeTruthy();
 			expect(screen.queryByText(/Cloudflare Email Workers|coming soon/i)).toBeNull();
@@ -111,7 +114,7 @@ describe("supported Settings controls", () => {
 			return { success: true };
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-		await screen.findByText("Your key and from address are saved. LinkDen hasn't tested them.");
+		await screen.findByText(KEYS_SAVED);
 		expect(screen.queryByRole("button", { name: "Use Resend" })).toBeNull();
 	});
 
@@ -177,7 +180,6 @@ describe("supported Settings controls", () => {
 
 	const NOT_SET_UP =
 		"Email isn't set up. LinkDen can't send password resets, sign-in links or message alerts.";
-	const KEYS_SAVED = "Your key and from address are saved. LinkDen hasn't tested them.";
 	it.each([
 		[{}, NOT_SET_UP],
 		[{ email_from: "me@example.com" }, NOT_SET_UP],
@@ -189,6 +191,10 @@ describe("supported Settings controls", () => {
 		expect(await screen.findByText(words)).toBeTruthy();
 		fireEvent.change(screen.getByLabelText("Resend API key"), { target: { value: "re_typed" } });
 		expect(screen.getByText(words)).toBeTruthy();
+		// How to connect Resend is for before it is connected.
+		const steps = screen.queryByRole("link", { name: /^Resend/ });
+		if (words === KEYS_SAVED) expect(steps).toBeNull();
+		else expect(steps).toBeTruthy();
 	});
 
 	it("changes nothing when only spaces are entered, over a saved key or a new one", async () => {
@@ -854,7 +860,9 @@ describe("supported Settings controls", () => {
 		])("are behind the line that says how things are now (%j)", async (saved, words) => {
 			api.getAll.mockResolvedValue(saved);
 			renderPage(<SpamProtectionPage />);
-			expect(await screen.findByText(words)).toBeTruthy();
+			const line = await screen.findByText(words);
+			// Only the state that takes no messages is a warning.
+			expect(line.closest("[data-slot=alert]") !== null).toBe(words.includes("missing"));
 		});
 	});
 });

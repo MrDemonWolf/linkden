@@ -110,7 +110,7 @@ export function PreferencesSection({
 			</FormField>
 			<SwitchRow
 				label='Show "Powered by LinkDen"'
-				description="At the bottom of the editor"
+				description="At the bottom of the editor."
 				checked={state.adminBrandingEnabled}
 				onCheckedChange={(v) => set("adminBrandingEnabled", v)}
 			/>

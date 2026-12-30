@@ -33,6 +33,18 @@ describe("stripHtml", () => {
 		expect(stripHtml("&lt;3 and &lt;b&gt;")).toBe("&lt;3 and &lt;b&gt;");
 	});
 
+	it("strips a tag that has < in an attribute", () => {
+		expect(stripHtml('<img alt="<" src=x onerror=alert(1)>ok')).toBe("ok");
+	});
+
+	it("stays fast on nested and unclosed tags", () => {
+		// As long as a contact message may be; took many seconds with a scan per unclosed tag.
+		const text = "<a".repeat(500) + ">".repeat(500) + "<a ".repeat(1166);
+		const start = performance.now();
+		expect(stripHtml(text)).toBe("<a ".repeat(1166));
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
 	it("leaves plain text untouched", () => {
 		expect(stripHtml("hello world")).toBe("hello world");
 	});

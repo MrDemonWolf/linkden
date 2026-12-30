@@ -59,7 +59,7 @@ export function EmailSection({ state, saved, onChange, errors, touch }: EmailSec
 			{isResend(saved.emailProvider) ? (
 				<p className="text-ui">
 					{isEmailSetUp(saved)
-						? "Your key and from address are saved. LinkDen hasn't tested them."
+						? "Your key and from address are saved. LinkDen hasn't tested them. To check them, choose Inbox and email below, save, then send a message from your page."
 						: "Email isn't set up. LinkDen can't send password resets, sign-in links or message alerts."}
 				</p>
 			) : (
@@ -84,18 +84,20 @@ export function EmailSection({ state, saved, onChange, errors, touch }: EmailSec
 					</AlertDescription>
 				</Alert>
 			)}
-			<p className="text-helper text-muted-foreground">
-				To connect it, verify your domain in{" "}
-				<a
-					href="https://resend.com/domains"
-					target="_blank"
-					rel="noopener"
-					className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:px-px pointer-coarse:py-3.75"
-				>
-					Resend<span className="sr-only"> (opens in a new tab)</span>
-				</a>
-				, make an API key there, then paste the key here.
-			</p>
+			{!isEmailSetUp(saved) && (
+				<p className="text-helper text-muted-foreground">
+					To connect it, verify your domain in{" "}
+					<a
+						href="https://resend.com/domains"
+						target="_blank"
+						rel="noopener"
+						className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:px-px pointer-coarse:py-3.75"
+					>
+						Resend<span className="sr-only"> (opens in new tab)</span>
+					</a>
+					, make an API key there, then paste the key here.
+				</p>
+			)}
 			<SettingList>
 				<FormField
 					id="emailApiKey"
@@ -105,7 +107,7 @@ export function EmailSection({ state, saved, onChange, errors, touch }: EmailSec
 						state.emailApiKey,
 						saved.emailApiKey && !state.emailApiKey
 							? "Saving now removes the key. Password resets, sign-in links and message alerts then stop."
-							: "Starts with re_",
+							: "It has re_ at the start.",
 					)}
 					error={errors.emailApiKey}
 					onBlur={() => touch("emailApiKey", "Resend API key")}

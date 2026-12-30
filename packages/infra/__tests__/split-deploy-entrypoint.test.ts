@@ -52,6 +52,10 @@ beforeEach(() => {
 	for (const [key, value] of Object.entries({
 		LINKDEN_SERVING_MODE: "split",
 		ALCHEMY_STAGE: "prod",
+		ALCHEMY_STATE_TOKEN: "test-token",
+		LINKDEN_STATE_STORE: "",
+		LINKDEN_DB_NAME: "",
+		LINKDEN_IMAGES_BUCKET: "",
 		SITE_DOMAIN: "",
 		ADMIN_SITE_URL: "https://admin.example.com",
 		PUBLIC_SITE_URL: "https://links.example.com",
@@ -164,5 +168,85 @@ describe("split deployment entrypoint", () => {
 		expect(read).not.toHaveBeenCalled();
 		expect(alchemy).toHaveBeenCalledOnce();
 		expect(events.at(-1)).toBe("finalize");
+	});
+});
+
+describe("stage safety", () => {
+	const deployTo = (stage: string, host: string) => {
+		vi.stubEnv("LINKDEN_SERVING_MODE", "legacy");
+		vi.stubEnv("ALCHEMY_STAGE", stage);
+		vi.stubEnv("SITE_DOMAIN", host);
+		for (const name of [
+			"BETTER_AUTH_URL",
+			"CORS_ORIGIN",
+			"NEXT_PUBLIC_SERVER_URL",
+			"NEXT_PUBLIC_SITE_URL",
+		])
+			vi.stubEnv(name, `https://${host}`);
+	};
+	const refuses = async (message: string) => {
+		const read = vi.fn();
+		vi.stubGlobal("fetch", read);
+		await expect(import("../alchemy.run.ts")).rejects.toThrow(message);
+		expect(read).not.toHaveBeenCalled();
+		expect(alchemy).not.toHaveBeenCalled();
+		expect(resource).not.toHaveBeenCalled();
+	};
+	const declared = (id: string) => resource.mock.calls.find(([name]) => name === id)?.[1];
+
+	it.each([[[]], [["--destroy"]]])("refuses a stage called api (arguments %j)", async (flags) => {
+		deployTo("api", "api.example.com");
+		const argv = process.argv;
+		process.argv = [...argv, ...flags];
+		try {
+			await refuses("not safe to use");
+		} finally {
+			process.argv = argv;
+		}
+	});
+
+	it("refuses a stage whose database is the live one", async () => {
+		deployTo("qa", "qa.example.com");
+		vi.stubEnv("LINKDEN_DB_NAME", "linkden-db-qa");
+		await refuses("prod stage's database");
+	});
+
+	it("refuses another stage on an address without its name", async () => {
+		deployTo("qa", "links.example.com");
+		await refuses("address of its own");
+	});
+
+	it("stops before any cloud read when no state store is chosen", async () => {
+		vi.stubEnv("ALCHEMY_STATE_TOKEN", "");
+		await refuses("Choose where Alchemy keeps its state");
+	});
+
+	it.each([
+		["the shared store", "test-token", "", expect.any(Function)],
+		["the local folder", "", "local", undefined],
+	])("hands Alchemy %s", async (_case, token, store, stateStore) => {
+		deployTo("prod", "links.example.com");
+		vi.stubEnv("CI", "");
+		vi.stubEnv("ALCHEMY_STATE_TOKEN", token);
+		vi.stubEnv("LINKDEN_STATE_STORE", store);
+		await import("../alchemy.run.ts");
+		expect(alchemy).toHaveBeenCalledWith("linkden", expect.objectContaining({ stateStore }));
+	});
+
+	it.each([
+		["prod", "links.example.com", true],
+		["qa", "qa.example.com", false],
+	])("stage %s takes what already exists: %s, %s", async (stage, host, adopt) => {
+		deployTo(stage, host);
+		await import("../alchemy.run.ts");
+		for (const id of ["database", "images", "backups"])
+			expect(declared(id)).toMatchObject({ adopt });
+		expect(declared("server")).toMatchObject({
+			routes: [
+				{ pattern: `${host}/api/*`, adopt },
+				{ pattern: `${host}/trpc/*`, adopt },
+			],
+		});
+		expect(declared("linkden")).toMatchObject({ domains: [{ domainName: host, adopt }] });
 	});
 });

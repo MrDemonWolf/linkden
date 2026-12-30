@@ -16,8 +16,8 @@ export default function AdminLoading() {
 			<LoadingRegion label="Loading…">
 				{!hasTitle && (
 					<>
-						<Skeleton className="mb-2 h-8 w-40" />
-						<Skeleton className="mb-6 h-5 w-64" />
+						<Skeleton className="mb-2 h-8 w-40 max-w-full" />
+						<Skeleton className="mb-6 h-5 w-64 max-w-full" />
 					</>
 				)}
 				<SettingsSkeleton />

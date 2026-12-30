@@ -48,7 +48,9 @@ export const fieldRowClasses =
 export const narrowLabelClasses =
 	"@max-[11rem]/field:static! @max-[11rem]/field:translate-none! @max-[11rem]/field:text-sm! @max-[11rem]/field:leading-5! @max-[11rem]/field:pointer-events-auto";
 
-export const sendButtonClasses = "min-h-11 w-full rounded-md px-4 py-3 text-small font-semibold";
+/** The size of the page's other full-width buttons (actionButtonProps). */
+export const sendButtonClasses =
+	"min-h-13 w-full rounded-md px-6 py-3 text-body font-medium forced-colors:border";
 
 export const formClasses = "space-y-3";
 
@@ -63,7 +65,15 @@ export const policyLinkClasses =
  * The agreement, word for word, with its checkbox. The policy link stands after
  * the label: inside it, it would be read out as part of the checkbox's name.
  */
-export function AgreementRow({ box, policy }: { box: React.ReactNode; policy?: React.ReactNode }) {
+export function AgreementRow({
+	box,
+	error,
+	policy,
+}: {
+	box: React.ReactNode;
+	error?: React.ReactNode;
+	policy?: React.ReactNode;
+}) {
 	return (
 		<div className="flex flex-col items-start">
 			{/* biome-ignore lint/a11y/noLabelWithoutControl: `box` is the checkbox */}
@@ -75,6 +85,8 @@ export function AgreementRow({ box, policy }: { box: React.ReactNode; policy?: R
 					</span>
 				</span>
 			</label>
+			{/* Full width: the error measures its own box, which would shrink to nothing here. */}
+			{error && <div className="self-stretch">{error}</div>}
 			{policy}
 		</div>
 	);

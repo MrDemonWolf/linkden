@@ -140,6 +140,12 @@ describe("consentOffered", () => {
 });
 
 describe("ConsentBanner", () => {
+	it("stays under a dialog, also when it arrives after one", () => {
+		render(<Harness />);
+		expect(banner()).toHaveClass("z-40");
+		expect(banner()).not.toHaveClass("z-50");
+	});
+
 	it("records embedded-media consent without enabling retired analytics", () => {
 		const listener = vi.fn();
 		const off = store.onConsentChange(listener);
@@ -250,6 +256,7 @@ describe("ConsentBanner", () => {
 		const accept = screen.getByRole("button", { name: "Accept all" });
 		const reject = screen.getByRole("button", { name: "Essential only" });
 		expect(reject.className).toBe(accept.className);
+		expect(accept).toHaveClass("forced-colors:border");
 		expect(reject.getAttribute("style")).toBe(accept.getAttribute("style"));
 		// Position is weight too: equal columns, always in view.
 		expect([...accept.parentElement!.children]).toEqual([reject, accept]);
@@ -265,6 +272,9 @@ describe("ConsentBanner", () => {
 			.getByText(/^Embedded videos and music/)
 			.closest<HTMLElement>(".overflow-y-auto")!;
 		expect(banner()).toContainElement(scrolling);
+		// Drawn only while more text lies below.
+		expect(scrolling.style.backgroundAttachment).toBe("local, scroll");
+		expect(scrolling).toHaveClass("forced-colors:border-b");
 		const manage = screen.getByRole("button", { name: "Manage preferences" });
 		expect(scrolling).toContainElement(screen.getByRole("link", { name: /^Privacy Policy/ }));
 		expect(scrolling).toContainElement(manage);

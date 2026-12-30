@@ -224,6 +224,13 @@ describe("privacy policy and terms", () => {
 		expect(heldLegalFields(unused, login)).toEqual([]);
 	});
 
+	it("sets the footer placeholders in the code font", () => {
+		render(<Section />);
+		for (const name of ["{{year}}", "{{copyright}}", "{{name}}"]) {
+			expect(screen.getByText(name).classList).toContain("font-mono");
+		}
+	});
+
 	it("only checks the choice in use", () => {
 		const bad = { ...VALUES, ppUrl: "not a link", ppText: "a".repeat(20_001) };
 		expect(brandingErrors(bad)).toEqual({

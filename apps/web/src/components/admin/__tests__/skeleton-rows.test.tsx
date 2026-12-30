@@ -31,10 +31,17 @@ it("has one status, outside the busy part, and waits 150ms before it speaks or s
 	expect(busy().className).not.toContain("invisible");
 });
 
-it("brings a status of its own when used alone, with the old props too", () => {
-	render(<SkeletonRows count={4} height="h-20" />);
+it("keeps the placeholders of a settings card inside a narrow card", () => {
+	render(<SettingsSkeleton cards={1} />);
+	expect(document.querySelector(".w-36, .w-28")).toBeNull();
+	expect(document.querySelectorAll(".w-full.max-w-36")).toHaveLength(1);
+	expect(document.querySelectorAll(".w-full.max-w-28")).toHaveLength(2);
+});
+
+it("brings a status of its own when used alone", () => {
+	render(<SkeletonRows rows={4} />);
 	act(() => vi.advanceTimersByTime(150));
 	expect(screen.getByRole("status").textContent).toBe("Loading…");
 	expect(bones()).toBe(4);
-	expect(document.querySelectorAll(".h-20")).toHaveLength(4);
+	expect(document.querySelectorAll(".h-14")).toHaveLength(4);
 });

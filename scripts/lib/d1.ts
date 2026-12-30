@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -26,6 +27,25 @@ export function getArg(args: string[], name: string): string | undefined {
 		throw new Error(`${flag} needs a value.`);
 	}
 	return value;
+}
+
+/** Stops at a flag the script doesn't know or one given twice, before it chooses a database. */
+export function checkFlags(args: string[], known: Record<string, "string" | "boolean">): void {
+	const options = Object.fromEntries(Object.entries(known).map(([name, type]) => [name, { type }]));
+	const { tokens } = parseArgs({
+		args,
+		options,
+		strict: true,
+		allowPositionals: false,
+		tokens: true,
+	});
+	const seen = new Set<string>();
+	for (const token of tokens) {
+		if (token.kind !== "option") continue;
+		if (seen.has(token.name))
+			throw new Error(`--${token.name} is there twice. Nothing was changed.`);
+		seen.add(token.name);
+	}
 }
 
 /** A named production database without `--remote` would silently hit the local ones. */

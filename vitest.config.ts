@@ -85,12 +85,16 @@ export default defineConfig({
 				"packages/api/src/index.ts",
 				"packages/api/src/utils/**",
 				"packages/api/src/routers/**",
+				"packages/api/src/context.ts",
 				"packages/auth/src/auth-options.ts",
 				"packages/auth/src/dev-login.ts",
+				"packages/auth/src/local-url.ts",
 				"packages/validators/src/**",
 				"packages/db/src/database-dump.ts",
 				"packages/db/src/retention.ts",
+				"packages/db/src/settings-read.ts",
 				"packages/db/src/testing.ts",
+				"packages/env/src/web.ts",
 				"packages/email/src/**",
 				"apps/server/src/lib/**",
 				// The Worker entry: routes, middleware order and gates
@@ -123,14 +127,15 @@ export default defineConfig({
 			// modules that guard production invariants so one well-tested area
 			// cannot hide another sliding to zero.
 			thresholds: {
-				statements: 60,
-				branches: 60,
-				functions: 55,
-				lines: 60,
+				statements: 85,
+				branches: 80,
+				functions: 85,
+				lines: 85,
 				"packages/api/src/utils/**": { statements: 85, branches: 75, functions: 85, lines: 85 },
-				"packages/api/src/routers/**": { statements: 50, branches: 40, functions: 50, lines: 50 },
+				"packages/api/src/routers/**": { statements: 80, branches: 70, functions: 80, lines: 80 },
 				"packages/validators/src/**": { statements: 85, branches: 80, functions: 85, lines: 85 },
 				"apps/server/src/lib/**": { statements: 80, branches: 75, functions: 80, lines: 80 },
+				"apps/web/src/lib/**": { statements: 85, branches: 80, functions: 85, lines: 85 },
 				"apps/server/src/lib/upload-validation.ts": {
 					statements: 90,
 					branches: 90,

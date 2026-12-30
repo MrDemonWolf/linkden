@@ -304,6 +304,37 @@ describe("login with two-factor authentication", () => {
 		expect(screen.getByLabelText("Backup code").getAttribute("aria-invalid")).not.toBe("true");
 	});
 
+	it("lets the words of the link buttons wrap", async () => {
+		const wraps = (name: string) => {
+			const { classList } = screen.getByRole("button", { name });
+			return ["whitespace-normal", "h-auto", "max-w-[calc(100%+0.5rem)]"].every((part) =>
+				classList.contains(part),
+			);
+		};
+		renderLogin();
+		await screen.findByLabelText("Email");
+		expect(wraps("Forgot password?")).toBe(true);
+		await submitPassword();
+		expect(wraps("Use a backup code")).toBe(true);
+		expect(wraps("Back to sign-in")).toBe(true);
+		fireEvent.click(screen.getByRole("button", { name: "Use a backup code" }));
+		expect(wraps("Use your app instead")).toBe(true);
+	});
+
+	it("shows the way back in when the backup codes are lost too", async () => {
+		const command = () =>
+			screen.queryByText("bun reset:password -- --email you@example.com --disable-2fa");
+		renderLogin();
+		await submitPassword();
+		expect(command()).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Use a backup code" }));
+		expect(command()).toBeTruthy();
+		// Its button must not send the code.
+		expect(command()?.closest("form")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Use your app instead" }));
+		expect(command()).toBeNull();
+	});
+
 	it("says when the server can't be reached instead of failing silently", async () => {
 		auth.signInEmail.mockRejectedValue(new TypeError("Failed to fetch"));
 		renderLogin();

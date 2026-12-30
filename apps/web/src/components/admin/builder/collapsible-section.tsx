@@ -13,8 +13,6 @@ interface CollapsibleSectionBaseProps {
 	lazyMount?: boolean;
 	/** Drop the side and bottom padding when the parent (CardContent) already has the gutter. */
 	flush?: boolean;
-	/** @deprecated Control it with `open`. Opens the section when it turns true. */
-	forceOpen?: boolean;
 	children: React.ReactNode;
 }
 
@@ -37,18 +35,12 @@ export function CollapsibleSection({
 	onOpenChange,
 	lazyMount = false,
 	flush = false,
-	forceOpen = false,
 	children,
 }: CollapsibleSectionProps) {
 	const contentId = useId();
-	const [ownOpen, setOwnOpen] = useState(defaultOpen || forceOpen);
+	const [ownOpen, setOwnOpen] = useState(defaultOpen);
 	const isOpen = open ?? ownOpen;
 
-	const [wasForced, setWasForced] = useState(forceOpen);
-	if (forceOpen !== wasForced) {
-		setWasForced(forceOpen);
-		if (forceOpen) setOwnOpen(true);
-	}
 	const [hasOpened, setHasOpened] = useState(isOpen);
 	if (isOpen && !hasOpened) setHasOpened(true);
 

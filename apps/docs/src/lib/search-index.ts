@@ -3,7 +3,7 @@ import type { AdvancedIndex, AdvancedOptions } from "fumadocs-core/search/server
 type StructuredData = AdvancedIndex["structuredData"];
 
 /** Long pages for contributors. Search finds them by title, description and heading only. */
-const TITLES_ONLY = /^\/docs\/(design-system|changelog)(\/|$)/;
+const TITLES_ONLY = /^\/docs\/(design-system|changelog|reference\/api)(\/|$)/;
 
 /** The one page whose job is to say what a setting name means. */
 const SETTINGS_PAGE = "/docs/self-hosting/environment-variables";

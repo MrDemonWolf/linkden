@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ send: vi.fn(), status: vi.fn() }));
+const api = vi.hoisted(() => ({ send: vi.fn(), status: vi.fn(), blocks: vi.fn() }));
 const toast = vi.hoisted(() => ({
 	success: vi.fn(),
 	error: vi.fn(),
@@ -21,6 +21,7 @@ vi.mock("@/utils/trpc", () => ({
 		publication: {
 			status: { queryOptions: () => ({ queryKey: ["publication"], queryFn: api.status }) },
 		},
+		blocks: { list: { queryOptions: () => ({ queryKey: ["blocks"], queryFn: api.blocks }) } },
 	},
 }));
 vi.mock("sonner", () => ({ toast }));
@@ -83,6 +84,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	api.send.mockReset().mockResolvedValue({ stats: { linksImported: 2, settingsUpdated: true } });
 	api.status.mockReset().mockResolvedValue({ mode: "static", available: true });
+	api.blocks.mockReset().mockResolvedValue([]);
 });
 
 describe("LinkStack import", () => {
@@ -162,6 +164,20 @@ describe("LinkStack import", () => {
 			'LinkDen has no theme called "Galaxy", so this is skipped.',
 		);
 		expect(box("Theme")).toHaveAttribute("aria-disabled", "true");
+	});
+
+	it("doesn't offer links that don't fit on the page", async () => {
+		api.blocks.mockResolvedValue(Array.from({ length: 495 }, (_, n) => ({ id: `b${n}` })));
+		await start({ ...EXPORT, links: Array.from({ length: 17 }, (_, n) => link(n)) });
+		await waitFor(() =>
+			expect(box("Links")).toHaveAccessibleDescription(
+				"Your page has 495 blocks and can hold 500, so these 17 links don't fit. Delete some blocks first.",
+			),
+		);
+		expect(box("Links")).toHaveAttribute("aria-disabled", "true");
+		expect(box("Links")).not.toBeChecked();
+		await press("Import");
+		expect(api.send).not.toHaveBeenCalled();
 	});
 
 	it("starts with the links only: the rest replaces what is on the page", async () => {

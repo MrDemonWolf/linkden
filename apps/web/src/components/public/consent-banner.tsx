@@ -79,8 +79,9 @@ function useReserveBannerSpace(ref: RefObject<HTMLElement | null>, visible: bool
 const rowClass = "flex min-h-11 items-center gap-2 py-1 text-small md:pointer-fine:min-h-6";
 // Accept and reject carry the same visual weight (same fill, size and
 // padding) so neither is the "default" a visitor is nudged towards.
+// Forced colours drops the fill, so an edge shows these are buttons.
 const choiceBtnClass =
-	"min-h-[44px] rounded-md px-[min(1rem,5vw)] py-[6px] text-small font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2";
+	"min-h-[44px] rounded-md px-[min(1rem,5vw)] py-[6px] text-small font-medium forced-colors:border underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2";
 const choiceBtnStyle: React.CSSProperties = {
 	backgroundColor: palette.primary,
 	color: palette.onPrimary,
@@ -89,6 +90,14 @@ const choiceBtnStyle: React.CSSProperties = {
 const checkboxStyle: React.CSSProperties = {
 	accentColor: palette.primary,
 	outlineColor: palette.bannerCheckFocus,
+};
+/** A line at the box's lower edge while more text lies below: the card's color, which scrolls with the text, covers it at the end. Forced colours drops gradients, so a plain border stands in. */
+const moreBelowStyle: React.CSSProperties = {
+	backgroundImage: `linear-gradient(${palette.card}, ${palette.card}), linear-gradient(${palette.fieldEdge}, ${palette.fieldEdge})`,
+	backgroundPosition: "bottom",
+	backgroundSize: "100% 2px, 100% 1px",
+	backgroundRepeat: "no-repeat",
+	backgroundAttachment: "local, scroll",
 };
 const mutedText: React.CSSProperties = { color: palette.mutedFg };
 
@@ -169,6 +178,7 @@ export function ConsentBanner({
 	// A non-modal <section> (implicit role="region"), not role="dialog": the banner
 	// must not trap focus or block the page — visitors can ignore it and keep using
 	// the links, and a dialog's focus trap would be a keyboard/screen-reader snare.
+	// z-40: under every dialog (z-50), also when the banner arrives after one opened.
 	return (
 		<section
 			ref={sectionRef}
@@ -176,7 +186,7 @@ export function ConsentBanner({
 			lang="en"
 			aria-label="Cookie consent"
 			data-ld-print="hide"
-			className={`@container/consent fixed inset-x-0 bottom-0 z-50 flex flex-col border-t shadow-lg [overflow-wrap:anywhere] focus:outline-2 focus:-outline-offset-2 focus:outline-solid [html[data-keyboard]_&]:hidden ${showPreferences ? "max-h-[70dvh]" : "max-h-[50dvh]"}`}
+			className={`@container/consent fixed inset-x-0 bottom-0 z-40 flex flex-col border-t shadow-lg [overflow-wrap:anywhere] focus:outline-2 focus:-outline-offset-2 focus:outline-solid [html[data-keyboard]_&]:hidden ${showPreferences ? "max-h-[70dvh]" : "max-h-[50dvh]"}`}
 			style={{
 				backgroundColor: palette.card,
 				borderColor: palette.border,
@@ -187,7 +197,8 @@ export function ConsentBanner({
 			<div className="mx-auto flex min-h-0 w-full max-w-[calc(48rem+min(2rem,10vw))] flex-col @min-[40rem]/consent:flex-row @min-[40rem]/consent:gap-x-6">
 				<div
 					ref={scrollRef}
-					className="min-h-0 min-w-0 overflow-y-auto overscroll-contain px-[min(1rem,5vw)] pt-[8px] pb-[4px] @min-[40rem]/consent:flex-1 @min-[40rem]/consent:pe-0 @min-[40rem]/consent:pb-[max(8px,env(safe-area-inset-bottom))]"
+					className="min-h-0 min-w-0 overflow-y-auto overscroll-contain px-[min(1rem,5vw)] pt-[8px] pb-[4px] forced-colors:border-b @min-[40rem]/consent:flex-1 @min-[40rem]/consent:pe-0 @min-[40rem]/consent:pb-[max(8px,env(safe-area-inset-bottom))]"
+					style={moreBelowStyle}
 				>
 					<p className="text-small" style={mutedText}>
 						{text ? (

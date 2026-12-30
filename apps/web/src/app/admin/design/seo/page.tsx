@@ -177,6 +177,8 @@ export default function DesignSeoPage() {
 				seoOgImage={f.seoOgImage}
 				seoOgMode={f.seoOgMode}
 				seoOgTemplate={f.seoOgTemplate}
+				profileName={profile.name}
+				profileBio={profile.bio}
 				primaryColor={primaryColor}
 				errors={form.visibleErrors}
 				touch={form.touch}

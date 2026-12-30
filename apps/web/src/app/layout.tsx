@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono } from "next/font/google";
 import "../index.css";
 import { PublicRouteModeScript } from "@/components/public/color-mode-script";
+import { NoScriptStyle } from "@/components/public/page-head";
 import { SwRegister } from "@/components/sw-register";
 
 // Static on purpose: the profile-driven title, SEO, OG card, favicon and theme
@@ -48,6 +49,9 @@ export default function RootLayout({
 }>) {
 	return (
 		<html lang="en" suppressHydrationWarning>
+			<head>
+				<NoScriptStyle />
+			</head>
 			<body className={`${jetBrainsMono.variable} antialiased`}>
 				{/* No providers here: visitors would download the editor's libraries.
 				    They are in admin/layout.tsx. */}

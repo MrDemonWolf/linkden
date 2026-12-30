@@ -11,8 +11,8 @@ import {
 import { MAX_SETTING_VALUE_LENGTH } from "@linkden/validators/settings-registry";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterInputs } from "@trpc/server";
-import { CircleAlert, Download, ExternalLink, Upload } from "lucide-react";
-import { type RefObject, useEffect, useId, useRef, useState } from "react";
+import { ArrowUpRight, CircleAlert, Download, Upload } from "lucide-react";
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,7 +30,7 @@ import { trpc } from "@/utils/trpc";
 import { mutationErrorMessage } from "./mutation-error";
 
 const LINK =
-	"inline-flex items-center gap-1 rounded-sm text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 min-h-6 pointer-coarse:min-h-11";
+	"inline-flex items-center gap-2 rounded-sm text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 min-h-6 pointer-coarse:min-h-11";
 
 /**
  * A label wraps before its button is wider than the card or dialog. On phones the space at
@@ -170,13 +170,27 @@ export function FileButton({
 
 const DOWNLOAD = ["backup-download"];
 
+interface BackupResult {
+	/** Too big to restore in the editor. */
+	isTooBig: boolean;
+	message: string;
+}
+type BackupEnd = BackupResult | "failed";
+
 /**
- * Downloads a backup. Rejects when that fails, so each caller can say so in its own place.
+ * Tells the open delete dialog how a backup ended, wherever it was started. A toast would be
+ * behind that dialog. Outside React, because a download also goes on after the page was left.
+ */
+let tellDialog: ((end: BackupEnd) => void) | null = null;
+
+/**
+ * Downloads a backup. Answers with the words for the result, or rejects when it fails, so each
+ * caller can say so in its own place.
  * The export holds every message, so nothing of it stays in memory once this has ended.
  */
 export function useBackupDownload() {
 	const qc = useQueryClient();
-	const write = async () => {
+	const write = async (): Promise<BackupResult> => {
 		const request = trpc.backup.export.queryOptions();
 		const data = await qc
 			.fetchQuery({
@@ -195,18 +209,43 @@ export function useBackupDownload() {
 		link.download = `linkden-backup-${new Date().toISOString().slice(0, 10)}.json`;
 		link.click();
 		URL.revokeObjectURL(url);
-		if (file.size > MAX_FILE_BYTES) {
-			notify.error(
-				"Backup downloaded, but it's over 64 MB and Restore can't take it. To bring everything back, use a nightly copy.",
-			);
-		} else notify.success("Backup downloaded");
+		const isTooBig = file.size > MAX_FILE_BYTES;
+		return {
+			isTooBig,
+			message: isTooBig
+				? "Backup downloaded, but it's over 64 MB, too big to restore in the editor. Keep the file, and also make a full copy of the database. The Nightly copies guide shows how."
+				: "Backup downloaded",
+		};
 	};
-	const { mutateAsync } = useMutation({ mutationKey: DOWNLOAD, mutationFn: write, gcTime: 0 });
+	const { mutateAsync } = useMutation({
+		mutationKey: DOWNLOAD,
+		mutationFn: write,
+		gcTime: 0,
+		// Before the download counts as over, so the delete never unlocks without the words.
+		onSuccess: (result) => tellDialog?.(result),
+		onError: () => tellDialog?.("failed"),
+	});
 	return {
 		download: () => mutateAsync(),
 		// Shared by every button that downloads, and by both delete dialogs.
 		isDownloading: useIsMutating({ mutationKey: DOWNLOAD }) > 0,
 	};
+}
+
+/** What a delete dialog needs to offer a backup, and to say how one from elsewhere ended. */
+export function useDialogBackup(isOpen: boolean) {
+	const { download, isDownloading } = useBackupDownload();
+	const [backupResult, setBackupResult] = useState<BackupEnd | null>(null);
+	// In a layout effect, so an old result is never painted at the next opening.
+	useLayoutEffect(() => {
+		if (!isOpen) return;
+		setBackupResult(null);
+		tellDialog = setBackupResult;
+		return () => {
+			tellDialog = null;
+		};
+	}, [isOpen]);
+	return { onBackup: download, isBackupRunning: isDownloading, backupResult };
 }
 
 type ImportData = inferRouterInputs<AppRouter>["backup"]["import"]["data"];
@@ -219,13 +258,19 @@ const MAX_REQUEST_BYTES = 15 * 1024 * 1024;
 const MAX_ROWS = 500;
 
 const WRONG_FILE = {
-	tooLarge: "That file is over 64 MB. Choose a LinkDen backup.",
+	tooLarge: "That file is over 64 MB. Choose a LinkDen backup of 64 MB or less.",
 	unreadable: "Couldn't read that file. Choose a LinkDen backup that ends in .json.",
 	notABackup: "This isn't a LinkDen backup. Choose the .json file you downloaded from this page.",
 	empty: "This backup is empty. Choose another file.",
 	tooManyBlocks: `This backup has more than ${MAX_BLOCKS} blocks, the most a page can hold. Choose another file.`,
 	tooManySettings: `This backup has more than ${MAX_ROWS} settings, the most LinkDen can restore. Choose another file.`,
 	tooManySocialLinks: `This backup has more than ${MAX_ROWS} social links, the most LinkDen can restore. Choose another file.`,
+	sameBlockId:
+		"Two blocks in this backup have the same ID, so LinkDen can't tell which one to keep. Choose another file.",
+	sameSocialNetwork:
+		"Two social links in this backup are for the same network, so LinkDen can't tell which one to keep. Choose another file.",
+	sameMessageId:
+		"Two messages in this backup have the same ID, so LinkDen can't tell which one to keep. Choose another file.",
 	tooMuch:
 		"The blocks and settings in this backup are over 15 MB, more than LinkDen can restore. Choose another file.",
 };
@@ -252,7 +297,8 @@ function inWords({ blocks, settings, socialNetworks, messages }: Items): string 
 		[messages, "message", "messages"],
 	] as const;
 	const words = parts.flatMap(([n, one, many]) => (n ? [count(n, one, many)] : []));
-	return new Intl.ListFormat("en-US", { style: "long", type: "conjunction" }).format(words);
+	const last = words.pop() ?? "";
+	return words.length ? `${words.join(", ")} and ${last}` : last;
 }
 
 const sizes = (data: ImportData): Items => ({
@@ -336,6 +382,16 @@ export async function readBackup(file: File): Promise<Backup | { problem: string
 	if (good.blocks > MAX_BLOCKS) return { problem: WRONG_FILE.tooManyBlocks };
 	if (good.settings > MAX_ROWS) return { problem: WRONG_FILE.tooManySettings };
 	if (good.socialNetworks > MAX_ROWS) return { problem: WRONG_FILE.tooManySocialLinks };
+	if (new Set(data.blocks?.map(({ id }) => id)).size < good.blocks) {
+		return { problem: WRONG_FILE.sameBlockId };
+	}
+	if (new Set(data.socialNetworks?.map(({ slug }) => slug)).size < good.socialNetworks) {
+		return { problem: WRONG_FILE.sameSocialNetwork };
+	}
+	// Two copies can go in different requests, where the API can't see it.
+	if (new Set(data.contactSubmissions?.map(({ id }) => id)).size < good.messages) {
+		return { problem: WRONG_FILE.sameMessageId };
+	}
 	if (byteLength({ ...data, contactSubmissions: undefined }) > MAX_REQUEST_BYTES) {
 		return { problem: WRONG_FILE.tooMuch };
 	}
@@ -493,10 +549,18 @@ export function BackupSection() {
 						loadingText="Downloading…"
 						aria-describedby="backup-hint"
 						onClick={() =>
-							download().catch((error: unknown) =>
-								notify.error(
-									mutationErrorMessage(error, "Couldn't download the backup. Try again."),
-								),
+							download().then(
+								({ isTooBig, message }) => {
+									if (tellDialog) return;
+									if (isTooBig) notify.error(message);
+									else notify.success(message);
+								},
+								(error: unknown) => {
+									if (tellDialog) return;
+									notify.error(
+										mutationErrorMessage(error, "Couldn't download the backup. Try again."),
+									);
+								},
 							)
 						}
 					>
@@ -540,25 +604,34 @@ export function BackupSection() {
 				description={
 					counts
 						? [
-								`This file has ${inWords(sum(counts.usable, counts.unusable))}.`,
-								total(counts.unusable) > 0 &&
-									`${inWords(counts.unusable)} can't be read and ${total(counts.unusable) === 1 ? "is" : "are"} left out.`,
-								"Blocks, settings and social links that match are replaced by the copy in the file, and new ones are added.",
-								counts.usable.messages > 0 && "Messages you already have stay as they are.",
-								"Nothing is deleted.",
-								"Images aren't in the file, so they show only if they are still on this server. Your password and saved keys aren't in it either, and stay as they are.",
-								mode === "direct" &&
-									(counts.isInParts
-										? "Your page changes before all the messages are restored."
-										: "Your page changes as soon as the restore finishes."),
-								mode === "static" && "Publish afterwards to update your page.",
-								!mode &&
-									(counts.isInParts
-										? "Your page may change before all the messages are restored."
-										: "Your page may change as soon as the restore finishes."),
+								[
+									`This file has ${inWords(sum(counts.usable, counts.unusable))}.`,
+									total(counts.unusable) > 0 &&
+										`${inWords(counts.unusable)} can't be read and ${total(counts.unusable) === 1 ? "is" : "are"} left out.`,
+								],
+								[
+									"Blocks, settings and social links that match are replaced by the copy in the file, and new ones are added.",
+									counts.usable.messages > 0 && "Messages you already have stay as they are.",
+									"Nothing is deleted.",
+								],
+								[
+									"Images aren't in the file, so they show only if they are still on this server. Your password and saved keys aren't in it either, and stay as they are.",
+								],
+								[
+									mode === "direct" &&
+										(counts.isInParts
+											? "Your page changes before all the messages are restored."
+											: "Your page changes as soon as the restore finishes."),
+									mode === "static" && "Publish afterwards to update your page.",
+									!mode &&
+										(counts.isInParts
+											? "Your page may change before all the messages are restored."
+											: "Your page may change as soon as the restore finishes."),
+								],
 							]
-								.filter(Boolean)
-								.join(" ")
+								// `ConfirmDialog` starts a new paragraph at a blank line.
+								.map((sentences) => sentences.filter(Boolean).join(" "))
+								.join("\n\n")
 						: ""
 				}
 				confirmLabel="Restore backup"
@@ -670,8 +743,8 @@ export function VersionSection() {
 						className={`${LINK} text-helper`}
 					>
 						See what's new in {newer.latest}
-						<ExternalLink className="size-3.5" aria-hidden="true" />
-						<span className="sr-only"> (opens in a new tab)</span>
+						<ArrowUpRight className="size-3.5" aria-hidden="true" />
+						<span className="sr-only"> (opens in new tab)</span>
 					</a>
 				)}
 			</div>
@@ -682,8 +755,8 @@ export function VersionSection() {
 				className={`${LINK} text-helper`}
 			>
 				Source code on GitHub
-				<ExternalLink className="size-3.5" aria-hidden="true" />
-				<span className="sr-only"> (opens in a new tab)</span>
+				<ArrowUpRight className="size-3.5" aria-hidden="true" />
+				<span className="sr-only"> (opens in new tab)</span>
 			</a>
 		</div>
 	);

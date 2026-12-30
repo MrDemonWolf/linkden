@@ -144,7 +144,7 @@ describe("NightlyCopy", () => {
 		show();
 		await screen.findByText("Last copy: December 20 at 9:00 PM, 212 KB.");
 		expect(text()).toBe(
-			`Nightly copyLinkDen is making a copy now.Last copy: December 20 at 9:00 PM, 212 KB.File name: ${COPY.key}${HELP}How to restore a copy (opens in a new tab)`,
+			`Nightly copyLinkDen is making a copy now.Last copy: December 20 at 9:00 PM, 212 KB.File name: ${COPY.key}${HELP}How to restore a copy (opens in new tab)`,
 		);
 	});
 
@@ -200,7 +200,7 @@ describe("NightlyCopy", () => {
 				expect(text()).not.toContain("Last copy:");
 			}
 			if (state === "too-large") {
-				expect(link(/Make a full copy yourself/)).toMatch(/cloudflare#copy-by-hand$/);
+				expect(link(/Make a full copy yourself/)).toMatch(/nightly-copies#copy-by-hand$/);
 				expect(link(/What to check/)).toBeNull();
 			} else expect(link(/What to check/)).toMatch(CHECK);
 			expect(text()).not.toMatch(/there is no (earlier )?copy|Worker|Cron/i);
@@ -215,7 +215,7 @@ describe("NightlyCopy", () => {
 		const restore = screen.getByRole("link", { name: /How to restore a copy/ });
 		expect(restore).toHaveAttribute(
 			"href",
-			"https://mrdemonwolf.github.io/linkden/docs/self-hosting/cloudflare#restore-a-nightly-copy",
+			"https://mrdemonwolf.github.io/linkden/docs/self-hosting/nightly-copies#restore-a-nightly-copy",
 		);
 		expect(restore).toHaveAttribute("target", "_blank");
 	});

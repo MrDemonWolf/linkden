@@ -11,8 +11,6 @@ interface SectionHeaderProps {
 	/** A button or badge at the right. */
 	action?: React.ReactNode;
 	count?: number;
-	/** @deprecated Every count looks the same. */
-	variant?: "primary" | "muted";
 }
 
 /** Heading only, for cards that lay out their own content. Looks the same as `SectionCard`'s. */
@@ -77,7 +75,7 @@ export function SectionLabel({
 }) {
 	return (
 		<div className={cn("flex items-center gap-3 text-ui", className)}>
-			<h3 className="min-w-0 font-display font-semibold tracking-tight">{children}</h3>
+			<h3 className="min-w-0 font-medium">{children}</h3>
 			<span aria-hidden className="h-px min-w-4 flex-1 bg-[color:var(--rule)]" />
 		</div>
 	);

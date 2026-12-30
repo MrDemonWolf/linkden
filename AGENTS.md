@@ -98,8 +98,8 @@ and update stale documentation in the same change.
 ## Commands
 
 - `bun dev` — Start all apps via `alchemy dev` (web :3001, server :3000, docs :3002). Applies
-  migrations automatically, but needs `ALCHEMY_STATE_TOKEN` (the state store is the shared
-  `alchemy-state` worker). Alchemy loads `apps/web/.env` and `apps/server/.env` only in dev mode; standalone Next also loads its own `.env`/`.env.local`.
+  migrations automatically, but needs `ALCHEMY_STATE_TOKEN` (the shared `alchemy-state`
+  worker) or `LINKDEN_STATE_STORE=local` (state in `packages/infra/.alchemy`). Alchemy loads `apps/web/.env` and `apps/server/.env` only in dev mode; standalone Next also loads its own `.env`/`.env.local`.
 - `bun dev:web` — Start Next.js frontend only
 - `bun dev:server` — Start the API with `wrangler dev` only (no Alchemy, no state token). Apply
   migrations to its local D1 by hand: see `docs/dev-tunnel-testing.md`.
@@ -140,10 +140,12 @@ and update stale documentation in the same change.
   argv), is hashed with Better Auth's scrypt, signs every session out, and fails when no account
   matches. Locally it updates both dev stores; `--remote` targets `--db`, then `LINKDEN_DB_NAME`,
   then `linkden-db` (run from the repo root). `--disable-2fa` also turns two-factor off.
+  An unknown or repeated flag stops the script.
 - `bun reset:factory -- --confirm [--remote] [--confirm-db <name>]` — Factory-reset all data in
   one atomic batch over every data table (table list read from the DB; migrations ledger kept).
   Remote reads the database first, shows the email of its account, then asks you to type the DB
-  name (or pass `--confirm-db` when not on a terminal).
+  name (or pass `--confirm-db` when not on a terminal). An unknown or repeated flag stops the
+  script.
 - `bun scripts/public-page-js.ts [--report]` — After `bun run build`: measure the JavaScript a
   first visit to the public page downloads. It fails over `LIMIT`, or when a part that loads on
   demand came along. CI runs it. The limit only goes down.

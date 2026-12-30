@@ -12,7 +12,7 @@ export function AdminFooter({ brandingEnabled }: { brandingEnabled: boolean }) {
 						href="https://github.com/MrDemonWolf/linkden"
 						target="_blank"
 						rel="noopener noreferrer"
-						className="inline-flex min-h-11 items-center gap-1 rounded-sm underline-offset-4 focus-ring-inset hover:text-foreground hover:underline"
+						className="inline-flex min-h-11 items-center gap-2 rounded-sm underline-offset-4 focus-ring-inset hover:text-foreground hover:underline"
 					>
 						Powered by LinkDen
 						<ArrowUpRight className="size-3.5" aria-hidden="true" />

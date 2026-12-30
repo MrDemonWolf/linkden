@@ -32,17 +32,26 @@ import { notify } from "@/lib/notify";
 import { type AccountFailure, accountFailure, NO_ANSWER } from "./password-form";
 
 type Step = "password" | "key" | "codes";
+/** Turn two-factor sign-in on or off, or get new backup codes while it is on. */
+export type TwoFactorMode = "on" | "off" | "renew";
 
-const TURN_ON = "Turn on two-factor sign-in";
-const TURN_OFF = "Turn off two-factor sign-in";
+const TITLES: Record<TwoFactorMode, string> = {
+	on: "Turn on two-factor sign-in",
+	off: "Turn off two-factor sign-in",
+	renew: "Get new backup codes",
+};
 
-const DESCRIPTIONS: Record<Step | "off", string> = {
+const DESCRIPTIONS: Record<Step | "off" | "renew" | "renewed", string> = {
 	password:
 		"Step 1 of 3. After your password, you'll type a code from an authenticator app. Backup codes work too. Email sign-in links don't work while it's on.",
 	key: "Step 2 of 3. Add LinkDen to your authenticator app, then enter the code it shows.",
 	codes:
 		"Step 3 of 3. Two-factor sign-in is on. Save these codes in case you lose your phone. Each one works once, and LinkDen won't show them again.",
 	off: "Enter your current password. After this, you sign in without a code.",
+	renew:
+		"Enter your current password. Your old backup codes stop working as soon as you get new ones.",
+	renewed:
+		"Your old backup codes no longer work. Save these new ones in case you lose your phone. Each one works once, and LinkDen won't show them again.",
 };
 /** In place of the codes step's own words while nobody knows whether the code was accepted. */
 const CODES_UNSURE =
@@ -61,7 +70,7 @@ const isTouch = () => window.matchMedia?.("(pointer: coarse)").matches ?? false;
 
 interface TwoFactorDialogProps {
 	/** What the person asked for. It stays the same while the dialog is open. */
-	mode: "on" | "off";
+	mode: TwoFactorMode;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	/** Two-factor sign-in was really turned on or off. */
@@ -70,8 +79,9 @@ interface TwoFactorDialogProps {
 
 /**
  * Turns two-factor sign-in on in three steps (password, key and code, backup
- * codes) or off in one. It is on from the moment the code is accepted, so the
- * last step can't be left until the person says the codes are saved. Once a code
+ * codes) or off in one, or gets new backup codes in two (password, codes). It is on
+ * from the moment the code is accepted, so the last step can't be left until the
+ * person says the codes are saved. Once a code
  * was sent and no clear answer came, it may be on too: leaving then shows the codes
  * first.
  */
@@ -109,6 +119,9 @@ export function TwoFactorDialog({ mode, open, onOpenChange, onChange }: TwoFacto
 		else onOpenChange(false);
 	};
 
+	const about =
+		mode === "off" ? "off" : mode === "on" ? step : step === "codes" ? "renewed" : "renew";
+
 	return (
 		<Dialog
 			open={open}
@@ -126,12 +139,10 @@ export function TwoFactorDialog({ mode, open, onOpenChange, onChange }: TwoFacto
 				{/* The codes step has no Close button to leave room for. */}
 				<DialogHeader className={step === "codes" ? "pe-0" : undefined}>
 					<DialogTitle ref={title} tabIndex={-1} className="rounded-sm focus-ring">
-						{mode === "off" ? TURN_OFF : step === "codes" ? "Save your backup codes" : TURN_ON}
+						{step === "codes" ? "Save your backup codes" : TITLES[mode]}
 					</DialogTitle>
 					<DialogDescription>
-						{step === "codes" && isUnsure
-							? CODES_UNSURE
-							: DESCRIPTIONS[mode === "off" ? "off" : step]}
+						{step === "codes" && isUnsure ? CODES_UNSURE : DESCRIPTIONS[about]}
 					</DialogDescription>
 				</DialogHeader>
 				{/* Its state, the codes included, goes when the dialog has closed. */}
@@ -154,7 +165,7 @@ export function TwoFactorDialog({ mode, open, onOpenChange, onChange }: TwoFacto
 }
 
 interface StepsProps {
-	mode: "on" | "off";
+	mode: TwoFactorMode;
 	step: Step;
 	isOpen: boolean;
 	isBusy: boolean;
@@ -210,6 +221,28 @@ function Steps({
 			if (!isGone.current) onClose();
 			return null;
 		}
+		if (mode === "renew") {
+			let answer: Awaited<ReturnType<typeof authClient.twoFactor.generateBackupCodes>>;
+			try {
+				answer = await authClient.twoFactor.generateBackupCodes({ password });
+			} catch {
+				return {
+					text: "LinkDen didn't get an answer, so your old backup codes may no longer work. Try again to get new ones.",
+					signIn: false,
+				};
+			}
+			if (answer.error) {
+				return accountFailure(answer.error, "Couldn't get new backup codes. Try again.");
+			}
+			// Closed before the answer: the old codes are gone, and nobody saw the new ones.
+			if (isGone.current) {
+				notify.error("Your old backup codes no longer work. Choose Get new codes to see new ones.");
+				return null;
+			}
+			setSetup({ uri: "", codes: answer.data.backupCodes });
+			onStep("codes");
+			return null;
+		}
 		const { data, error } = await authClient.twoFactor.enable({ password });
 		const fallback = "Couldn't turn on two-factor sign-in. Try again.";
 		if (error) return accountFailure(error, fallback);
@@ -257,13 +290,14 @@ function Steps({
 		return null;
 	};
 
-	if (mode === "on" && step === "codes") {
+	if (step === "codes") {
 		return (
 			<CodesStep
 				codes={setup.codes}
 				isOpen={isOpen}
 				onDone={() => {
-					if (isUnsure) {
+					if (mode === "renew") notify.success("Your new backup codes work now");
+					else if (isUnsure) {
 						notify.info("Reload this page to see whether two-factor sign-in is on.");
 					} else notify.success("Two-factor sign-in is on");
 					onClose();
@@ -515,7 +549,12 @@ function SetupKey({ uri }: { uri: string }) {
 			<code className="block rounded-md bg-muted px-3 py-2 font-mono text-ui wrap-anywhere select-all">
 				{key.replace(/.{4}(?=.)/g, "$& ")}
 			</code>
-			<CopyButton text={key} label="Copy key" done="Key copied" />
+			<CopyButton
+				text={key}
+				label="Copy key"
+				done="Key copied"
+				failed="Couldn't copy. Select the key and copy it yourself."
+			/>
 		</div>
 	);
 	return <div className="space-y-4">{keyFirst ? [typed, qrCode] : [qrCode, typed]}</div>;
@@ -525,7 +564,17 @@ function SetupKey({ uri }: { uri: string }) {
 const WRAPS = "h-auto min-h-(--control-height-compact) max-w-full py-1 whitespace-normal";
 
 /** Says the result beside the button: a toast would be behind the dialog. */
-function CopyButton({ text, label, done }: { text: string; label: string; done: string }) {
+function CopyButton({
+	text,
+	label,
+	done,
+	failed,
+}: {
+	text: string;
+	label: string;
+	done: string;
+	failed: string;
+}) {
 	const [result, setResult] = useState("");
 	const copy = async () => {
 		setResult("");
@@ -533,7 +582,7 @@ function CopyButton({ text, label, done }: { text: string; label: string; done: 
 			await navigator.clipboard.writeText(text);
 			setResult(done);
 		} catch {
-			setResult("Couldn't copy. Select the text instead.");
+			setResult(failed);
 		}
 	};
 	return (
@@ -600,15 +649,28 @@ function CodesStep({
 				))}
 			</ul>
 			<div className="flex flex-wrap items-start gap-2">
-				<CopyButton text={codes.join("\n")} label="Copy codes" done="Codes copied" />
+				<CopyButton
+					text={codes.join("\n")}
+					label="Copy codes"
+					done="Codes copied"
+					failed="Couldn't copy. Select the codes and copy them yourself."
+				/>
 				<Button variant="outline" size="sm" className={WRAPS} onClick={() => downloadCodes(codes)}>
 					<Download aria-hidden="true" />
 					Download codes
 				</Button>
 			</div>
 			<p className="text-helper text-muted-foreground">
-				If you lose these codes, sign in and turn two-factor sign-in off and on again to get new
-				ones.
+				If you lose these codes, choose Get new codes under Settings, Account. If you lose your
+				phone too, you can only get back in with a command in your LinkDen folder.{" "}
+				<a
+					href="https://mrdemonwolf.github.io/linkden/docs/guide/security#account-recovery"
+					target="_blank"
+					rel="noopener"
+					className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75"
+				>
+					How to get back in<span className="sr-only"> (opens in new tab)</span>
+				</a>
 			</p>
 			<div className="space-y-2">
 				<div className="flex items-center gap-2 pointer-coarse:min-h-11">

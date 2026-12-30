@@ -31,21 +31,18 @@ describe("transformLinkStackData", () => {
 		expect(settings).toEqual({ display_name: "Ada", bio: "Engines" });
 	});
 
-	it("appends after the existing page when given a start position", () => {
-		const { blocks } = transformLinkStackData(
-			{
-				links: [
-					{ link: "https://a.example", order: 5 },
-					{ link: "https://b.example", order: 5 },
-					{ link: "https://c.example", order: 1 },
-				],
-			},
-			{ startPosition: 4 },
-		);
+	it("gives links dense positions in LinkStack's order", () => {
+		const { blocks } = transformLinkStackData({
+			links: [
+				{ link: "https://a.example", order: 5 },
+				{ link: "https://b.example", order: 5 },
+				{ link: "https://c.example", order: 1 },
+			],
+		});
 		expect(blocks.map((b) => [b.url, b.position])).toEqual([
-			["https://c.example", 4],
-			["https://a.example", 5],
-			["https://b.example", 6],
+			["https://c.example", 0],
+			["https://a.example", 1],
+			["https://b.example", 2],
 		]);
 	});
 

@@ -19,9 +19,9 @@ type NightlyStatus = inferRouterOutputs<AppRouter>["backup"]["nightlyStatus"];
 const DOCS = "https://mrdemonwolf.github.io/linkden/docs/self-hosting";
 const RESTORE = {
 	label: "How to restore a copy",
-	href: `${DOCS}/cloudflare#restore-a-nightly-copy`,
+	href: `${DOCS}/nightly-copies#restore-a-nightly-copy`,
 };
-const BY_HAND = { label: "Make a full copy yourself", href: `${DOCS}/cloudflare#copy-by-hand` };
+const BY_HAND = { label: "Make a full copy yourself", href: `${DOCS}/nightly-copies#copy-by-hand` };
 const CHECK = { label: "What to check", href: `${DOCS}/troubleshooting#nightly-copy-failed` };
 
 const NOT_CHECKED = "Couldn't check the nightly copy.";
@@ -153,7 +153,7 @@ function GuideLink({
 			)}
 		>
 			{link.label}
-			<span className="sr-only"> (opens in a new tab)</span>
+			<span className="sr-only"> (opens in new tab)</span>
 		</a>
 	);
 }

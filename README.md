@@ -82,9 +82,8 @@ The editor has four areas:
 
 `bun run deploy` creates or updates the Cloudflare resources and
 applies pending migrations. It changes a live account, so check the
-account, state store and environment values first. The checked-in
-Alchemy state store belongs to MrDemonWolf; configure your own if you
-host a separate copy.
+account, state store and environment values first. To keep the Alchemy
+state on your own computer, set `LINKDEN_STATE_STORE=local`.
 
 A custom domain is optional. Without one, the page and editor both run
 on the web Worker's `workers.dev` address.
@@ -101,7 +100,7 @@ need to adapt it.
 | ------------ | -------------------------------------------------------- |
 | Frontend     | Next.js 16.5, React 19.3, Tailwind CSS 4.3, Base UI 1.10 |
 | API          | Hono 4.13, tRPC 11, Zod 4                                |
-| Auth         | Better Auth 1.6                                          |
+| Auth         | Better Auth 1.7                                          |
 | Database     | Drizzle ORM 0.45, Cloudflare D1                          |
 | File storage | Cloudflare R2                                            |
 | Email        | React Email templates, Resend delivery                   |
@@ -171,8 +170,8 @@ works.
 
 ### Development Scripts
 
-- `bun run dev` - Start every app through Alchemy. This needs a
-  configured state store and `ALCHEMY_STATE_TOKEN`.
+- `bun run dev` - Start every app through Alchemy. This needs
+  `LINKDEN_STATE_STORE=local` or an `ALCHEMY_STATE_TOKEN`.
 - `bun run dev:web` - Start the web app.
 - `bun run dev:server` - Start the API with Wrangler.
 - `bun run dev:docs` - Start the landing page and docs site.

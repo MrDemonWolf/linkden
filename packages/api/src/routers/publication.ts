@@ -136,6 +136,7 @@ async function head() {
  */
 function assertPublishable(
 	source: ApprovedPublicationSource,
+	hasCaptchaSecret: boolean,
 	contactActionMissing: boolean,
 	now: Date,
 ) {
@@ -156,7 +157,11 @@ function assertPublishable(
 			`The contact card${emptyCard.title ? ` "${emptyCard.title}"` : ""} has no contact details. Add a name, organization, email or phone number, or hide the block.`,
 		);
 	if (!blocks.some((row) => row.type === "connect")) return;
-	if (!isCaptchaProvider(source.settings.captcha_provider) || !source.settings.captcha_site_key)
+	if (
+		!isCaptchaProvider(source.settings.captcha_provider) ||
+		!source.settings.captcha_site_key ||
+		!hasCaptchaSecret
+	)
 		reject(
 			"Your contact form needs a spam check before it can be published. Choose a service and enter both keys under Settings, Spam protection, or hide the form.",
 		);
@@ -167,7 +172,7 @@ function assertPublishable(
 }
 
 async function freezeSource(config: z.infer<typeof enabledConfigurationSchema>, now: Date) {
-	const [profiles, blocks, socials, settings] = await db.batch([
+	const [profiles, blocks, socials, settings, captchaSecret] = await db.batch([
 		db.select({ name: user.name }).from(user).limit(1),
 		db
 			.select()
@@ -182,6 +187,8 @@ async function freezeSource(config: z.infer<typeof enabledConfigurationSchema>, 
 			.orderBy(asc(socialNetwork.addedAt), asc(socialNetwork.slug))
 			.limit(201),
 		settingsQuery(PUBLIC_PAGE_SETTING_KEYS),
+		// Only whether it is there. The key itself must never reach the snapshot.
+		settingsQuery(["captcha_secret_key"]),
 	]);
 	const profile = profiles[0];
 	if (!profile)
@@ -200,7 +207,7 @@ async function freezeSource(config: z.infer<typeof enabledConfigurationSchema>, 
 			blocks,
 			socialNetworks: socials,
 		});
-		assertPublishable(approvedSource, config.contactActionMissing, now);
+		assertPublishable(approvedSource, !!captchaSecret[0]?.value, config.contactActionMissing, now);
 		const snapshot = snapshotFromApprovedSource(
 			approvedSource,
 			crypto.randomUUID(),

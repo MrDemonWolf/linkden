@@ -27,7 +27,6 @@ vi.mock("@linkden/auth", () => ({
 	get authConfigProblem() {
 		return authState.problem;
 	},
-	getSessionQuery: () => ({}),
 }));
 // packages/api can resolve @linkden/env/server through another link in CI (see
 // public-contact.test.ts), so its source module is mocked too.
@@ -380,6 +379,18 @@ describe("rate limits", () => {
 		expect(await res.json()).toEqual(TRPC_LIMITED);
 	});
 
+	it("limits danger.resetEverything with RL_STRICT", async () => {
+		const strict = limiter(false);
+		const res = await call(
+			"/trpc/danger.resetEverything",
+			post({}),
+			envWith({ RL_STRICT: strict }),
+		);
+		expect(res.status).toBe(429);
+		expect(await res.json()).toEqual(TRPC_LIMITED);
+		expect(strict.limit).toHaveBeenCalledOnce();
+	});
+
 	it("rejects batches above the size cap before running anything", async () => {
 		const pub = limiter();
 		const path = Array.from({ length: 21 }, () => "public.trackView").join(",");
@@ -523,7 +534,11 @@ describe("POST /api/upload", () => {
 	it("503s when image storage is not configured", async () => {
 		getSession.mockResolvedValue({ user: { id: "u1" } });
 		const env = envWith({ IMAGES_BUCKET: undefined });
-		expect((await call("/api/upload", await uploadInit(png), env)).status).toBe(503);
+		const upload = await call("/api/upload", await uploadInit(png), env);
+		expect(upload.status).toBe(503);
+		expect(await upload.json()).toEqual({
+			error: "Image storage isn't connected on the server. Deploy LinkDen again to connect it.",
+		});
 		expect((await call(`/api/images/avatar/${UUID}.png`, {}, env)).status).toBe(503);
 	});
 
@@ -548,7 +563,7 @@ describe("POST /api/upload", () => {
 		for (const type of ["multipart/form-data", "multipart/form-data; boundary=nowhere"]) {
 			const res = await send(type, "not a form");
 			expect(res.status, type).toBe(400);
-			expect(await res.json()).toEqual({ error: "Invalid upload form" });
+			expect(await res.json()).toEqual({ error: "The file didn't arrive. Try again." });
 		}
 		expect(error).not.toHaveBeenCalled();
 		expect(bucket.put).not.toHaveBeenCalled();
@@ -572,6 +587,7 @@ describe("POST /api/upload", () => {
 				},
 			});
 			expect(res.status).toBe(400);
+			expect(await res.json()).toEqual({ error: "The file didn't arrive. Try again." });
 		}
 		expect(bucket.put).not.toHaveBeenCalled();
 	});
@@ -585,7 +601,9 @@ describe("POST /api/upload", () => {
 		expect((await call("/api/upload", { ...init, headers })).status).toBe(411);
 		headers.delete("transfer-encoding");
 		headers.set("content-length", String(6 * 1024 * 1024));
-		expect((await call("/api/upload", { ...init, headers })).status).toBe(413);
+		const tooLarge = await call("/api/upload", { ...init, headers });
+		expect(tooLarge.status).toBe(413);
+		expect(await tooLarge.json()).toEqual({ error: "It's over 5 MB. Choose a smaller one." });
 		expect(bucket.put).not.toHaveBeenCalled();
 	});
 

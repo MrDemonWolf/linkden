@@ -219,7 +219,7 @@ export function PasswordForm({ onClose }: { onClose: () => void }) {
 					</Button>
 					<Button
 						type="submit"
-						variant="secondary"
+						variant="outline"
 						className={WRAPS}
 						loading={isSaving}
 						loadingText="Changing…"

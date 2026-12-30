@@ -32,6 +32,12 @@ function block(source: string, key: string): string {
 	return rest.slice(0, end === -1 ? undefined : end).join("\n");
 }
 
+/** Every action from outside this repository, except those pinned to a full commit. */
+const unpinned = (source: string) =>
+	[...source.matchAll(/uses: (\S+)/g)]
+		.map((match) => match[1]!)
+		.filter((use) => !use.startsWith("./") && !/@[0-9a-f]{40}$/.test(use));
+
 const steps = (source: string) => source.split(/\n(?= {6}- )/).slice(1);
 const jobOf = (source: string, job: string) => block(block(source, "jobs:"), `${job}:`);
 
@@ -347,11 +353,17 @@ describe("deploy restore point", () => {
 				"apps/server/node_modules/.bin/wrangler": `echo "$*" >> calls
 [ "$2" != "$FAIL" ] || exit 1
 case "$2" in
-list) echo '[{"name":"linkden-db"},{"name":"linkden-database-runner"}]' ;;
-*) echo '{"bookmark":"b1"}' ;;
+list) echo "$LIST" ;;
+*) echo "$INFO" ;;
 esac`,
 			},
-			{ DB_NAME: dbName, FAIL: "", ...env },
+			{
+				DB_NAME: dbName,
+				FAIL: "",
+				LIST: '[{"name":"linkden-db"},{"name":"linkden-database-runner"}]',
+				INFO: '{"bookmark":"b1"}',
+				...env,
+			},
 		);
 
 	it.each([
@@ -367,8 +379,25 @@ esac`,
 		expect(calls).toEqual(["d1 list --json", `d1 time-travel info ${db} --json`]);
 	});
 
-	it("skips only a database that does not exist yet", () => {
-		const { status, output, calls } = restorePoint("brand-new");
+	it.each([
+		["INFO", "{}"],
+		["INFO", '{"bookmark":""}'],
+		["INFO", '{"bookmark":null}'],
+		["INFO", ""],
+		["LIST", "{}"],
+		["LIST", '[{"uuid":"x"}]'],
+		["LIST", ""],
+	])("stops the deploy when wrangler succeeds with %s=%j", (name, value) => {
+		const { status, output } = restorePoint("linkden-db", { [name]: value });
+		expect(status, output).toBe(1);
+		expect(output).toContain("::error title=No restore point::");
+	});
+
+	it.each([
+		["brand-new", {}],
+		["linkden-db", { LIST: "[]" }],
+	])("skips only a database that does not exist yet (%s, %j)", (dbName, env) => {
+		const { status, output, calls } = restorePoint(dbName, env);
 		expect(status).toBe(0);
 		expect(output).toContain("::warning title=No restore point::");
 		expect(calls).toEqual(["d1 list --json"]);
@@ -518,11 +547,13 @@ describe("the deploy's first and last checks", () => {
 		JSON.stringify({ status: "ok", database: "ok", auth: "ok", email: "missing", version });
 	it.each([
 		["the deployed version", health("1.2.0"), "", 0],
+		["a site nobody has set up", health("1.2.0"), "", 0, "307 https://links.example/admin/setup"],
+		["a redirect elsewhere", health("1.2.0"), "", 1, "302 https://other.example/"],
 		["the old version at first", health("1.1.0"), "", 0],
 		["the old version for good", health("1.1.0"), "stale", 1],
 		["no health answer", "", "health", 1],
 		["a share image cut off after its headers", health("1.2.0"), "og", 1],
-	])("the smoke test with %s behaves", (_case, first, broken, expected) => {
+	])("the smoke test with %s behaves", (_case, first, broken, expected, home = "200 ") => {
 		const { status, output } = runStep(
 			"deploy.yml",
 			"Smoke test production",
@@ -534,13 +565,14 @@ case "$url" in
 	[ "$BROKEN" != health ] || exit 22
 	if [ "$BROKEN" = stale ] || [ "$(grep -c health calls)" = 1 ]; then echo "$FIRST"; else echo "$NEXT"; fi ;;
 */og*) printf '200 image/png'; [ "$BROKEN" != og ] || exit 18 ;;
-*) echo '<html></html>' > home.html ;;
+*) echo '<html></html>' > home.html; printf '%s' "$HOME_REPLY" ;;
 esac`,
 			},
 			{
 				FIRST: first,
 				NEXT: health("1.2.0"),
 				BROKEN: broken,
+				HOME_REPLY: home,
 				SITE_URL: "https://links.example",
 				SERVER_URL: "https://links.example",
 			},
@@ -568,6 +600,30 @@ describe("the database copy", () => {
 	});
 });
 
+describe("browser tests", () => {
+	it("run on every pull request and on pushes, with the signed-in specs on", () => {
+		const source = read("e2e.yml");
+		const on = block(source, "on:");
+		expect(on).toContain("pull_request:");
+		expect(on).toContain("branches: [main, dev]");
+		for (const name of ["PW_ADMIN_REVIEW", "PW_ADMIN_WRITES", "PW_SEED_ADMIN"])
+			expect(source).toContain(`${name}: "1"`);
+		const job = jobOf(source, "e2e");
+		expect(job).toMatch(/^ {4}name: Playwright$/m);
+		expect(job).not.toMatch(/^ {4}if:/m);
+	});
+});
+
+describe("action pins", () => {
+	it("tells a tag from a commit", () => {
+		expect(unpinned("uses: actions/checkout@v6")).toEqual(["actions/checkout@v6"]);
+	});
+
+	it("pins every action of the shared setup to a commit", () => {
+		expect(unpinned(read("../actions/setup/action.yml"))).toEqual([]);
+	});
+});
+
 describe.each(names)("%s", (name) => {
 	const source = read(name);
 
@@ -579,6 +635,10 @@ describe.each(names)("%s", (name) => {
 		const quiet = steps(source).filter((text) => text.includes("continue-on-error"));
 		expect(source.match(/continue-on-error/g) ?? []).toHaveLength(name === "ci.yml" ? 1 : 0);
 		for (const step of quiet) expect(step).toContain("uses: google/osv-scanner-action/");
+	});
+
+	it("pins every action to a commit", () => {
+		expect(unpinned(source)).toEqual([]);
 	});
 
 	it("never leaves the token in git config", () => {

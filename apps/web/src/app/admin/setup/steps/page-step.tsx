@@ -10,13 +10,16 @@ import {
 	AuthFormStatus,
 	AuthView,
 	useAuthErrors,
+	WIDE_BUTTON,
 } from "@/components/admin/auth-form";
+import { SectionLabel } from "@/components/admin/section-header";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useSaveEffect } from "@/hooks/use-save-effect";
 import { localHttpUrl } from "@/lib/local-development";
+import { cn } from "@/lib/utils";
 import { normalizeUrl, schemaErrors } from "@/lib/validate";
 import { trpc } from "@/utils/trpc";
 import type { SetupProgress } from "../progress";
@@ -34,9 +37,9 @@ const BIO_MAX = SETTING_REGISTRY.bio?.maxLength ?? 300;
 
 const PROFILE_FAILED = "Couldn't save your profile. Try again, or skip this for now.";
 const LINK_FAILED =
-	"Your name and bio are saved. Couldn't save the link. Try again, or skip this for now.";
+	"Couldn't save the link, but your name and bio were saved. Try again, or skip this for now.";
 const LINK_UNKNOWN =
-	"Your name and bio are saved. Couldn't check whether your link was saved. Try again, or skip this for now.";
+	"Your name and bio were saved. Couldn't check whether your link was saved too. Try again, or skip this for now.";
 
 type PageText = Pick<SetupProgress, "displayName" | "bio" | "linkTitle" | "linkUrl">;
 
@@ -77,6 +80,7 @@ export function visibilityHint(isLocal: boolean, mode: "direct" | "static" | und
 export function PageStep({
 	progress,
 	onChange,
+	onUnsavedChange,
 	isLinkSaved,
 	onLinkSaved,
 	onDone,
@@ -84,6 +88,8 @@ export function PageStep({
 	progress: SetupProgress;
 	/** Stores the change at once. */
 	onChange: (change: Partial<SetupProgress>) => void;
+	/** Whether the fields hold text that the server does not have. */
+	onUnsavedChange: (isUnsaved: boolean) => void;
 	/** The server said it has the link. Not known after a refresh. */
 	isLinkSaved: boolean;
 	onLinkSaved: (isSaved: boolean) => void;
@@ -118,6 +124,11 @@ export function PageStep({
 		empty: Object.entries(values).flatMap(([key, value]) => (value.trim() ? [] : [key])),
 		root: formRef,
 	});
+
+	const type = (change: Partial<PageText>) => {
+		onChange(change);
+		onUnsavedChange(true);
+	};
 
 	/** Null when the link is saved. Throws nothing. */
 	const saveLink = async (title: string, url: string): Promise<StepFailure | null> => {
@@ -205,7 +216,10 @@ export function PageStep({
 		if (!isHere.current) return;
 		setIsSaving(false);
 		if (failed) setFailure(failed);
-		else onDone();
+		else {
+			onUnsavedChange(false);
+			onDone();
+		}
 	};
 
 	return (
@@ -225,6 +239,7 @@ export function PageStep({
 				<FormField
 					id="page-name"
 					label="Name on your page"
+					hint="If you leave this empty, your page shows your account name."
 					error={form.visibleErrors.displayName}
 					onBlur={() => form.touch("displayName", "Name on your page")}
 				>
@@ -237,7 +252,7 @@ export function PageStep({
 							size="lg"
 							autoComplete="off"
 							value={displayName}
-							onChange={(event) => onChange({ displayName: event.target.value })}
+							onChange={(event) => type({ displayName: event.target.value })}
 						/>
 					)}
 				</FormField>
@@ -257,18 +272,21 @@ export function PageStep({
 							rows={3}
 							placeholder="Designer and illustrator in Leeds"
 							value={bio}
-							onChange={(event) => onChange({ bio: event.target.value })}
+							onChange={(event) => type({ bio: event.target.value })}
 						/>
 					)}
 				</FormField>
 
 				<fieldset
 					aria-describedby={isLinkSaved ? "first-link-saved" : undefined}
-					className="min-w-0 border-t border-border pt-4"
+					className="min-w-0 pt-2"
 				>
 					<legend className="sr-only">First link (optional)</legend>
-					<div aria-hidden="true" className="mb-3 text-ui font-medium">
-						First link <span className="font-normal text-muted-foreground">(optional)</span>
+					<div aria-hidden="true">
+						<SectionLabel className="mb-3">
+							First link{" "}
+							<span className="font-sans font-normal text-muted-foreground">(optional)</span>
+						</SectionLabel>
 					</div>
 					<div className="flex flex-col gap-4">
 						<FormField
@@ -286,7 +304,7 @@ export function PageStep({
 									autoComplete="off"
 									placeholder="My shop"
 									value={linkTitle}
-									onChange={(event) => onChange({ linkTitle: event.target.value })}
+									onChange={(event) => type({ linkTitle: event.target.value })}
 								/>
 							)}
 						</FormField>
@@ -312,7 +330,7 @@ export function PageStep({
 									spellCheck={false}
 									placeholder="https://example.com"
 									value={linkUrl}
-									onChange={(event) => onChange({ linkUrl: event.target.value })}
+									onChange={(event) => type({ linkUrl: event.target.value })}
 								/>
 							)}
 						</FormField>
@@ -331,13 +349,19 @@ export function PageStep({
 					{/* No Back: the account exists already and can't be made twice. */}
 					<div className="flex flex-wrap items-center gap-2">
 						{/* Always works, also while a save has no answer. */}
-						<Button type="button" variant="ghost" size="lg" onClick={onDone}>
+						<Button
+							type="button"
+							variant="outline"
+							size="lg"
+							className="max-w-full"
+							onClick={onDone}
+						>
 							Skip for now
 						</Button>
 						<Button
 							type="submit"
 							size="lg"
-							className="w-full sm:ml-auto sm:w-auto"
+							className={cn(WIDE_BUTTON, "sm:ml-auto sm:w-auto")}
 							loading={isSaving}
 							loadingText="Saving…"
 						>

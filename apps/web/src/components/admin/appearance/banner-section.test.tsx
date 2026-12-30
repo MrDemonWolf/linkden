@@ -90,6 +90,9 @@ describe("the Banner page", () => {
 		fireEvent.click(await screen.findByRole("radio", { name: "Your image" }));
 		expect(screen.getByText("Upload an image below, then save.")).toBeTruthy();
 		expect(screen.getByRole("button", { name: "Upload Banner image" })).toBeTruthy();
+		expect(
+			screen.getByText(/^A wide image works best\. Your page shows a strip from the middle\. PNG/),
+		).toBeTruthy();
 		fireEvent.click(screen.getByRole("radio", { name: "Patterns" }));
 		expect(pattern(true)).toHaveLength(1);
 

@@ -28,10 +28,26 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: null, interactiveWidget: "resizes-content" };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
+	const fonts = `${heading.variable} ${body.variable}`;
 	return (
 		<Providers>
 			<AdminThemeColor />
-			<AdminShell fontClassName={`${heading.variable} ${body.variable}`}>{children}</AdminShell>
+			<noscript>
+				<main
+					className={`admin-scope ${fonts} flex min-h-dvh flex-col items-center justify-center gap-2 bg-background px-6 text-center text-foreground`}
+				>
+					<h1 className="font-display text-title font-bold text-balance">
+						The editor needs JavaScript
+					</h1>
+					<p className="text-ui text-muted-foreground">
+						Turn it on in your browser, then load this page again.
+					</p>
+				</main>
+			</noscript>
+			{/* Hidden without JavaScript by NoScriptStyle in the root layout. */}
+			<div data-ld-needs-js="" className="contents">
+				<AdminShell fontClassName={fonts}>{children}</AdminShell>
+			</div>
 		</Providers>
 	);
 }

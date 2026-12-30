@@ -17,9 +17,11 @@ export async function resolveBlockIcon(icon: string | null): Promise<ResolvedBlo
 		return brand ? { kind: "path", d: brand.svgPath } : null;
 	}
 	const name = icon.startsWith("lucide:") ? icon.slice("lucide:".length) : icon;
-	const drawing = Object.hasOwn(LUCIDE_ICON_ALIASES, name) ? LUCIDE_ICON_ALIASES[name] : name;
-	if (!Object.hasOwn(LUCIDE_ICON_NODES, drawing)) return null;
-	return { kind: "lucide", node: JSON.parse(LUCIDE_ICON_NODES[drawing]) };
+	// hasOwn, not a plain lookup: "constructor" is a name a block can carry.
+	const own = (table: Record<string, string>, key: string) =>
+		Object.hasOwn(table, key) ? table[key] : undefined;
+	const node = own(LUCIDE_ICON_NODES, own(LUCIDE_ICON_ALIASES, name) ?? name);
+	return node === undefined ? null : { kind: "lucide", node: JSON.parse(node) };
 }
 
 /** Adds `iconSvg` to every block (null when it has no / an unknown icon). */

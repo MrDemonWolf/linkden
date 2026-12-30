@@ -4,6 +4,17 @@ import { PUBLIC_PAGE_SETTING_KEYS } from "@linkden/validators/public-settings";
 /** After this long without an answer, a save that can be repeated without harm stops waiting. */
 export const SAVE_TIMEOUT_MS = 30_000;
 
+/** Rejects when `deadline` passes first. The late answer is ignored. */
+export function before<R>(deadline: number, request: Promise<R>): Promise<R> {
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(
+			() => reject(new DOMException("The save timed out", "TimeoutError")),
+			Math.max(0, deadline - Date.now()),
+		);
+		request.then(resolve, reject).finally(() => clearTimeout(timer));
+	});
+}
+
 /** What a save does for visitors. `useSaveEffect` returns it. */
 export interface SaveEffect {
 	/** Undefined while loading, or when the check failed. */

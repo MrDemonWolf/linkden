@@ -443,7 +443,7 @@ async function editor(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			[
-				page.getByRole("group", { name: "Filter blocks" }),
+				page.getByRole("toolbar", { name: "Filter blocks" }),
 				page.getByRole("list", { name: "Page blocks" }),
 			],
 			"block-filters-drafts-light",
@@ -456,11 +456,11 @@ async function editor(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			[
-				page.getByRole("group", { name: "Filter blocks" }),
+				page.getByRole("toolbar", { name: "Filter blocks" }),
 				page.getByRole("list", { name: "Page blocks" }),
 			],
 			"block-filters-hidden-light",
-			"Hidden filter with the Add block button at the right end of its row, above the disabled block row with a faded icon, a muted title and its switch off",
+			"Hidden filter with the Add block button at the left end of its row, above the disabled block row with a muted title and its switch off",
 		);
 	}
 

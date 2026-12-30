@@ -163,11 +163,13 @@ describe("share image fonts", () => {
 
 describe("share image colours", () => {
 	const themes = [
-		...themePresets.map((preset) => preset.cssVars.light["--ld-primary"]),
+		...themePresets.flatMap((preset) => preset.cssVars.light["--ld-primary"] ?? []),
 		...["#fde047", "#ffffff", "#000000", "#808080", "#0d4d8c", "#00ff00"],
 	];
 	it.each(OG_TEMPLATE_IDS)("keeps %s text at 4.5:1 and marks at 3:1", (template) => {
 		expect(themePresets).toHaveLength(11);
+		// Eleven preset colours and the six above: no preset is left out for lack of a primary.
+		expect(themes).toHaveLength(17);
 		for (const theme of themes) {
 			const colors = ogPalette(template, theme);
 			// Profile writes on its white card; its tinted page carries no text.
@@ -195,15 +197,27 @@ describe("share image text sizes", () => {
 				"",
 			),
 		);
+	// A chat shows the card about a third as wide, so the three with room keep a larger bio.
+	const bioSizes: Record<(typeof OG_TEMPLATE_IDS)[number], number[]> = {
+		minimal: [40, 36, 32],
+		gradient: [40, 36, 32],
+		bold: [40, 36, 32],
+		profile: [24, 24, 24], // One unbroken word this long always gives the compact card.
+		doorway: [30, 28, 24],
+	};
 	it.each(OG_TEMPLATE_IDS)("steps %s down for long text inside a bounded box", (template) => {
 		const sizes = (html: string) =>
 			[...html.matchAll(/max-width:(\d+)px[^"]*?font-size:(\d+)px/g)].map((m) => Number(m[2]));
 		const short = sizes(markup(template, "Wolf", ""));
-		const long = sizes(markup(template, "n".repeat(50), "b".repeat(300)));
+		const long = [90, 180, 300].map((length) =>
+			sizes(markup(template, "n".repeat(50), "b".repeat(length))),
+		);
 		expect(short).toHaveLength(1);
-		expect(long).toHaveLength(2);
-		expect(long[0]).toBeLessThan(short[0]!);
-		expect(long[1]).toBeLessThanOrEqual(24);
+		for (const both of long) {
+			expect(both).toHaveLength(2);
+			expect(both[0]).toBeLessThan(short[0]!);
+		}
+		expect(long.map((both) => both[1])).toEqual(bioSizes[template]);
 	});
 
 	it("keeps Profile's large photo until the bio needs more lines than it has room for", () => {
@@ -214,6 +228,8 @@ describe("share image text sizes", () => {
 		const large = (name: string, length: number, change = (text: string) => text) =>
 			markup("profile", name, change(bio.slice(0, length))).includes("width:136px");
 		expect(large("Rowan Ellis", 95)).toBe(true);
+		for (const length of [80, 95])
+			expect(markup("profile", "Rowan Ellis", bio.slice(0, length))).toContain("font-size:26px");
 		expect(large("Alexandra Montgomery-Wolfe", 95)).toBe(true);
 		expect(large("Rowan Ellis", 200)).toBe(false);
 		// Capitals are wider, and a name that may take three lines leaves less room.

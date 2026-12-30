@@ -5,9 +5,12 @@ import { emailErrors } from "@/components/admin/settings/email-section";
 export type DeliveryMode = (typeof CONTACT_DELIVERY_MODES)[number];
 
 const DELIVERY: Record<DeliveryMode, { label: string; description: string }> = {
-	database: { label: "Inbox only", description: "No email is sent" },
-	both: { label: "Inbox and email", description: "An email for each message, and a copy here" },
-	email: { label: "Email only", description: "Not kept in your Inbox once the email is sent" },
+	database: { label: "Inbox only", description: "No email is sent." },
+	both: {
+		label: "Inbox and email",
+		description: "An email for each message, and a copy in your Inbox.",
+	},
+	email: { label: "Email only", description: "Not kept in your Inbox once the email is sent." },
 };
 
 // Safe default first; the Record keeps every registry mode ranked and worded.

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Text } from "@react-email/components";
-import { EmailButton, EmailFrame, footerText, paragraph } from "./contact-notification";
+import { EmailButton, EmailFrame, footerText, paragraph, webAddress } from "./contact-notification";
 
 export interface ActionEmailProps {
 	heading: string;
@@ -15,6 +15,12 @@ export interface ActionEmailProps {
 
 const FALLBACK = "Button not working? Copy this address into your browser:";
 
+/** Names the site, for a reader with more than one, or one who got this by mistake. */
+function sentBy(url: string): string {
+	const site = webAddress(url);
+	return site ? `Sent by the LinkDen site at ${site.host}.` : "";
+}
+
 /** An email that asks for one thing: sign-in link, password reset, change of address. */
 export function ActionEmail({
 	heading,
@@ -24,8 +30,18 @@ export function ActionEmail({
 	note,
 	noteFirst = false,
 }: ActionEmailProps) {
+	const site = sentBy(url);
+	// ld-url: a mail app may turn the host into a link of its own blue.
+	const siteLine = site && <span className="ld-url">{site}</span>;
+	const noteAndSite = (
+		<>
+			{note}
+			<br />
+			{siteLine}
+		</>
+	);
 	return (
-		<EmailFrame preview={body} heading={heading} footer={noteFirst ? undefined : note}>
+		<EmailFrame preview={body} heading={heading} footer={noteFirst ? siteLine : noteAndSite}>
 			<Text className="ld-text" style={paragraph}>
 				{body}
 			</Text>
@@ -50,7 +66,9 @@ export default ActionEmail;
 export function actionEmailText(props: ActionEmailProps) {
 	const { heading, body, actionLabel, url, note, noteFirst } = props;
 	const action = `${actionLabel}:\n${url}`;
-	return [heading, body, ...(noteFirst ? [note, action] : [action, note])].join("\n\n");
+	return [heading, body, ...(noteFirst ? [note, action] : [action, note]), sentBy(url)]
+		.filter(Boolean)
+		.join("\n\n");
 }
 
 const fallbackText = { ...footerText, margin: "24px 0 0 0" };

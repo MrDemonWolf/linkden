@@ -1,4 +1,5 @@
 import {
+	checkFlags,
 	fail,
 	findLocalD1Files,
 	getArg,
@@ -56,6 +57,12 @@ async function main() {
 		console.error(USAGE);
 		process.exit(1);
 	}
+	checkFlags(args, {
+		email: "string",
+		"disable-2fa": "boolean",
+		remote: "boolean",
+		db: "string",
+	});
 	const email = normalizeEmail(rawEmail);
 	if (!email) fail("Invalid email address format.");
 

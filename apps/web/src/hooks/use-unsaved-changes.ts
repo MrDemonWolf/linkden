@@ -4,6 +4,8 @@ import { useEffect, useSyncExternalStore } from "react";
 
 /** Back and Forward need an answer at once, so they use the browser's own dialog. */
 const LEAVE_PROMPT = "Leave without saving? Your changes on this page will be lost.";
+const LEAVE_WHILE_SAVING =
+	"Leave this page now? A save may still finish. Changes it doesn't save will be lost.";
 
 // Module-level dirty counter: every mounted `useUnsavedChanges(true)` adds one,
 // so the shell's StatePill can say "Unsaved" without per-page wiring. The
@@ -12,6 +14,7 @@ const LEAVE_PROMPT = "Leave without saving? Your changes on this page will be lo
 let dirtyCount = 0;
 /** The dirty forms whose save has no answer yet. */
 let savingCount = 0;
+const leavePrompt = () => (savingCount > 0 ? LEAVE_WHILE_SAVING : LEAVE_PROMPT);
 // Bumped each time a form stops being dirty (saved, discarded, closed).
 let settleCount = 0;
 const listeners = new Set<() => void>();
@@ -48,14 +51,14 @@ function bump(delta: number) {
  * agrees. Only for Back and Forward. Everything else uses `requestDiscard`.
  */
 export function confirmDiscard() {
-	return dirtyCount === 0 || window.confirm(LEAVE_PROMPT);
+	return dirtyCount === 0 || window.confirm(leavePrompt());
 }
 
 /**
  * What is being closed: the page, or the block editor on a page that stays. "saving" is the block
- * editor while its save has no answer yet, so nothing can be said to be lost.
+ * editor and "page-saving" the page while a save has no answer yet, so nothing can be said to be lost.
  */
-export type DiscardKind = "page" | "block" | "saving";
+export type DiscardKind = "page" | "block" | "saving" | "page-saving";
 
 export interface DiscardRequest {
 	kind: DiscardKind;
@@ -68,16 +71,18 @@ let hosts = 0;
 /**
  * Asks before unsaved edits are dropped. True at once when nothing is dirty.
  * One question at a time: a second call takes over and the first gets false.
- * "block" becomes "saving" while a form says that its save is running.
+ * "block" becomes "saving", and "page" becomes "page-saving", while a form says that its save is
+ * running.
  */
 export function requestDiscard(kind: DiscardKind = "page"): Promise<boolean> {
 	request?.settle(false);
 	if (dirtyCount === 0) return Promise.resolve(true);
 	// No shell around this screen to show the dialog.
-	if (hosts === 0) return Promise.resolve(window.confirm(LEAVE_PROMPT));
+	if (hosts === 0) return Promise.resolve(window.confirm(leavePrompt()));
+	const whileSaving = kind === "block" ? "saving" : kind === "page" ? "page-saving" : kind;
 	return new Promise((resolve) => {
 		const next: DiscardRequest = {
-			kind: kind === "block" && savingCount > 0 ? "saving" : kind,
+			kind: savingCount > 0 ? whileSaving : kind,
 			settle: (leave) => {
 				if (request !== next) return;
 				request = null;
@@ -222,7 +227,7 @@ export function useAnyUnsaved() {
 /**
  * Warns the user before leaving the page while `isDirty`: reloads/closes,
  * in-app link clicks and (where supported) browser Back/Forward. However many
- * forms are dirty at once, the user is asked once. The block editor passes `isSaving`, so no
+ * forms are dirty at once, the user is asked once. A form passes `isSaving`, so no
  * question about it promises that a change is lost while the save may still write it.
  */
 export function useUnsavedChanges(isDirty: boolean, isSaving = false) {

@@ -1,3 +1,4 @@
+import { waitUntil } from "cloudflare:workers";
 import { db } from "@linkden/db";
 import { readSettings } from "@linkden/db/settings-read";
 import {
@@ -10,7 +11,7 @@ import { betterAuth } from "better-auth";
 
 import { type AuthEmail, authSecretProblem, createAuthOptions } from "./auth-options";
 
-export { authSecretProblem, getSessionQuery } from "./auth-options";
+export { authSecretProblem } from "./auth-options";
 
 /**
  * The same rule as the contact notification (resolveEmailTransport): Resend
@@ -64,6 +65,7 @@ function buildAuth(secret: string) {
 			nodeEnv: (env as { NODE_ENV?: string }).NODE_ENV ?? process.env.NODE_ENV,
 			sendEmail: sendAuthEmail,
 			isEmailConfigured,
+			runInBackground: waitUntil,
 		}),
 	);
 }

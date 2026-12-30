@@ -11,6 +11,8 @@ const block = {
 	embedUrl: "https://player.example.com/embed/1",
 };
 
+const youtube = { embedType: "youtube", embedUrl: "https://youtu.be/Ex4mpleVid0" };
+
 const frames = () => document.querySelectorAll("iframe");
 const grant = (functional: boolean, v = 3) =>
 	localStorage.setItem("linkden-consent", JSON.stringify({ functional, v, ts: Date.now() }));
@@ -75,8 +77,11 @@ describe("EmbedBlock", () => {
 		expect(frames()).toHaveLength(1);
 		// YouTube refuses players whose page hides the Referer.
 		expect(frames()[0]).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
-		// No forms, no pop-ups, no leading this page elsewhere.
-		expect(frames()[0]).toHaveAttribute("sandbox", "allow-scripts allow-same-origin");
+		// No forms and no leading this page elsewhere; a link the visitor presses may open a tab.
+		expect(frames()[0]).toHaveAttribute(
+			"sandbox",
+			"allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+		);
 		expect(renderToStaticMarkup(<EmbedBlock block={block} {...gated} gated={false} />)).toContain(
 			"<iframe",
 		);
@@ -101,26 +106,46 @@ describe("EmbedBlock", () => {
 
 	it.each([true, false])("the preview shows only a placeholder (banner %s)", (on) => {
 		grant(true);
-		const { container } = render(<EmbedBlock block={block} {...gated} gated={on} isPreview />);
-		expect(container.querySelector("iframe, button, a, noscript")).toBeNull();
+		const draw = (more = {}) => (
+			<EmbedBlock block={{ ...block, ...more }} {...gated} gated={on} isPreview />
+		);
+		const { container, rerender } = render(draw());
+		expect(container.querySelector("iframe, button, noscript")).toBeNull();
+		expect(screen.getByText("Embed")).toBeTruthy();
+		// The service's name, not the stored word.
+		rerender(draw(youtube));
+		expect(screen.getByText("YouTube embed")).toBeTruthy();
+		rerender(draw({ embedType: "custom" }));
 		expect(screen.getByText("Embed")).toBeTruthy();
 	});
 
-	it("without JavaScript, links to the address beside the hidden card", () => {
-		const dom = (title: string | null) =>
+	it("links to the address under the card, in the server's HTML", () => {
+		const dom = (more = {}) =>
 			new DOMParser().parseFromString(
-				renderToStaticMarkup(<EmbedBlock block={{ ...block, title }} {...gated} />),
+				renderToStaticMarkup(<EmbedBlock block={{ ...block, ...more }} {...gated} />),
 				"text/html",
 			);
-		const link = dom("My clip").querySelector("noscript a");
+		const page = dom();
+		const link = page.querySelector(".ld-embed-block a");
 		expect(link?.getAttribute("href")).toBe(block.embedUrl);
-		expect(link?.textContent).toBe("My clip (opens in new tab)");
-		expect(link?.classList).toContain("min-h-11");
-		expect(link?.querySelector("span")?.dir).toBe("auto");
+		expect(link?.textContent).toBe("Open on player.example.com: My clip (opens in new tab)");
+		expect(link?.classList).toContain("pointer-coarse:min-h-11");
 		expect(link?.closest("[data-ld-needs-js]")).toBeNull();
-		const bare = dom(null).querySelector("noscript a");
-		expect(bare?.textContent).toBe(`${block.embedUrl} (opens in new tab)`);
-		expect(bare?.querySelector("span")?.dir).toBe("ltr");
+		expect(page.querySelector("noscript")).toBeNull();
+		const words = (more: object) => dom(more).querySelector(".ld-embed-block a")?.textContent;
+		expect(words({ title: null })).toBe("Open on player.example.com (opens in new tab)");
+		expect(words(youtube)).toMatch(/^Open on YouTube/);
+	});
+
+	it("the link stays when the player opens", () => {
+		const { rerender } = render(<EmbedBlock block={block} {...gated} />);
+		const link = screen.getByRole("link", { name: /^Open on player\.example\.com/ });
+		fireEvent.click(load()[0]!);
+		expect(frames()).toHaveLength(1);
+		expect(link).toBeInTheDocument();
+		expect(screen.getByRole("group", { name: "My clip" })).not.toContainElement(link);
+		rerender(<EmbedBlock block={block} {...gated} gated={false} />);
+		expect(screen.getByRole("link", { name: /^Open on player\.example\.com/ })).toBeTruthy();
 	});
 });
 

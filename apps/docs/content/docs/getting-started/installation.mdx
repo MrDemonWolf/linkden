@@ -102,7 +102,7 @@ bun run --cwd apps/docs dev
 
 ### Run everything with Alchemy [#alchemy-development]
 
-`bun run dev` starts the API, web app and docs together, and applies database migrations for you. It uses the shared Alchemy state store, so it needs an `ALCHEMY_STATE_TOKEN`. Follow the [state store setup](/docs/self-hosting/cloudflare#alchemy-state) first.
+`bun run dev` starts the API, web app and docs together, and applies database migrations for you. It needs a state store: `LINKDEN_STATE_STORE=local`, or an `ALCHEMY_STATE_TOKEN` for a shared one. The [state store setup](/docs/self-hosting/cloudflare#alchemy-state) explains both.
 
 Copy the example settings and make a secret. If you already have `packages/infra/.env`, the first command leaves it as it is:
 
@@ -111,7 +111,7 @@ cp -n .env.example packages/infra/.env
 openssl rand -base64 32
 ```
 
-Open `packages/infra/.env` in a text editor, replace the example secret with the one you made and save the file. On a Mac, `open -e packages/infra/.env` opens it. Then start it:
+Open `packages/infra/.env` in a text editor, replace the example secret with the one you made, add the line for your state store and save the file. On a Mac, `open -e packages/infra/.env` opens it. Then start it:
 
 ```bash
 bun run dev

@@ -1,3 +1,4 @@
+import { auth } from "@linkden/auth";
 import { db } from "@linkden/db";
 import * as schema from "@linkden/db/schema/index";
 import {
@@ -13,6 +14,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, is, lt, ne, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { SQLiteTable } from "drizzle-orm/sqlite-core";
+import { z } from "zod";
 import { protectedProcedure, router } from "../index";
 import { logAudit } from "../utils/audit";
 
@@ -26,7 +28,8 @@ import { logAudit } from "../utils/audit";
 //   networks intact.
 // resetEverything: full wipe of EVERY table in the schema (content, settings,
 //   social, audit_log, then auth). Client must signOut() and redirect to
-//   /admin/setup; the wizard re-renders when no users exist.
+//   /admin/setup; the wizard re-renders when no users exist. It takes the current
+//   password, because it opens setup to whoever is at the computer.
 
 /**
  * Every table the schema declares, derived rather than hand-listed so a table
@@ -59,6 +62,21 @@ async function runForOwner(ownerId: string, writes: BatchItem<"sqlite">[]) {
 	]);
 	if (owner.length === 0)
 		throw new TRPCError({ code: "UNAUTHORIZED", message: "Authentication required" });
+}
+
+/** Refuses the request unless the password is the signed-in account's current one. */
+async function requireCurrentPassword(password: string, headers: Headers) {
+	try {
+		await auth.api.verifyPassword({ body: { password }, headers });
+	} catch (error) {
+		const code = (error as { body?: { code?: string } } | null)?.body?.code;
+		// Not UNAUTHORIZED: the browser would read that as signed out.
+		if (code === "INVALID_PASSWORD")
+			throw new TRPCError({ code: "BAD_REQUEST", message: "That isn't your current password" });
+		if (code === "UNAUTHORIZED")
+			throw new TRPCError({ code: "UNAUTHORIZED", message: "Authentication required" });
+		throw error;
+	}
 }
 
 export const dangerRouter = router({
@@ -116,15 +134,19 @@ export const dangerRouter = router({
 		return { ok: true };
 	}),
 
-	resetEverything: protectedProcedure.mutation(async ({ ctx }) => {
-		const ownerId = ctx.session.user.id;
-		const whileOwner = ownerExists(ownerId);
-		// One atomic batch: a partial wipe would leave a half-reset install.
-		// No audit entry: the log is wiped too, and a refused request must not write one.
-		await runForOwner(
-			ownerId,
-			allTables().map((t) => db.delete(t).where(whileOwner)),
-		);
-		return { ok: true };
-	}),
+	resetEverything: protectedProcedure
+		// 128 is Better Auth's own longest password.
+		.input(z.object({ password: z.string().min(1).max(128) }))
+		.mutation(async ({ ctx, input }) => {
+			await requireCurrentPassword(input.password, ctx.headers);
+			const ownerId = ctx.session.user.id;
+			const whileOwner = ownerExists(ownerId);
+			// One atomic batch: a partial wipe would leave a half-reset install.
+			// No audit entry: the log is wiped too, and a refused request must not write one.
+			await runForOwner(
+				ownerId,
+				allTables().map((t) => db.delete(t).where(whileOwner)),
+			);
+			return { ok: true };
+		}),
 });

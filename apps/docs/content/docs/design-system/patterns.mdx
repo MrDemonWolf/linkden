@@ -236,7 +236,7 @@ A status line above the frame says what the preview contains when that differs f
 | 1 block is outside its schedule. | A block is left out because of its dates |
 | All your blocks are hidden. | Blocks are saved and every one is switched off |
 | Preview only. This block is hidden. | The open block is switched off, and is drawn so it can be edited |
-| Example links. Add a block to replace them. | No block is saved yet |
+| Example links. They go when you add your own. | No block is saved yet |
 | What visitors see | Nothing differs, and a save is live at once |
 
 Under the frame one line sets the expectation: "Your page as it looks on a phone. Links, forms and embeds work there, not here."
@@ -474,7 +474,7 @@ Every list and form has an empty, a loading and an error state, built from the s
 <Screenshot
   light={linksEmptyLight}
   dark={linksEmptyDark}
-  alt="Page, Blocks with no blocks: Add your first link, with the field for pasting an address and the block types in the page itself, and a preview with example links and the line Example links. Add a block to replace them."
+  alt="Page, Blocks with no blocks: Add your first link, with the field for pasting an address and the block types in the page itself, and a preview with example links and the line Example links. They go when you add your own."
   caption="No blocks yet. The picker is already open in the page, so the next step is the page's content. Captured with the block list emptied in the capture browser only."
 />
 
@@ -505,7 +505,7 @@ Every list and form has an empty, a loading and an error state, built from the s
 | A feature is off | `EmptyState` with the switch | "Messages are off" and "Turn on messages" |
 | Loading | `SkeletonRows`, or a skeleton in a `LoadingRegion` | A label for screen readers that names what loads |
 | Load failed | `LoadError` | "Couldn't load your messages", "Couldn't load the preview", with "Try again" |
-| Preview with no saved blocks | Example links | "Example links. Add a block to replace them." |
+| Preview with no saved blocks | Example links | "Example links. They go when you add your own." |
 | Preview with nothing visible | The real empty page | "All your blocks are hidden." |
 
 Example links appear only when no block is saved. When the saved blocks are hidden or switched off by a feature, the preview shows the real empty page.
@@ -550,7 +550,7 @@ Do not use a scene inside the editor or in an empty state.
 
 <Screenshot
   light={setupLaunchLight}
-  alt="The finish screen: Your page is ready, the page's address with Copy link, and buttons that lead to the page and the editor."
+  alt="The finish screen: Your page is ready, a sentence with the page's address, and buttons that lead to the page and the editor."
   caption="The finish screen says what is true of the page now, and what to do next."
   maxWidth={512}
 />

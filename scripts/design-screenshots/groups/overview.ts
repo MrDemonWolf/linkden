@@ -298,19 +298,20 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 
 			// 6b. The end of the page: the legal row and the branding footer.
 			if (wanted(`public-footer-${scheme}`)) {
-				// The footer spans the page width but its content is centered: clip a
-				// 560px band around the center so the text stays legible in the docs.
+				// The footer centers under the content column (side by side) or the page (stacked):
+				// clip a 560px band around that center so the text stays legible in the docs.
 				const tail = publicCrop.locator(".ld-page > .mt-auto");
 				await tail.evaluate((el) => el.scrollIntoView({ block: "end" }));
 				await ctx.prepare(publicCrop);
 				const box = await tail.boundingBox();
-				if (!box) throw new Error("public footer is not visible");
+				const content = await tail.locator(".ld-footer").boundingBox();
+				if (!box || !content) throw new Error("public footer is not visible");
 				const width = 560;
 				await ctx.shot(publicCrop, {
 					name: `public-footer-${scheme}`,
-					description: `Public page footer: Privacy and Cookie settings links above the Powered by LinkDen branding line, ${scheme} mode`,
+					description: `Public page footer: Privacy Policy and Cookie settings links above the Powered by LinkDen branding line, ${scheme} mode`,
 					clip: {
-						x: Math.round(box.x + box.width / 2 - width / 2),
+						x: Math.round(content.x + content.width / 2 - width / 2),
 						y: Math.max(0, Math.round(box.y - 8)),
 						width,
 						height: Math.round(box.height + 8),

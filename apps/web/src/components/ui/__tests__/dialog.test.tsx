@@ -549,6 +549,7 @@ it("a toast takes no focus, and closing a focused one gives focus back", async (
 		toast("Two", { duration: Number.POSITIVE_INFINITY });
 	});
 	const [close] = await screen.findAllByRole("button", { name: "Dismiss" });
+	expect(close?.querySelector("svg")?.getAttribute("stroke-width")).toBe("2");
 	expect(document.activeElement).toBe(save);
 	act(() => close?.focus());
 	fireEvent.click(close as HTMLElement);

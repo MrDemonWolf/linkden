@@ -187,7 +187,7 @@ export function BrandingSection({
 						<FormField
 							id="branding-site-name"
 							label="Site name"
-							hint="Shown in the editor menu, on the sign-in page and in the browser tab"
+							hint="Shown in the editor menu, on the sign-in page and in the browser tab."
 							error={errors.siteName}
 							counter={{ value: values.siteName, max: SITE_NAME_MAX }}
 							onBlur={() => touch?.("siteName", "Site name")}
@@ -207,7 +207,7 @@ export function BrandingSection({
 							<ImageUploadField
 								id="branding-logo"
 								label="Logo"
-								hint="Shown on the sign-in page and in the editor menu"
+								hint="Shown on the sign-in page and in the editor menu."
 								value={values.logoUrl}
 								purpose="logo"
 								aspectRatio="logo"
@@ -234,7 +234,7 @@ export function BrandingSection({
 						<div className="space-y-2">
 							<SwitchRow
 								label="Show footer"
-								description="A line at the bottom of your page"
+								description="A line at the bottom of your page."
 								checked={values.footerBrandingEnabled}
 								onCheckedChange={(footerBrandingEnabled) => onChange({ footerBrandingEnabled })}
 							/>
@@ -261,9 +261,9 @@ export function BrandingSection({
 									onBlur={() => touch?.("footerBrandingText", "Footer text")}
 									hint={
 										<>
-											You can use <code>{"{{year}}"}</code> for the year,{" "}
-											<code>{"{{copyright}}"}</code> for © and <code>{"{{name}}"}</code> for your
-											name.
+											You can use <code className="font-mono">{"{{year}}"}</code> for the year,{" "}
+											<code className="font-mono">{"{{copyright}}"}</code> for © and{" "}
+											<code className="font-mono">{"{{name}}"}</code> for your name.
 											{/\{\{(year|copyright|name)\}\}/.test(footerBrandingText) && (
 												<span className="mt-1 block text-foreground">
 													{replaceTemplateVars(footerBrandingText, profileName || "Your Name")}

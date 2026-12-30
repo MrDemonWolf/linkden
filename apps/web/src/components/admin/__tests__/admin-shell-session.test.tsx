@@ -181,6 +181,8 @@ describe("admin session gate", () => {
 			renderShell();
 			await advance(150);
 			expect(screen.getByText("Loading the editor…").getAttribute("role")).toBe("status");
+			// With large text the placeholder is wider than a phone, so it is capped.
+			expect(document.querySelector("main .w-64")?.classList).toContain("max-w-full");
 			await advance(SESSION_RETRY_DELAYS_MS[0] - 150);
 			expect(screen.getByRole("heading", { name: "Theme" })).toBeTruthy();
 			expect(router.replace).not.toHaveBeenCalled();
@@ -222,11 +224,9 @@ describe("admin session gate", () => {
 		renderShell();
 		for (const delay of SESSION_RETRY_DELAYS_MS) await advance(delay);
 		expect(refetch).toHaveBeenCalledTimes(SESSION_RETRY_DELAYS_MS.length);
-		const alert = screen.getByRole("alert");
-		expect(within(alert).getByRole("heading", { level: 1 }).textContent).toBe(
-			"Can't check your sign-in",
-		);
-		expect(alert.textContent).toContain("Try again in a moment. You may still be signed in.");
+		const heading = screen.getByRole("heading", { level: 1, name: "Can't check your sign-in" });
+		expect(document.activeElement).toBe(heading);
+		expect(screen.getByText("Try again in a moment. You may still be signed in.")).toBeTruthy();
 		await advance(60_000);
 		expect(refetch).toHaveBeenCalledTimes(SESSION_RETRY_DELAYS_MS.length);
 
@@ -589,6 +589,9 @@ describe("the frame", () => {
 		const { unmount } = renderShell({ page: <PageWithPreview />, client });
 		await settled();
 		const button = screen.getByRole("button", { name: "Show preview" });
+		expect(button.textContent).toBe("Preview");
+		// At 800px the Wallet trail and "Publishing not set up" need the row: with 45rem it wrapped.
+		expect([...within(button).getByText("Preview").classList]).toContain("md:@max-[46rem]:hidden!");
 		fireEvent.click(button);
 		const sheet = await screen.findByRole("dialog", { name: "Preview" });
 		expect(within(sheet).getByText("a pass")).toBeTruthy();

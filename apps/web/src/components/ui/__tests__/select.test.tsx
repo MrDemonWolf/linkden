@@ -1,4 +1,6 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Select } from "../select";
 
@@ -73,6 +75,29 @@ describe("Select field feedback", () => {
 		const option = await screen.findByRole("option", { name: "Inbox and email" });
 		fireEvent.keyDown(option, { key: "Enter" });
 		expect(onValueChange).toHaveBeenCalledWith("both");
+	});
+
+	it("holds toasts back only while its list is open", async () => {
+		const css = readFileSync(resolve(__dirname, "../../../index.css"), "utf8");
+		const open = css.match(/\[data-slot="select-content"\][^,)]*/)?.[0] ?? "";
+		render(
+			<Select
+				value="a"
+				onValueChange={vi.fn()}
+				items={[{ value: "a", label: "Option A" }]}
+				aria-label="Choice"
+			/>,
+		);
+		const field = screen.getByRole("combobox", { name: "Choice" });
+		act(() => field.focus());
+		// Base UI keeps the closed list in the page, hidden, from the first focus on.
+		await waitFor(() =>
+			expect(document.querySelector('[data-slot="select-content"]')).not.toBeNull(),
+		);
+		expect(document.querySelector(open)).toBeNull();
+		fireEvent.keyDown(field, { key: "ArrowDown" });
+		await screen.findByRole("option", { name: "Option A" });
+		expect(document.querySelector(open)).not.toBeNull();
 	});
 
 	it("does not count opening the list as leaving the field", async () => {

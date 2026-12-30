@@ -23,14 +23,15 @@ export function publicManifest(data: PublicPageResult["data"]): MetadataRoute.Ma
 			accent: settings.customAccent,
 			background: settings.customBackground,
 		});
+	// Whole characters: a cut inside an emoji would show a broken glyph under the icon.
+	const characters = Array.from(graphemes.segment(name.trim()), ({ segment }) => segment);
+	const cut = characters.slice(0, 12).join("");
+	// Whole words too, unless that leaves only a short one such as "The".
+	const words = /\S/.test(characters[12] ?? "") ? cut.replace(/\s+\S*$/, "") : cut;
 	return {
 		id: "/",
 		name,
-		// Whole characters: a cut inside an emoji would show a broken glyph under the icon.
-		short_name: Array.from(graphemes.segment(name), ({ segment }) => segment)
-			.slice(0, 12)
-			.join("")
-			.trim(),
+		short_name: (words.length >= 4 ? words : cut).trim(),
 		description,
 		start_url: "/",
 		scope: "/",

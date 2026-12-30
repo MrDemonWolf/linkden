@@ -4,13 +4,15 @@ import {
 	Loader2Icon,
 	OctagonXIcon,
 	TriangleAlertIcon,
+	XIcon,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import type { ToasterProps } from "sonner";
 import { Toaster as Sonner } from "sonner";
 
+// With very large text the button goes under the words, which would be a letter wide beside it.
 const TOAST_BUTTON =
-	"h-9! rounded-md! px-3! text-ui! pointer-coarse:h-11! focus-ring! outline-ring!";
+	"h-9! rounded-md! px-3! text-ui! pointer-coarse:h-11! focus-ring! outline-ring! max-[18rem]:order-2! max-[18rem]:m-0! max-[18rem]:basis-full! max-[18rem]:justify-center!";
 
 /**
  * Sonner styles these parts by attribute, outside any layer, and turns their
@@ -21,14 +23,15 @@ const TOAST_BUTTON =
  */
 const EDITOR_TOAST = {
 	toast:
-		"cn-toast text-ui! border! border-border! shadow-overlay! focus-ring! outline-ring! dark:border-input-border!",
+		"cn-toast text-ui! border! border-border! shadow-overlay! focus-ring! outline-ring! dark:border-input-border! max-[18rem]:flex-wrap!",
+	content: "max-[18rem]:min-w-0! max-[18rem]:flex-1!",
 	// Sonner fixes this box at 16px, and the icon grows with the text.
 	icon: "size-4!",
 	actionButton: TOAST_BUTTON,
 	cancelButton: TOAST_BUTTON,
 	// In the row instead of on the corner, where it was 20px and half outside.
 	closeButton:
-		"static! order-last -my-2 -mr-2 size-9! shrink-0 transform-none! rounded-md! border-0! bg-transparent! text-muted-foreground! shadow-none! pointer-coarse:size-11! focus-ring! outline-ring! state-layer! hover:text-foreground! [&_svg]:size-4",
+		"static! order-last -my-2 -mr-2 size-9! shrink-0 transform-none! rounded-md! border-0! bg-transparent! text-muted-foreground! shadow-none! pointer-coarse:size-11! focus-ring! outline-ring! state-layer! hover:text-foreground! max-[18rem]:order-1! [&_svg]:size-4",
 };
 
 /**
@@ -59,32 +62,30 @@ function returnFocus(section: HTMLElement | null) {
 	};
 }
 
-/**
- * The editor's toasts: neutral surface, and only the icon takes the status
- * colour. `richColors` gives the tinted look that the public page keeps.
- */
-const Toaster = ({ richColors = false, toastOptions, ...props }: ToasterProps) => {
+/** The editor's toasts: neutral surface, and only the icon takes the status colour. */
+const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
 	const { theme = "system" } = useTheme();
-	const tone = (color: string) => (richColors ? "size-4" : `size-4 ${color}`);
 
 	return (
 		<Sonner
 			ref={returnFocus}
 			theme={theme as ToasterProps["theme"]}
 			className="toaster group"
-			richColors={richColors}
-			closeButton={!richColors}
+			closeButton
 			icons={{
-				success: <CircleCheckIcon className={tone("text-success")} />,
-				info: <InfoIcon className={tone("text-info")} />,
-				warning: <TriangleAlertIcon className={tone("text-warning")} />,
-				error: <OctagonXIcon className={tone("text-destructive")} />,
+				success: <CircleCheckIcon className="size-4 text-success" />,
+				info: <InfoIcon className="size-4 text-info" />,
+				warning: <TriangleAlertIcon className="size-4 text-warning" />,
+				error: <OctagonXIcon className="size-4 text-destructive" />,
 				loading: <Loader2Icon className="size-4 animate-spin" />,
+				close: <XIcon className="size-4" />,
 			}}
 			style={
 				{
 					// Sonner sets a system font stack on the toaster; use the page's font.
 					fontFamily: "inherit",
+					// Sonner's own 356px does not grow with the text. It leaves 24px on each side.
+					"--width": "min(22.25rem, calc(100vw - 48px))",
 					"--normal-bg": "var(--popover)",
 					"--normal-text": "var(--popover-foreground)",
 					"--normal-border": "var(--border)",
@@ -93,7 +94,7 @@ const Toaster = ({ richColors = false, toastOptions, ...props }: ToasterProps) =
 			}
 			toastOptions={{
 				closeButtonAriaLabel: "Dismiss",
-				classNames: richColors ? { toast: "cn-toast" } : EDITOR_TOAST,
+				classNames: EDITOR_TOAST,
 				...toastOptions,
 			}}
 			{...props}

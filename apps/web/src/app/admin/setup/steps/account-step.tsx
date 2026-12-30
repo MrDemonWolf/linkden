@@ -12,6 +12,7 @@ import {
 	newPasswordError,
 	SERVER_UNREACHABLE,
 	useAuthErrors,
+	WIDE_BUTTON,
 } from "@/components/admin/auth-form";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -133,6 +134,7 @@ export function AccountStep({
 				<FormField
 					id="setup-name"
 					label="Name"
+					hint="Your page shows this name. Visitors may see it as soon as you create your account."
 					error={form.visibleErrors.name}
 					onBlur={() => form.touch("name", "Name")}
 				>
@@ -153,6 +155,7 @@ export function AccountStep({
 				<FormField
 					id="setup-email"
 					label="Email"
+					hint="You sign in with this. Check the spelling, because LinkDen doesn't send an email to confirm it."
 					error={form.visibleErrors.email}
 					onBlur={() => form.touch("email", "Email")}
 				>
@@ -196,14 +199,20 @@ export function AccountStep({
 						{failure === "taken" && (
 							<>
 								{" "}
-								<a href="/admin/login">Sign in to it</a>.
+								<a
+									href="/admin/login"
+									className="inline-flex min-h-11 items-center rounded-sm focus-ring"
+								>
+									Sign in to it
+								</a>
+								.
 							</>
 						)}
 					</AuthFormError>
 					<Button
 						type="submit"
 						size="lg"
-						className="w-full"
+						className={WIDE_BUTTON}
 						loading={isBusy}
 						loadingText="Creating…"
 					>

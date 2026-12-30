@@ -862,7 +862,7 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 				block("C", { isEnabled: false }),
 			);
 			await show();
-			const chips = within(screen.getByRole("group", { name: "Filter blocks" }))
+			const chips = within(screen.getByRole("toolbar", { name: "Filter blocks" }))
 				.getAllByRole("button")
 				.map((chip) => chip.textContent);
 			expect(chips).toEqual(["All, 3", "Drafts, 1", "Hidden, 2"]);
@@ -888,7 +888,7 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			press(button("Show all"));
 			// With nothing left to filter the chips are gone too.
 			await hasFocus(() => button("Add block"));
-			expect(screen.queryByRole("group", { name: "Filter blocks" })).toBeNull();
+			expect(screen.queryByRole("toolbar", { name: "Filter blocks" })).toBeNull();
 		});
 
 		it.each(["All", "Show all"])("focuses Add block when %s takes the chips away", async (exit) => {
@@ -899,7 +899,7 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			await hasFocus(() => button("Show all"));
 			press(button(exit === "All" ? /^All/ : "Show all"));
 			await hasFocus(() => button("Add block"));
-			expect(screen.queryByRole("group", { name: "Filter blocks" })).toBeNull();
+			expect(screen.queryByRole("toolbar", { name: "Filter blocks" })).toBeNull();
 		});
 
 		it("keeps the focus on All while other chips are left", async () => {
@@ -1070,7 +1070,7 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 
 		it.each([
 			["All", "Clear the search to change the order."],
-			["Hidden", "Clear the search and select All to change the order."],
+			["Hidden", "Clear the search and choose All to change the order."],
 		])("says how to change the order while finding under %s", async (chip, note) => {
 			has(
 				...Array.from({ length: 21 }, (_, index) => block(`n${index}`, { isEnabled: index > 9 })),

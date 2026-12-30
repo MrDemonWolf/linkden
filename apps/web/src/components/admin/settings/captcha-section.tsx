@@ -1,6 +1,8 @@
 "use client";
 
 import { CAPTCHA_PROVIDERS, SETTING_REGISTRY } from "@linkden/validators/settings-registry";
+import { TriangleAlert } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { FormField, SettingList } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -116,6 +118,7 @@ export function CaptchaSection({
 	warning,
 	touch,
 }: CaptchaSectionProps) {
+	const isKeyMissing = usesCaptcha(saved) && !(saved.captchaSiteKey && saved.captchaSecretKey);
 	const keyPage = KEY_PAGES[state.captchaProvider];
 	const change = changeText(state, saved);
 	/** The key on screen was saved before the service was turned off, maybe for another one. */
@@ -127,95 +130,106 @@ export function CaptchaSection({
 	const oneOld = `This key was saved earlier. Check that it is from ${service}, or paste a new one.`;
 	const bothOld = `This key and the secret key were saved earlier. Check that both are from ${service}.`;
 	return (
-		<SettingList>
-			<p className="text-ui">{statusText(saved)}</p>
-			<FormField
-				id="captchaProvider"
-				label="Service"
-				layout="row"
-				hint={
-					<>
-						A CAPTCHA is a quick check for visitors before they send a message. Get the site key and
-						the secret key for the same site from the service you pick.
-						{keyPage && (
-							<>
-								{" "}
-								<a
-									href={keyPage.href}
-									target="_blank"
-									rel="noopener"
-									className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75"
-								>
-									Get keys from {keyPage.name}
-									<span className="sr-only"> (opens in a new tab)</span>
-								</a>
-							</>
-						)}
-						{change && <span className="mt-2 block text-foreground">{change}</span>}
-					</>
-				}
-			>
-				{(control) => (
-					<Select
-						{...control}
-						name="captchaProvider"
-						value={state.captchaProvider}
-						onValueChange={(captchaProvider) => onChange({ captchaProvider })}
-						items={PROVIDER_ITEMS}
-					/>
-				)}
-			</FormField>
-			{usesCaptcha(state) && (
-				<FormField
-					id="captchaSiteKey"
-					label="Site key"
-					layout="row"
-					hint={isSiteOld ? (isSecretOld ? bothOld : oneOld) : undefined}
-					error={errors.captchaSiteKey}
-					onBlur={() => touch("captchaSiteKey", "Site key")}
-				>
-					{(control) => (
-						<Input
-							{...control}
-							name="captchaSiteKey"
-							value={state.captchaSiteKey}
-							onChange={(event) => onChange({ captchaSiteKey: event.target.value })}
-							autoComplete="off"
-							autoCapitalize="none"
-							spellCheck={false}
-							className="font-mono"
-						/>
-					)}
-				</FormField>
+		<div className="space-y-4">
+			{isKeyMissing ? (
+				<Alert variant="warning">
+					<TriangleAlert aria-hidden="true" />
+					<AlertDescription>
+						<p>{statusText(saved)}</p>
+					</AlertDescription>
+				</Alert>
+			) : (
+				<p className="text-ui">{statusText(saved)}</p>
 			)}
-			{usesCaptcha(state) && (
+			<SettingList>
 				<FormField
-					id="captchaSecretKey"
-					label="Secret key"
+					id="captchaProvider"
+					label="Service"
 					layout="row"
 					hint={
-						warning ? (
-							<span className="text-foreground">{warning}</span>
-						) : isSecretOld && !isSiteOld ? (
-							oneOld
-						) : (
-							secretHint(state.captchaSecretKey)
-						)
+						<>
+							A CAPTCHA is a quick check for visitors before they send a message. Get the site key
+							and the secret key for the same site from the service you pick.
+							{keyPage && (
+								<>
+									{" "}
+									<a
+										href={keyPage.href}
+										target="_blank"
+										rel="noopener"
+										className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75"
+									>
+										Get keys from {keyPage.name}
+										<span className="sr-only"> (opens in new tab)</span>
+									</a>
+								</>
+							)}
+							{change && <span className="mt-2 block text-foreground">{change}</span>}
+						</>
 					}
-					error={errors.captchaSecretKey}
-					onBlur={() => touch("captchaSecretKey", "Secret key")}
 				>
 					{(control) => (
-						<SecretInput
+						<Select
 							{...control}
-							name="captchaSecretKey"
-							type="password"
-							value={state.captchaSecretKey}
-							onValueChange={(captchaSecretKey) => onChange({ captchaSecretKey })}
+							name="captchaProvider"
+							value={state.captchaProvider}
+							onValueChange={(captchaProvider) => onChange({ captchaProvider })}
+							items={PROVIDER_ITEMS}
 						/>
 					)}
 				</FormField>
-			)}
-		</SettingList>
+				{usesCaptcha(state) && (
+					<FormField
+						id="captchaSiteKey"
+						label="Site key"
+						layout="row"
+						hint={isSiteOld ? (isSecretOld ? bothOld : oneOld) : undefined}
+						error={errors.captchaSiteKey}
+						onBlur={() => touch("captchaSiteKey", "Site key")}
+					>
+						{(control) => (
+							<Input
+								{...control}
+								name="captchaSiteKey"
+								value={state.captchaSiteKey}
+								onChange={(event) => onChange({ captchaSiteKey: event.target.value })}
+								autoComplete="off"
+								autoCapitalize="none"
+								spellCheck={false}
+								className="font-mono"
+							/>
+						)}
+					</FormField>
+				)}
+				{usesCaptcha(state) && (
+					<FormField
+						id="captchaSecretKey"
+						label="Secret key"
+						layout="row"
+						hint={
+							warning ? (
+								<span className="text-foreground">{warning}</span>
+							) : isSecretOld && !isSiteOld ? (
+								oneOld
+							) : (
+								secretHint(state.captchaSecretKey)
+							)
+						}
+						error={errors.captchaSecretKey}
+						onBlur={() => touch("captchaSecretKey", "Secret key")}
+					>
+						{(control) => (
+							<SecretInput
+								{...control}
+								name="captchaSecretKey"
+								type="password"
+								value={state.captchaSecretKey}
+								onValueChange={(captchaSecretKey) => onChange({ captchaSecretKey })}
+							/>
+						)}
+					</FormField>
+				)}
+			</SettingList>
+		</div>
 	);
 }

@@ -16,7 +16,7 @@ const links = [
 
 const MENU_ID = "ld-menu";
 
-/** Header of the landing page and the 404 page. Below 1024px the rest moves into a menu. */
+/** Header of the landing page and the 404 page. Below 64rem the rest moves into a menu. */
 export function SiteHeader({ brand }: { brand: ReactNode }) {
 	const [open, setOpen] = useState(false);
 	const header = useRef<HTMLElement>(null);
@@ -25,7 +25,7 @@ export function SiteHeader({ brand }: { brand: ReactNode }) {
 
 	useEffect(() => {
 		if (!open) return;
-		const wide = window.matchMedia("(min-width: 1024px)");
+		const wide = window.matchMedia("(min-width: 64rem)");
 		const onKey = (event: KeyboardEvent) => {
 			// Escape closes only the top layer. The search dialog has used the key by now, and a plain
 			// dialog still shows as open here.

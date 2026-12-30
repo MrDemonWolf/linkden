@@ -9,7 +9,7 @@ Open **Settings → Data** at `/admin/settings/data`. A backup is one JSON file.
 
 Select **Download backup**. Keep the file private, because it holds your messages.
 
-The editor can restore a file of up to 64 MB. A site with many thousands of long messages can make a larger one. If yours is larger, keep it, and also [make a full copy of the database](/docs/self-hosting/cloudflare#copy-by-hand). The [API](/docs/reference/api#backup) can still restore the file in smaller groups.
+The editor can restore a file of up to 64 MB. A site with many thousands of long messages can make a larger one. If yours is larger, keep it, and also [make a full copy of the database](/docs/self-hosting/nightly-copies#copy-by-hand). The [API](/docs/reference/api#backup) can still restore the file in smaller groups.
 
 ### What's in it [#whats-included]
 
@@ -26,7 +26,7 @@ The editor can restore a file of up to 64 MB. A site with many thousands of long
 - Old visit and click records
 - Published versions and publishing keys, if you use static publishing
 
-For a full copy of the database, see [Nightly copies](/docs/self-hosting/cloudflare#nightly-copies). It also holds your account and saved keys, so keep it private. It doesn't hold your image files either.
+For a full copy of the database, see [Nightly copies](/docs/self-hosting/nightly-copies). It also holds your account and saved keys, so keep it private. It doesn't hold your image files either.
 
 ## Restore a backup [#importing-linkden-data]
 
@@ -69,3 +69,7 @@ The editor never deletes things when you restore. If you use the [API](/docs/ref
 | Theme | Only if LinkDen has a theme with the same name |
 
 LinkDen skips links that don't start with `http://` or `https://`, and tells you how many before you import. A page can have up to 500 blocks.
+
+## Move from Linktree or another service [#move-from-linktree]
+
+LinkDen can only import from LinkStack. To move from Linktree or another service, [add your links by hand](/docs/getting-started/quick-start#2-add-your-first-link).

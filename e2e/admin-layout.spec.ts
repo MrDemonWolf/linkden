@@ -62,6 +62,21 @@ test("admin destinations fit their viewport and retain the shared navigation", a
 	await page.unrouteAll({ behavior: "wait" });
 });
 
+test("one Escape closes the preview sheet", async ({ page, baseURL, isMobile }) => {
+	test.skip(isMobile, "Sets its own widths");
+	await devLogin(page, baseURL);
+	await page.setViewportSize({ width: 820, height: 1180 });
+	await page.goto("/admin/links");
+	const show = page.getByRole("button", { name: "Show preview" });
+	await expect(show).toBeVisible({ timeout: 15_000 });
+	await show.press("Enter");
+	const dialog = page.getByRole("dialog", { name: "Preview" });
+	await expect(dialog).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toHaveCount(0);
+	await expect(show).toBeFocused();
+});
+
 test("the editor asks only for the saved photo, and the account button is never cut", async ({
 	page,
 	baseURL,

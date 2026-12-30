@@ -1,6 +1,8 @@
 "use client";
 
+import { DEFAULT_RETENTION } from "@linkden/validators/retention";
 import { ArrowUp, CircleAlert } from "lucide-react";
+import Link from "next/link";
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useAdminTimeZone } from "@/components/admin/analytics/admin-time-zone";
 import { Button } from "@/components/ui/button";
@@ -28,6 +30,9 @@ export function useFocusedLeave(ref: RefObject<HTMLElement | null>, onLeave: () 
 
 /** With large text on a phone the words wrap: a list is too narrow for them on one line. */
 const WRAPS = "h-auto max-w-full py-1 whitespace-normal";
+
+const LINK =
+	"rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75";
 
 /** Above the rows, or above the words of an empty list. */
 export function ShowNewButton({
@@ -224,27 +229,39 @@ export function MessageList(props: MessageListProps) {
 							/>
 						))}
 					</ul>
-					{props.hasPages && (
-						<div className="flex flex-col items-center gap-2 border-t border-border px-4 py-4">
-							{hasOlder && (
-								<LoadOlderButton
-									isLoading={props.isLoadingOlder}
-									hasFailed={olderFailed}
-									onPress={props.onLoadOlder}
-									onFocusedLeave={props.onLastPage}
-								/>
-							)}
-							<p
-								role="status"
-								className="flex items-center gap-2 text-helper text-muted-foreground tabular-nums"
-							>
-								{olderFailed && (
-									<CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden="true" />
+					<div className="flex flex-col items-center gap-2 border-t border-border px-4 py-4">
+						{props.hasPages && (
+							<>
+								{hasOlder && (
+									<LoadOlderButton
+										isLoading={props.isLoadingOlder}
+										hasFailed={olderFailed}
+										onPress={props.onLoadOlder}
+										onFocusedLeave={props.onLastPage}
+									/>
 								)}
-								{status}
-							</p>
-						</div>
-					)}
+								<p
+									role="status"
+									className="flex items-center gap-2 text-helper text-muted-foreground tabular-nums"
+								>
+									{olderFailed && (
+										<CircleAlert
+											className="size-3.5 shrink-0 text-destructive"
+											aria-hidden="true"
+										/>
+									)}
+									{status}
+								</p>
+							</>
+						)}
+						<p className="text-center text-helper text-muted-foreground">
+							Messages are deleted after {DEFAULT_RETENTION.contactsDays} days. To keep them,{" "}
+							<Link href="/admin/settings/data" className={LINK}>
+								download a backup in Settings
+							</Link>
+							.
+						</p>
+					</div>
 				</div>
 			</Card>
 		</>

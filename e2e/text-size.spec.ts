@@ -110,17 +110,28 @@ async function expectWhole(page: Page, where: string) {
 	expect(await sideways(page), where).toBeLessThanOrEqual(0);
 }
 
+/** Two panes or one follows the browser's text size, never the page's (5.7). At 200% two panes start at 2048px. */
+const INBOX_WIDTHS: Record<string, number[]> = {
+	"text at 200% on the page": [320],
+	"text at 200% in the browser": [320, 1280, 2080],
+};
+
 for (const [name, open] of Object.entries(screens)) {
 	for (const [what, change] of Object.entries(CHANGES))
 		test(`${name} with ${what}: nothing is cut or overlaps`, async ({ page, baseURL }) => {
 			await devLogin(page, baseURL);
 			await fill(page);
 			await change(page);
-			// Two panes or one follows the browser's text size, never the page's (5.7).
-			const isPhoneOnly = name === "Inbox" && what === "text at 200% on the page";
-			for (const width of isPhoneOnly ? [320] : [320, 1280]) {
+			const widths = (name === "Inbox" && INBOX_WIDTHS[what]) || [320, 1280];
+			for (const width of widths) {
 				await page.setViewportSize({ width, height: 900 });
 				await open(page);
+				// Both panes are really there, and the message has at least a phone's width.
+				if (width === 2080) {
+					await expect(page.getByRole("list", { name: "Messages" })).toBeVisible();
+					const message = await page.getByRole("article").boundingBox();
+					expect(message?.width).toBeGreaterThanOrEqual(320);
+				}
 				await expectWhole(page, `${width}px`);
 			}
 			await page.unrouteAll({ behavior: "wait" });

@@ -63,12 +63,18 @@ it("has six cards in order", async () => {
 		expect(screen.getByRole("radiogroup", { name })).toBeTruthy();
 	}
 	for (const description of [
-		"The look of your page. Each picture shows light and dark.",
+		"The look of your page. Each picture shows light and dark. New pages start with Classic.",
 		"Light or dark for new visitors, and colors of your own.",
 		"The shape around the icons under your bio.",
 	]) {
 		expect(screen.getByText(description)).toBeTruthy();
 	}
+	expect(
+		screen.getByRole("radiogroup", {
+			name: "Color mode for new visitors",
+			description: "System follows each visitor's device.",
+		}),
+	).toBeTruthy();
 });
 
 it("keeps room for the color samples on a theme tile when the text is large", async () => {
@@ -79,6 +85,12 @@ it("keeps room for the color samples on a theme tile when the text is large", as
 		expect(half.classList).toContain("p-[8px]");
 		expect(half.firstElementChild?.classList).toContain("p-[6px]");
 	}
+});
+
+it("keeps a theme's colors in forced colors", async () => {
+	await open();
+	const picture = theme("Classic").querySelector("[aria-hidden=true]")?.firstElementChild;
+	expect(picture?.classList).toContain("forced-color-adjust-none");
 });
 
 const describedBy = (field: HTMLElement) =>
@@ -98,14 +110,19 @@ it("says what each color is for", async () => {
 	}
 });
 
-it("says how a primary color reads on the light and the dark background, and still saves", async () => {
+it("says how easy a primary color is to see on the light and the dark background, and still saves", async () => {
 	await open();
 	type(color("Primary"), "#FFFFFF");
 	expect(describedBy(color("Primary"))).toEqual([
 		"Buttons, highlighted links and the check mark.",
-		expect.stringMatching(/^Hard to read on your light background \(\d/),
-		"Easy to read on your dark background.",
+		"Hard to see on your light background.",
+		"Easy to see on your dark background.",
 	]);
+	type(color("Primary"), "#777777");
+	expect(describedBy(color("Primary"))).toContain(
+		"Easy to see on your light and dark backgrounds.",
+	);
+	type(color("Primary"), "#FFFFFF");
 	pressSave();
 	await waitFor(() =>
 		expect(server.calls).toEqual([{ name: "settings", sent: { custom_primary: "#FFFFFF" } }]),
@@ -124,6 +141,18 @@ it("says when a background makes the page change its text", async () => {
 	expect(color("Background").getAttribute("aria-invalid")).toBeNull();
 	pressSave();
 	await waitFor(() => expect(server.calls).toHaveLength(1));
+});
+
+it("says when a background hides the theme's buttons", async () => {
+	await open();
+	const hidden =
+		"mode, the theme's buttons are hard to see on this background. Pick a Primary color to fix that.";
+	type(color("Background"), "#0A1533");
+	expect(screen.getByText(`In light ${hidden}`)).toBeTruthy();
+	type(color("Background"), "#FFFFFF");
+	expect(screen.getByText(`In dark ${hidden}`)).toBeTruthy();
+	type(color("Primary"), "#777777");
+	expect(screen.queryByText(/buttons are hard to see/)).toBeNull();
 });
 
 it("shows an error with a retry when the settings don't load", async () => {
@@ -247,8 +276,22 @@ it("drops the Undo line on a typed color, on Save and on Discard", async () => {
 
 	pick();
 	pressSave();
-	expect(screen.queryByText(CLEARED)).toBeNull();
-	await waitFor(() => expect(server.settings.custom_primary).toBe(""));
+	await waitFor(() => {
+		expect(server.settings.custom_primary).toBe("");
+		expect(screen.queryByText(CLEARED)).toBeNull();
+	});
+});
+
+it("keeps the Undo line when the save fails", async () => {
+	await open();
+	type(color("Primary"), "#123456");
+	fireEvent.click(theme("Ocean Blue"));
+	server.failNext.settings = new Error("down");
+	pressSave();
+	await screen.findByRole("button", { name: "Try again" });
+	expect(screen.getByText(CLEARED)).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+	expect(color("Primary").value).toBe("#123456");
 });
 
 it("moves between themes with the arrow keys", async () => {

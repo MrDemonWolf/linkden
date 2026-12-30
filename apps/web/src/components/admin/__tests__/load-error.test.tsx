@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { QueryError } from "../dashboard/query-error";
 import { LoadError } from "../load-error";
 
 afterEach(cleanup);
@@ -77,12 +76,4 @@ it("leaves focus alone when it was somewhere else", async () => {
 	screen.getByRole("button", { name: "Elsewhere" }).focus();
 	await act(async () => rerender(page(false)));
 	expect(document.activeElement?.textContent).toBe("Elsewhere");
-});
-
-it("QueryError still works as before", () => {
-	const onRetry = vi.fn();
-	render(<QueryError onRetry={onRetry} />);
-	expect(screen.getByText("Couldn't load this")).toBeTruthy();
-	fireEvent.click(retry());
-	expect(onRetry).toHaveBeenCalledOnce();
 });

@@ -21,7 +21,7 @@ const parse = (data: PageData, previewMode?: "light") =>
 describe("a written privacy policy", () => {
 	const TEXT = "First line.\n\nسطر ثان.";
 	const policy = async () => {
-		fireEvent.click(screen.getByRole("button", { name: "Privacy" }));
+		fireEvent.click(screen.getByRole("button", { name: "Privacy Policy" }));
 		const dialog = await screen.findByRole("dialog", { name: "Privacy Policy" });
 		return within(dialog).getByRole("region", { name: "Privacy Policy" });
 	};
@@ -51,9 +51,15 @@ describe("a written privacy policy", () => {
 		expect(details?.hasAttribute("hidden")).toBe(false);
 		expect(details?.querySelector("summary")?.textContent).toBe("Privacy Policy");
 		expect(details?.closest(".ld-page")).not.toBeNull();
-		expect(doc.querySelector("noscript")?.innerHTML).toContain(
-			".ld-privacy-noscript{display:block!important}",
-		);
+	});
+
+	it("stands in the page's one footer, with the credit or without it", () => {
+		for (const brandingEnabled of [true, false]) {
+			const doc = parse(pageData({ brandingPpText: TEXT, brandingEnabled }));
+			expect(doc.querySelectorAll("footer")).toHaveLength(1);
+			expect(doc.querySelector("footer .ld-privacy-link")).not.toBeNull();
+			expect(doc.querySelector("main footer")).toBeNull();
+		}
 	});
 
 	it("isn't printed when a link takes its place, or for a text of spaces", () => {
@@ -405,7 +411,8 @@ it("under 18rem a link drops its empty slot and arrow, and its title takes the w
 	expect(emoji).toHaveClass("@max-[18rem]:ltr:self-end");
 	expect(slots(old)[0].className).not.toMatch(/self-|native code/);
 	expect(cover!.querySelector("span.-mt-8")).toHaveClass("@max-[18rem]:flex-col");
-	expect(cover!.querySelector(".line-clamp-2")).toHaveClass("@max-[18rem]:line-clamp-none");
+	expect(cover!.querySelector(".mt-5")).toHaveClass("block", "@max-[18rem]:px-3");
+	expect(container.querySelector('[class*="line-clamp"]')).toBeNull();
 });
 
 describe("owner words that are only spaces", () => {

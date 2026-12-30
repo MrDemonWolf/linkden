@@ -1,14 +1,16 @@
 "use client";
 
 import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
-import { ImageIcon, Search } from "lucide-react";
+import { ImageIcon, Search, TriangleAlert } from "lucide-react";
 import { ImageUploadField } from "@/components/admin/image-upload-field";
 import { SectionCard } from "@/components/admin/section-header";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
+import { hasUndrawnLetters } from "@/lib/og-glyphs";
 import {
 	canonicalOgSearch,
 	normalizeOgAvatar,
@@ -29,7 +31,8 @@ const SEO_TITLE_RECOMMENDED = 70;
 const SEO_DESCRIPTION_RECOMMENDED = 160;
 
 /** The advice for a length, with a live count next to it. Never an error. */
-function lengthAdvice(length: number, best: number): React.ReactNode {
+function lengthAdvice(length: number, best: number, max: number): React.ReactNode {
+	if (length > max) return null; // The error names the limit that counts.
 	if (length === 0) return `Keep it under ${best} characters.`;
 	return (
 		<>
@@ -138,7 +141,12 @@ function TemplateDrawing({ template, primaryColor }: { template: string; primary
 		),
 		doorway: (
 			<>
-				<path d="M100 630V330a190 190 0 0 1 380 0v300z" fill={colors.mark} />
+				<path
+					d="M86 640V318a204 204 0 0 1 408 0v322z"
+					fill={colors.ink}
+					stroke={colors.mark}
+					strokeWidth={12}
+				/>
 				{lines(580, 262, 480, false)}
 			</>
 		),
@@ -164,6 +172,10 @@ interface SeoSectionProps {
 	seoOgImage: string;
 	seoOgMode: string;
 	seoOgTemplate: string;
+	/** The name the templates draw. */
+	profileName?: string;
+	/** The bio the templates draw. */
+	profileBio?: string;
 	/** The page's primary color, which the templates are drawn in. */
 	primaryColor?: string;
 	/** The messages to show now, by field. */
@@ -184,6 +196,8 @@ export function SeoSection({
 	seoOgImage,
 	seoOgMode,
 	seoOgTemplate,
+	profileName = "",
+	profileBio = "",
 	primaryColor = "",
 	errors = {},
 	touch,
@@ -196,13 +210,16 @@ export function SeoSection({
 	// What a shared link shows until there is a picture. An unknown template draws as the route draws it.
 	const { template } = normalizeOgParams(new URLSearchParams({ template: seoOgTemplate }));
 	const templateName = OG_TEMPLATES.find(({ id }) => id === template)?.name;
+	const undrawn = [hasUndrawnLetters(profileName) && "name", hasUndrawnLetters(profileBio) && "bio"]
+		.filter(Boolean)
+		.join(" and ");
 
 	return (
 		<>
 			<SectionCard
 				icon={Search}
 				title="Search result"
-				description="What people see before they open your page"
+				description="What people see before they open your page."
 			>
 				<div className="space-y-4">
 					<FormField
@@ -211,7 +228,7 @@ export function SeoSection({
 						hint={
 							<>
 								Shown in the browser tab and in search results.{" "}
-								{lengthAdvice(seoTitle.length, SEO_TITLE_RECOMMENDED)}
+								{lengthAdvice(seoTitle.length, SEO_TITLE_RECOMMENDED, SEO_TITLE_MAX)}
 							</>
 						}
 						error={errors.seoTitle}
@@ -236,7 +253,11 @@ export function SeoSection({
 						hint={
 							<>
 								Shown under the title in search results.{" "}
-								{lengthAdvice(seoDescription.length, SEO_DESCRIPTION_RECOMMENDED)}
+								{lengthAdvice(
+									seoDescription.length,
+									SEO_DESCRIPTION_RECOMMENDED,
+									SEO_DESCRIPTION_MAX,
+								)}
 							</>
 						}
 						error={errors.seoDescription}
@@ -261,7 +282,7 @@ export function SeoSection({
 			<SectionCard
 				icon={ImageIcon}
 				title="Share image"
-				description="The picture on the card when someone shares your page"
+				description="The image on the card when someone shares your page."
 			>
 				<div className="space-y-4">
 					<FormField id="s-seo-og-mode" label="Share image type" group>
@@ -278,33 +299,45 @@ export function SeoSection({
 						<ImageUploadField
 							id="s-seo-og-image"
 							label="Share image"
-							hint={`${seoOgImage ? "" : `Until you upload an image, shared links use the ${templateName} template. `}Best at 1200 × 630 pixels`}
+							hint={`${seoOgImage ? "" : `Until you upload an image, shared links use the ${templateName} template. `}Best at 1200 × 630 pixels.`}
 							value={seoOgImage}
 							purpose="og_image"
 							onUploadComplete={onSeoOgImageChange}
 							aspectRatio="banner"
+							previewFit="contain"
 						/>
 					) : (
-						<FormField id="s-seo-og-template" label="Template" group>
-							{(control) => (
-								<ChoiceGroup
-									{...control}
-									value={seoOgTemplate}
-									onValueChange={onSeoOgTemplateChange}
-									className="@min-[35rem]/choices:grid-cols-3"
-								>
-									{OG_TEMPLATES.map(({ id, name }) => (
-										<ChoiceTile
-											key={id}
-											value={id}
-											title={name}
-											className="gap-2 p-2"
-											media={<TemplateDrawing template={id} primaryColor={primaryColor} />}
-										/>
-									))}
-								</ChoiceGroup>
+						<>
+							{undrawn && (
+								<Alert variant="warning">
+									<TriangleAlert aria-hidden="true" />
+									<AlertTitle>{`These templates can't show your full ${undrawn}`}</AlertTitle>
+									<AlertDescription>
+										{`They only have Latin and Cyrillic letters. To show your ${undrawn}, choose Upload image above.`}
+									</AlertDescription>
+								</Alert>
 							)}
-						</FormField>
+							<FormField id="s-seo-og-template" label="Template" group>
+								{(control) => (
+									<ChoiceGroup
+										{...control}
+										value={seoOgTemplate}
+										onValueChange={onSeoOgTemplateChange}
+										className="@min-[35rem]/choices:grid-cols-3"
+									>
+										{OG_TEMPLATES.map(({ id, name }) => (
+											<ChoiceTile
+												key={id}
+												value={id}
+												title={name}
+												className="gap-2 p-2"
+												media={<TemplateDrawing template={id} primaryColor={primaryColor} />}
+											/>
+										))}
+									</ChoiceGroup>
+								)}
+							</FormField>
+						</>
 					)}
 				</div>
 			</SectionCard>

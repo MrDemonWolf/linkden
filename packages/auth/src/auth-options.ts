@@ -19,17 +19,6 @@ import type {} from "zod/v4/core";
 import { devLoginPlugin, isDevLoginEnabled } from "./dev-login";
 import { localHttpURL } from "./local-url";
 
-/** @deprecated Unused: the cookie cache is off. Kept until cookie-config.test.ts stops importing it. */
-export const SESSION_COOKIE_CACHE_MAX_AGE = 60;
-
-/** @deprecated Unused, as above. */
-export const sessionOptions = {
-	cookieCache: {
-		enabled: true,
-		maxAge: SESSION_COOKIE_CACHE_MAX_AGE,
-	},
-} as const;
-
 /**
  * Web and API share one origin in production (API is routed under the site
  * domain), so host-only cookies are enough. A split-origin deploy would need
@@ -41,14 +30,6 @@ export function cookieAttributes(baseURL: string | undefined) {
 		secure: !!baseURL?.startsWith("https"),
 		httpOnly: true,
 	} as const;
-}
-
-/**
- * @deprecated No longer needed: with the cookie cache off, every getSession reads the
- * session table. Kept until its callers in packages/api and apps/server drop it.
- */
-export function getSessionQuery(method: string) {
-	return { disableCookieCache: method.toUpperCase() !== "GET" };
 }
 
 export const MIN_AUTH_SECRET_LENGTH = 32;
@@ -142,6 +123,11 @@ export interface AuthOptionsDeps {
 	sendEmail: (email: AuthEmail) => Promise<void>;
 	/** Whether auth email can be delivered at all (Resend provider, API key and sender set). */
 	isEmailConfigured: () => Promise<boolean>;
+	/**
+	 * Keep work going after the answer (waitUntil on Workers). Without it auth emails are awaited,
+	 * and the wait tells a stranger which address is the admin's.
+	 */
+	runInBackground?: (work: Promise<unknown>) => void;
 }
 
 /**
@@ -208,13 +194,16 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 			// and answered for anyone else.
 			await assertMagicLinkEnabled(db);
 			if (!ctx || !(await isMagicLinkRecipient(ctx, email))) return;
-			await sendActionEmail(email, "Your LinkDen sign-in link", {
+			const sending = sendActionEmail(email, "Your LinkDen sign-in link", {
 				heading: "Sign in to LinkDen",
 				body: `This link works for ${lifetime(MAGIC_LINK_EXPIRES_IN_SECONDS)}.`,
 				actionLabel: "Sign in",
 				url,
 				note: "Didn't ask for this? You can ignore it. Don't share this link. Anyone who has it can sign in.",
 			});
+			// The plugin awaits this function, so the send is handed over here.
+			if (deps.runInBackground) deps.runInBackground(sending);
+			else await sending;
 		},
 	});
 
@@ -313,6 +302,8 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 		// (2FA verify, sign-in, change-email) on top of the Cloudflare RL bindings.
 		rateLimit: { enabled: true },
 		advanced: {
+			// Better Auth sends the reset and change-email messages through this, after the answer.
+			...(deps.runInBackground && { backgroundTasks: { handler: deps.runInBackground } }),
 			// On Cloudflare Workers the real client IP is in cf-connecting-ip; the
 			// default x-forwarded-for is client-spoofable. Point Better Auth's IP
 			// resolution (used for rate-limit / security features) at the trusted header.

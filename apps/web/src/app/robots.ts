@@ -10,9 +10,9 @@ export default function robots(): MetadataRoute.Robots {
 		rules: [
 			{
 				userAgent: "*",
-				// The longest match wins, so uploaded share images stay reachable. The contact card
-				// stays blocked until the API answers it with a noindex header of its own.
-				allow: ["/", "/api/images/"],
+				// The longest match wins: shared images stay reachable, and so does the contact card,
+				// so that crawlers read its noindex header.
+				allow: ["/", "/api/images/", "/api/vcard"],
 				disallow: ["/api/", "/trpc/"],
 			},
 		],

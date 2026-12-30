@@ -5,7 +5,6 @@ import {
 	authSecretProblem,
 	BETTER_AUTH_DEFAULT_SECRET,
 	cookieAttributes,
-	getSessionQuery,
 	MIN_AUTH_SECRET_LENGTH,
 	resolveAuthSecret,
 } from "../auth-options";
@@ -95,14 +94,6 @@ describe("revoked session", () => {
 		expect((await read())?.user.email).toBe(EMAIL);
 		await db.delete(authSchema.session);
 		expect(await read()).toBeNull();
-	});
-});
-
-describe("getSessionQuery", () => {
-	it("bypasses the cookie cache for every non-GET method", () => {
-		expect(getSessionQuery("GET")).toEqual({ disableCookieCache: false });
-		expect(getSessionQuery("POST")).toEqual({ disableCookieCache: true });
-		expect(getSessionQuery("delete")).toEqual({ disableCookieCache: true });
 	});
 });
 

@@ -14,7 +14,7 @@ const DIRECT = {
 	form: "Your page updates as soon as you save.",
 } as const;
 const CAN_PUBLISH =
-	"Saving doesn't change your page yet. Open the publishing status above, then select Publish.";
+	"Saving doesn't change your page yet. Open the publishing status above, then choose Publish.";
 const CANNOT_PUBLISH = "Publishing isn't ready. Open the publishing status above to see why.";
 
 /** When visitors see a change made here. Invisible until that is known. */

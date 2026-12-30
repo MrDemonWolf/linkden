@@ -15,8 +15,8 @@ type FinishAction = "view" | "add-first" | "add-more" | "editor" | "retry";
 export interface FinishView {
 	title: string;
 	text: string;
-	/** The page's address stands in the text, with "Copy link" beside it. */
-	showsAddress: boolean;
+	/** The page's address stands in the text and works for other people: "Copy link" shows under it. */
+	canCopy: boolean;
 	primary: FinishAction | null;
 	secondary: FinishAction | null;
 }
@@ -29,7 +29,7 @@ export function finishView(
 	facts: FinishFacts | null,
 	{ address, isLocal }: { address: string; isLocal: boolean },
 ): FinishView {
-	const saved = { title: "Your page is saved", showsAddress: false } as const;
+	const saved = { title: "Your page is saved", canCopy: false } as const;
 	if (!facts) {
 		return {
 			...saved,
@@ -54,7 +54,7 @@ export function finishView(
 			text: isLocal
 				? `It runs on this computer at ${address}. Other people can't open it yet.`
 				: `Open ${address} to see what visitors see.`,
-			showsAddress: true,
+			canCopy: !isLocal,
 			primary: isEmpty ? "add-first" : "view",
 			secondary: isEmpty ? "view" : "add-more",
 		};

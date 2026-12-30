@@ -71,3 +71,13 @@ it("has an arrow at each end with more tabs, and none for very large text", () =
 	fireEvent.scroll(list);
 	expect(arrows()).toHaveLength(0);
 });
+
+it("shows words only, and a mark on a tab with an error", () => {
+	render(
+		<Tabs value="details">
+			<PassTabs active="details" invalid={new Set(["colors"])} />
+		</Tabs>,
+	);
+	expect(screen.getByRole("tab", { name: "Images" }).querySelectorAll("svg")).toHaveLength(0);
+	expect(screen.getByRole("tab", { name: /^Colors/ }).querySelectorAll("svg")).toHaveLength(1);
+});

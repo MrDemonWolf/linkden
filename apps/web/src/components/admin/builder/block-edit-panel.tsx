@@ -1,6 +1,6 @@
 "use client";
 
-import { EMBED_PROVIDERS } from "@linkden/validators/embed";
+import { EMBED_PROVIDERS, validateEmbedUrl } from "@linkden/validators/embed";
 import { isBlockFeatureEnabled } from "@linkden/validators/publication";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, CircleAlert, Plus, Trash2 } from "lucide-react";
@@ -44,6 +44,7 @@ import { shouldAskWhereMet } from "@/lib/contact-form";
 import { getMapUrl } from "@/lib/map-url";
 import { saveOutcomeText, saveResultText, toSavedBlock } from "@/lib/save-result";
 import { cn } from "@/lib/utils";
+import { normalizeUrl } from "@/lib/validate";
 import { trpc } from "@/utils/trpc";
 import { DiscardCount } from "../appearance/discard-count";
 import { ColorField } from "../color-field";
@@ -146,6 +147,8 @@ const GROUP_OF: Record<string, keyof OpenGroups> = {
 interface Sent {
 	from: Block;
 	block: Block;
+	/** Also puts the draft on the page. */
+	add: boolean;
 }
 
 /** What the footer, the dialog and the fields are showing. */
@@ -385,17 +388,16 @@ function BlockEditor({
 		open: openGroups[name] ?? false,
 		onOpenChange: (open: boolean) => setOpenGroups((groups) => ({ ...groups, [name]: open })),
 	});
-	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(
-		blockErrors(block.type, values, base),
-		{
-			root: fieldsRef,
-			reveal: (name) => {
-				frame?.showFields();
-				const holder = GROUP_OF[name];
-				if (holder) group(holder).onOpenChange(true);
-			},
+	const problems = blockErrors(block.type, values, base);
+	const hasProblem = Object.keys(problems).length > 0;
+	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(problems, {
+		root: fieldsRef,
+		reveal: (name) => {
+			frame?.showFields();
+			const holder = GROUP_OF[name];
+			if (holder) group(holder).onOpenChange(true);
 		},
-	);
+	});
 
 	const change = (next: (values: BlockValues) => BlockValues) => {
 		setDropped(null);
@@ -470,17 +472,17 @@ function BlockEditor({
 		setBase(next);
 		onRebase?.(next);
 	};
-	const send = async (values: BlockValues, from: Block): Promise<void> => {
+	const send = async (values: BlockValues, from: Block, add = false): Promise<void> => {
 		const { session } = latest.current;
 		const data = blockColumns(values, from);
-		const sent: Sent = { from, block: applyBlockEdits(from, data, from) };
+		const sent: Sent = { from, block: applyBlockEdits(from, data, from), add };
 		let result: BlockSaveResult | undefined;
 		session.isSending = true;
 		setIsSending(true);
 		try {
 			const answer = await onSave(
 				{ id: block.id, socialIcons: null, ...data },
-				changedBlockFields(from, data),
+				{ ...changedBlockFields(from, data), ...(add && { add }) },
 			);
 			result = answer ?? undefined;
 		} catch (error) {
@@ -521,9 +523,9 @@ function BlockEditor({
 		setValues(next);
 		rebase(stored);
 		// Both places saved the same thing: nothing to choose. The page still says what was saved.
-		if (!hasNewer) void send(next, stored);
+		if (!hasNewer) void send(next, stored, sent.add);
 	};
-	const save = (current: BlockValues = values, from: Block = base) => {
+	const save = (current: BlockValues = values, from: Block = base, add = false) => {
 		// The session knows before the next render does.
 		if (isSaving || latest.current.session.isSending || isClosed) return;
 		if (failure?.canRetry === false) return;
@@ -531,7 +533,7 @@ function BlockEditor({
 		setDropped(null);
 		const tidied = tidyBlockValues(current);
 		setValues(tidied);
-		if (check(blockErrors(block.type, tidied, from))) void send(tidied, from);
+		if (check(blockErrors(block.type, tidied, from))) void send(tidied, from, add);
 	};
 
 	const saveMine = () => {
@@ -739,7 +741,7 @@ function BlockEditor({
 			className={cn(isInSheet && "shrink-0 pb-4", fade)}
 		>
 			{isBroken && visibleErrors["edit-config"] && (
-				<div className={cn("px-4", isInSheet ? "pt-3" : "pt-4")}>
+				<div className={cn("px-4", isInSheet ? "pt-2" : "pt-4")}>
 					<Alert variant="warning" role="status">
 						<CircleAlert aria-hidden="true" />
 						<AlertDescription className="space-y-2">
@@ -759,7 +761,7 @@ function BlockEditor({
 				</div>
 			)}
 			<fieldset disabled={isBroken} className="contents">
-				<div className={cn("space-y-4 px-4 pb-4", isInSheet ? "pt-3" : "pt-4")}>
+				<div className={cn("space-y-4 px-4 pb-4", isInSheet ? "pt-2" : "pt-4")}>
 					{saved.featureOff && <FeatureOff feature={saved.featureOff} />}
 					{!TITLE_LAST.has(block.type) &&
 						block.type !== "embed" &&
@@ -957,7 +959,7 @@ function BlockEditor({
 						{frame.preview && (
 							<div
 								hidden={!isPreview}
-								className={cn(isPreview && "flex shrink-0 grow flex-col px-4 pt-3 pb-4", fade)}
+								className={cn(isPreview && "flex shrink-0 grow flex-col px-4 pt-2 pb-4", fade)}
 							>
 								{frame.preview}
 							</div>
@@ -1003,7 +1005,24 @@ function BlockEditor({
 						errorCount={errorCount}
 						saveError={failure}
 						announce={blurError}
-						idleText={saveOutcomeText({ ...effect, block: saved }) ?? undefined}
+						// With a wrong value nothing is saved, so the line promises nothing.
+						idleText={
+							isDirty && hasProblem
+								? undefined
+								: (saveOutcomeText({ ...effect, block: saved }) ?? undefined)
+						}
+						action={
+							saved.isDraft
+								? {
+										label: "Save and add to page",
+										shortLabel: "Add to page",
+										onClick: () => save(values, base, true),
+										// With a wrong value the press goes to its field.
+										disabled: !!missing && !hasProblem,
+										describedBy: missing ? "edit-missing" : undefined,
+									}
+								: undefined
+						}
 						notice={
 							dropped
 								? {
@@ -1055,7 +1074,7 @@ function Missing({ saved }: { saved: ReturnType<typeof toSavedBlock> }) {
 		block: saved,
 	});
 	return (
-		<p className="text-helper text-muted-foreground">
+		<p id="edit-missing" className="text-helper text-muted-foreground">
 			{text.replace("Draft saved. It", "This draft")}
 		</p>
 	);
@@ -1352,7 +1371,7 @@ function LinkFields({ form }: { form: Form }) {
 			</FormField>
 			<SwitchRow
 				label="Highlight"
-				description="Fills the button with your accent color"
+				description="Fills the button with your accent color."
 				disabled={form.isLocked}
 				checked={!!form.config.isHighlighted}
 				onCheckedChange={(isHighlighted) => form.setConfig({ isHighlighted })}
@@ -1477,7 +1496,7 @@ function ImageFields({ form }: { form: Form }) {
 					name="fit"
 					fallback="contain"
 					options={{ contain: "Fit whole image", cover: "Crop to fill" }}
-					hint="Fit shows the whole picture. Crop fills the shape and trims the edges."
+					hint="Fit shows the whole image. Crop fills the shape and trims the edges."
 				/>
 			)}
 			<TextField
@@ -1508,14 +1527,35 @@ const EMBED_HINTS: Record<string, string> = {
 		"Use the https address the other site gives you for embedding. Some pages can't be shown inside another page.",
 };
 
+/** The service whose player this address opens. */
+const serviceOf = (url: string) =>
+	EMBED_PROVIDERS.find(({ id }) => validateEmbedUrl(id, normalizeUrl(url)))?.id;
+
 function EmbedFields({ form, title }: { form: Form; title: ReactNode }) {
 	const { embedType, embedUrl } = form.values;
 	return (
 		<>
+			<TextField
+				form={form}
+				id="edit-embed-url"
+				label="Link to the video, playlist or page"
+				type="url"
+				value={embedUrl}
+				onChange={(embedUrl) =>
+					form.set({
+						embedUrl,
+						// Another service's link never saves under the present one, so the service follows it.
+						embedType: embedType === "custom" ? embedType : (serviceOf(embedUrl) ?? embedType),
+					})
+				}
+				placeholder={EMBED_URL_PATTERNS[embedType]?.placeholder ?? "https://example.com"}
+				// Own keys only: a stored type can be any word, such as "__proto__".
+				hint={Object.hasOwn(EMBED_HINTS, embedType) ? EMBED_HINTS[embedType] : undefined}
+			/>
 			<FormField
 				id="edit-embed-type"
 				label="Service"
-				hint={`For ${SERVICE_NAMES}, choose its name. For any other site, choose Custom.`}
+				hint={`LinkDen picks this from a ${SERVICE_NAMES} link. For any other site, choose Custom.`}
 				error={form.errors["edit-embed-type"]}
 			>
 				{(control) => (
@@ -1528,17 +1568,6 @@ function EmbedFields({ form, title }: { form: Form; title: ReactNode }) {
 					/>
 				)}
 			</FormField>
-			<TextField
-				form={form}
-				id="edit-embed-url"
-				label="Link to the video, playlist or page"
-				type="url"
-				value={embedUrl}
-				onChange={(embedUrl) => form.set({ embedUrl })}
-				placeholder={EMBED_URL_PATTERNS[embedType]?.placeholder ?? "https://example.com"}
-				// Own keys only: a stored type can be any word, such as "__proto__".
-				hint={Object.hasOwn(EMBED_HINTS, embedType) ? EMBED_HINTS[embedType] : undefined}
-			/>
 			{title}
 			<SwitchRow
 				label="Show title"
@@ -1851,7 +1880,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 	return (
 		<fieldset className="min-w-0 border-t border-border pt-4">
 			{/* Floated, or the browser draws it across the line above. */}
-			<legend className="float-start mb-3 w-full text-ui font-semibold">{title}</legend>
+			<legend className="float-start mb-3 w-full text-ui font-medium">{title}</legend>
 			<div className="clear-both space-y-4">{children}</div>
 		</fieldset>
 	);
@@ -1902,7 +1931,7 @@ function LocationFields({ form }: { form: Form }) {
 					className="inline-flex min-h-6 items-center rounded-sm text-helper text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:min-h-11"
 				>
 					Check the place in {linkType === "google" ? "Google Maps" : "Apple Maps"}
-					<span className="sr-only"> (opens in a new tab)</span>
+					<span className="sr-only"> (opens in new tab)</span>
 				</a>
 			)}
 		</>

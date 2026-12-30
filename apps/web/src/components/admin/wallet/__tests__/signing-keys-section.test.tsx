@@ -604,14 +604,15 @@ describe("SigningKeysSection", () => {
 		expect(await field("Signing certificate")).toHaveAccessibleDescription(/signer_cert\.pem/);
 		expect(await field("Signing key")).toHaveAccessibleDescription(/signer_key\.pem/);
 		expect(await field("Apple WWDR certificate")).toHaveAccessibleDescription(/AppleWWDRCAG4\.cer/);
-		expect(
-			await screen.findByRole("link", {
-				name: /^How to make these files ?\(opens in a new tab\)$/,
-			}),
-		).toHaveAttribute(
+		const link = await screen.findByRole("link", {
+			name: /^How to make these files ?\(opens in new tab\)$/,
+		});
+		expect(link).toHaveAttribute(
 			"href",
 			"https://mrdemonwolf.github.io/linkden/docs/guide/apple-wallet#4-extract-pem-files",
 		);
+		expect(link).toHaveClass("py-1.25", "pointer-coarse:py-3.75");
+		expect(link).not.toHaveClass("pointer-coarse:inline-flex");
 	});
 
 	it("refuses a changed ID that can't be right, and leaves an old saved one alone", async () => {

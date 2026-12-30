@@ -83,6 +83,15 @@ it("keeps the handle and the menu level with the input", () => {
 	}
 });
 
+it("the handle has the width of a block row's handle", () => {
+	render(<Editor start={[PHONE]} />);
+	expect(screen.getByRole("button", { name: "Reorder Phone" })).toHaveClass(
+		"w-7",
+		"pointer-coarse:w-11",
+		"h-(--control-height)",
+	);
+});
+
 describe("the More actions menu", () => {
 	it.each([
 		["Move up", "Email", ["email", "phone", "site"], 1],

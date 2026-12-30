@@ -40,7 +40,8 @@ export default defineConfig({
 		{
 			command: `bun run --cwd apps/server wrangler dev --ip 127.0.0.1 --port ${apiPort}`,
 			url: `${API_URL}/api/health`,
-			reuseExistingServer: true,
+			// In CI a server that is already running is an error: it is not this checkout.
+			reuseExistingServer: !process.env.CI,
 			timeout: 120_000,
 		},
 		{
@@ -51,7 +52,7 @@ export default defineConfig({
 				NEXT_PUBLIC_SERVER_URL: BASE_URL,
 				NEXT_PUBLIC_SITE_URL: BASE_URL,
 			},
-			reuseExistingServer: true,
+			reuseExistingServer: !process.env.CI,
 			timeout: 120_000,
 		},
 	],

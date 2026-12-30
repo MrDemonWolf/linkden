@@ -448,6 +448,31 @@ describe("VCardSection", () => {
 		expect(field("Full name").value).toBe("Old");
 	});
 
+	it("asks about an old value that comes back after a save whose refresh was equal", async () => {
+		api.getConfig.mockResolvedValue({ enabled: true, data: { fullName: "Old" } });
+		const client = renderSection();
+		type(await screen.findByLabelText("Full name"), "Mine");
+		let answer: (value: unknown) => void = () => {};
+		api.updateConfig.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+		let saving: Promise<boolean> = Promise.resolve(false);
+		act(() => {
+			saving = form.save();
+		});
+		await waitFor(() => expect(api.updateConfig).toHaveBeenCalledTimes(1));
+		// Stored and drawn before the save itself is answered, so the refresh after it is equal.
+		await refresh(client, { enabled: true, data: { fullName: "Mine" } });
+		await act(async () => {
+			answer({ success: true });
+			expect(await saving).toBe(true);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		});
+		type(field("Full name"), "Newer");
+		await refresh(client, { enabled: true, data: { fullName: "Old" } });
+		expect(form.changedElsewhere).toBe(true);
+		expect(field("Full name").value).toBe("Newer");
+		expect(api.updateConfig).toHaveBeenCalledTimes(1);
+	});
+
 	const LINKS = [
 		{ label: "Site", url: "https://site.example" },
 		{ label: "Shop", url: "https://shop.example" },

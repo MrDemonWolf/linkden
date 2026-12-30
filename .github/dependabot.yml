@@ -10,7 +10,7 @@ updates:
       day: monday
       time: "08:00"
       timezone: America/Chicago
-    # The same wait as `--minimum-release-age=259200` on installs.
+    # The same wait as minimumReleaseAge in bunfig.toml.
     cooldown:
       default-days: 3
     open-pull-requests-limit: 5

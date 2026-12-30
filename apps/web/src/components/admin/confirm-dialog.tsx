@@ -33,8 +33,6 @@ interface ConfirmRunOptions {
 	subject?: string;
 	onConfirm: ConfirmAction;
 	errorMessage?: (error: unknown) => string;
-	/** The caller's own busy flag. While it is passed, the caller closes the dialog. */
-	isPending?: boolean;
 }
 
 /**
@@ -50,12 +48,11 @@ export function useConfirmRun({
 	subject = title,
 	onConfirm,
 	errorMessage,
-	isPending,
 }: ConfirmRunOptions) {
 	/** The questions whose requests are running: closing one at 20 seconds does not end it. */
 	const [running, setRunning] = useState(NOTHING);
 	const [error, setError] = useState<string | null>(null);
-	const busy = running.has(subject) || isPending === true;
+	const busy = running.has(subject);
 	const isSlow = !useBusyLock(busy) && busy;
 
 	const shown = useRef<string | null>(null);
@@ -90,7 +87,7 @@ export function useConfirmRun({
 			return;
 		}
 		if (!(answer instanceof Promise)) {
-			if (isPending === undefined) onOpenChange(false);
+			onOpenChange(false);
 			return;
 		}
 		setRunning((subjects) => new Set(subjects).add(subject));
@@ -149,6 +146,7 @@ interface ConfirmDialogProps {
 	title: string;
 	/** Pass the row's id where two rows can give the same title. */
 	subject?: string;
+	/** A blank line starts a new paragraph. */
 	description: string;
 	confirmLabel: string;
 	/** The button while the request runs, such as "Deleting…". */
@@ -161,9 +159,10 @@ interface ConfirmDialogProps {
 	errorMessage?: (error: unknown) => string;
 	/** Where focus goes on closing. Null means back to the opener. */
 	finalFocus?: () => HTMLElement | null;
-	/** @deprecated Return a promise from `onConfirm`. */
-	isPending?: boolean;
 }
+
+export const paragraphs = (text: string) =>
+	text.split(/\n\s*\n/).filter((part) => part.trim() !== "");
 
 /** A yes or no question. Cancel has the first focus, so Enter never destroys anything. */
 export function ConfirmDialog({
@@ -176,9 +175,7 @@ export function ConfirmDialog({
 	pendingLabel,
 	progress,
 	cancelLabel = "Cancel",
-	isPending,
-	// Callers that still pass `isPending` rely on the old default.
-	variant = isPending === undefined ? "default" : "destructive",
+	variant = "default",
 	onConfirm,
 	errorMessage,
 	finalFocus,
@@ -191,7 +188,6 @@ export function ConfirmDialog({
 		subject,
 		onConfirm,
 		errorMessage,
-		isPending,
 	});
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange} busy={busy}>
@@ -201,7 +197,11 @@ export function ConfirmDialog({
 			>
 				<AlertDialogHeader>
 					<AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
-					<AlertDialogDescription className="wrap-anywhere">{description}</AlertDialogDescription>
+					<AlertDialogDescription render={<div />} className="space-y-3 wrap-anywhere">
+						{paragraphs(description).map((part) => (
+							<p key={part}>{part}</p>
+						))}
+					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<ConfirmProgress error={error} isSlow={isSlow} />
 				{progress !== undefined && (

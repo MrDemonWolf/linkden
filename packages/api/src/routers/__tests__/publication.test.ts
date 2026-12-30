@@ -23,6 +23,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 type TestClient = Awaited<ReturnType<typeof import("@linkden/db/testing").createTestDb>>["client"];
 const store = vi.hoisted(() => ({ client: null as TestClient | null }));
 vi.mock("@linkden/env/server", () => ({ env: {} }));
+vi.mock("@linkden/auth", () => ({
+	auth: { api: { verifyPassword: async () => ({ status: true }) } },
+}));
 vi.mock("@linkden/db", async () => {
 	const { createTestDb } = await import("@linkden/db/testing");
 	const test = await createTestDb();
@@ -378,7 +381,9 @@ describe("immutable approved schedule dispatch", () => {
 			const paused = vi
 				.spyOn(crypto.subtle, "digest")
 				.mockImplementationOnce(async (...args: Parameters<typeof digest>) => {
-					await danger[action]();
+					if (action === "resetEverything")
+						await danger.resetEverything({ password: "current-password" });
+					else await danger.deleteAllContent();
 					return digest(...args);
 				});
 			expect(
@@ -555,7 +560,7 @@ describe("immutable approved schedule dispatch", () => {
 		});
 		await requestPublication(config, dispatch, instant);
 		const { dangerRouter } = await import("../danger");
-		await dangerRouter.createCaller(adminContext).resetEverything();
+		await dangerRouter.createCaller(adminContext).resetEverything({ password: "current-password" });
 		expect(await db.select().from(publicationRevision)).toHaveLength(0);
 		expect(
 			await runScheduledPublication(
@@ -934,7 +939,7 @@ describe("protected publication requests", () => {
 		const danger = async () =>
 			(await import("../danger")).dangerRouter.createCaller(adminContext) as {
 				deleteAllContent: () => Promise<unknown>;
-				resetEverything: () => Promise<unknown>;
+				resetEverything: (input: { password: string }) => Promise<unknown>;
 			};
 		const later = new Date(instant.getTime() + 60_000);
 		async function publishFirst() {
@@ -960,7 +965,11 @@ describe("protected publication requests", () => {
 					if (published) await publishFirst();
 					else await db.update(block).set({ config: '{"body":"SLOW_REQUEST"}' });
 					const router = await danger();
-					betweenCopyAndStore(() => router[action]());
+					betweenCopyAndStore(() =>
+						action === "resetEverything"
+							? router.resetEverything({ password: "current-password" })
+							: router.deleteAllContent(),
+					);
 					await expect(requestPublication(config, dispatch, later)).rejects.toMatchObject({
 						code: "CONFLICT",
 						message: "The publishing status changed. Check it, then try again.",
@@ -971,7 +980,7 @@ describe("protected publication requests", () => {
 		}
 
 		it("refuses a request that was signed in before a reset and reads the new site", async () => {
-			await (await danger()).resetEverything();
+			await (await danger()).resetEverything({ password: "current-password" });
 			await db.insert(user).values({ id: "new", name: "Grace", email: "new@example.com" });
 			await db
 				.insert(block)
@@ -994,7 +1003,7 @@ describe("protected publication requests", () => {
 			const router = await danger();
 			const swapped = vi.fn(async () => {
 				const [old] = await db.select().from(publicationState);
-				await router.resetEverything();
+				await router.resetEverything({ password: "current-password" });
 				await db.insert(user).values({ id: "new", name: "Grace", email: "new@example.com" });
 				await db
 					.insert(publicationState)
@@ -1013,7 +1022,7 @@ describe("protected publication requests", () => {
 			const router = await danger();
 			let next = "";
 			betweenCopyAndStore(async () => {
-				await router.resetEverything();
+				await router.resetEverything({ password: "current-password" });
 				await db.insert(user).values({ id: "new", name: "Grace", email: "new@example.com" });
 				await db
 					.insert(block)
@@ -1035,7 +1044,7 @@ describe("protected publication requests", () => {
 			await db.update(block).set({ config: '{"body":"SLOW_REQUEST"}' });
 			const router = await danger();
 			betweenCopyAndStore(async () => {
-				await router.resetEverything();
+				await router.resetEverything({ password: "current-password" });
 				await db.insert(user).values({ id: "new", name: "Grace", email: "new@example.com" });
 				// The new owner publishes, but the page can't be published yet: only the row is made.
 				await db.insert(siteSettings).values({ key: "custom_css", value: "a{}" });
@@ -1052,7 +1061,7 @@ describe("protected publication requests", () => {
 			await db.update(block).set({ config: '{"body":"OLD_PRIVATE"}' });
 			const router = await danger();
 			betweenCopyAndStore(async () => {
-				await router.resetEverything();
+				await router.resetEverything({ password: "current-password" });
 				await db.insert(user).values({ id: "new", name: "Grace", email: "new@example.com" });
 				await db
 					.insert(block)
@@ -1235,6 +1244,7 @@ describe("content the static renderer refuses", () => {
 		{ key: "contact_form_enabled", value: "true" },
 		{ key: "captcha_provider", value: "turnstile" },
 		{ key: "captcha_site_key", value: "site-key" },
+		{ key: "captcha_secret_key", value: "captcha-secret" },
 	];
 	const contactBlock = { id: "contact", type: "connect" as const, position: 1, config: "{}" };
 	async function expectRefused(message: string, configuration: typeof config = config) {
@@ -1315,7 +1325,7 @@ describe("content the static renderer refuses", () => {
 		expect(await admin.status()).not.toHaveProperty("contentBlocked");
 	});
 
-	it.each(["captcha_provider", "captcha_site_key"])(
+	it.each(["captcha_provider", "captcha_site_key", "captcha_secret_key"])(
 		"refuses a visible contact form without %s",
 		async (missing) => {
 			await db.insert(siteSettings).values(captcha.filter((row) => row.key !== missing));
@@ -1333,6 +1343,9 @@ describe("content the static renderer refuses", () => {
 		await expect(requestPublication(config, dispatch, instant)).resolves.toMatchObject({
 			dispatched: true,
 		});
+		const stored = await db.select().from(publicationRevision);
+		expect(stored).toHaveLength(1);
+		expect(JSON.stringify(stored)).not.toContain("captcha-secret");
 	});
 
 	it("explains a content-caused build failure in the status, and keeps others generic", async () => {

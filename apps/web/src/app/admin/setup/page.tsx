@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { readSession } from "@/app/admin/login/session";
-import { AuthFrame, AuthView } from "@/components/admin/auth-form";
+import { AuthFrame, AuthView, WIDE_BUTTON } from "@/components/admin/auth-form";
 import { LoadingRegion } from "@/components/admin/skeleton-rows";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -72,6 +72,8 @@ export default function SetupPage() {
 	/** The newest values, for two changes in one event. */
 	const latest = useRef<SetupProgress | null>(null);
 	const [isLinkSaved, setIsLinkSaved] = useState(false);
+	/** Step 2 holds text that was typed and not saved. In memory only. */
+	const [hasUnsavedPage, setHasUnsavedPage] = useState(false);
 	const [prefill, setPrefill] = useState<ReturnType<typeof testAccount>>();
 
 	const { data: setup } = useQuery({
@@ -123,6 +125,15 @@ export default function SetupPage() {
 			if (session === "in" && stored.step) {
 				latest.current = stored;
 				setProgress(stored);
+				setHasUnsavedPage(
+					stored.step === 2 &&
+						Boolean(
+							stored.bio ||
+								stored.linkTitle ||
+								stored.linkUrl ||
+								stored.displayName !== stored.name,
+						),
+				);
 				setScreen(stored.step);
 				return;
 			}
@@ -158,7 +169,7 @@ export default function SetupPage() {
 				>
 					<Button
 						size="lg"
-						className="w-full"
+						className={WIDE_BUTTON}
 						loading={isChecking}
 						loadingText="Checking…"
 						onClick={() => setAttempt((count) => count + 1)}
@@ -187,6 +198,7 @@ export default function SetupPage() {
 				<PageStep
 					progress={progress}
 					onChange={change}
+					onUnsavedChange={setHasUnsavedPage}
 					isLinkSaved={isLinkSaved}
 					onLinkSaved={setIsLinkSaved}
 					onDone={() => goTo(3)}
@@ -196,6 +208,7 @@ export default function SetupPage() {
 		if (screen === 3) {
 			return (
 				<LookStep
+					hasUnsavedPage={hasUnsavedPage}
 					preset={progress.themePreset}
 					onPresetChange={(themePreset) => change({ themePreset })}
 					onBack={() => goTo(2)}

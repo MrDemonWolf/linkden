@@ -1,4 +1,4 @@
-import { auth, getSessionQuery } from "@linkden/auth";
+import { auth } from "@linkden/auth";
 import type { Context as HonoContext } from "hono";
 
 /** The signing values in effect (saved in the admin, else from the environment). */
@@ -28,12 +28,7 @@ export type CreateContextOptions = {
 };
 
 export async function createContext({ context, checkWalletSigning }: CreateContextOptions) {
-	const session = await auth.api.getSession({
-		headers: context.req.raw.headers,
-		// Mutations (POST) skip the cookie cache so a revoked session is
-		// rejected immediately; queries (GET) may use it.
-		query: getSessionQuery(context.req.method),
-	});
+	const session = await auth.api.getSession({ headers: context.req.raw.headers });
 
 	return {
 		session,

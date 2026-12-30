@@ -6,7 +6,11 @@ import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
 import { cn } from "@/lib/utils";
 
 const layouts = [
-	{ value: "split", label: "Side by side", description: "Sticky profile beside your content." },
+	{
+		value: "split",
+		label: "Side by side",
+		description: "Your profile stays in place while your blocks scroll.",
+	},
 	{ value: "stacked", label: "Stacked", description: "Profile first, then your content." },
 ] as const;
 

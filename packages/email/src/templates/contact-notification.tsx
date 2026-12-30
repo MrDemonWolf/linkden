@@ -172,7 +172,7 @@ function previewLine(message: string): string {
 	return `${shown.join("").trimEnd()}${shown.length < characters.length ? "…" : ""}`;
 }
 
-function webAddress(value: string | null | undefined): URL | null {
+export function webAddress(value: string | null | undefined): URL | null {
 	try {
 		const url = new URL(value ?? "");
 		return url.protocol === "https:" || url.protocol === "http:" ? url : null;

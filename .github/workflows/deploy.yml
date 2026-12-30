@@ -184,7 +184,8 @@ jobs:
             done
             return 1
           }
-          if ! LIST=$(d1 list --json); then
+          if ! LIST=$(d1 list --json) ||
+            ! printf '%s' "$LIST" | jq -e 'type == "array" and all(.[]; .name | type == "string" and length > 0)' > /dev/null; then
             echo "::error title=No restore point::Could not list the D1 databases, so nothing was deployed."
             exit 1
           fi
@@ -193,7 +194,9 @@ jobs:
             echo "::warning title=No restore point::No D1 database is named $DB_NAME. This is expected only on a first deploy; otherwise check the LINKDEN_DB_NAME variable."
             exit 0
           fi
-          if ! INFO=$(d1 time-travel info "$DB_NAME" --json); then
+          # An answer without a bookmark is no restore point.
+          if ! INFO=$(d1 time-travel info "$DB_NAME" --json) ||
+            ! printf '%s' "$INFO" | jq -e '.bookmark | strings | test("\\S")' > /dev/null; then
             echo "::error title=No restore point::Could not read a D1 Time Travel bookmark for $DB_NAME, so nothing was deployed."
             exit 1
           fi
@@ -325,17 +328,24 @@ jobs:
 
           HOME_URL="${SITE_URL%/}/"
           echo "Probing $HOME_URL"
-          if ! curl -fsS --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 \
-            -o home.html "$HOME_URL"; then
-            echo "ERROR: public page did not return 2xx"; exit 1
+          if ! HOME_ANSWER=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 \
+            -o home.html -w '%{http_code} %{redirect_url}' "$HOME_URL"); then
+            echo "ERROR: public page did not answer"; exit 1
           fi
-          if ! grep -qi '<html' home.html; then
-            echo "ERROR: public page response is not HTML"; exit 1
-          fi
-          # PageLoadError: the web worker rendered but could not reach the API.
-          if grep -q 'load this page' home.html; then
-            echo "ERROR: public page rendered the load-error card (web -> API binding broken)"; exit 1
-          fi
+          case "$HOME_ANSWER" in
+            200*)
+              if ! grep -qi '<html' home.html; then
+                echo "ERROR: public page response is not HTML"; exit 1
+              fi
+              # PageLoadError: the web worker rendered but could not reach the API.
+              if grep -q 'load this page' home.html; then
+                echo "ERROR: public page rendered the load-error card (web -> API binding broken)"; exit 1
+              fi
+              ;;
+            # Nobody has set the site up yet, so / leads to the setup.
+            30?" ${HOME_URL}admin/setup") echo "The site is not set up yet." ;;
+            *) echo "ERROR: public page answered $HOME_ANSWER"; exit 1 ;;
+          esac
 
           # Social cards: /og renders a PNG in the web worker (next/og). A
           # bundling regression ships a 500 here while the page itself works.

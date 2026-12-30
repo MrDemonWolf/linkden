@@ -97,14 +97,12 @@ it("needs a handler with `open`", () => {
 	expect(stuck).toBeTruthy();
 });
 
-it("still opens when forceOpen turns true, and takes flush", () => {
-	const section = (forceOpen: boolean) => (
-		<CollapsibleSection label="Schedule" forceOpen={forceOpen} lazyMount flush>
+it("takes flush", () => {
+	render(
+		<CollapsibleSection label="Schedule" defaultOpen lazyMount flush>
 			inside
-		</CollapsibleSection>
+		</CollapsibleSection>,
 	);
-	const { rerender } = render(section(false));
-	rerender(section(true));
 	expect(isOpen()).toBe(true);
 	expect(screen.getByText("inside")).toBeTruthy();
 	press();

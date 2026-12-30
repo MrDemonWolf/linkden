@@ -5,7 +5,7 @@ import { themePresets } from "@linkden/ui/themes";
 import { MAX_BLOCKS } from "@linkden/validators/blocks";
 import { isLinkStackExport } from "@linkden/validators/linkstack";
 import { themePresetFromName } from "@linkden/validators/settings-registry";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmProgress } from "@/components/admin/confirm-dialog";
@@ -241,6 +241,17 @@ function ChoicesStep({
 }: ChoicesStepProps) {
 	const { linkCount, canBringLinks, hasProfile, themeLabel } = contentsOf(file);
 	const { payload, linksSkipped, isNameCut, isBioCut } = file;
+	/** Drafts and hidden blocks count too. Until the list is in, the API's own check says it. */
+	const { data: blocks } = useQuery({
+		...trpc.blocks.list.queryOptions(),
+		meta: { skipErrorToast: true },
+	});
+	const isFull =
+		blocks !== undefined &&
+		linkCount > 0 &&
+		linkCount <= MAX_BLOCKS &&
+		blocks.length + linkCount > MAX_BLOCKS;
+	const canBring = canBringLinks && !isFull;
 	const profileLabel =
 		payload.littlelink_name && payload.littlelink_description
 			? "Name and bio"
@@ -257,7 +268,7 @@ function ChoicesStep({
 	const isLocked = useBusyLock(isBusy);
 	const group = useRef<HTMLFieldSetElement>(null);
 
-	const links = wanted.links && canBringLinks;
+	const links = wanted.links && canBring;
 	const profile = wanted.profile && hasProfile;
 	const theme = wanted.theme && themeLabel !== null;
 	const isNothing = !links && !profile && !theme;
@@ -342,16 +353,19 @@ function ChoicesStep({
 					label="Links"
 					checked={links}
 					onChange={toggle("links")}
-					disabled={!canBringLinks || isBusy}
+					disabled={!canBring || isBusy}
 					isInvalid={!!error}
 				>
 					{linkCount > MAX_BLOCKS
 						? `This file has more than ${MAX_BLOCKS} links, the most a page can hold, so its links can't be brought over.`
 						: linkCount === 0
 							? "There are no web links in this file."
-							: `${linkCount === 1 ? "1 link" : `${linkCount} links`} will be added to your page. Nothing is removed.`}
+							: isFull
+								? `Your page has ${blocks.length === 1 ? "1 block" : `${blocks.length} blocks`} and can hold ${MAX_BLOCKS}, so ${linkCount === 1 ? "this link doesn't" : `these ${linkCount} links don't`} fit. Delete some blocks first.`
+								: `${linkCount === 1 ? "1 link" : `${linkCount} links`} will be added to your page. Nothing is removed.`}
 					{linksSkipped > 0 &&
 						linkCount <= MAX_BLOCKS &&
+						!isFull &&
 						(linksSkipped === 1
 							? " 1 link is skipped because it isn't a web link."
 							: ` ${linksSkipped} links are skipped because they aren't web links.`)}

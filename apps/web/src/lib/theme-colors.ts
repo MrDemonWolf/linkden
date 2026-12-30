@@ -80,18 +80,20 @@ export function getThemeColors(
 	},
 ): ThemeColors {
 	const theme = themePresets.find((t) => t.name === themePresetName) ?? themePresets[0];
-	const vars = theme.cssVars[colorMode];
+	// Every preset defines all ten (packages/ui theme tests). A missing one would be an
+	// empty value, which a browser drops, so the page keeps its stylesheet colour.
+	const read = (name: string) => theme?.cssVars[colorMode][name] ?? "";
 	const colors: ThemeColors = {
-		primary: vars["--ld-primary"],
-		secondary: vars["--ld-secondary"],
-		accent: vars["--ld-accent"],
-		bg: vars["--ld-background"],
-		fg: vars["--ld-foreground"],
-		card: vars["--ld-card"],
-		cardFg: vars["--ld-card-foreground"],
-		border: vars["--ld-border"],
-		muted: vars["--ld-muted"],
-		mutedFg: vars["--ld-muted-foreground"],
+		primary: read("--ld-primary"),
+		secondary: read("--ld-secondary"),
+		accent: read("--ld-accent"),
+		bg: read("--ld-background"),
+		fg: read("--ld-foreground"),
+		card: read("--ld-card"),
+		cardFg: read("--ld-card-foreground"),
+		border: read("--ld-border"),
+		muted: read("--ld-muted"),
+		mutedFg: read("--ld-muted-foreground"),
 	};
 	// Custom overrides apply in both color modes
 	if (customColors) {

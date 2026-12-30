@@ -1,13 +1,15 @@
 "use client";
 
 import type { EditorView } from "@codemirror/view";
-import { CircleAlert, Code2 } from "lucide-react";
+import { CircleAlert, Code2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { CSS_MAX } from "@/app/admin/design/theme-form";
 import { CollapsibleSection } from "@/components/admin/builder/collapsible-section";
 import { SectionCard } from "@/components/admin/section-header";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { previewCustomCss } from "@/lib/custom-css";
 import { cn } from "@/lib/utils";
 
 /* ---------- lightweight CodeMirror wrapper (lazy-loaded) ---------- */
@@ -21,10 +23,11 @@ const CHANGE_THROTTLE_MS = 100;
 
 export const CUSTOM_CSS_ERROR_ID = "custom-css-error";
 const HELP_ID = "custom-css-help";
-const KEYS_ID = "custom-css-keys";
+/** Only whether the CSS can be confined counts here, and the origins don't change that. */
+const NO_ORIGINS: ReadonlySet<string> = new Set();
 
 const describedBy = (hasError: boolean) =>
-	[HELP_ID, KEYS_ID, hasError && CUSTOM_CSS_ERROR_ID].filter(Boolean).join(" ");
+	[HELP_ID, hasError && CUSTOM_CSS_ERROR_ID].filter(Boolean).join(" ");
 
 /**
  * One Dark's comment gray, red and purple are under 4.5:1 on --code-surface or
@@ -199,6 +202,7 @@ function CssEditor({
 							})),
 						),
 					),
+					// No indentWithTab: Tab has to leave the box (WCAG 2.1.2).
 					keymap.of([...defaultKeymap, ...historyKeymap, ...closeBracketsKeymap] as Parameters<
 						typeof keymap.of
 					>[0]),
@@ -377,6 +381,11 @@ export function CustomCssSection({
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
 }) {
+	// Over the limit the preview cuts the text, so what it says about braces is not true of the whole.
+	const isLeftOut =
+		customCss.trim() !== "" &&
+		customCss.length <= CSS_MAX &&
+		previewCustomCss(customCss, NO_ORIGINS) === "";
 	return (
 		<SectionCard icon={Code2} title="Custom CSS">
 			<p id={HELP_ID} className="mb-3 text-helper text-muted-foreground">
@@ -405,9 +414,21 @@ export function CustomCssSection({
 							<span className="min-w-0">{error}</span>
 						</p>
 					)}
-					<p id={KEYS_ID} className="text-helper text-muted-foreground">
-						Press Escape, then Tab, to leave the box.
-					</p>
+					{/* Always there, so its words are read out when they come. */}
+					<div role="status" className={isLeftOut ? undefined : "sr-only"}>
+						{isLeftOut && (
+							<p className="flex gap-2 text-helper text-muted-foreground">
+								<TriangleAlert
+									className="mt-0.5 size-3.5 shrink-0 text-warning"
+									aria-hidden="true"
+								/>
+								<span className="min-w-0">
+									A brace, a quote or a comment isn't closed, or there is a {"}"} too many. The
+									preview leaves out all your CSS, but your page will use it once you save.
+								</span>
+							</p>
+						)}
+					</div>
 					<p className="text-helper text-muted-foreground">
 						Saving takes out @import and data: addresses. Fonts from other sites don't load. Images
 						from other sites load on your page, but not in the preview.
@@ -415,7 +436,11 @@ export function CustomCssSection({
 				</div>
 				<CollapsibleSection label="Class names and variables" flush>
 					<Names title="Classes" rows={CLASSES} />
-					<Names title="Variables" rows={VARIABLES} />
+					<Names title="Theme colors" rows={VARIABLES} />
+					<p className="text-helper text-muted-foreground">
+						Use one like this: var(--ld-primary). Setting one yourself changes nothing. To change a
+						color the theme sets, end your rule with !important.
+					</p>
 				</CollapsibleSection>
 			</CollapsibleSection>
 		</SectionCard>

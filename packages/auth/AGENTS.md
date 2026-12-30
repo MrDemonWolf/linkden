@@ -24,6 +24,8 @@ The single-admin constraint is owned by [the database](../db/AGENTS.md). Login U
     address first, so a malformed request can't single out the admin's either. The server also 403s both
     `/api/auth/sign-in/magic-link` and `/api/auth/magic-link/*` unless `magic_link_enabled` is
     exactly `"true"`.
+  - Auth emails are sent after the answer (`runInBackground`, `waitUntil` in the Worker). Never
+    await a send in a request a stranger can make: the wait would show which address is the admin's.
   - Change email is two-step (confirm from the current address, then verify the new one) and
     returns 400 when no Resend key is configured. The second link changes the address whoever
     opens it and signs nobody in (Better Auth 1.7; `change-email.test.ts` pins it with 2FA on and

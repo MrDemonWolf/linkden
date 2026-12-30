@@ -45,10 +45,10 @@ describe("ImageBlock", () => {
 		const { rerender } = render(picture({}));
 		const image = () => screen.getByRole<HTMLImageElement>("img");
 		expect(image().style.aspectRatio).toBe("auto 4 / 3");
-		// The page's inline script marks a failure; `!` beats the inline ratio and
-		// the one from width and height.
+		// The page's inline script marks a failure; a picture that is out of view
+		// takes no room, but keeps its name for screen readers.
 		expect(image()).toHaveAttribute("data-ld-img");
-		expect(image()).toHaveClass("data-ld-failed:aspect-auto!");
+		expect(image()).toHaveClass("peer", "data-ld-failed:sr-only");
 		rerender(picture({ aspect: "1:1" }));
 		expect(image().style.aspectRatio).toBe("");
 		expect(image().parentElement?.style.aspectRatio).toBe("1 / 1");
@@ -121,5 +121,22 @@ describe("ImageBlock names (WCAG 1.1.1, 2.4.4)", () => {
 		expect(screen.getByRole("link", { name: outside("New drop") })).toBeTruthy();
 		rerender(linked({}));
 		expect(screen.getByRole("link", { name: outside("Open shop.test") })).toBeTruthy();
+	});
+
+	it("a failed picture has words in its place", () => {
+		const { container, rerender } = render(linked({}));
+		const says = (text: string) => {
+			const words = container.querySelector("img")!.nextElementSibling;
+			expect(words).toHaveAttribute("aria-hidden", "true");
+			expect(words).toHaveClass("hidden", "peer-data-ld-failed:block");
+			expect(words?.textContent).toBe(text);
+		};
+		says("Open shop.test");
+		rerender(linked({ caption: "New drop" }));
+		says("New drop");
+		rerender(linked({ alt: "My shop" }));
+		says("My shop");
+		rerender(<ImageBlock block={{ ...block, title: null }} config={{ src }} />);
+		says("Picture with no description");
 	});
 });

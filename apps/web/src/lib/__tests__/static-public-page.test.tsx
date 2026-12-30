@@ -73,6 +73,9 @@ describe("shared static profile renderer", () => {
 			stylesheet: "/assets/style.css",
 		});
 		const document = new DOMParser().parseFromString(html, "text/html");
+		// The only place HTML allows a style inside noscript.
+		expect(document.querySelectorAll("head > noscript > style")).toHaveLength(1);
+		expect(document.querySelector("body noscript style")).toBeNull();
 		for (const text of [
 			"My work",
 			"Website",
@@ -138,7 +141,7 @@ describe("shared static profile renderer", () => {
 			expect(body.className).toBe("public-scope antialiased");
 			// Native controls follow the same attribute as the pre-paint script and the toggle.
 			expect(root.dataset.ldMode).toBe("dark");
-			expect(head.querySelector("style")?.textContent).toBe(
+			expect(head.querySelector(":scope > style")?.textContent).toBe(
 				"html{color-scheme:light}html[data-ld-mode=dark]{color-scheme:dark}",
 			);
 		},

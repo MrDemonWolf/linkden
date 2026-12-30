@@ -2,10 +2,11 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useEffectEvent, useState } from "react";
-import { AuthFrame, AuthView, authErrorMessage } from "@/components/admin/auth-form";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { AuthFrame, AuthView, authErrorMessage, WIDE_BUTTON } from "@/components/admin/auth-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useBackToClose } from "@/hooks/use-back-to-close";
 import { authClient } from "@/lib/auth-client";
 import { isLocalDevelopmentUrl } from "@/lib/local-development";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,8 @@ import { BackToSignIn, CheckEmailView, EmailRequestView } from "./email-views";
 import { clearLanding, LANDING_TEXT, readLanding } from "./landing";
 import { LegalLinks } from "./legal-links";
 import { type Credentials, PasswordView } from "./password-view";
-import { openEditor, postLoginTarget } from "./redirect";
+import { openEditor, postLoginTarget, safeAdminRedirect } from "./redirect";
+import { ResetCommand } from "./reset-command";
 import { readSession } from "./session";
 
 const LOGIN = "/admin/login";
@@ -63,22 +65,6 @@ async function askForReset(email: string): Promise<string | null> {
 	return error ? authErrorMessage(error, SEND_FAILED) : null;
 }
 
-/** The way back in without email. */
-function ResetCommand() {
-	const code = "font-mono text-foreground";
-	return (
-		<>
-			<pre className="my-3 rounded-md border border-border bg-muted px-3 py-2 text-helper wrap-anywhere whitespace-pre-wrap">
-				<code className={code}>bun reset:password -- --email you@example.com</code>
-			</pre>
-			<p>
-				For your live site, add <code className={code}>--remote --db</code> and the name of its
-				database, usually <code className={code}>linkden-db</code>.
-			</p>
-		</>
-	);
-}
-
 export default function AdminLoginPage() {
 	const router = useRouter();
 	const client = useQueryClient();
@@ -96,13 +82,16 @@ export default function AdminLoginPage() {
 	const [trustDevice, setTrustDevice] = useState(false);
 	const [canDevLogin, setCanDevLogin] = useState(false);
 
-	const { data: setup } = useQuery(trpc.public.getSetupStatus.queryOptions());
+	const { data: setup, isPending: isSetupPending } = useQuery(
+		trpc.public.getSetupStatus.queryOptions(),
+	);
 	const { data: users } = useQuery(trpc.public.hasUsers.queryOptions());
 	const siteName = setup?.branding.siteName || "LinkDen";
 	// Without it the API answers a request for a link and quietly sends nothing.
 	const canEmail = setup?.emailConfigured !== false;
 	const canEmailLink = setup?.magicLinkEnabled === true && canEmail;
 	const focus = hasMoved ? "step" : "load";
+	const wantsPage = safeAdminRedirect(search.get("from")) !== "/admin";
 
 	const go = (next: View) => {
 		setHasMoved(true);
@@ -125,6 +114,18 @@ export default function AdminLoginPage() {
 		if (session === "in" && !notice) finish();
 		else go({ name: "password", notice });
 	};
+
+	/** An email form waits for its answer, which opens the next screen. */
+	const isAsking = useRef(false);
+	// Not the code step: it ends in a full load that replaces this page, and an entry of its
+	// own would stay behind the editor.
+	useBackToClose(
+		hasMoved && session !== "in" && ["forgot", "link", "sent"].includes(view.name),
+		() => {
+			if (isAsking.current) return false;
+			showPassword();
+		},
+	);
 
 	// Someone who is signed in goes on at once, unless this screen has something to
 	// say or they came to set a new password.
@@ -182,7 +183,9 @@ export default function AdminLoginPage() {
 		switch (view.name) {
 			case "password":
 				return passwordForm({
-					description: `The editor for ${siteName}`,
+					description: wantsPage
+						? "You're signed out. Sign in to open the page you asked for."
+						: `The editor for ${siteName}`,
 					focus,
 					notice: view.notice,
 					canEmailLink,
@@ -200,14 +203,17 @@ export default function AdminLoginPage() {
 					<AuthView title={title} description={text} focus="heading">
 						{view.landing !== "link-failed" ? (
 							session === "in" ? (
-								<a href="/admin/settings" className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+								<a
+									href="/admin/settings"
+									className={cn(buttonVariants({ size: "lg" }), WIDE_BUTTON)}
+								>
 									Go to Account
 								</a>
 							) : (
 								<Button
 									type="button"
 									size="lg"
-									className="w-full"
+									className={WIDE_BUTTON}
 									loading={session === null}
 									loadingText="Checking…"
 									onClick={() => showPassword()}
@@ -215,12 +221,14 @@ export default function AdminLoginPage() {
 									Sign in
 								</Button>
 							)
-						) : canEmailLink ? (
+						) : canEmailLink || isSetupPending ? (
 							<div className="flex flex-col gap-3">
 								<Button
 									type="button"
 									size="lg"
-									className="w-full"
+									className={WIDE_BUTTON}
+									loading={isSetupPending}
+									loadingText="Checking…"
 									onClick={() => go({ name: "link" })}
 								>
 									Email me a new link
@@ -228,14 +236,19 @@ export default function AdminLoginPage() {
 								<Button
 									type="button"
 									variant="link"
-									className="w-full"
+									className="h-auto min-h-(--control-height) w-full whitespace-normal"
 									onClick={() => showPassword()}
 								>
 									Use your password
 								</Button>
 							</div>
 						) : (
-							<Button type="button" size="lg" className="w-full" onClick={() => showPassword()}>
+							<Button
+								type="button"
+								size="lg"
+								className={WIDE_BUTTON}
+								onClick={() => showPassword()}
+							>
 								Use your password
 							</Button>
 						)}
@@ -256,17 +269,12 @@ export default function AdminLoginPage() {
 					return (
 						<AuthView
 							title="Email isn't set up"
-							description={
-								<>
-									<p>
-										LinkDen can&apos;t email you a link. In your LinkDen folder, run this command
-										with your sign-in email:
-									</p>
-									<ResetCommand />
-								</>
-							}
+							description="LinkDen can't email you a link. In your LinkDen folder, run this command with your sign-in email:"
 							focus="heading"
 						>
+							<div className="-mt-6 text-ui text-muted-foreground">
+								<ResetCommand />
+							</div>
 							<BackToSignIn onClick={() => showPassword()} />
 						</AuthView>
 					);
@@ -280,18 +288,23 @@ export default function AdminLoginPage() {
 						email={credentials.email}
 						onEmailChange={(email) => changeCredentials({ email })}
 						request={async (email) => {
-							// Without email the API says yes and sends nothing, so ask first. The
-							// answer also swaps this form for the "Email isn't set up" card.
-							const status =
-								setup ??
-								(await client.fetchQuery({
-									...trpc.public.getSetupStatus.queryOptions(),
-									meta: { skipErrorToast: true },
-								}));
-							if (status.emailConfigured === false) return null;
-							const failure = await askForReset(email);
-							if (!failure) go({ name: "sent", kind: "reset", email });
-							return failure;
+							isAsking.current = true;
+							try {
+								// Without email the API says yes and sends nothing, so ask first. The
+								// answer also swaps this form for the "Email isn't set up" card.
+								const status =
+									setup ??
+									(await client.fetchQuery({
+										...trpc.public.getSetupStatus.queryOptions(),
+										meta: { skipErrorToast: true },
+									}));
+								if (status.emailConfigured === false) return null;
+								const failure = await askForReset(email);
+								if (!failure) go({ name: "sent", kind: "reset", email });
+								return failure;
+							} finally {
+								isAsking.current = false;
+							}
 						}}
 						onBack={() => showPassword()}
 					/>
@@ -306,9 +319,14 @@ export default function AdminLoginPage() {
 						email={credentials.email}
 						onEmailChange={(email) => changeCredentials({ email })}
 						request={async (email) => {
-							const failure = await askForSignInLink(email);
-							if (!failure) go({ name: "sent", kind: "sign-in", email });
-							return failure;
+							isAsking.current = true;
+							try {
+								const failure = await askForSignInLink(email);
+								if (!failure) go({ name: "sent", kind: "sign-in", email });
+								return failure;
+							} finally {
+								isAsking.current = false;
+							}
 						}}
 						onBack={() => showPassword()}
 					/>
@@ -344,7 +362,7 @@ export default function AdminLoginPage() {
 					>
 						<a
 							href="/admin"
-							className={cn(buttonVariants({ variant: "outline", size: "lg" }), "w-full")}
+							className={cn(buttonVariants({ variant: "outline", size: "lg" }), WIDE_BUTTON)}
 						>
 							Open the editor here
 						</a>

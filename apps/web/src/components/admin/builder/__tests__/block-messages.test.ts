@@ -79,16 +79,22 @@ describe("addResultText", () => {
 	) => addResultText({ ...effect, published, skipped, sent, added, candidates: added });
 
 	it.each([
-		[DIRECT, 1, 0, "1 block added to your page"],
-		[DIRECT, 2, 0, "2 blocks added to your page"],
-		[STATIC, 1, 0, "1 block added. Publish to update your page."],
-		[STATIC, 2, 0, "2 blocks added. Publish to update your page."],
-		[BLOCKED, 2, 0, "2 blocks added"],
-		[UNKNOWN, 1, 0, "1 block added"],
-		[DIRECT, 2, 1, "2 blocks added to your page. 1 draft still needs details."],
-		[STATIC, 1, 2, "1 block added. Publish to update your page. 2 drafts still need details."],
-	])("%o, %i added and %i skipped", (effect, published, skipped, text) => {
-		expect(result(effect, published, skipped)).toEqual({ kind: "success", text });
+		[DIRECT, 1, 0, "1 block added to your page", true],
+		[DIRECT, 2, 0, "2 blocks added to your page", true],
+		[STATIC, 1, 0, "1 block added. Publish to update your page.", false],
+		[STATIC, 2, 0, "2 blocks added. Publish to update your page.", false],
+		[BLOCKED, 2, 0, "2 blocks added", false],
+		[UNKNOWN, 1, 0, "1 block added", false],
+		[DIRECT, 2, 1, "2 blocks added to your page. 1 draft still needs details.", true],
+		[
+			STATIC,
+			1,
+			2,
+			"1 block added. Publish to update your page. 2 drafts still need details.",
+			false,
+		],
+	])("%o, %i added and %i skipped", (effect, published, skipped, text, isOnPage) => {
+		expect(result(effect, published, skipped)).toEqual({ kind: "success", text, isOnPage });
 	});
 
 	it("says why nothing was added", () => {
@@ -96,6 +102,7 @@ describe("addResultText", () => {
 		expect(nothing(1, 1)).toEqual({
 			kind: "info",
 			text: "Nothing was added. 1 draft still needs details.",
+			isOnPage: false,
 		});
 		expect(nothing(1, 0).text).toBe("Nothing was added. The draft was already added or deleted.");
 		expect(nothing(2, 0).text).toBe("Nothing was added. The drafts were already added or deleted.");
@@ -103,9 +110,11 @@ describe("addResultText", () => {
 
 	it("does not promise a block that cannot show now", () => {
 		const not = "The blocks list says why.";
-		expect(result(DIRECT, 1, 0, [facts({ isHidden: true })]).text).toBe(
-			`1 block added. It isn't showing now. ${not}`,
-		);
+		expect(result(DIRECT, 1, 0, [facts({ isHidden: true })])).toEqual({
+			kind: "success",
+			text: `1 block added. It isn't showing now. ${not}`,
+			isOnPage: false,
+		});
 		expect(
 			result(STATIC, 2, 0, [facts({ featureOff: "messages" }), facts({ time: "ended" })]).text,
 		).toBe(`2 blocks added. They aren't showing now. ${not}`);
@@ -241,7 +250,7 @@ it("says how to change the order again", () => {
 	expect(orderNote(false, false)).toBeNull();
 	expect(orderNote(true, false)).toBe("Show all blocks to change the order.");
 	expect(orderNote(false, true)).toBe("Clear the search to change the order.");
-	expect(orderNote(true, true)).toBe("Clear the search and select All to change the order.");
+	expect(orderNote(true, true)).toBe("Clear the search and choose All to change the order.");
 });
 
 it.each([

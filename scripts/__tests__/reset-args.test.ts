@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { getArg, requireRemoteForTarget, wranglerRemoteFile } from "../lib/d1";
+import { checkFlags, getArg, requireRemoteForTarget, wranglerRemoteFile } from "../lib/d1";
 
 vi.mock("node:child_process", async (importOriginal) => ({
 	...(await importOriginal<typeof import("node:child_process")>()),
@@ -33,6 +33,37 @@ describe("reset script arguments", () => {
 		);
 		expect(() => requireRemoteForTarget(["--remote", "--db", "x"])).not.toThrow();
 		expect(() => requireRemoteForTarget(["--confirm"])).not.toThrow();
+	});
+});
+
+describe("checkFlags", () => {
+	const check = (args: string[]) => () =>
+		checkFlags(args, {
+			confirm: "boolean",
+			remote: "boolean",
+			db: "string",
+			"confirm-db": "string",
+		});
+
+	it.each([
+		[["--confirm", "--remtoe"], "Unknown option"],
+		[["--remote", "--bd", "qa"], "Unknown option"],
+		[["--remote", "--db", "a", "--db=b"], "--db is there twice"],
+		[["--confirm", "extra"], "Unexpected argument"],
+	])("refuses %j", (args, message) => {
+		expect(check(args)).toThrow(message);
+	});
+
+	it("takes every known flag once, in both forms", () => {
+		expect(check(["--confirm", "--remote", "--db", "x", "--confirm-db=x"])).not.toThrow();
+	});
+
+	it.each(["factory-reset.ts", "reset-password.ts"])("%s checks before it resets", (script) => {
+		const source = readFileSync(new URL(`../${script}`, import.meta.url), "utf8");
+		const main = source.slice(source.indexOf("async function main()"));
+		const checked = main.indexOf("checkFlags(args");
+		expect(checked).toBeGreaterThan(-1);
+		expect(checked).toBeLessThan(main.search(/await (resetRemote|resetLocal|readPassword)\(/));
 	});
 });
 

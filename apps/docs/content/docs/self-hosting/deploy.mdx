@@ -26,9 +26,9 @@ You should now have a file called `packages/infra/.env`. If you already had one,
 
 ## 2. Choose a state store
 
-Alchemy, the deploy tool, keeps a record of what it made in a state store. The one named in the code belongs to MrDemonWolf and you can't use it, so set up your own:
+Alchemy, the deploy tool, keeps a record of what it made in a state store. Choose where yours is kept:
 
-- **Deploying from this computer?** [Keep the record in a folder](/docs/self-hosting/cloudflare#local-alchemy-state) and leave out `ALCHEMY_STATE_TOKEN`. Not sure? Choose this.
+- **Deploying from this computer?** Use a folder. You add `LINKDEN_STATE_STORE=local` to your settings in step 4. [Back the folder up](/docs/self-hosting/cloudflare#local-alchemy-state) after each deploy. Not sure? Choose this.
 - **Deploying from GitHub or several computers?** You need a [shared store](/docs/self-hosting/cloudflare#shared-alchemy-state). These guides don't cover setting one up.
 
 ## 3. Create a Cloudflare token
@@ -53,8 +53,8 @@ NEXT_PUBLIC_SITE_URL=https://linkden.your-name.workers.dev
 
 BETTER_AUTH_SECRET=first-secret
 ALCHEMY_PASSWORD=second-secret
-# Only with a shared state store
-ALCHEMY_STATE_TOKEN=your-state-store-token
+# With a shared store, replace this line with ALCHEMY_STATE_TOKEN=your-token
+LINKDEN_STATE_STORE=local
 
 CLOUDFLARE_API_TOKEN=your-token
 CLOUDFLARE_ACCOUNT_ID=your-account-id

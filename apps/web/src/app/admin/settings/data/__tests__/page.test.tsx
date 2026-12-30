@@ -145,6 +145,12 @@ describe("Data page", () => {
 			"Delete page content",
 			"Reset LinkDen",
 		]);
+		const kept = screen
+			.getByRole("heading", { name: "How long data is kept" })
+			.closest('[data-slot="card"]');
+		expect(kept).toHaveTextContent(
+			"From earlier versions of LinkDen. This version doesn't record visits or clicks.",
+		);
 	});
 
 	it.each(["ok", "off", "failed call"])(
@@ -188,6 +194,13 @@ it("has no button wider than its card", () => {
 describe("Version", () => {
 	const result = () =>
 		button("Check for updates").parentElement?.querySelector('[role="status"]')?.textContent;
+
+	it("marks the source link like the footer does", () => {
+		show();
+		const source = screen.getByRole("link", { name: /^Source code on GitHub/ });
+		expect(source).toHaveClass("gap-2");
+		expect(source.querySelector("svg.lucide-arrow-up-right")).not.toBeNull();
+	});
 
 	it("says the version is the latest", async () => {
 		show();
@@ -374,7 +387,7 @@ describe("Restore", () => {
 		[
 			"too large",
 			file({}, 64 * 1024 * 1024 + 1),
-			"That file is over 64 MB. Choose a LinkDen backup.",
+			"That file is over 64 MB. Choose a LinkDen backup of 64 MB or less.",
 		],
 	])("refuses a file with %s under the button", async (_name, chosen, words) => {
 		show();
@@ -409,9 +422,12 @@ describe("Restore", () => {
 				},
 			}),
 		);
-		expect(await question()).toHaveAccessibleDescription(
-			`This file has 2 blocks, 1 setting, and 1 message. Blocks, settings and social links that match are replaced by the copy in the file, and new ones are added. Messages you already have stay as they are. Nothing is deleted. Images aren't in the file, so they show only if they are still on this server. Your password and saved keys aren't in it either, and stay as they are.${last}`,
+		const dialog = await question();
+		expect(dialog).toHaveAccessibleDescription(
+			`This file has 2 blocks, 1 setting and 1 message. Blocks, settings and social links that match are replaced by the copy in the file, and new ones are added. Messages you already have stay as they are. Nothing is deleted. Images aren't in the file, so they show only if they are still on this server. Your password and saved keys aren't in it either, and stay as they are.${last}`,
 		);
+		const text = document.getElementById(dialog.getAttribute("aria-describedby") ?? "");
+		expect(text?.querySelectorAll("p")).toHaveLength(4);
 	});
 
 	it("says the page may change while it isn't known how the page is published", async () => {
@@ -705,6 +721,36 @@ describe("What a restore sends", () => {
 		expect(sent().flatMap((c) => c.data.contactSubmissions ?? [])).toHaveLength(600);
 	});
 
+	it("refuses a file that has one message ID twice, also far apart", async () => {
+		const list = messages(501);
+		show();
+		await choose(text({ contactSubmissions: [...list, { ...list[0], message: "Other" }] }));
+		expect(button("Restore from a backup…")).toHaveAccessibleDescription(
+			/Two messages in this backup have the same ID, so LinkDen can't tell which one to keep\. Choose another file\./,
+		);
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		expect(api.import).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["block ID", { blocks: [BLOCK, BLOCK] }, /Two blocks in this backup have the same ID/],
+		[
+			"social network",
+			{
+				socialNetworks: [
+					{ slug: "github", url: "https://github.com/ada" },
+					{ slug: "github", url: "https://github.com/bob" },
+				],
+			},
+			/Two social links in this backup are for the same network/,
+		],
+	])("refuses a file that has one %s twice", async (_what, data, problem) => {
+		show();
+		await choose(text(data));
+		expect(button("Restore from a backup…")).toHaveAccessibleDescription(problem);
+		expect(api.import).not.toHaveBeenCalled();
+	});
+
 	it("refuses a file with only rows it can't read", async () => {
 		show();
 		await choose(text({ contactSubmissions: [null, 5] }));
@@ -896,7 +942,7 @@ describe("What a restore sends", () => {
 		await press("Download backup");
 		await waitFor(() =>
 			expect(toast.error).toHaveBeenCalledWith(
-				"Backup downloaded, but it's over 64 MB and Restore can't take it. To bring everything back, use a nightly copy.",
+				"Backup downloaded, but it's over 64 MB, too big to restore in the editor. Keep the file, and also make a full copy of the database. The Nightly copies guide shows how.",
 				expect.anything(),
 			),
 		);
@@ -905,6 +951,11 @@ describe("What a restore sends", () => {
 });
 
 // ─── Delete and reset ──────────────────────────────────────────────────────
+
+const typePassword = () =>
+	fireEvent.change(screen.getByLabelText("Current password"), {
+		target: { value: "secret-password" },
+	});
 
 it.each([["Delete page content…"], [/^Download/]])(
 	"locks Reset LinkDen while a backup started with %s downloads",
@@ -927,12 +978,72 @@ it.each([["Delete page content…"], [/^Download/]])(
 		fireEvent.change(screen.getByLabelText("Type RESET to confirm"), {
 			target: { value: "RESET" },
 		});
+		typePassword();
 		await press("Reset LinkDen");
 		expect(api.reset).not.toHaveBeenCalled();
 		await act(async () => done({ version: 1 }));
 		await waitFor(() => expect(button("Reset LinkDen")).toBeEnabled());
 	},
 );
+
+describe.each([
+	["the page button, then Delete page content", "page", "Delete page content…"],
+	["the page button, then Reset LinkDen", "page", "Reset LinkDen…"],
+	["Delete page content, then Reset LinkDen", "Delete page content…", "Reset LinkDen…"],
+	["Reset LinkDen, then Delete page content", "Reset LinkDen…", "Delete page content…"],
+])("A backup started with %s open", (_name, start, opened) => {
+	it.each([
+		["works", "Backup downloaded"],
+		["fails", "Couldn't download the backup. Try again."],
+	])("says so in the open dialog, not in a toast behind it, when it %s", async (end, words) => {
+		vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+		let settle: () => void = () => {};
+		api.export.mockReturnValue(
+			new Promise((resolve, reject) => {
+				settle = () => (end === "works" ? resolve({ data: {} }) : reject(new Error("network")));
+			}),
+		);
+		show();
+		if (start === "page") await press("Download backup");
+		else {
+			await press(start);
+			await press("Download a backup first");
+			await press("Cancel");
+			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		}
+		await press(opened);
+		const dialog = await screen.findByRole("alertdialog");
+		await act(async () => settle());
+		await within(dialog).findByText(words);
+		expect(within(dialog).getByRole("button", { name: "Download a backup first" })).toBeEnabled();
+		expect(toast.error).not.toHaveBeenCalled();
+		expect(toast.success).not.toHaveBeenCalled();
+
+		// Read once: it's gone at the next opening.
+		await press("Cancel");
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await press(opened);
+		expect(within(await screen.findByRole("alertdialog")).queryByText(words)).toBeNull();
+		expect(toast.error).not.toHaveBeenCalled();
+		expect(toast.success).not.toHaveBeenCalled();
+	});
+});
+
+it("says in a toast how a backup ended once the delete dialog opened meanwhile is closed", async () => {
+	let fail: () => void = () => {};
+	api.export.mockReturnValue(
+		new Promise((_resolve, reject) => {
+			fail = () => reject(new Error("network"));
+		}),
+	);
+	show();
+	await press("Download backup");
+	await press("Reset LinkDen…");
+	await press("Cancel");
+	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+	await act(async () => fail());
+	await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+});
 
 it.each([
 	["Delete page content", "DELETE", api.deleteContent],
@@ -943,6 +1054,7 @@ it.each([
 	await press("Download backup");
 	await press(`${name}…`);
 	fireEvent.change(screen.getByLabelText(`Type ${word} to confirm`), { target: { value: word } });
+	if (word === "RESET") typePassword();
 	await press(name);
 	expect(request).not.toHaveBeenCalled();
 });
@@ -1161,15 +1273,17 @@ describe("Reset LinkDen", () => {
 		await press("Reset LinkDen…");
 		return screen.findByRole("alertdialog", { name: "Reset LinkDen?" });
 	};
+	const KEYS =
+		"The backup doesn't include your account or your saved keys. Make sure you have your keys somewhere else first.";
 	const PAGE =
 		"If you publish a static page, this doesn't take it down. To replace it, publish again after setup.";
 	const NEXT =
 		"You'll be signed out and setup will start again. The daily cleanup deletes unused images once they are at least 24 hours old.";
 
 	it.each<[string, () => void, string[]]>([
-		["static", () => api.status.mockResolvedValue(STATIC), [PAGE, NEXT, N]],
-		["unknown", () => api.status.mockRejectedValue(new Error("network")), [PAGE, NEXT, N]],
-		["direct", () => api.status.mockResolvedValue(DIRECT), [NEXT, N]],
+		["static", () => api.status.mockResolvedValue(STATIC), [KEYS, PAGE, NEXT, N]],
+		["unknown", () => api.status.mockRejectedValue(new Error("network")), [KEYS, PAGE, NEXT, N]],
+		["direct", () => api.status.mockResolvedValue(DIRECT), [KEYS, NEXT, N]],
 	])("lists everything it deletes (%s mode)", async (_mode, prepare, expected) => {
 		prepare();
 		show();
@@ -1178,14 +1292,14 @@ describe("Reset LinkDen", () => {
 		expect(warning(dialog)).toBeNull();
 		expect(lists(dialog)).toEqual([
 			[
+				"Your account",
 				"Blocks and messages",
 				"Old visit and click records",
-				"Settings and theme",
+				"Settings and theme, including your saved keys for email, spam protection and Wallet",
 				"Social links",
 				"Scheduled publishing, and any version waiting to publish",
 				"All saved copies of your page, including versions that never finished publishing",
 				"Admin activity log",
-				"Your account",
 			],
 		]);
 		expect(notes(dialog)).toEqual(expected);
@@ -1198,8 +1312,10 @@ describe("Reset LinkDen", () => {
 		fireEvent.change(within(dialog).getByLabelText("Type RESET to confirm"), {
 			target: { value: "reset " },
 		});
+		typePassword();
 		fireEvent.click(within(dialog).getByRole("button", { name: "Reset LinkDen" }));
 		await waitFor(() => expect(api.push).toHaveBeenCalledWith("/admin/setup"));
+		expect(api.reset).toHaveBeenCalledWith({ password: "secret-password" });
 		expect(toast.success).toHaveBeenCalledWith(
 			"LinkDen was reset. Starting setup…",
 			expect.anything(),
@@ -1213,11 +1329,38 @@ describe("Reset LinkDen", () => {
 		fireEvent.change(within(dialog).getByLabelText("Type RESET to confirm"), {
 			target: { value: "RESET" },
 		});
+		typePassword();
 		fireEvent.click(within(dialog).getByRole("button", { name: "Reset LinkDen" }));
 		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
 			"Couldn't reset LinkDen. Reload this page, then try again.",
 		);
 		expect(api.push).not.toHaveBeenCalled();
+	});
+
+	it("keeps Reset LinkDen off until the password is typed, and marks a wrong one", async () => {
+		const wrong = "That isn't your current password";
+		api.reset.mockRejectedValue({ message: wrong, data: { httpStatus: 400 } });
+		show();
+		const dialog = await openReset();
+		const confirm = within(dialog).getByRole("button", { name: "Reset LinkDen" });
+		const field = within(dialog).getByLabelText("Current password");
+		fireEvent.change(within(dialog).getByLabelText("Type RESET to confirm"), {
+			target: { value: "RESET" },
+		});
+		expect(confirm).toBeDisabled();
+		typePassword();
+		fireEvent.click(confirm);
+		expect(await within(dialog).findByRole("alert")).toHaveTextContent(wrong);
+		expect(field).toHaveAttribute("aria-invalid", "true");
+		expect(api.push).not.toHaveBeenCalled();
+		fireEvent.change(field, { target: { value: "another" } });
+		expect(field).not.toHaveAttribute("aria-invalid", "true");
+
+		// What was typed never waits for the next opening.
+		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await openReset();
+		expect(screen.getByLabelText("Current password")).toHaveValue("");
 	});
 });
 
@@ -1242,13 +1385,15 @@ describe.each(["Delete page content…", "Reset LinkDen…"])("%s", (name) => {
 		const dialog = await screen.findByRole("alertdialog");
 		const backup = within(dialog).getByRole("button", { name: "Download a backup first" });
 		expect(backup).toHaveAccessibleDescription(
-			"The backup lists your images but doesn't include the image files or the saved copies of your page. Save your original images too.",
+			"The backup lists your images but doesn't include the image files or the saved copies of your page. Save your original images too. Before you delete, check that the backup is in your downloads.",
 		);
 		fireEvent.click(backup);
 		await within(dialog).findByText("Couldn't download the backup. Try again.");
 		expect(toast.error).not.toHaveBeenCalled();
 		fireEvent.click(within(dialog).getByRole("button", { name: "Download a backup first" }));
-		await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+		await within(dialog).findByText("Backup downloaded");
+		expect(download).toHaveBeenCalledTimes(1);
+		expect(toast.success).not.toHaveBeenCalled();
 		expect(screen.getByRole("alertdialog")).toBe(dialog);
 	});
 

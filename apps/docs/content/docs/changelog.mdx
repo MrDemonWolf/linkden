@@ -17,6 +17,14 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 
 ### ✨ What's new
 
+#### In short
+
+- The editor has a new look and four areas: Page, Design, Inbox and Settings.
+- On a wide screen, your profile can stay beside your blocks while visitors scroll.
+- LinkDen no longer records visits or clicks.
+- LinkDen tries to save a copy of its database every night, in your own Cloudflare account.
+- An update needs a few checks first. Read "Before you upgrade" below.
+
 #### Before you upgrade
 
 - **Export your database first.** The upgrade changes saved data and removes old
@@ -57,6 +65,12 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 - **Wallet passes are yours to share.** The public "Add to Wallet" button and
   `/api/wallet-pass` are removed. Download the signed pass from
   Settings → Wallet pass.
+- **Choose where the deploy tool keeps its records.** If you removed the
+  `stateStore` lines from `packages/infra/alchemy.run.ts`, put the file back and
+  set `LINKDEN_STATE_STORE=local` in `packages/infra/.env`. Your existing
+  `packages/infra/.alchemy` folder is used as before. A deploy with neither this
+  nor `ALCHEMY_STATE_TOKEN` stops. The steps are in
+  [Update LinkDen](https://mrdemonwolf.github.io/linkden/docs/self-hosting/cloudflare#update-linkden).
 
 #### Public page
 
@@ -90,7 +104,12 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 - CAPTCHA now appears on the contact form, and contact forms that disappeared
   after an upgrade are back. Tapping a field no longer zooms the page on iPhones.
 - Long messages in the contact form no longer scroll under the field's label.
-- Link descriptions can wrap to two lines instead of being cut off after one.
+- Link descriptions are shown in full instead of being cut off after one line.
+- Share images no longer show a scrap of a name, such as one letter of a Greek
+  name. They show the words they can draw whole, or your site address. A bio no
+  longer starts with a stray full stop or dash when the words before it can't be
+  drawn.
+- The name under the home screen icon ends after a whole word where it can.
 - Dark social icons, such as LinkedIn in dark mode, switch to the text color when
   their brand color is too dim to see.
 
@@ -114,6 +133,8 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 - Add block is a normal button beside the filters on tablets and computers. On
   phones it still fills the row.
 - If a block can't be saved, the editor takes you to the first field to fix.
+- When your page has no room for more blocks, or sign-in links need email first,
+  the message now says what to do.
 - On touch screens, admin text areas fit at least three lines and grow as you
   type, up to a limit, then scroll.
 - Edits survive uploads and slow saves. A saved block shows its new text in the
@@ -150,6 +171,9 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 - Custom CSS keeps media ranges such as `@media (width < 600px)` and escaped
   characters such as `content: "\201C"` when you save. Before, saving could cut
   parts of these rules out.
+- The design preview now shows custom CSS written for `.ld-page`.
+- The crop step for a banner image now shows about the shape visitors see, a wide
+  strip instead of a 16:9 picture. Banners you already saved keep working.
 - Design → Banner tells you when the banner is on but has nothing to show, and
   how to fix it. Its preview opens in your default color mode.
 - Color mode for new visitors shows System until you choose one, which is what your page
@@ -170,6 +194,10 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   the last version it checked and found live, any version being recovered, and any
   unfinished version that started publishing no more than a day ago. The dialog
   lists what goes and what stays.
+- **Reset LinkDen now asks for your current password,** so somebody at an unlocked
+  computer can't delete your account and take over the site.
+- Saving your contact card is now recorded in the activity log. The card's details
+  are not logged.
 - **Reply to a contact alert from your mail app.** Reply now writes to the visitor.
 - A name, bio or other text setting that holds only spaces is saved as empty, so
   your page shows its fallback instead of a blank.
@@ -446,7 +474,7 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   JetBrains Mono replaces Geist Mono in the web app and the docs. The admin
   contrast test covers more pairs, including error text, the sidebar, the switch
   thumb, tinted buttons, focus rings and the base palette.
-- `/og` URLs carry a design version (`v=2`, `OG_DESIGN_VERSION`). A URL without it
+- `/og` URLs carry a design version (`v=3`, `OG_DESIGN_VERSION`). A URL without it
   gets the existing 307 to the current one, so cached images are not reused.
 - `resolvePageMetadata` falls back to "Links" and
   `Links from {name}, all on one page.`, or `Links, all on one page.` without a
@@ -577,9 +605,18 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   admin timezone's current UTC offset. Timezone validation uses
   `Intl.DateTimeFormat` (UTC, Asia/Kolkata, Europe/Kyiv accepted).
 - `version.checkUpdate` is admin-only with a 5s timeout and a
-  per-isolate cache (6h ok / 10min failure; `force` reuses an answer under 60s old;
-  concurrent misses share one request), returning `status: 'ok' |
-  'unavailable'` plus `reason`.
+  per-isolate cache (6h ok / 10min failure; `force` reuses an answer under 60s old),
+  returning `status: 'ok' | 'unavailable'` plus `reason`. A pending GitHub request is
+  not shared between requests, so a closed tab can't leave later checks waiting.
+- Hashed build files and fonts are sent with a one-year immutable cache time
+  (`apps/web/public/_headers`).
+- The published static page now sends `Strict-Transport-Security: max-age=31536000`
+  and `Cross-Origin-Opener-Policy: same-origin`, the same as the live app. HSTS
+  covers this host only, not its subdomains.
+- `robots.txt` lets crawlers fetch `/api/vcard` so they can read its noindex header.
+- The deploy stops when Cloudflare's answer has no usable restore point, and its last
+  check no longer accepts any redirect as the public page.
+- `reset:factory` and `reset:password` stop at an unknown or repeated flag.
 - Web: root layout metadata is static (profile/SEO/OG/favicon metadata
   moved to `app/page.tsx`); block icons resolved server-side;
   the public admin shortcut performs no session probe; an API outage
@@ -727,6 +764,14 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
 - Inbox `mailto:` links are percent-encoded so a stored contact email
   can't add Bcc/Subject headers.
 - tRPC error responses no longer carry stacks or internal messages.
+- `stripHtml` no longer scans to the end of the text for each unclosed tag, so one
+  crafted contact message can't hold the API for seconds.
+- Custom CSS in the editor preview: strings, comments and addresses are now read the
+  way the browser reads them, so CSS from an imported backup can no longer call
+  another host or restyle the editor.
+- A stage other than `prod` can no longer take over a production Worker, database,
+  bucket, route or address. Stage names that start with `api` or `public` are refused,
+  on a destroy too, and a stage's custom address must have the stage name in it.
 
 ## 0.5.0 — 2026-08-21
 

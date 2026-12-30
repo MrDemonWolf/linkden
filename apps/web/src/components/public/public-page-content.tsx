@@ -456,7 +456,7 @@ export function PageContent(props: PageContentProps) {
 
 			{(settings.brandingEnabled || showLegalRow) && (
 				// Side by side, the footer centers under the content column, not the page.
-				<div
+				<footer
 					className={cn(
 						"mt-auto",
 						splitLayout &&
@@ -474,7 +474,7 @@ export function PageContent(props: PageContentProps) {
 									className="ld-privacy-link inline-flex min-h-11 items-center px-3 text-xs underline underline-offset-2 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2"
 									style={{ color: palette.mutedFg, outlineColor: palette.ring }}
 								>
-									Privacy
+									Privacy Policy
 								</PrivacyNoticeLink>
 							)}
 							{showConsentLink && (
@@ -487,7 +487,7 @@ export function PageContent(props: PageContentProps) {
 						</div>
 					)}
 					{/* The one copy of a written policy: the dialog reads it from here, and
-					    without JavaScript this shows instead (public-page.tsx). Not `hidden`:
+					    without JavaScript this shows instead (NoScriptStyle). Not `hidden`:
 					    Tailwind's reset makes that impossible to show again. */}
 					{!isPreview &&
 						(privacyNotice?.kind === "text" ||
@@ -520,7 +520,7 @@ export function PageContent(props: PageContentProps) {
 							compact={showLegalRow}
 						/>
 					)}
-				</div>
+				</footer>
 			)}
 		</div>
 	);

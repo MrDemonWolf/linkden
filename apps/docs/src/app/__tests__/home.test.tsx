@@ -85,6 +85,13 @@ describe("landing page", () => {
 		);
 	});
 
+	it("says who owns the site and what happens to messages", () => {
+		const words = page().textContent;
+		expect(words).toContain("The first person to create an account owns the site.");
+		expect(words).not.toContain("finish setup");
+		expect(words).toContain("Emailed copies stay in your mailbox.");
+	});
+
 	it("names its links so they make sense alone", () => {
 		for (const name of [
 			"Moving from LinkStack? Import your links",
@@ -107,6 +114,7 @@ describe("landing page", () => {
 			"An Alchemy state store",
 		]);
 		expect(needs.textContent).toContain("You run a few commands and edit some settings files.");
+		expect(needs.textContent).toContain("A folder on your computer is enough.");
 		expect(needs.closest("section")?.textContent).toContain(
 			"You need these four things to deploy, and only the first two to try it on your computer.",
 		);

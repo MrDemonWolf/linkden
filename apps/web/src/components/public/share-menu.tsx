@@ -95,7 +95,8 @@ export function ShareMenu({ title, open, focus, onClose, buttonRef }: ShareMenuP
 						<Menu.Popup
 							lang="en"
 							aria-labelledby={buttonRef.current?.id}
-							finalFocus={buttonRef}
+							// A dialog that opens from the menu keeps the focus it took.
+							finalFocus={dialog ? false : buttonRef}
 							className="max-h-(--available-height) max-w-(--available-width) min-w-[min(11rem,var(--available-width))] overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border p-1 shadow-card focus-ring-inset data-[open]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[open]:fade-in-0 duration-150"
 							style={
 								{
@@ -162,9 +163,20 @@ export function ShareMenu({ title, open, focus, onClose, buttonRef }: ShareMenuP
 			{createPortal(
 				<div lang="en">
 					<Toaster
-						richColors
 						theme={mode}
-						style={{ fontFamily: "inherit", "--border-radius": "0.75rem" } as React.CSSProperties}
+						// Above the privacy banner while that shows.
+						offset={{ bottom: "calc(var(--ld-consent-h, 0px) + 24px)" }}
+						mobileOffset={{ bottom: "calc(var(--ld-consent-h, 0px) + 16px)" }}
+						toastOptions={{ style: { fontSize: "0.875rem" } }}
+						style={
+							{
+								fontFamily: "inherit",
+								"--border-radius": "0.75rem",
+								"--normal-bg": palette.card,
+								"--normal-text": palette.cardFg,
+								"--normal-border": palette.border,
+							} as React.CSSProperties
+						}
 					/>
 				</div>,
 				pagePortal() ?? document.body,

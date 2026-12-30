@@ -43,6 +43,16 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
     `SITE_DOMAIN` and all four URLs equal to the site origin: `https://SITE_DOMAIN`, else
     `NEXT_PUBLIC_SITE_URL`'s).
   - `LINKDEN_DB_NAME` / `LINKDEN_IMAGES_BUCKET` overrides apply to the `prod` stage only.
+  - `stageErrors` in `deploy-config.ts` refuses a stage before any state or resource is opened, on a
+    destroy too: a name that isn't lowercase letters, digits and single hyphens, one that starts with
+    `api` or `public` (the web Worker would take another LinkDen Worker's name), or one whose database
+    or bucket is the prod stage's. A new fixed Worker name `linkden-<word>` needs its word in that
+    rule. `stageHostErrors` refuses a deploy of another stage whose custom address doesn't have the
+    stage name in it, and only the prod stage adopts a database, bucket, route or custom domain that
+    exists.
+  - The state store is `ALCHEMY_STATE_TOKEN` (shared) or `LINKDEN_STATE_STORE=local`
+    (`packages/infra/.alchemy`). `usesLocalState` stops on neither, on both, and on local in CI, so no
+    run starts with an empty record by accident.
   - `LINKDEN_SERVING_MODE` defaults to `legacy`. Opt-in `split` is an owner-approved routing
     cutover: require separate bare HTTPS `ADMIN_SITE_URL` and `PUBLIC_SITE_URL`, unset
     `SITE_DOMAIN`, point auth/CORS/browser API URLs at admin and `NEXT_PUBLIC_SITE_URL` at public.

@@ -125,7 +125,7 @@ export const blocksRouter = router({
 		if ((existing?.count ?? 0) >= MAX_BLOCKS) {
 			throw new TRPCError({
 				code: "BAD_REQUEST",
-				message: `Page is limited to ${MAX_BLOCKS} blocks`,
+				message: `Page is limited to ${MAX_BLOCKS} blocks. Delete some, then try again.`,
 			});
 		}
 		const values = {

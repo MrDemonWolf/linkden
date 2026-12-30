@@ -135,7 +135,35 @@ it.each(["", "?forgot=1", "?error=failed_to_create_session"])(
 	},
 );
 
+it("names the browser tab after the screen", async () => {
+	document.title = "Sign in · LinkDen";
+	await open();
+	expect(document.title).toBe("Sign in · LinkDen");
+	cleanup();
+	await open("/admin/login?forgot=1");
+	expect(document.title).toBe("Reset your password · LinkDen");
+	await press("Back to sign-in");
+	expect(document.title).toBe("Sign in · LinkDen");
+});
+
+it.each([
+	["?from=/admin/design", "You're signed out. Sign in to open the page you asked for."],
+	["", "The editor for LinkDen"],
+	["?from=//evil.example", "The editor for LinkDen"],
+])("says why it opened: %j", async (query, text) => {
+	await open(`/admin/login${query}`);
+	expect(screen.getByText(text)).toBeTruthy();
+});
+
 describe("password sign-in", () => {
+	it("lets the words of a wide button wrap", async () => {
+		await open();
+		const { classList } = await screen.findByRole("button", { name: "Email me a sign-in link" });
+		expect(classList.contains("whitespace-normal")).toBe(true);
+		expect(classList.contains("h-auto")).toBe(true);
+		expect(classList.contains("h-(--control-height-large)")).toBe(false);
+	});
+
 	const ways = ["Sign in", "Email me a sign-in link", "Dev login (bypass)"];
 	it.each(ways)("turns the other ways to sign in off while one is running: %s", async (name) => {
 		vi.stubEnv("NODE_ENV", "development");
@@ -433,6 +461,39 @@ describe("asking for an email", () => {
 		const text = `Check ${EMAIL} for a link to set a new password. It works for 1 hour.`;
 		expect(document.body.textContent).toContain(text);
 		expect(document.body.textContent).not.toMatch(/\bsent\b/i);
+		// The address is what the person has to check.
+		const address = screen.getByText(EMAIL);
+		expect(address.tagName).toBe("SPAN");
+		expect(address.classList.contains("text-foreground")).toBe(true);
+	});
+
+	const goBack = () =>
+		act(async () => {
+			window.history.back();
+			await new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+		});
+
+	it("goes back to the password with the browser's Back", async () => {
+		await open();
+		await press("Forgot password?");
+		expect(heading().textContent).toBe("Reset your password");
+		await goBack();
+		expect(heading().textContent).toBe("Sign in");
+	});
+
+	it("does not go back while the request runs", async () => {
+		const request = later();
+		mocks.requestPasswordReset.mockReturnValue(request.promise);
+		await open();
+		type("Email", EMAIL);
+		await press("Forgot password?");
+		await press("Send reset link");
+		await goBack();
+		expect(heading().textContent).toBe("Reset your password");
+		await request.answer({ data: {}, error: null });
+		expect(heading().textContent).toBe("Check your email");
+		await goBack();
+		expect(heading().textContent).toBe("Sign in");
 	});
 
 	it("keeps the address when asking fails", async () => {
@@ -511,12 +572,16 @@ describe("asking for an email", () => {
 			fireEvent.click(again);
 		});
 		expect(mocks.magicLink).toHaveBeenCalledTimes(1);
+		const status = screen.getByRole("status");
+		expect(status.textContent).toBe("");
 		act(() => void vi.advanceTimersByTime(30_000));
+		expect(status.textContent).toBe("You can ask for another link now.");
 		await act(async () => {
 			fireEvent.click(again);
 		});
 		expect(mocks.magicLink).toHaveBeenCalledTimes(2);
 		expect(again.getAttribute("aria-disabled")).toBe("true");
+		expect(status.textContent).toBe("Asked for another link. Check your email again.");
 	});
 
 	it("says each time that another link was asked for", async () => {
@@ -560,6 +625,11 @@ describe("asking for an email", () => {
 		// On its own, so it can be copied whole.
 		const command = screen.getByText("bun reset:password -- --email you@example.com");
 		expect(command.closest("pre")?.textContent).toBe(command.textContent);
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+		await press("Copy command");
+		vi.unstubAllGlobals();
+		expect(writeText).toHaveBeenCalledWith("bun reset:password -- --email you@example.com");
 		expect(document.body.textContent).toContain(
 			"For your live site, add --remote --db and the name of its database, usually linkden-db.",
 		);
@@ -615,6 +685,26 @@ describe("links from emails", () => {
 		await press("Email me a sign-in link");
 		expect(mocks.magicLink).toHaveBeenCalledTimes(1);
 		expect(heading().textContent).toBe("Check your email");
+	});
+
+	it("does not swap the button of a dead link", async () => {
+		const status = later();
+		mocks.setupStatus.mockReturnValue(status.promise);
+		await open("/admin/login?error=INVALID_TOKEN");
+		const [first] = screen.getAllByRole("button");
+		expect(first?.getAttribute("aria-busy")).toBe("true");
+		expect(first?.textContent).toContain("Checking…");
+		await status.answer(setupStatus());
+		await waitFor(() => expect(first?.getAttribute("aria-busy")).toBeNull());
+		expect(first?.isConnected).toBe(true);
+		expect(first?.textContent).toContain("Email me a new link");
+	});
+
+	it("opens the password from a dead link before the settings answer", async () => {
+		mocks.setupStatus.mockReturnValue(later().promise);
+		await open("/admin/login?error=INVALID_TOKEN");
+		await press("Use your password");
+		expect(heading().textContent).toBe("Sign in");
 	});
 
 	it("asks for the password when two-factor sign-in blocks the link", async () => {

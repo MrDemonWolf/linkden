@@ -30,6 +30,7 @@ import {
 	row,
 	type Shown,
 	save,
+	saveAndAdd,
 	server,
 	show,
 	shown,
@@ -341,7 +342,7 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			for (const name of ["Add block", "Close"]) {
 				expect(screen.queryByRole("button", { name })).toBeNull();
 			}
-			expect(screen.queryByRole("group", { name: "Filter blocks" })).toBeNull();
+			expect(screen.queryByRole("toolbar", { name: "Filter blocks" })).toBeNull();
 			expect(document.activeElement).toBe(document.body);
 			fireEvent.keyDown(screen.getByLabelText("Paste a link"), { key: "Escape" });
 			expect(screen.getByLabelText("Paste a link")).toBeTruthy();
@@ -543,6 +544,128 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 		});
 	});
 
+	describe("taking a new block back", () => {
+		/** Adds a Text block, which opens in the editor, and gives its id. */
+		const addText = async () => {
+			press(button("Add block"));
+			const role = media.lg ? "group" : "dialog";
+			const picker = await screen.findByRole(role, { name: "Add a block" });
+			// With the focus on it: the answer opens the block only for a person who waited there.
+			press(within(picker).getByText("Text").closest("button")!);
+			await screen.findByLabelText(/^Title/);
+			expect(toasts()).toEqual(["Text added as a draft"]);
+			return server.rows.at(-1)!.id;
+		};
+		const gone = () => waitFor(() => expect(shown()).toBe("ABC"));
+
+		it.each(["closed", "open"])(
+			"takes back a block that was only looked at: %s",
+			async (editor) => {
+				await show();
+				const id = await addText();
+				if (editor === "closed") {
+					fireEvent.click(button("Back to blocks"));
+					await waitFor(() => expect(screen.queryByLabelText(/^Title/)).toBeNull());
+				}
+				const undo = toastAction();
+				expect(undo?.label).toBe("Undo");
+				act(() => {
+					undo?.onClick();
+					undo?.onClick();
+				});
+				await gone();
+				expect(screen.queryByLabelText(/^Title/)).toBeNull();
+				expect(screen.queryByRole("alertdialog")).toBeNull();
+				expect(api.remove.mock.calls.map(([input]) => input)).toEqual([{ id }]);
+				await hasFocus(() => button("Edit Block C"));
+				expect(toasts("info")).toEqual([]);
+			},
+		);
+
+		describe.each([
+			["on a computer", true],
+			["on a phone", false],
+		])("from its open editor, %s", (_, lg) => {
+			const undoWhileOpen = async () => {
+				media.lg = lg;
+				await show();
+				const id = await addText();
+				const finish = hold(api.remove);
+				act(() => toastAction()?.onClick());
+				// Nothing can be typed that the answer would throw away.
+				await editorGone();
+				await waitFor(() => expect(api.remove).toHaveBeenCalledTimes(1));
+				await hasFocus(() => button("Edit Text"));
+				return { id, finish };
+			};
+
+			it("closes the editor before the answer", async () => {
+				const { finish } = await undoWhileOpen();
+				// Nor can it be opened again to type in.
+				fireEvent.click(button("Edit Text"));
+				await pause();
+				expect(screen.queryByLabelText(/^Title/)).toBeNull();
+				await finish();
+				await gone();
+				await hasFocus(() => button("Edit Block C"));
+			});
+
+			it("leaves a person alone who went on before the answer", async () => {
+				const { finish } = await undoWhileOpen();
+				button("Edit Block A").focus();
+				await finish();
+				await gone();
+				await pause();
+				expect(document.activeElement).toBe(button("Edit Block A"));
+			});
+
+			it("keeps the block, which opens again, when the delete fails", async () => {
+				const { id, finish } = await undoWhileOpen();
+				await finish(new Error("Failed to fetch"));
+				await failed();
+				expect(shown()).toBe(`ABC${id}`);
+				await hasFocus(() => button("Edit Text"));
+				fireEvent.click(button("Edit Text"));
+				await screen.findByLabelText(/^Title/);
+			});
+		});
+
+		it("takes the offer away when the block is deleted from its menu", async () => {
+			await show();
+			const id = await addText();
+			fireEvent.click(button("Back to blocks"));
+			await hasFocus(() => button("Edit Text"));
+			press(button("More actions for Text"));
+			fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+			const question = within(await screen.findByRole("alertdialog"));
+			expect(toast.dismiss).not.toHaveBeenCalledWith(`added:${id}`);
+			press(question.getByText("Delete block"));
+			await gone();
+			expect(toast.dismiss).toHaveBeenCalledWith(`added:${id}`);
+		});
+
+		it("stops offering Undo once something is typed", async () => {
+			await show();
+			const id = await addText();
+			expect(toast.dismiss).not.toHaveBeenCalledWith(`added:${id}`);
+			fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "About" } });
+			await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith(`added:${id}`));
+		});
+
+		it("says so when the draft can't be taken back", async () => {
+			await show();
+			const id = await addText();
+			fireEvent.click(button("Back to blocks"));
+			await waitFor(() => expect(screen.queryByLabelText(/^Title/)).toBeNull());
+			api.remove.mockRejectedValueOnce(new Error("Failed to fetch"));
+			await act(async () => toastAction()?.onClick());
+			await waitFor(() =>
+				expect(toasts("error")).toEqual(["Couldn't delete the block. Try again."]),
+			);
+			expect(shown()).toBe(`ABC${id}`);
+		});
+	});
+
 	it("duplicates as a draft under the original, with its schedule and switch", async () => {
 		const start = "2031-03-04T10:00:00.000Z" as unknown as Date;
 		has(block("A", { isEnabled: false, scheduledStart: start }), block("B"));
@@ -640,6 +763,85 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			act(() => toastAction()?.onClick());
 			await waitFor(() => expect(toasts().at(-1)).toBe("1 block added to your page"));
 			expect(api.publishAll.mock.calls.map(([input]) => input)).toEqual([{ ids: ["A"] }]);
+		});
+
+		it("saves and adds a draft with one press", async () => {
+			has(ready("A"), block("B"));
+			await show();
+			await edit("A");
+			type("Shop");
+			saveAndAdd();
+			await editorGone();
+			await waitFor(() => expect(toasts()).toEqual(["1 block added to your page"]));
+			expect(api.update).toHaveBeenCalledTimes(1);
+			expect(api.publishAll.mock.calls.map(([input]) => input)).toEqual([{ ids: ["A"] }]);
+			expect(row("A")).toMatchObject({ title: "Shop", status: "published" });
+			await waitFor(() => expect(screen.queryByText("Draft")).toBeNull());
+		});
+
+		it("adds an unchanged draft without a save", async () => {
+			has(ready("A"), block("B"));
+			await show();
+			await edit("A");
+			saveAndAdd();
+			await editorGone();
+			await waitFor(() => expect(toasts()).toEqual(["1 block added to your page"]));
+			expect(api.update).not.toHaveBeenCalled();
+			expect(api.publishAll).toHaveBeenCalledTimes(1);
+		});
+
+		it("keeps the saved draft when adding fails", async () => {
+			has(ready("A"), block("B"));
+			await show();
+			api.publishAll.mockRejectedValueOnce(new Error("Failed to fetch"));
+			await edit("A");
+			type("Shop");
+			saveAndAdd();
+			await editorGone();
+			await waitFor(() => expect(toasts("error")).toEqual(["Couldn't add the draft. Try again."]));
+			expect(toasts()).toEqual([]);
+			expect(row("A")).toMatchObject({ title: "Shop", status: "draft" });
+			expect(button("Add 1 draft to page")).toBeTruthy();
+		});
+
+		it("takes the draft toasts away when the strip adds the draft", async () => {
+			has(ready("A"), block("B"));
+			await show();
+			await edit("A");
+			type("Shop");
+			save();
+			await editorGone();
+			toast.dismiss.mockClear();
+			api.publishAll.mockRejectedValueOnce(new Error("Failed to fetch"));
+			press(button("Add 1 draft to page"));
+			await failed();
+			// It is still a draft, so they are still true.
+			expect(toast.dismiss).not.toHaveBeenCalledWith("saved");
+			press(await screen.findByRole("button", { name: "Add 1 draft to page" }));
+			await waitFor(() => expect(toasts().at(-1)).toBe("1 block added to your page"));
+			expect(toast.dismiss).toHaveBeenCalledWith("added:A");
+			expect(toast.dismiss).toHaveBeenCalledWith("saved");
+		});
+
+		it("leads to the page once the block is on it, and not before a publish", async () => {
+			const open = vi.fn();
+			vi.stubGlobal("open", open);
+			has(ready("A"), block("B"));
+			const { unmount } = await show();
+			await menu("A", "Add to page");
+			await waitFor(() => expect(toasts()).toEqual(["1 block added to your page"]));
+			expect(toastAction()?.label).toBe("View page");
+			toastAction()?.onClick();
+			expect(open.mock.calls).toEqual([["https://public.example", "_blank", "noopener"]]);
+			unmount();
+			isStatic();
+			has(ready("A"), block("B"));
+			await show();
+			await menu("A", "Add to page");
+			await waitFor(() =>
+				expect(toasts().at(-1)).toBe("1 block added. Publish to update your page."),
+			);
+			expect(toastAction()).toBeUndefined();
 		});
 
 		it("closes an unchanged draft without a request and still offers the next step", async () => {
@@ -984,8 +1186,9 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			expect(row("A")).toMatchObject({ status: "published", position: 0, url: block("A").url });
 			unmount();
 			// Only the one that was not used is left to close.
-			expect(toast.dismiss).toHaveBeenCalledTimes(1);
-			expect(toast.dismiss).toHaveBeenCalledWith(toast.success.mock.results[1]?.value);
+			const [used, left] = toast.success.mock.results.map((result) => result.value);
+			expect(toast.dismiss.mock.calls.filter(([id]) => id === left)).toHaveLength(1);
+			expect(toast.dismiss).not.toHaveBeenCalledWith(used);
 		});
 
 		it("brings a hidden block back with its schedule, once", async () => {
@@ -1016,9 +1219,10 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			await remove("B");
 			await waitFor(() => expect(toasts()).toHaveLength(1));
 			api.create.mockRejectedValueOnce(
-				Object.assign(new Error(`Page is limited to ${MAX_BLOCKS} blocks`), {
-					data: { code: "BAD_REQUEST", httpStatus: 400 },
-				}),
+				Object.assign(
+					new Error(`Page is limited to ${MAX_BLOCKS} blocks. Delete some, then try again.`),
+					{ data: { code: "BAD_REQUEST", httpStatus: 400 } },
+				),
 			);
 			act(() => toastAction()?.onClick());
 			await waitFor(() =>
@@ -1238,7 +1442,9 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 	it("offers another try when the blocks don't load, and claims nothing", async () => {
 		api.list.mockRejectedValueOnce(new Error("D1 unavailable"));
 		await show("Try again");
-		expect(screen.getByText(/^Couldn't load your blocks\./)).toBeTruthy();
+		expect(screen.getByText("Couldn't load your blocks")).toBeTruthy();
+		// The server may have failed: the words fit every cause.
+		expect(screen.queryByText(/Check your connection/)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Add block" })).toBeNull();
 		fireEvent.click(button("Try again"));
 		await screen.findByRole("button", { name: "Edit Block A" });

@@ -68,6 +68,8 @@ export function useContactForm(props: ContactFormProps) {
 	const [values, setValues] = useState(EMPTY_FORM);
 	/** "Other" is chosen, so the text field below the select holds the answer. */
 	const [other, setOther] = useState(false);
+	/** The words typed under "Other", while another answer is chosen. */
+	const otherText = useRef("");
 	const [errors, setErrors] = useState<Errors>({});
 	const [notice, setNotice] = useState("");
 	const [pending, setPending] = useState(false);
@@ -119,10 +121,11 @@ export function useContactForm(props: ContactFormProps) {
 
 	const chooseWhereMet = (option: string) => {
 		if (sending.current) return;
+		if (other) otherText.current = values.whereMet;
 		setOther(option === "Other");
 		if (option !== "Other") return update("whereMet", option);
-		// The field that appears now starts with no error.
-		setValues({ ...values, whereMet: "" });
+		// The field comes back with its words, and starts with no error.
+		setValues({ ...values, whereMet: otherText.current });
 		setNotice("");
 		recheck("whereMet", undefined);
 	};
@@ -164,6 +167,7 @@ export function useContactForm(props: ContactFormProps) {
 			setSent(true);
 			setValues(EMPTY_FORM);
 			setOther(false);
+			otherText.current = "";
 			setHoneypot("");
 		} catch (error) {
 			setSendError(contactSubmitErrorMessage(error));
@@ -662,40 +666,45 @@ export function ContactFormFields({ form }: { form: ContactFormState }) {
 				error={errors.message}
 			/>
 
-			<div>
-				<AgreementRow
-					box={
-						<input
-							id={ids.consent}
-							type="checkbox"
-							required
-							aria-disabled={pending || undefined}
-							checked={values.consent}
-							onChange={(e) => update("consent", e.target.checked)}
-							className="mt-0.5 h-4 w-4 shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2"
-							style={{ accentColor: palette.primary, outlineColor: palette.fieldFocus }}
-							{...problem(ids.consent, errors.consent)}
-						/>
-					}
-					policy={
-						privacyNotice && (
-							<PrivacyNoticeLink
-								notice={privacyNotice}
-								isPreview={isPreview}
-								className={policyLinkClasses}
-								style={{ color: palette.primaryInk, outlineColor: palette.fieldFocus }}
-							>
-								Privacy Policy
-							</PrivacyNoticeLink>
-						)
-					}
-				/>
-				{errors.consent && (
-					<FieldError id={`${ids.consent}-error`} inset="ms-6">
-						{errors.consent}
-					</FieldError>
-				)}
-			</div>
+			<AgreementRow
+				box={
+					<input
+						id={ids.consent}
+						type="checkbox"
+						required
+						aria-disabled={pending || undefined}
+						checked={values.consent}
+						onChange={(e) => update("consent", e.target.checked)}
+						className="mt-0.5 h-4 w-4 shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2"
+						style={{
+							accentColor: palette.primary,
+							outlineColor: palette.fieldFocus,
+							// Not the outline: that is the focus ring.
+							boxShadow: errors.consent ? `0 0 0 1px ${palette.errorInk}` : undefined,
+						}}
+						{...problem(ids.consent, errors.consent)}
+					/>
+				}
+				error={
+					errors.consent && (
+						<FieldError id={`${ids.consent}-error`} inset="ms-6">
+							{errors.consent}
+						</FieldError>
+					)
+				}
+				policy={
+					privacyNotice && (
+						<PrivacyNoticeLink
+							notice={privacyNotice}
+							isPreview={isPreview}
+							className={policyLinkClasses}
+							style={{ color: palette.primaryInk, outlineColor: palette.fieldFocus }}
+						>
+							Privacy Policy
+						</PrivacyNoticeLink>
+					)
+				}
+			/>
 
 			<SpamCheck form={form} />
 

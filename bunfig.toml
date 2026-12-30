@@ -9,3 +9,6 @@ linker = "isolated"
 
 # Don't auto-install missing packages on import
 autoInstall = false
+
+# Take no package version younger than three days (in seconds). A bad release is usually found by then.
+minimumReleaseAge = 259200

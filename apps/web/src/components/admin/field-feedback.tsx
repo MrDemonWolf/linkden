@@ -1,11 +1,13 @@
 "use client";
 
 import { ArrowDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
-/** `pinned` stays in view only where it leaves two thirds of the box for the text. */
-const PIN_FROM = 3;
+/** `pinned` stays in view where it leaves half of the box for the text. */
+const PIN_FROM = 2;
+/** With `pinnedNote`, both stay where they leave two thirds. */
+const PIN_BOTH_FROM = 3;
 
 /**
  * Text that scrolls when it needs more room than its box has. Takes focus only
@@ -16,14 +18,17 @@ export function ScrollingText({
 	className,
 	boxClassName,
 	pinned,
+	pinnedNote,
 	isWhole = false,
 	children,
 	...name
 }: {
 	className?: string;
 	boxClassName?: string;
-	/** Comes after the text, and in a tall window stays at the bottom of the box. */
+	/** Comes after the text, and stays at the bottom of the box where there is room. */
 	pinned?: React.ReactNode;
+	/** Comes under `pinned`. In a shorter box it scrolls with the text. */
+	pinnedNote?: React.ReactNode;
 	/** Something around this scrolls instead, so all of the text shows. */
 	isWhole?: boolean;
 	children: React.ReactNode;
@@ -33,11 +38,16 @@ export function ScrollingText({
 	const [scrolls, setScrolls] = useState(false);
 	const [hasMore, setHasMore] = useState(false);
 	const [isPinned, setIsPinned] = useState(false);
+	/** The height of the pinned note, which `pinned` stays above. 0 while the note scrolls. */
+	const [noteHeight, setNoteHeight] = useState(0);
 	const pin = useRef<HTMLDivElement>(null);
+	const note = useRef<HTMLDivElement>(null);
 	const measure = (box: HTMLElement) => {
-		setIsPinned(
-			!!pin.current && !isWhole && box.clientHeight >= PIN_FROM * pin.current.offsetHeight,
-		);
+		const pinHeight = pin.current?.offsetHeight ?? 0;
+		const under = note.current?.offsetHeight ?? 0;
+		const room = isWhole ? 0 : box.clientHeight;
+		setIsPinned(pinHeight > 0 && room >= PIN_FROM * pinHeight);
+		setNoteHeight(room >= PIN_BOTH_FROM * (pinHeight + under) ? under : 0);
 		setScrolls(!isWhole && box.scrollHeight > box.clientHeight + 1);
 		setHasMore(!isWhole && box.scrollHeight - box.scrollTop - box.clientHeight > 4);
 	};
@@ -64,17 +74,27 @@ export function ScrollingText({
 				)}
 				{...(scrolls && { role: "region", tabIndex: 0, ...name })}
 			>
-				<div>
+				<div data-scrolling-content="">
 					{children}
 					{/* The same height pinned or not, or the two states would take turns. */}
 					{pinned && (
 						<div
 							ref={pin}
-							className={cn("bg-popover pt-6 pb-0.5", isPinned && "sticky -bottom-0.5")}
+							className={cn("bg-popover pt-6 pb-1.5", isPinned && "sticky")}
+							// The box's own padding is 2px, which the lowest part covers.
+							style={isPinned ? { bottom: noteHeight - 2 } : undefined}
 						>
 							{/* The text is cut here, not at the end of the box. */}
 							{isPinned && hasMore && <ScrollCue className="inset-x-0 top-0" />}
 							{pinned}
+						</div>
+					)}
+					{pinnedNote && (
+						<div
+							ref={note}
+							className={cn("bg-popover py-0.5", noteHeight > 0 && "sticky -bottom-0.5")}
+						>
+							{pinnedNote}
 						</div>
 					)}
 				</div>
@@ -97,61 +117,6 @@ export function ScrollCue({ className }: { className?: string }) {
 		>
 			<ArrowDown className="size-3 shrink-0" />
 			Scroll for more
-		</p>
-	);
-}
-
-/**
- * Inline validation message. Pair with `aria-invalid` + `aria-describedby={id}`
- * on the input.
- *
- * The message only appears once the error has been stable for a moment, so a
- * half-typed URL does not flash red on every keystroke; it clears immediately
- * when the value becomes valid. `role="status"` keeps screen-reader
- * announcements polite.
- *
- * @deprecated Use `error` on `FormField`, with `useVisibleErrors` for the timing.
- */
-export function FieldError({
-	id,
-	error,
-	delay = 700,
-}: {
-	id: string;
-	error: string | null | undefined;
-	delay?: number;
-}) {
-	const [shown, setShown] = useState<string | null>(null);
-	useEffect(() => {
-		if (!error) {
-			setShown(null);
-			return;
-		}
-		const t = setTimeout(() => setShown(error), delay);
-		return () => clearTimeout(t);
-	}, [error, delay]);
-	if (!shown) return null;
-	return (
-		<p id={id} role="status" className="text-helper text-destructive">
-			{shown}
-		</p>
-	);
-}
-
-/**
- * Live `n/max` counter that turns red past the limit.
- *
- * @deprecated Use `counter` on `FormField`.
- */
-export function CharCount({ value, max }: { value: string; max: number }) {
-	return (
-		<p
-			className={cn(
-				"text-caption text-right tabular-nums",
-				value.length > max ? "text-destructive" : "text-muted-foreground",
-			)}
-		>
-			{value.length}/{max}
 		</p>
 	);
 }

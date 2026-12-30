@@ -100,7 +100,7 @@ afterEach(() => {
 describe("what the preview shows", () => {
 	it("shows example links only when there are no blocks", async () => {
 		mount();
-		await screen.findByText("Example links. Add a block to replace them.");
+		await screen.findByText("Example links. They go when you add your own.");
 		expect(shownIds()?.[0]).toBe("sample-0");
 	});
 
@@ -251,7 +251,7 @@ describe("around the picture", () => {
 		await waitFor(() => expect(drawn.mode).toBe("dark"));
 		cleanup();
 		mount({}, "sheet");
-		const link = await screen.findByRole("link", { name: /^View page ?\(opens in a new tab\)$/ });
+		const link = await screen.findByRole("link", { name: /^View page ?\(opens in new tab\)$/ });
 		expect(link.getAttribute("href")).toBe("https://public.example");
 		// One column with the frame, and a tall target that leaves the lines of the note together.
 		expect(link.parentElement?.parentElement?.classList).toContain("max-w-[390px]");
@@ -413,9 +413,12 @@ describe("previewCaption", () => {
 		expect(caption({ isUnsaved: true })).toBe("Includes changes you haven't saved.");
 	});
 
-	it("adds nothing to the example links", () => {
-		expect(caption({ isSample: true, isUnsaved: true, mode: "static" })).toBe(
-			"Example links. Add a block to replace them.",
+	it("says what else is in the picture beside the example links", () => {
+		// With no blocks, every one of them is hidden.
+		const sample = { isSample: true, empty: "all-hidden" } as const;
+		expect(caption(sample)).toBe("Example links. They go when you add your own.");
+		expect(caption({ ...sample, isUnsaved: true, mode: "static" })).toBe(
+			"Example links. They go when you add your own. Includes changes you haven't saved. Visitors see changes after you publish.",
 		);
 	});
 

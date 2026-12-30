@@ -37,6 +37,8 @@ const Switch = React.forwardRef<
 				"data-unchecked:not-data-disabled:group-hover/switch:bg-muted-foreground data-unchecked:not-data-disabled:group-active/switch:bg-muted-foreground",
 				"data-checked:not-data-disabled:group-hover/switch:bg-primary-hover data-checked:not-data-disabled:group-active/switch:bg-primary-hover",
 				"data-disabled:bg-muted-foreground data-disabled:text-muted",
+				// Forced colours paints thumb and track alike, so the thumb needs an edge.
+				"forced-colors:border-2",
 			)}
 		>
 			{/* On is a check as well as a colour and a position. */}

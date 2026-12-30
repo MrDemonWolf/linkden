@@ -9,6 +9,7 @@ import {
 	emailError,
 	SERVER_UNREACHABLE,
 	useAuthErrors,
+	WIDE_BUTTON,
 } from "@/components/admin/auth-form";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -95,7 +96,7 @@ export function EmailRequestView({
 					<Button
 						type="submit"
 						size="lg"
-						className="w-full"
+						className={WIDE_BUTTON}
 						loading={isBusy}
 						loadingText="Sending…"
 					>
@@ -152,7 +153,10 @@ export function CheckEmailView({
 		try {
 			const text = await request(email);
 			if (text) setFailure(text);
-			else setRepeats((count) => count + 1);
+			else {
+				setCanRepeat(false);
+				setRepeats((count) => count + 1);
+			}
 		} catch {
 			setFailure(SERVER_UNREACHABLE);
 		} finally {
@@ -160,13 +164,23 @@ export function CheckEmailView({
 		}
 	};
 
+	const address = <span className="font-medium wrap-anywhere text-foreground">{email}</span>;
+
 	return (
 		<AuthView
 			title="Check your email"
 			description={
-				kind === "sign-in"
-					? `Check ${email} for a sign-in link. It works for 10 minutes. Nothing there? Check spam, or sign in with your password.`
-					: `Check ${email} for a link to set a new password. It works for 1 hour. Nothing there? Check spam, then check that this is your sign-in email.`
+				kind === "sign-in" ? (
+					<>
+						Check {address} for a sign-in link. It works for 10 minutes. Nothing there? Check spam,
+						or sign in with your password.
+					</>
+				) : (
+					<>
+						Check {address} for a link to set a new password. It works for 1 hour. Nothing there?
+						Check spam, then check that this is your sign-in email.
+					</>
+				)
 			}
 			focus="heading"
 		>
@@ -176,7 +190,7 @@ export function CheckEmailView({
 					type="button"
 					variant="outline"
 					size="lg"
-					className="w-full"
+					className={WIDE_BUTTON}
 					loading={isBusy}
 					loadingText="Sending…"
 					disabled={!canRepeat || isBusy}
@@ -189,15 +203,21 @@ export function CheckEmailView({
 				{!canRepeat && (
 					<p id="resend-wait" className="mt-2 text-helper text-muted-foreground">
 						{repeats > 0
-							? "Asked for another link. You can ask again in 30 seconds."
-							: "You can ask for another link in 30 seconds."}
+							? "Asked for another link. You can ask for one every 30 seconds."
+							: "You can ask for a new link every 30 seconds."}
 					</p>
 				)}
 				{/* Empty while it is asked for, and new words each time: the second one is announced too. */}
 				<p role="status" className="sr-only">
-					{repeats > 0 && !isBusy && !failure && (
-						<span key={repeats}>Asked for another link. Check your email again.</span>
-					)}
+					{!isBusy &&
+						!failure &&
+						(canRepeat ? (
+							<span key="ready">You can ask for another link now.</span>
+						) : (
+							repeats > 0 && (
+								<span key={repeats}>Asked for another link. Check your email again.</span>
+							)
+						))}
 				</p>
 				<div className="mt-3">
 					<BackToSignIn onClick={onBack} />

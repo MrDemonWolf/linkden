@@ -17,6 +17,14 @@ vi.mock("@linkden/db", async () => {
 	const { db } = await createTestDb();
 	return { db };
 });
+// Only Workers have this module, and the shared stub has no waitUntil.
+const { background } = vi.hoisted(() => ({ background: [] as Promise<unknown>[] }));
+vi.mock("cloudflare:workers", () => ({
+	env: {},
+	waitUntil: (work: Promise<unknown>) => {
+		background.push(work);
+	},
+}));
 
 const { db } = await import("@linkden/db");
 const { auth } = await import("../index");
@@ -35,6 +43,8 @@ it("sends the plain-text part of an auth email to Resend", async () => {
 	await auth.api.requestPasswordReset({
 		body: { email: EMAIL, redirectTo: "http://localhost:3000/admin/reset-password" },
 	});
+	expect(background).toHaveLength(1);
+	await Promise.all(background);
 
 	expect(fetchMock).toHaveBeenCalledOnce();
 	const [url, init] = fetchMock.mock.calls[0] ?? [];

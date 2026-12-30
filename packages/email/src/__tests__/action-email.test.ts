@@ -63,9 +63,21 @@ This link works for 1 hour.
 Set it now:
 https://links.example.com/reset?token=abc&callbackURL=%2Fadmin
 
-Didn't ask for this? Ignore it.`,
+Didn't ask for this? Ignore it.
+
+Sent by the LinkDen site at links.example.com.`,
 		);
 	});
+
+	it.each([undefined, true])(
+		"names the site in both parts, also when the note comes first (%s)",
+		async (noteFirst) => {
+			const { html, text } = await renderActionEmail({ ...email, noteFirst });
+			for (const words of [parse(html).body.textContent ?? "", text]) {
+				expect(words.endsWith("Sent by the LinkDen site at links.example.com.")).toBe(true);
+			}
+		},
+	);
 
 	it("escapes HTML in every inserted value", async () => {
 		const attack = '"><img src=x onerror=alert(1)>';

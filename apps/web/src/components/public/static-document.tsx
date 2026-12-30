@@ -5,7 +5,7 @@ import { safeImageSrc } from "@/lib/safe-url";
 import type { createPublicationArtifacts } from "../../../../../scripts/lib/public-artifacts";
 import { ColorModeScript } from "./color-mode-script";
 import { pageDirection, pageLanguage } from "./page-direction";
-import { FontPreloads, ProfileJsonLd } from "./page-head";
+import { FontPreloads, NoScriptStyle, ProfileJsonLd } from "./page-head";
 import { barColors, barPair } from "./page-palette";
 import { StaticPage, type StaticPagePayload } from "./static-page";
 
@@ -72,6 +72,7 @@ export async function renderStaticDocument(
 				<link rel="manifest" href="/manifest.webmanifest" />
 				<FontPreloads />
 				<link rel="stylesheet" href={assets.stylesheet} />
+				<NoScriptStyle />
 				<ProfileJsonLd data={payload.data} origin={snapshot.publicOrigin} />
 				{/* Native UI follows the attribute that ColorModeScript and the mode toggle keep current. */}
 				<style>{"html{color-scheme:light}html[data-ld-mode=dark]{color-scheme:dark}"}</style>

@@ -100,17 +100,45 @@ it("shows the template while Upload image has no picture, as visitors will see i
 	expect(screen.getByText(hint)).toBeTruthy();
 	cleanup();
 
-	server.settings = { ...server.settings, seo_og_image: "/api/images/share.png" };
+	server.settings = { ...server.settings, seo_og_image: "/api/images/og_image/share.png" };
 	const second = await open();
 	expect(drawAlt(second.preview).getByRole("img").getAttribute("src")).toBe(
-		"/api/images/share.png",
+		"/api/images/og_image/share.png",
 	);
 	expect(screen.queryByText(hint)).toBeNull();
+	// The whole card counts, so the field cuts nothing off.
+	expect(screen.getByRole("img", { name: "Share image" }).style.objectFit).toBe("contain");
 	fireEvent.click(screen.getByRole("button", { name: "Remove Share image" }));
 	expect(screen.getByText(hint)).toBeTruthy();
 	cleanup();
 	const alt = drawAlt(second.preview);
 	expect(alt.getByRole("img").getAttribute("src")).toMatch(/^\/og\?template=bold/);
+});
+
+it("says when the templates can't show the whole name", async () => {
+	const text = "These templates can't show your full name";
+	server.settings = { profile_name: "山田 花子" };
+	await open();
+	expect(screen.getByText(text)).toBeTruthy();
+	expect(screen.getByText(/To show your name, choose Upload image above\.$/)).toBeTruthy();
+	fireEvent.click(screen.getByRole("radio", { name: "Upload image" }));
+	expect(screen.queryByText(text)).toBeNull();
+	cleanup();
+
+	server.settings = { profile_name: "Zoë Wolf 🐺" };
+	await open();
+	expect(screen.queryByText(/These templates can't show/)).toBeNull();
+});
+
+it.each([
+	["Zoë Wolf", "مرحبا", "bio"],
+	["山田 花子", "مرحبا", "name and bio"],
+	["Zoë Wolf", "Hi 🐺", null],
+])("says when the templates can't show the whole bio (%s, %s)", async (name, bio, missing) => {
+	server.settings = { profile_name: name, bio };
+	await open();
+	const title = screen.queryByText(/^These templates can't show/)?.textContent;
+	expect(title).toBe(missing ? `These templates can't show your full ${missing}` : undefined);
 });
 
 it("saves the template that is picked, and only that", async () => {
@@ -159,6 +187,13 @@ it("counts against the advice from the first character", async () => {
 	for (const label of ["Title", "Description"]) {
 		expect(field(label).getAttribute("aria-invalid")).toBeNull();
 	}
+	// Over the hard limit only the error speaks, so there is one number to aim for.
+	type(field("Title"), "t".repeat(100));
+	expect(hint("Title")).toContain("100 so far");
+	type(field("Title"), "t".repeat(101));
+	expect(hint("Title")).not.toContain("Keep it under");
+	type(field("Description"), "d".repeat(251));
+	expect(hint("Description")).not.toContain("Keep it under");
 });
 
 it("previews a new page language before it is saved", async () => {

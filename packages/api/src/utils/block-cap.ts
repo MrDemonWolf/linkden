@@ -30,7 +30,7 @@ export function mapBlockCapError(error: unknown): never {
 	if (isMalformedJson(error)) {
 		throw new TRPCError({
 			code: "BAD_REQUEST",
-			message: `Page is limited to ${MAX_BLOCKS} blocks`,
+			message: `Page is limited to ${MAX_BLOCKS} blocks. Delete some, then try again.`,
 		});
 	}
 	throw error;

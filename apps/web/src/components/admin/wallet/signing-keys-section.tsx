@@ -602,7 +602,7 @@ function SigningStatus({
 					className={GUIDE_LINK}
 				>
 					How to make these files
-					<span className="sr-only"> (opens in a new tab)</span>
+					<span className="sr-only"> (opens in new tab)</span>
 				</a>
 			</p>
 		</div>

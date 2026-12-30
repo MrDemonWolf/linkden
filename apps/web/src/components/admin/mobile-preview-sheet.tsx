@@ -37,6 +37,8 @@ export function MobilePreviewSheet({ open, onOpenChange, ...content }: MobilePre
 			onOpenChange={onOpenChange}
 			ariaLabel="Preview"
 			breakpoint="lg"
+			// The sheet itself: the first control would open its tooltip, which takes the first Escape.
+			initialFocus={() => document.querySelector<HTMLElement>('[data-slot="bottom-sheet"]')}
 			scrollBody={false}
 			className="h-dvh max-h-dvh rounded-none border-t-0"
 		>

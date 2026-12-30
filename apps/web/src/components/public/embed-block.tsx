@@ -4,9 +4,9 @@
 //     to their official embed endpoints. This guarantees a safe origin since
 //     the URL is constructed from a regex match, not passed through raw.
 //   - Custom embeds must use https: protocol — javascript:, data:, and http:
-//     are rejected. The iframe also has sandbox="allow-scripts allow-same-origin"
-//     which restricts the embed from navigating the top frame, submitting forms,
-//     or accessing APIs it shouldn't.
+//     are rejected. The iframe's sandbox keeps the embed from navigating the top
+//     frame and submitting forms. A link the visitor presses may open a tab, which
+//     leaves the sandbox so that the site there works.
 //   - In preview mode, no iframe is rendered at all — just a placeholder div.
 //
 // Privacy: loading the iframe sends the visitor's IP and this page to the
@@ -76,6 +76,7 @@ export function EmbedBlock({
 	const titleLang = blockTitle || provider ? undefined : "en";
 	const showTitle = showsEmbedTitle(block, config);
 	const address = safeHttpUrl(block.embedUrl) ?? src;
+	const site = provider ?? new URL(address).hostname;
 	const Heading = `h${level}` as "h2";
 
 	const frame = (
@@ -89,7 +90,7 @@ export function EmbedBlock({
 			referrerPolicy="strict-origin-when-cross-origin"
 			title={frameTitle}
 			lang={titleLang}
-			sandbox="allow-scripts allow-same-origin"
+			sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
 		/>
 	);
 	const box = `min-w-0 overflow-hidden rounded-2xl ${ratioClass}`;
@@ -116,48 +117,52 @@ export function EmbedBlock({
 							transition: "background-color 0.5s ease, color 0.5s ease",
 						}}
 					>
-						{block.embedType ? `${block.embedType} embed` : "Embed"}
+						{provider && block.embedType !== "custom" ? `${provider} embed` : "Embed"}
 					</div>
 				</div>
 			) : gated ? (
-				<>
-					<EmbedGate
-						frame={frame}
-						title={frameTitle}
-						titleLang={titleLang}
-						ratioClass={ratioClass}
-						stored={consentStored}
-						loadLabel={`Load ${provider ?? "embed"}`}
-					>
-						<p className="min-w-0 w-full text-small">
-							<span {...english}>
-								{provider ? `This ${provider} content` : "This content"} loads from{" "}
-								{new URL(src).hostname}, which receives your IP address.
-							</span>
-						</p>
-					</EmbedGate>
-					<noscript>
-						<a
-							href={address}
-							target="_blank"
-							rel="noopener noreferrer"
-							className="inline-flex min-h-11 max-w-full items-center underline"
-						>
-							<span className="min-w-0" dir={blockTitle ? "auto" : "ltr"}>
-								{blockTitle || address}
-							</span>
-							<span className="sr-only" lang="en">
-								{" "}
-								(opens in new tab)
-							</span>
-						</a>
-					</noscript>
-				</>
+				<EmbedGate
+					frame={frame}
+					title={frameTitle}
+					titleLang={titleLang}
+					ratioClass={ratioClass}
+					stored={consentStored}
+					loadLabel={`Load ${provider ?? "embed"}`}
+				>
+					<p className="min-w-0 w-full text-small">
+						<span {...english}>
+							{provider ? `This ${provider} content` : "This content"} loads from{" "}
+							{new URL(src).hostname}, which receives your IP address.
+						</span>
+					</p>
+				</EmbedGate>
 			) : (
 				<div className={box} data-ld-print="hide">
 					{frame}
 				</div>
 			)}
+			{/* Always there, so nothing moves when the player opens: a blocked player has no other way on. */}
+			<a
+				href={address}
+				target="_blank"
+				rel="noopener noreferrer"
+				data-ld-print="hide"
+				className="mt-1 inline-flex min-h-6 max-w-full items-center rounded-sm text-small underline underline-offset-2 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
+				style={{ color: palette.mutedFg, outlineColor: palette.ring }}
+			>
+				<span className="min-w-0">
+					<span {...english}>Open on {site}</span>
+					{blockTitle && (
+						<span className="sr-only">
+							{": "}
+							<span dir="auto">{blockTitle}</span>
+						</span>
+					)}
+					<span className="sr-only" lang="en">
+						{" (opens in new tab)"}
+					</span>
+				</span>
+			</a>
 			{!isPreview && (
 				<p data-ld-print="only">
 					{blockTitle && !showTitle && (

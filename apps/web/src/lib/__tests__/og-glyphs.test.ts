@@ -2,7 +2,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { familyCoverage, fontCoverage, supportedName, supportedText } from "../og-glyphs";
+import {
+	familyCoverage,
+	fontCoverage,
+	hasUndrawnLetters,
+	supportedName,
+	supportedText,
+} from "../og-glyphs";
 import { loadOgFonts, OG_IMAGE_SIZE, renderOgTemplate } from "../og-template";
 
 let fonts: Awaited<ReturnType<typeof loadOgFonts>>;
@@ -26,7 +32,7 @@ describe("familyCoverage", () => {
 			[700, false],
 		]);
 		expect(faces.some((face) => face.has(omega))).toBe(false);
-		expect(supportedName("aω Wolf", faces)).toBe("a Wolf");
+		expect(supportedName("aω Wolf", faces)).toBe("Wolf");
 	});
 });
 
@@ -44,6 +50,18 @@ describe("supportedText", () => {
 		["👩🏽‍💻 שלום مرحبا 🇩🇪", ""],
 		// Not every face that has "x" has this accent, and the renderer needs both in one.
 		["x\u20d7y", "xy"],
+		// Punctuation left at the start goes with the words before it; typed first, it stays.
+		["مرحبا بالعالم. Short bio.", "Short bio."],
+		["🐺 - Hi", "Hi"],
+		["🐺 | Streamer", "Streamer"],
+		["🐺 • Streamer", "Streamer"],
+		// A sign that is part of the next word stays.
+		["🐺 .NET dev", ".NET dev"],
+		["🐺 -5 C", "-5 C"],
+		["🐺 - .NET dev", ".NET dev"],
+		["مرحبا.", ""],
+		["- Hi", "- Hi"],
+		["…and 🐺 more", "…and more"],
 	])("removes what they cannot draw from %j", (text, expected) => {
 		expect(supportedText(text, faces)).toBe(expected);
 	});
@@ -59,6 +77,36 @@ describe("supportedName", () => {
 		expect(supportedName("µ Wolf 🐺", faces)).toBe("Wolf");
 		expect(supportedName("Zoe\u0308 Straße Привет", faces)).toBe("Zoë Straße Привет");
 	});
+
+	it.each([
+		["Ελένη", ""],
+		["Ana 🐺 محمد 日本", "Ana"],
+		["Wolf 🐺", "Wolf"],
+		["Nguyễn Wolf", "Nguyễn Wolf"],
+		// A sign or number left over from a name is a scrap too, but a name may be one.
+		["花子 & 太郎 2", ""],
+		["42 & 7", "42 & 7"],
+	])("keeps only whole words of %j", (name, expected) => {
+		expect(supportedName(name, faces)).toBe(expected);
+	});
+});
+
+describe("hasUndrawnLetters", () => {
+	it.each(["山田 花子", "ليلى حسن", "דנה לוי", "Ελένη", "김민준", "Ana 日本"])(
+		"agrees with the font files that %j is not drawn whole",
+		(name) => {
+			expect(hasUndrawnLetters(name)).toBe(true);
+			expect(supportedName(name, faces)).not.toBe(name);
+		},
+	);
+
+	it.each(["Nguyễn Wolf", "Їжак Ґанна", "Łukasz Żółć", "Wolf 🐺"])(
+		"agrees with the font files that %j keeps every letter",
+		(name) => {
+			expect(hasUndrawnLetters(name)).toBe(false);
+			expect(supportedName(name, faces)).toBe(name.replace(" 🐺", ""));
+		},
+	);
 });
 
 describe("the real renderer", () => {
