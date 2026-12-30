@@ -89,7 +89,7 @@ export function LoginSection() {
 											<Link href="/admin/settings/email" className={LINK}>
 												Set up email
 											</Link>{" "}
-											to change your address
+											to change your address.
 										</>
 									)
 					}
@@ -481,7 +481,7 @@ function SignInLinksRow({
 						<Link href="/admin/settings/email" className={LINK}>
 							Set up email
 						</Link>{" "}
-						to use this
+						to use this.
 					</span>
 				) : isTwoFactorOn ? (
 					isShownOn ? (

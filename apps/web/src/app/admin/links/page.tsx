@@ -1799,61 +1799,64 @@ const BlockRows = memo(function BlockRows({
 	}, [blocks]);
 	const draggedBlock = blocks.find((block) => block.id === dragged);
 	return (
-		<DndContext
-			sensors={sensors}
-			collisionDetection={closestCenter}
-			modifiers={[restrictToVerticalAxis, restrictToList]}
-			measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-			accessibility={{ announcements, screenReaderInstructions: SCREEN_READER_INSTRUCTIONS }}
-			onDragStart={({ active }) => setDragged(String(active.id))}
-			onDragCancel={() => setDragged(null)}
-			onDragEnd={({ active, over }: DragEndEvent) => {
-				setDragged(null);
-				if (!over || over.id === active.id) return;
-				const to = blocks.findIndex((block) => block.id === over.id);
-				onAction(String(active.id), { kind: "drop", to });
-			}}
-		>
-			<SortableContext
-				items={blocks.map((block) => block.id)}
-				strategy={verticalListSortingStrategy}
+		// One box: dnd-kit's hidden helpers come after the list and would give it the gap of a middle item.
+		<div>
+			<DndContext
+				sensors={sensors}
+				collisionDetection={closestCenter}
+				modifiers={[restrictToVerticalAxis, restrictToList]}
+				measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+				accessibility={{ announcements, screenReaderInstructions: SCREEN_READER_INSTRUCTIONS }}
+				onDragStart={({ active }) => setDragged(String(active.id))}
+				onDragCancel={() => setDragged(null)}
+				onDragEnd={({ active, over }: DragEndEvent) => {
+					setDragged(null);
+					if (!over || over.id === active.id) return;
+					const to = blocks.findIndex((block) => block.id === over.id);
+					onAction(String(active.id), { kind: "drop", to });
+				}}
 			>
-				<div className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
-					<ul ref={listRef} aria-label="Page blocks">
-						{blocks.map((block, index) => (
-							<RowSlot
-								key={block.id}
-								id={block.id}
-								onFocusedLeave={() => onAction(block.id, { kind: "left", index })}
-							>
-								<BlockRow
-									block={block}
-									settings={settings}
-									now={now}
-									isFirst={index === 0}
-									isLast={index === blocks.length - 1}
-									orderNote={orderNote}
-									isFull={isFull}
-									isAdding={underway.has(`add:${block.id}`)}
-									isCopying={underway.has(`copy:${block.id}`)}
-									onAction={onAction}
-								/>
-							</RowSlot>
-						))}
-					</ul>
-				</div>
-			</SortableContext>
-			<DragOverlay
-				dropAnimation={
-					prefersReducedMotion() ? null : { duration: 180, easing: "cubic-bezier(0, 0, 0.2, 1)" }
-				}
-			>
-				{draggedBlock && (
-					<div className="overflow-hidden rounded-lg border border-border bg-card shadow-overlay dark:border-input-border">
-						<BlockRowCopy block={draggedBlock} settings={settings} now={now} />
+				<SortableContext
+					items={blocks.map((block) => block.id)}
+					strategy={verticalListSortingStrategy}
+				>
+					<div className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
+						<ul ref={listRef} aria-label="Page blocks">
+							{blocks.map((block, index) => (
+								<RowSlot
+									key={block.id}
+									id={block.id}
+									onFocusedLeave={() => onAction(block.id, { kind: "left", index })}
+								>
+									<BlockRow
+										block={block}
+										settings={settings}
+										now={now}
+										isFirst={index === 0}
+										isLast={index === blocks.length - 1}
+										orderNote={orderNote}
+										isFull={isFull}
+										isAdding={underway.has(`add:${block.id}`)}
+										isCopying={underway.has(`copy:${block.id}`)}
+										onAction={onAction}
+									/>
+								</RowSlot>
+							))}
+						</ul>
 					</div>
-				)}
-			</DragOverlay>
-		</DndContext>
+				</SortableContext>
+				<DragOverlay
+					dropAnimation={
+						prefersReducedMotion() ? null : { duration: 180, easing: "cubic-bezier(0, 0, 0.2, 1)" }
+					}
+				>
+					{draggedBlock && (
+						<div className="overflow-hidden rounded-lg border border-border bg-card shadow-overlay dark:border-input-border">
+							<BlockRowCopy block={draggedBlock} settings={settings} now={now} />
+						</div>
+					)}
+				</DragOverlay>
+			</DndContext>
+		</div>
 	);
 });

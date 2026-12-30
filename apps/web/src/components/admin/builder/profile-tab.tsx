@@ -116,35 +116,38 @@ export function ProfileTab({
 						aspectRatio="square"
 						onUploadComplete={(photo) => update({ photo })}
 					/>
-					<FormField
-						id="profile-name"
-						label="Name"
-						hint={`Up to ${NAME_MAX} characters. If you leave this empty, your page shows your account name.`}
-						error={visibleErrors.name}
-						counter={{ value: state.name, max: NAME_MAX }}
-						onBlur={() => touch("name", "Name")}
-					>
-						{(control) => (
-							<Input
-								{...control}
-								name="name"
-								autoComplete="name"
-								dir="auto"
-								value={state.name}
-								onChange={(e) => update({ name: e.target.value })}
-							/>
-						)}
-					</FormField>
-					<p className="text-helper text-muted-foreground">
-						To show a check mark by your name, go to{" "}
-						<Link
-							href="/admin/design"
-							className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75"
+					{/* The line is about the name, so it stands closer to that field than to Bio. */}
+					<div className="space-y-2">
+						<FormField
+							id="profile-name"
+							label="Name"
+							hint={`Up to ${NAME_MAX} characters. If you leave this empty, your page shows your account name.`}
+							error={visibleErrors.name}
+							counter={{ value: state.name, max: NAME_MAX }}
+							onBlur={() => touch("name", "Name")}
 						>
-							Theme
-						</Link>
-						.
-					</p>
+							{(control) => (
+								<Input
+									{...control}
+									name="name"
+									autoComplete="name"
+									dir="auto"
+									value={state.name}
+									onChange={(e) => update({ name: e.target.value })}
+								/>
+							)}
+						</FormField>
+						<p className="text-helper text-muted-foreground">
+							To show a check mark by your name, go to{" "}
+							<Link
+								href="/admin/design"
+								className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:py-3.75"
+							>
+								Theme
+							</Link>
+							.
+						</p>
+					</div>
 					<FormField
 						id="profile-bio"
 						label="Bio"

@@ -344,7 +344,7 @@ export function PageStep({
 					</div>
 				</fieldset>
 
-				<div className="pt-1">
+				<div className="pt-2">
 					<AuthFormError message={failure?.text ?? ""} signIn={failure?.signIn} />
 					{/* No Back: the account exists already and can't be made twice. */}
 					<div className="flex flex-wrap items-center gap-2">

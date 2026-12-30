@@ -100,12 +100,10 @@ There is no component gallery route in the product. To see a component, open the
 
 ## Where components live
 
-| Layer | Path | What it holds |
-| --- | --- | --- |
-| App primitives | `apps/web/src/components/ui/` | Base UI + Tailwind building blocks: `Button`, `Input`, `Textarea`, `Select`, `Label`, `Card`, `Badge`, `Alert`, `Dialog`, `AlertDialog`, `Popover`, `DropdownMenu`, `Tooltip`, `ToggleGroup`, `Tabs`, `Sidebar`, `Skeleton`, `Empty`, `InputGroup`, `OwnerAvatar`, `SectionRule`, `ThemeToggle`, `FormField`, `SettingList`, `PasswordInput`, `SegmentedControl`, `ChoiceGroup`, `BottomSheet`, `Spinner`, `Toaster` (Sonner) |
-| Shared package | `packages/ui/src/` | `Checkbox`, `Switch`, `Avatar`, `Tabs` and `DenScene`, plus theme presets, banner presets, social brands, `color-contrast` helpers and `cn` |
-| Admin building blocks | `apps/web/src/components/admin/` | `PageShell`, `DestinationHeader`, `PageHeader`, `SubTabs`, `SectionCard`, `SectionHeader`, `SectionLabel`, `ColorField`, `ImageUploadField`, `StickySaveBar`, `SaveStatus`, `StatePill`, `ConfirmDialog`, `EmptyState`, `LoadError`, `LoadingRegion`, `SkeletonRows`, `AdminFooter` |
-| Settings helpers | `apps/web/src/components/admin/settings/` | `FieldGroup`, `SwitchRow`, `SecretInput`, `DangerConfirmDialog`, `mutationErrorMessage` |
+- **App primitives** in `apps/web/src/components/ui/`: Base UI + Tailwind building blocks: `Button`, `Input`, `Textarea`, `Select`, `Label`, `Card`, `Badge`, `Alert`, `Dialog`, `AlertDialog`, `Popover`, `DropdownMenu`, `Tooltip`, `ToggleGroup`, `Tabs`, `Sidebar`, `Skeleton`, `Empty`, `InputGroup`, `OwnerAvatar`, `SectionRule`, `ThemeToggle`, `FormField`, `SettingList`, `PasswordInput`, `SegmentedControl`, `ChoiceGroup`, `BottomSheet`, `Spinner`, `Toaster` (Sonner)
+- **Shared package** in `packages/ui/src/`: `Checkbox`, `Switch`, `Avatar`, `Tabs` and `DenScene`, plus theme presets, banner presets, social brands, `color-contrast` helpers and `cn`
+- **Admin building blocks** in `apps/web/src/components/admin/`: `PageShell`, `DestinationHeader`, `PageHeader`, `SubTabs`, `SectionCard`, `SectionHeader`, `SectionLabel`, `ColorField`, `ImageUploadField`, `StickySaveBar`, `SaveStatus`, `StatePill`, `ConfirmDialog`, `EmptyState`, `LoadError`, `LoadingRegion`, `SkeletonRows`, `AdminFooter`
+- **Settings helpers** in `apps/web/src/components/admin/settings/`: `FieldGroup`, `SwitchRow`, `SecretInput`, `DangerConfirmDialog`, `mutationErrorMessage`
 
 `packages/ui` is not a second copy of every web primitive. The app re-exports its `Switch` (`components/ui/switch.tsx`) and re-exports its `Tabs` (`components/ui/tabs.tsx`).
 
@@ -720,8 +718,8 @@ Overlays are Base UI primitives, so they keep focus inside, close on Escape and 
 
 | Component | Props | Behavior |
 | --- | --- | --- |
-| `ConfirmDialog` (`components/admin/confirm-dialog.tsx`) | `open`, `onOpenChange`, `title`, `description`, `confirmLabel`, `cancelLabel` ("Cancel"), `variant` (`"default"` or `"destructive"`), `onConfirm`, `pendingLabel` | `AlertDialog` with `role="alertdialog"`. Return the request's promise from `onConfirm`: the dialog stays open and busy until it answers, and shows the reason when it fails. After 20 seconds it can be closed. A blank line in `description` starts a new paragraph |
-| `DangerConfirmDialog` (`components/admin/settings/danger-confirm-dialog.tsx`) | The same, plus `confirmWord`, `removes`, `keeps`, `note`, `warning`, `onBackup`, `children` (one more field, under the typed word) and `isReady` | Lists what is deleted and what is kept, and offers a backup first when `onBackup` is set. Focus starts in the field, or on the title on touch and when the text has to scroll. The typed text is cleared each time it opens. The word matches in any case and with spaces around it. In a short window the text scrolls while the title, field and buttons stay in view |
+| `ConfirmDialog` | `open`, `onOpenChange`, `title`, `description`, `confirmLabel`, `cancelLabel` ("Cancel"), `variant` (`"default"` or `"destructive"`), `onConfirm`, `pendingLabel` | `AlertDialog` with `role="alertdialog"`. Return the request's promise from `onConfirm`: the dialog stays open and busy until it answers, and shows the reason when it fails. After 20 seconds it can be closed. A blank line in `description` starts a new paragraph |
+| `DangerConfirmDialog` | The same, plus `confirmWord`, `removes`, `keeps`, `note`, `warning`, `onBackup`, `children` (one more field, under the typed word) and `isReady` | Lists what is deleted and what is kept, and offers a backup first when `onBackup` is set. Focus starts in the field, or on the title on touch and when the text has to scroll. The typed text is cleared each time it opens. The word matches in any case and with spaces around it. In a short window the text scrolls while the title, field and buttons stay in view |
 | `AlertDialogContent` | `size` (`"default"` or `"sm"`) | At most 448px, or 384px for the small size. Cancel defaults to the outline variant |
 | `DialogContent` | `className` | At most 448px (`sm:max-w-md`). Use `sm:max-w-*` to change that limit |
 

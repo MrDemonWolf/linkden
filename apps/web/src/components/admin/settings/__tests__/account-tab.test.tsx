@@ -253,7 +253,7 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			renderTab();
 			await waitFor(() =>
 				expect(screen.getByRole("button", { name: "Change email" })).toHaveAccessibleDescription(
-					"Set up email to change your address",
+					"Set up email to change your address.",
 				),
 			);
 			// On touch the link's area must not lie over the address above it.
@@ -718,7 +718,7 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			api.getAll.mockResolvedValue({});
 			renderTab();
 			const toggle = await links();
-			await waitFor(() => expect(toggle).toHaveAccessibleDescription("Set up email to use this"));
+			await waitFor(() => expect(toggle).toHaveAccessibleDescription("Set up email to use this."));
 			expect(toggle).toHaveAttribute("data-disabled");
 		});
 
@@ -726,7 +726,7 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			api.getAll.mockResolvedValue({});
 			renderTab();
 			const toggle = await links();
-			await waitFor(() => expect(toggle).toHaveAccessibleDescription("Set up email to use this"));
+			await waitFor(() => expect(toggle).toHaveAccessibleDescription("Set up email to use this."));
 			const hint = document.getElementById(toggle.getAttribute("aria-describedby") ?? "");
 			const link = hint?.querySelector("a");
 			expect(link?.closest("span.block")).toHaveClass("pointer-coarse:pt-2");
@@ -742,9 +742,9 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			api.getAll.mockResolvedValue(saved);
 			renderTab();
 			const toggle = await links();
-			await waitFor(() => expect(toggle).toHaveAccessibleDescription("Set up email to use this"));
+			await waitFor(() => expect(toggle).toHaveAccessibleDescription("Set up email to use this."));
 			expect(screen.getByRole("button", { name: "Change email" })).toHaveAccessibleDescription(
-				"Set up email to change your address",
+				"Set up email to change your address.",
 			);
 		});
 

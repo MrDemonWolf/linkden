@@ -192,7 +192,7 @@ export function AccountStep({
 						/>
 					)}
 				</FormField>
-				<div className="pt-1">
+				<div>
 					<AuthFormError
 						message={failure === "taken" ? "This LinkDen already has an account." : failure}
 					>

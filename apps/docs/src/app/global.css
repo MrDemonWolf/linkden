@@ -854,6 +854,11 @@ pre code {
   vertical-align: top;
 }
 
+/* The API tables have short cells beside one long one: let the short columns be as narrow as their words. */
+.ld-docs #nd-page .prose[data-page="reference/api"] :is(th, td) {
+  min-width: 0;
+}
+
 /* The API tables have three or four columns, the last one long. In a narrow box each row becomes three
    lines: the name, then the short cells, then the description at full width. So does the header row. */
 @container (width < 36rem) {
@@ -872,7 +877,6 @@ pre code {
   }
 
   .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(3)) :is(th, td) {
-    min-width: 0;
     padding: 0 0.75rem 0.25rem;
     border: 0;
   }

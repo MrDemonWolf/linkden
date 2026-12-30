@@ -184,11 +184,23 @@ LinkDen removes unsafe CSS. In the editor, your styles only change the preview, 
 - `.ld-contact-block`: contact form
 - `.ld-header-block`: headings
 - `.ld-vcard-block`: contact card
-- `.ld-embed-block`, `.ld-image-block`, `.ld-text-block`, `.ld-divider-block`, `.ld-location-block`: the other blocks
+- `.ld-embed-block`: embeds
+- `.ld-image-block`: images
+- `.ld-text-block`: text
+- `.ld-divider-block`: dividers
+- `.ld-location-block`: locations
 
 ### CSS variables
 
-`--ld-primary`, `--ld-accent`, `--ld-background`, `--ld-foreground`, `--ld-card`, `--ld-card-foreground`, `--ld-border`, `--ld-muted`, `--ld-muted-foreground`
+- `--ld-primary`
+- `--ld-accent`
+- `--ld-background`
+- `--ld-foreground`
+- `--ld-card`
+- `--ld-card-foreground`
+- `--ld-border`
+- `--ld-muted`
+- `--ld-muted-foreground`
 
 These hold your theme's colors. Use one like this: `var(--ld-primary)`. Setting one yourself changes nothing. To change a color the theme sets, end your rule with `!important`, like `.ld-bio { color: red !important; }`.
 

@@ -462,7 +462,7 @@ function MobilePreview() {
 					// The icon alone too on the narrowest tablets, where Share and View page need the row.
 					className={cn(
 						HEADER_ICON,
-						"@min-[22.5rem]:w-auto! @min-[22.5rem]:gap-[6px] @min-[22.5rem]:px-[8px]",
+						"@min-[22.5rem]:w-auto! @min-[22.5rem]:gap-2 @min-[22.5rem]:px-2",
 					)}
 					aria-label="Show preview"
 					onClick={(event) => {

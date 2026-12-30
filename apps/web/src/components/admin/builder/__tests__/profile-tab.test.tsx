@@ -90,9 +90,13 @@ it("says where the check mark by the name is set, and has no switch for it", asy
 	expect(screen.queryByRole("switch")).toBeNull();
 });
 
-it("keeps its fields 16px apart", async () => {
+it("keeps its fields 16px apart, and the check mark line 8px under Name", async () => {
 	await open();
-	const stack = nameField().closest("[data-slot=form-field]")?.parentElement;
+	const group = nameField().closest("[data-slot=form-field]")?.parentElement;
+	expect(group?.className).toBe("space-y-2");
+	expect(group?.contains(screen.getByRole("link", { name: "Theme" }))).toBe(true);
+	expect(group?.contains(bioField())).toBe(false);
+	const stack = group?.parentElement;
 	expect(stack?.className).toBe("space-y-4");
 	expect(stack?.contains(bioField())).toBe(true);
 	expect(stack?.contains(screen.getByRole("group", { name: "Photo" }))).toBe(true);
