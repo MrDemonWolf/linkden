@@ -651,9 +651,12 @@ Canonical version: [`version.json`](https://github.com/MrDemonWolf/linkden/blob/
   undici 7.30.5, drizzle-orm 0.45.4, docs zod 4.6.7, `@types/node` 24,
   dotenv 18, Biome 2.6.12, Playwright 1.66, `@hono/trpc-server` 0.4.3 and
   `@paper-design/shaders-react` 0.0.84, plus overrides for transitive packages
-  with published fixes. `bun audit` went from 51 to 9 advisories; 2 high remain,
-  both in node-forge, whose fix (1.4.6) was under three days old. Hono 5 and
-  Vitest 5 are held for a separate upgrade.
+  with published fixes. Hono 5 and Vitest 5 are held for a separate upgrade.
+- node-forge 1.5.0 (it signs the Wallet pass) and minimatch 11.0.28 close every
+  advisory that has a fix. Two are left, both about the development server of
+  esbuild inside build tools (drizzle-kit, fumadocs-mdx), which LinkDen never
+  starts: `osv-scanner.toml` ignores them until 2027-03-31, with the reason.
+  The advisory scan in CI now fails the build and CI OK on a new advisory.
 - Better Auth 1.7.32. The link sent to a new email address now changes the
   address for whoever opens it and signs nobody in (`change-email.test.ts`
   pins it with two-factor on and off). Enabling two-factor answers by method,

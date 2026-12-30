@@ -631,10 +631,8 @@ describe.each(names)("%s", (name) => {
 		expect(source).toMatch(/^permissions:$/m);
 	});
 
-	it("lets no step fail quietly, except the report-only advisory scan", () => {
-		const quiet = steps(source).filter((text) => text.includes("continue-on-error"));
-		expect(source.match(/continue-on-error/g) ?? []).toHaveLength(name === "ci.yml" ? 1 : 0);
-		for (const step of quiet) expect(step).toContain("uses: google/osv-scanner-action/");
+	it("lets no step fail quietly, the advisory scan included", () => {
+		expect(source).not.toContain("continue-on-error");
 	});
 
 	it("pins every action to a commit", () => {

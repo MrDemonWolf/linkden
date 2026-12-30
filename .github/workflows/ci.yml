@@ -174,14 +174,11 @@ jobs:
       # The action lives in a subdirectory — the repo root action.yml is a
       # branding stub with no `runs:` section and fails at resolution time.
       #
-      # Report-only: a green job does NOT mean the lockfile is clean, so read
-      # this step's table. As of 2026-12-29 advisories in two packages are left:
-      # node-forge 1.4.5 (1.4.6 fixes them, and was under three days old) and esbuild
-      # inside drizzle-kit, a build tool. The change that updates node-forge gives the
-      # esbuild one a dated ignore in osv-scanner.toml and makes this step block.
+      # Blocking: a new advisory fails this job, and CI OK with it. Update the package, or
+      # give an advisory that does not apply here a dated ignore with a reason in
+      # osv-scanner.toml. Never let this step fail quietly again.
       - name: Dependency & advisory scan (OSV)
         uses: google/osv-scanner-action/osv-scanner-action@9a498708959aeaef5ef730655706c5a1df1edbc2 # v2.3.8
-        continue-on-error: true
         with:
           scan-args: |-
             --recursive

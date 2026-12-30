@@ -1,17 +1,21 @@
 # OSV-Scanner config (google/osv-scanner). Referenced from .github/workflows/ci.yml.
 #
-# The scan is currently REPORT-ONLY (`continue-on-error: true` in ci.yml; see
-# the comment there and CHANGELOG.md): a red OSV job does not block a merge.
-# Once the lockfile is clean, flip continue-on-error off and keep it blocking.
-# From then on, when an advisory is triaged as not applicable, add a dated
-# ignore here instead of turning the job back to report-only. Every ignore
-# needs a reason and an expiry so it gets re-reviewed.
-#
-# Example:
-#
-# [[IgnoredVulns]]
-# id = "GHSA-xxxx-xxxx-xxxx"
-# reason = "Only reachable via the CLI entrypoint we never ship to Workers."
-# ignoreUntil = 2026-12-31
+# The scan BLOCKS: an advisory in bun.lock fails the security job and CI OK.
+# First try to update the package. When an advisory is triaged as not
+# applicable, add a dated ignore here; do not turn the job back to report-only.
+# Every ignore needs a reason and an expiry so it gets re-reviewed.
 
-# No active ignores.
+# esbuild 0.18.20 comes with drizzle-kit (through @esbuild-kit), which only
+# writes migrations on a contributor's machine. The advisory is about esbuild's
+# own development server, which nothing here starts.
+[[IgnoredVulns]]
+id = "GHSA-67mh-4wv8-2f99"
+ignoreUntil = 2027-03-31
+reason = "esbuild's development server is never started; drizzle-kit only bundles its own config."
+
+# esbuild 0.27.7 comes with fumadocs-mdx (^0.27.3), which bundles MDX when the
+# docs site builds. The advisory is about esbuild's development server on Windows.
+[[IgnoredVulns]]
+id = "GHSA-g7r4-m6w7-qqqr"
+ignoreUntil = 2027-03-31
+reason = "esbuild's development server is never started; fumadocs-mdx only bundles MDX at build time."
