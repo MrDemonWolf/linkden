@@ -45,6 +45,7 @@ import {
 	overrideTrpc,
 	publishingDialog,
 	viewPage,
+	withPublishingStatus,
 } from "./_shared";
 
 const SECTIONS = [
@@ -255,9 +256,10 @@ async function theme(ctx: CaptureContext): Promise<void> {
 		await writeSettings(api, { theme_preset: "sunset" });
 		for (const scheme of SCHEMES) {
 			const page = await open(ctx, { device: "desktop", scheme, signedIn: true });
+			// Same top bar and framing as overview/admin-editor, which the caption compares it with.
+			await withPublishingStatus(page);
 			await ctx.goto(page, "/admin/links/profile");
 			await previewReady(page);
-			// Same framing as overview/admin-editor: the viewport grows to the document.
 			await fitEditorPage(page);
 			await parkPointer(page);
 			await ctx.prepare(page, { settleMs: 500 });

@@ -34,7 +34,8 @@ export async function overrideTrpc(page: Page, overrides: Record<string, Overrid
 /**
  * Show the publishing status in the top bar. A stack in direct mode has none,
  * so this browser gets the answer of a static server that isn't set up. Use it
- * in every picture whose description names the status, and in no other.
+ * in every picture whose description names the status, in one that is compared
+ * with such a picture, and in no other.
  */
 export async function withPublishingStatus(page: Page): Promise<void> {
 	await overrideTrpc(page, {

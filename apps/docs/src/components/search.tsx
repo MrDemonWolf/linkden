@@ -25,6 +25,7 @@ import { rankResults, searchTerms } from "../lib/search-rank";
 import { shorten } from "../lib/search-short";
 import { basePath } from "../lib/site";
 import { PAGE_CHOSEN } from "./search-button";
+import type { Typed } from "./search-unavailable";
 
 const LIST_ID = "ld-search-list";
 
@@ -105,7 +106,7 @@ function useSettled(message: string, search: string): string {
 export default function DocsSearchDialog({
 	typed,
 	...props
-}: SharedProps & { typed?: RefObject<string> }) {
+}: SharedProps & { typed?: RefObject<Typed> }) {
 	/** This opening began in the loading dialog, so it goes on without an entrance. */
 	const [handedOver, setHandedOver] = useState(props.open);
 	if (handedOver && !props.open) setHandedOver(false);
@@ -145,7 +146,7 @@ export default function DocsSearchDialog({
 	);
 	// Read now and not in the render: the loading field takes letters until this is on the screen.
 	useLayoutEffect(() => {
-		if (typed) setSearch(typed.current);
+		if (typed) setSearch(typed.current.text);
 	}, [typed, setSearch]);
 	const term = search.trim();
 	const found = useMemo(
@@ -188,7 +189,13 @@ export default function DocsSearchDialog({
 					// Radix selects the text, and the next letter would replace it.
 					event.preventDefault();
 					field.current?.focus();
-					field.current?.setSelectionRange(search.length, search.length);
+					// The caret, or the selection, stays where the loading field had it.
+					const { start, end, direction } = typed?.current ?? {
+						text: search,
+						start: search.length,
+						end: search.length,
+					};
+					field.current?.setSelectionRange(start, end, direction ?? undefined);
 				}}
 				onCloseAutoFocus={(event) => {
 					event.preventDefault();

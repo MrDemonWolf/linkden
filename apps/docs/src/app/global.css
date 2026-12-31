@@ -827,7 +827,7 @@ pre code {
   outline: 2px solid var(--color-fd-ring);
 }
 
-[data-toc-popover] > div {
+[data-toc-popover] > nav {
   background: var(--color-fd-background);
   backdrop-filter: none;
 }
@@ -1638,14 +1638,15 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 .ld-stage-pass {
-  width: min(100%, 23rem);
+  width: min(100%, 21.75rem);
   border: 0;
   /* The pass has rounder corners than the frame, and the capture's ground showed in them. */
   border-radius: 1.25rem;
 }
 
+/* 746 / 698: the pass fills the stage, and none of its edge is cut. */
 .ld-stage-pass img {
-  scale: 1.085;
+  scale: 1.07;
 }
 
 .ld-band {

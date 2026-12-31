@@ -362,3 +362,40 @@ test("one press on Clear schedule empties a half-typed time", async ({
 	expect(writes[0]?.input).not.toHaveProperty("scheduledStart");
 	await page.unrouteAll({ behavior: "wait" });
 });
+
+test("a half-typed birthday is never saved as none, and its other parts stay", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
+	test.skip(isMobile, "A phone picks the date in its own dialog");
+	await devLogin(page, baseURL);
+	await page.setViewportSize(WIDE);
+	const { writes } = await openBlocks(page, [
+		{
+			id: "card",
+			type: "vcard",
+			title: "Save my contact",
+			config: JSON.stringify({ fullName: "Rowan Ellis", birthday: "1990-05-12" }),
+		},
+	]);
+	await page.getByRole("button", { name: "Edit Save my contact" }).click();
+	const birthday = page.getByLabel("Birthday");
+	await birthday.focus();
+	await page.keyboard.press("Backspace");
+	await save(page).click();
+	await expect(birthday).toBeFocused();
+	await expect(birthday).toHaveAttribute("aria-invalid", "true");
+	await expect(page.getByText("Enter the whole date, or clear it").first()).toBeVisible();
+	expect(writes).toEqual([]);
+
+	// Only the month is typed: the day and the year are still in the field.
+	await page.keyboard.press("0");
+	await page.keyboard.press("7");
+	await expect(birthday).toHaveValue("1990-07-12");
+	await save(page).click();
+	await expect(page.getByRole("button", { name: "Edit Save my contact" })).toBeVisible();
+	const sent = writes.map(({ input }) => JSON.parse((input as { config: string }).config));
+	expect(sent).toMatchObject([{ birthday: "1990-07-12" }]);
+	await page.unrouteAll({ behavior: "wait" });
+});

@@ -11,7 +11,7 @@ import type { SaveFailure } from "@/components/admin/settings/mutation-error";
 import { shouldAskWhereMet } from "@/lib/contact-form";
 import { isoToLocal } from "@/lib/format";
 import { configErrors, fieldError, normalizeHex, normalizeUrl } from "@/lib/validate";
-import { UNFINISHED_DATE } from "../wallet/date-time-input";
+import { UNFINISHED_DATE, UNFINISHED_DAY_TEXT } from "../wallet/date-time-input";
 import { type Block, validateEmbedUrl } from "./builder-constants";
 
 const text = (value: unknown) => (value ? String(value) : null);
@@ -193,7 +193,8 @@ export function moveValues(values: BlockValues, from: Block, stored: Block): Blo
 /**
  * `values` for another control, with the times as they were typed: `values` may have come through
  * dates, which can't hold every text. The parts of an unfinished time are lost with their control,
- * so there the time of `saved` comes back: a blank control would clear it.
+ * so there the time of `saved` comes back: a blank control would clear it. The same goes for the
+ * birthday of a contact card, which is in the config.
  */
 export function withTypedTimes(
 	values: BlockValues,
@@ -203,6 +204,13 @@ export function withTypedTimes(
 	const next = { ...values };
 	for (const field of TIMES) {
 		next[field] = typed[field] === UNFINISHED_DATE ? localTime(saved[field]) : typed[field];
+	}
+	const config = parseConfig(next.config);
+	if (config?.birthday === UNFINISHED_DATE) {
+		const was = parseConfig(saved.config)?.birthday;
+		if (was === undefined) delete config.birthday;
+		else config.birthday = was;
+		next.config = JSON.stringify(config, null, 2);
 	}
 	return next;
 }
@@ -521,6 +529,8 @@ function settingErrors(
 	};
 	for (const key of ["customLinkUrl", "src", "thumbnail", "photo"]) add(key, key, config[key]);
 	for (const { index, link } of cardLinks(config)) add(`urls.${index}.url`, "urls", [link]);
+	// The contact card's schema takes any ten letters for the birthday.
+	if (config.birthday === UNFINISHED_DATE) errors.birthday = UNFINISHED_DAY_TEXT;
 	return { ...errors, ...configErrors(type, config) };
 }
 

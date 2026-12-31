@@ -89,14 +89,18 @@ describe("search dialog", () => {
 	it("goes on after the letters typed while it was downloading", () => {
 		render(
 			<FrameworkProvider {...framework}>
-				<DocsSearchDialog open onOpenChange={() => {}} typed={{ current: "add b" }} />
+				<DocsSearchDialog
+					open
+					onOpenChange={() => {}}
+					typed={{ current: { text: "add b", start: 2, end: 2 } }}
+				/>
 			</FrameworkProvider>,
 		);
 		const field = screen.getByRole<HTMLInputElement>("combobox", { name: "Search the docs" });
 		expect(field.value).toBe("add b");
 		expect(document.activeElement).toBe(field);
-		// Selected text would go with the next letter.
-		expect([field.selectionStart, field.selectionEnd]).toEqual([5, 5]);
+		// Not selected, which the next letter would replace, and where the caret was.
+		expect([field.selectionStart, field.selectionEnd]).toEqual([2, 2]);
 	});
 
 	it("reads each state once, 500ms after the last key", () => {

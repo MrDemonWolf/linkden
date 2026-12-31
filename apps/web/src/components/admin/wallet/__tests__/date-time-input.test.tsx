@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Input } from "@/components/ui/input";
 import { DateTimeInput, UNFINISHED_DATE } from "../date-time-input";
 
 const SAVED = "2099-03-04T10:30";
@@ -51,16 +50,20 @@ describe("DateTimeInput", () => {
 		expect(field().hasAttribute("data-empty")).toBe(false);
 	});
 
-	it("marks an empty plain date field too, and no other kind of field", () => {
-		const draw = (type: string, value: string) => (
-			<Input aria-label="Ends" type={type} value={value} onChange={() => {}} />
+	it("does the same for a date without a time", () => {
+		const onValueChange = vi.fn();
+		const draw = (value: string) => (
+			<DateTimeInput aria-label="Ends" type="date" value={value} onValueChange={onValueChange} />
 		);
-		const { rerender } = render(draw("date", ""));
-		expect(field().hasAttribute("data-empty")).toBe(true);
-		rerender(draw("date", "2099-03-04"));
-		expect(field().hasAttribute("data-empty")).toBe(false);
-		rerender(draw("text", ""));
-		expect(field().hasAttribute("data-empty")).toBe(false);
+		const { rerender } = render(draw("1990-05-12"));
+		expect(field().type).toBe("date");
+		setBadInput(true);
+		fireEvent.change(field(), { target: { value: "" } });
+		expect(onValueChange).toHaveBeenLastCalledWith(UNFINISHED_DATE);
+		rerender(draw(UNFINISHED_DATE));
+		const written = vi.spyOn(field(), "value", "set");
+		rerender(draw(""));
+		expect(written.mock.calls).toEqual([["2000-01-01"], [""]]);
 	});
 
 	it("shows every value that comes from outside", () => {

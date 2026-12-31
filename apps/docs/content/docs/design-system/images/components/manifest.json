@@ -468,7 +468,7 @@
 		"name": "sidebar-collapsed-dark",
 		"width": 158,
 		"height": 1120,
-		"bytes": 7560,
+		"bytes": 7554,
 		"description": "Collapsed icon rail: active Page and hovered Inbox with labels, dark"
 	},
 	{
@@ -476,7 +476,7 @@
 		"name": "sidebar-collapsed-light",
 		"width": 158,
 		"height": 1120,
-		"bytes": 7540,
+		"bytes": 7534,
 		"description": "Collapsed icon rail: active Page and hovered Inbox with labels, light"
 	},
 	{

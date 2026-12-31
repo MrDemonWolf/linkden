@@ -148,7 +148,7 @@
 		"name": "theme-isolation-dark",
 		"width": 1440,
 		"height": 930,
-		"bytes": 47888,
+		"bytes": 51202,
 		"description": "Page → Profile with the Sunset preset saved: the editor unchanged, the page preview in Sunset (dark)"
 	},
 	{
@@ -156,7 +156,7 @@
 		"name": "theme-isolation-light",
 		"width": 1440,
 		"height": 930,
-		"bytes": 53084,
+		"bytes": 56420,
 		"description": "Page → Profile with the Sunset preset saved: the editor unchanged, the page preview in Sunset (light)"
 	},
 	{

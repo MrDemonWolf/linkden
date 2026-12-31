@@ -9,6 +9,11 @@ import { mergedLinks } from "@/components/admin/builder/block-edit-state";
 import { LoadError } from "@/components/admin/load-error";
 import { SectionLabel } from "@/components/admin/section-header";
 import { LoadingRegion } from "@/components/admin/skeleton-rows";
+import {
+	DateTimeInput,
+	UNFINISHED_DATE,
+	UNFINISHED_DAY_TEXT,
+} from "@/components/admin/wallet/date-time-input";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -84,6 +89,7 @@ const tidy = (card: ContactCard): ContactCard => ({
 function cardErrors({ enabled, ...data }: ContactCard): Record<string, string> {
 	if (!enabled) return {};
 	const errors = schemaErrors(vcardDataSchema, data);
+	if (data.birthday === UNFINISHED_DATE) errors.birthday = UNFINISHED_DAY_TEXT;
 	const names = [...TEXT_FIELDS, ...data.urls.flatMap((_, i) => [`urls.${i}.label`, linkName(i)])];
 	return Object.fromEntries(names.flatMap((name) => (errors[name] ? [[name, errors[name]]] : [])));
 }
@@ -348,7 +354,11 @@ export function useVCardForm({
 		}
 		// Hidden edits can't stop a save and are not sent. They stay unsaved until the card is on again.
 		const edited = editedFields(current, base).filter((name) => name !== "enabled");
-		update({ putAway: pick(current, edited) });
+		// Half a birthday is not put away: its parts go with the field, so it would come back as none.
+		const whole = edited.filter(
+			(name) => name !== "birthday" || current.birthday !== UNFINISHED_DATE,
+		);
+		update({ putAway: pick(current, whole) });
 		change({ ...pick(base, edited), enabled });
 	};
 
@@ -478,9 +488,13 @@ export function useVCardForm({
 
 	/** Back to the saved card. Returns what brings the dropped edits back, for Undo. */
 	const reset = (): (() => void) => {
-		const dropped = now.current;
-		const { card: typed, saved: base } = dropped;
+		const { card: typed, saved: base } = now.current;
 		if (running.current || typed === null || base === null) return () => {};
+		// Undo can't put half a date back into the browser's field, so it brings the saved one back.
+		const dropped =
+			typed.birthday === UNFINISHED_DATE
+				? { ...now.current, card: { ...typed, birthday: base.birthday } }
+				: now.current;
 		// Only a failed save: one that worked ends with its refresh, which Undo may come after.
 		const sentBefore = own.current?.isSaved === false ? own.current : null;
 		own.current = null;
@@ -706,17 +720,28 @@ export function VCardSection({ form }: { form: ReturnType<typeof useVCardForm> }
 													touch(name, label);
 												}}
 											>
-												{(control) => (
-													<Input
-														{...control}
-														name={name}
-														type={type}
-														value={card[name]}
-														onChange={(event) => change({ [name]: event.target.value })}
-														placeholder={placeholder}
-														autoComplete={autoComplete}
-													/>
-												)}
+												{(control) =>
+													type === "date" ? (
+														<DateTimeInput
+															{...control}
+															name={name}
+															type="date"
+															value={card[name]}
+															onValueChange={(value) => change({ [name]: value })}
+															autoComplete={autoComplete}
+														/>
+													) : (
+														<Input
+															{...control}
+															name={name}
+															type={type}
+															value={card[name]}
+															onChange={(event) => change({ [name]: event.target.value })}
+															placeholder={placeholder}
+															autoComplete={autoComplete}
+														/>
+													)
+												}
 											</FormField>
 										</div>
 									),

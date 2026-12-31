@@ -12,6 +12,15 @@ import {
 	useRef,
 } from "react";
 
+/** What the loading dialog's field held when it closed: the words, and the caret or the selection. */
+export type Typed = {
+	text: string;
+	start: number;
+	end: number;
+	/** Which end of a selection Shift and an arrow move next. */
+	direction?: HTMLInputElement["selectionDirection"];
+};
+
 /**
  * Shown while the search code downloads, with the look and place of the real dialog. Its field takes
  * the first letters, and `typed` hands them over. It closes before the real dialog takes the focus,
@@ -21,17 +30,27 @@ export function SearchLoading({
 	open,
 	onOpenChange,
 	typed,
-}: SharedProps & { typed: RefObject<string> }) {
+}: SharedProps & { typed: RefObject<Typed> }) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	const field = useRef<HTMLInputElement>(null);
 	useLayoutEffect(() => {
 		const element = dialog.current;
-		if (!open || !element) return;
+		const input = field.current;
+		if (!open || !element || !input) return;
 		element.showModal();
 		// The words of an earlier opening are selected, as in the real dialog.
-		field.current?.select();
-		return () => element.close();
-	}, [open]);
+		input.select();
+		return () => {
+			// Read at the end, and not on events: a key still held down, or the selection above, sends none in time.
+			typed.current = {
+				text: input.value,
+				start: input.selectionStart ?? input.value.length,
+				end: input.selectionEnd ?? input.value.length,
+				direction: input.selectionDirection,
+			};
+			element.close();
+		};
+	}, [open, typed]);
 	return (
 		<dialog
 			ref={dialog}
@@ -51,9 +70,6 @@ export function SearchLoading({
 					autoComplete="off"
 					enterKeyHint="search"
 					className="w-0 flex-1 bg-transparent placeholder:text-fd-muted-foreground"
-					onChange={(event) => {
-						typed.current = event.target.value;
-					}}
 				/>
 				<button
 					type="button"

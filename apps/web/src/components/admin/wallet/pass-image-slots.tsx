@@ -53,7 +53,8 @@ export function PassImageSlots({
 					key={slot}
 					id={`wallet-${slot}`}
 					{...SLOTS[slot]}
-					hint={`${SLOTS[slot].hint} Saved at ${CROP_PRESETS[SLOTS[slot].purpose].dimensions} pixels.`}
+					// The size stays on one line.
+					hint={`${SLOTS[slot].hint} Saved at ${CROP_PRESETS[SLOTS[slot].purpose].dimensions.replaceAll(" ", "\u00a0")} pixels.`}
 					value={values[slot]}
 					onUploadComplete={(url) => onChange(slot, url)}
 				/>

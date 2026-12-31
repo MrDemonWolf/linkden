@@ -4,6 +4,7 @@ import type { RootProvider as NextRootProvider } from "fumadocs-ui/provider/next
 import type { ComponentProps } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Provider } from "../provider";
+import type { Typed } from "../search-unavailable";
 
 /** The search code, which arrives when the test says so. */
 const search = vi.hoisted(() => {
@@ -37,9 +38,18 @@ vi.mock("fumadocs-ui/provider/next", async () => {
 vi.mock("../search", async () => {
 	search.loaded += 1;
 	await search.code;
+	const { useLayoutEffect, useState } = await import("react");
 	return {
-		default: ({ open, typed }: { open: boolean; typed: { current: string } }) =>
-			open ? <p>Search is open with {typed.current}</p> : null,
+		// As the real dialog: it reads `typed` once it is on the screen, not while it is drawn.
+		default: function Search({ open, typed }: { open: boolean; typed: { current: Typed } }) {
+			const [got, setGot] = useState<Typed | null>(null);
+			useLayoutEffect(() => setGot({ ...typed.current }), [typed]);
+			return open && got ? (
+				<p>
+					Search is open with {got.text} from {got.start} to {got.end} {got.direction}
+				</p>
+			) : null;
+		},
 	};
 });
 
@@ -86,9 +96,14 @@ it("downloads search only when somebody opens it, and takes letters until it is 
 	const field = screen.getByRole("textbox", { name: "Search the docs" });
 	// The browser focuses the first control of a dialog, and Space on a button would close it.
 	expect(screen.getByRole("dialog").querySelector("input, button")).toBe(field);
+	field.focus();
 	fireEvent.change(field, { target: { value: "add block" } });
+	// Words selected from their right end with the mouse held: no event tells of it yet.
+	(field as HTMLInputElement).setSelectionRange(3, 6, "backward");
 	search.arrive();
-	expect(await screen.findByText("Search is open with add block")).toBeTruthy();
+	expect(
+		await screen.findByText("Search is open with add block from 3 to 6 backward"),
+	).toBeTruthy();
 	expect(screen.queryByRole("dialog")).toBeNull();
 	expect(search.loaded).toBe(1);
 });

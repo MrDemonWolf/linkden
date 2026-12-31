@@ -578,6 +578,11 @@
   .admin-scope :is(a[href], input, textarea, select, button, summary, [tabindex="0"], [role="textbox"], [role="switch"], [role="checkbox"], [role="radio"]):not(.public-scope *) {
     scroll-margin-block: min(5rem, 10dvh) calc(min(5rem, 10dvh) + var(--save-bar-height, 64px) + var(--toast-room, 0rem) + env(safe-area-inset-bottom));
   }
+  /* A press on a date field focuses one of its parts, and the browser then scrolls by the margin:
+     the release lands elsewhere and the calendar does not open. Tab keeps the margin. */
+  .admin-scope input[type^="date"]:active:not(.public-scope *) {
+    scroll-margin-block: 0;
+  }
   /* Under 480px tall the header and save bar scroll with the page. */
   @media (max-height: 30rem) {
     .admin-scope :is(a[href], input, textarea, select, button, summary, [tabindex="0"], [role="textbox"], [role="switch"], [role="checkbox"], [role="radio"]):not(.public-scope *) {

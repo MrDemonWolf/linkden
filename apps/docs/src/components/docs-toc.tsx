@@ -9,7 +9,7 @@ import {
 	CollapsibleTrigger,
 } from "fumadocs-ui/components/ui/collapsible";
 import { useTreePath } from "fumadocs-ui/contexts/tree";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Text } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 const LABEL = "col-start-1 row-start-1 my-auto truncate transition-[opacity,translate,color]";
@@ -55,7 +55,7 @@ export function DocsToc() {
 				trigger.current?.focus();
 			}}
 		>
-			<div className={open ? "border-b shadow-lg" : "border-b"}>
+			<nav aria-label="On this page" className={open ? "border-b shadow-lg" : "border-b"}>
 				<CollapsibleTrigger
 					ref={trigger}
 					data-toc-popover-trigger=""
@@ -110,7 +110,29 @@ export function DocsToc() {
 						<TOCItems />
 					</TOCScrollArea>
 				</CollapsibleContent>
-			</div>
+			</nav>
 		</Collapsible>
+	);
+}
+
+/** The list beside the article, from 1280px: the one of Fumadocs, as a navigation landmark. */
+export function DocsTocAside() {
+	return (
+		<nav
+			id="nd-toc"
+			aria-labelledby="toc-title"
+			className="sticky top-(--fd-docs-row-3) flex h-[calc(var(--fd-docs-height)-var(--fd-docs-row-3))] w-(--fd-toc-width) flex-col pe-4 pt-12 pb-2 [grid-area:toc] max-xl:hidden xl:layout:[--fd-toc-width:268px]"
+		>
+			<h3
+				id="toc-title"
+				className="inline-flex items-center gap-1.5 text-sm text-fd-muted-foreground"
+			>
+				<Text aria-hidden="true" className="size-4" />
+				On this page
+			</h3>
+			<TOCScrollArea>
+				<TOCItems />
+			</TOCScrollArea>
+		</nav>
 	);
 }

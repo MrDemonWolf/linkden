@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DocsToc } from "../docs-toc";
@@ -32,6 +34,15 @@ it("names only the label that shows", () => {
 	expect(screen.queryByRole("progressbar")).toBeNull();
 	// The site header is the banner of the page.
 	expect(screen.queryByRole("banner")).toBeNull();
+});
+
+it("has a ground of its own, so the article does not show through the bar and its list", () => {
+	const bar = document.querySelector("[data-toc-popover]")?.firstElementChild;
+	const css = readFileSync(resolve(__dirname, "../../app/global.css"), "utf8");
+	// The rule names the element, and a `div` that became a `nav` lost it once.
+	expect(css).toContain(
+		`[data-toc-popover] > ${bar?.localName} {\n  background: var(--color-fd-background);`,
+	);
 });
 
 it("closes when the focus leaves it, and leaves the focus where it went", () => {

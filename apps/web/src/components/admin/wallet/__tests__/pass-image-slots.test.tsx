@@ -26,5 +26,7 @@ it.each([
 			onChange={vi.fn()}
 		/>,
 	);
-	expect(screen.getByText(new RegExp(`^${label}: .* Saved at ${size} pixels\\.$`))).toBeTruthy();
+	const hint = screen.getByText(new RegExp(`^${label}: .* Saved at ${size} pixels\\.$`));
+	// With spaces that don't break, so the size stays on one line.
+	expect(hint.textContent).toContain(size.replaceAll(" ", "\u00a0"));
 });

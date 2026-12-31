@@ -308,7 +308,7 @@ export function SeoSection({
 						<ImageUploadField
 							id="s-seo-og-image"
 							label="Share image"
-							hint={`${seoOgImage ? "" : `Until you upload an image, shared links use the ${templateName} template. `}Best at 1200 × 630 pixels.`}
+							hint={`${seoOgImage ? "" : `Until you upload an image, shared links use the ${templateName} template. `}Best at 1200\u00a0×\u00a0630 pixels.`}
 							value={seoOgImage}
 							purpose="og_image"
 							onUploadComplete={onSeoOgImageChange}

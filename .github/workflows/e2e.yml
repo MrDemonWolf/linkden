@@ -54,6 +54,17 @@ jobs:
           PW_ADMIN_WRITES: "1"
           PW_SEED_ADMIN: "1"
 
+      # Two specs hold the faults that only one engine had. In Safari's engine they stay a
+      # local run: its Linux build is not the one Safari has.
+      - name: Playwright in Firefox
+        run: bun run test:e2e e2e/engine-focus.spec.ts e2e/engine-styles.spec.ts --project=desktop --workers=1
+        env:
+          PW_ADMIN_REVIEW: "1"
+          # Makes the admin if it is missing, and fails if it can't. Without it, every
+          # signed-in case would skip.
+          PW_SEED_ADMIN: "1"
+          PW_ENGINE: firefox
+
       # The specs above run on `next dev`, which has a looser security policy.
       - name: Build the web app
         run: bun run build --filter=web

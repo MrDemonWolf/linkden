@@ -358,14 +358,22 @@ The version you run is at the bottom of the editor. This page follows
   stood 1px high. The current Wallet tab's line covers the line under the tabs.
 - The editor's sidebar is a named region for screen readers, so the site name
   and the account menu are inside one.
-- In the documentation, search keeps what you type while it loads. The first
-  letters were lost, and Space could close it. The breadcrumb and the links to
-  the previous and next page are named regions for screen readers.
+- In the documentation, search keeps what you type while it loads, with the
+  caret where you left it. The first letters were lost, and Space could close
+  it. The breadcrumb, the links to the previous and next page and the "On this
+  page" list are named regions for screen readers.
 - In Firefox, erasing one part of a saved date or time no longer empties the
   whole field: a block's schedule and the Wallet's date could be saved without
   their date. In Safari, "Clear" now also clears a date that is only half typed.
   One press on "Clear schedule" or on the "Advanced" heading is enough while a
   half-typed date shows its error.
+- A half-typed Birthday on the contact card is no longer saved as no birthday,
+  in any browser: Save asks for the whole date. In Firefox it keeps its other
+  parts while you retype one.
+- In Firefox and Safari, the calendar button of a date field opens the calendar
+  when the field sits just above the save bar: the page jumped under the press
+  and nothing opened.
+- The size in an upload hint, such as "480 × 150", stays on one line.
 - In Firefox, the focus ring on filled buttons such as "Sign in" and "Save
   changes" can be seen: it had the color of the button's text. An empty color
   field shows the dashed empty box, not a white square. In Safari, a date field
@@ -863,7 +871,7 @@ The version you run is at the bottom of the editor. This page follows
   (`e2e/editor-api.ts`) records a write that it refuses, so a test that expects
   no write sees it.
 - The design guide's pictures were taken again, and each was compared with its
-  alt text, caption and manifest line: 77 texts corrected, 10 pictures that no
+  alt text, caption and manifest line: 77 texts corrected, 11 pictures that no
   page used removed, and the capture scripts changed where a frame cut a line of
   text or showed a neighbour's edge. `scrollClearOfBar` in
   `scripts/design-screenshots/groups/_shared.ts` scrolls on until no line is cut
@@ -874,7 +882,11 @@ The version you run is at the bottom of the editor. This page follows
 - Docs `Screenshot` caps each picture at the width it was taken, and keeps
   240px for the caption under a narrower one. `ScreenshotGrid` has a 24px row
   gap, and three columns only where each keeps 13rem. `.ld-stage-pass` takes
-  the pass's own 20px corner.
+  the pass's own 20px corner. `DocsTocAside` and the bar of `DocsToc` are `nav`
+  elements named "On this page". `typed` hands the search dialog the caret and
+  the selection with the words, read once when the stand-in closes.
+- The rail's Inbox count starts where the icon ends (`left-[2.625rem]`): at
+  40px their edges met on a 1x screen.
 - `Button` has `leading-[1.4286]` in place of `calc(1.25/0.875)`: that came out
   just under 20px and Chromium then set the label 1px high. The docs 404 buttons
   follow. `TabsList` draws its line as a background, with a border in forced
@@ -887,19 +899,33 @@ The version you run is at the bottom of the editor. This page follows
   from registering so faked answers are used, and visits that hold a script
   back wait for `domcontentloaded`. New `e2e/engine-styles.spec.ts` and two
   date cases in `e2e/block-editor.spec.ts` hold the engine faults fixed here.
+  `.github/workflows/e2e.yml` runs it and `e2e/engine-focus.spec.ts` in Firefox
+  as well.
 - `DateTimeInput` no longer lets React write the field's value: React also
   writes the attribute, and on that Firefox drops the other parts of a
   half-typed date. A layout effect writes only a value that comes from outside.
   `CollapsibleSection`'s heading and "Clear schedule" use `FOCUS_ON_RELEASE`.
+  With `type="date"` it is also the Birthday field of the contact card (Design
+  → Branding and the block editor), whose checks refuse `UNFINISHED_DATE`: the
+  card's schema takes any ten letters. No plain `Input` is a date field now.
+  The mark for a half-typed date never outlives its field: `setEnabled` and
+  `reset` of the card's form and `withTypedTimes` of the block editor put the
+  saved birthday back.
+  An empty one has `data-empty` and is painted with `-webkit-text-fill-color`:
+  Safari makes the `color` of a date's unfilled parts paler, and the muted
+  color came out at 1.72:1.
 - `index.css` has `:focus-visible { @apply outline-ring; }` after the `*` rule:
   Tailwind's `::-moz-focusring` reset set `outline: auto` and so took the text
   color in Firefox. The `focus-ring` utility also matches a date field on
-  `:focus`, which is all Safari's engine gives it.
+  `:focus`, which is all Safari's engine gives it. A date field has no
+  `scroll-margin` while it is pressed (`:active`): a press focuses one of its
+  parts, Firefox and Safari then scrolled by the margin, and the release
+  missed the calendar button.
 - `use-keyboard-inset.ts` scrolls a text field that Tab left under the save bar
   into view on keyup: Safari's engine ignores `scroll-margin` on Tab. The Add
   button on Social links and the unsaved-changes click guard focus what was
-  pressed, because Safari does not focus a pressed button or link. `Input`
-  marks an empty date field with `data-empty`. New `e2e/engine-focus.spec.ts`.
+  pressed, because Safari does not focus a pressed button or link. New
+  `e2e/engine-focus.spec.ts`.
 
 #### Security
 

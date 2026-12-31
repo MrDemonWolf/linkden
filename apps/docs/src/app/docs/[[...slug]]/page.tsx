@@ -2,7 +2,7 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layo
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { DocsToc } from "@/components/docs-toc";
+import { DocsToc, DocsTocAside } from "@/components/docs-toc";
 import { InlineLink } from "@/components/inline-link";
 import { BreadcrumbJsonLd } from "@/components/seo/json-ld";
 import { docsMetadata } from "@/components/seo/metadata";
@@ -23,6 +23,7 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
 			toc={page.data.toc}
 			full={page.data.full}
 			breadcrumb={{ role: "navigation", "aria-label": "Breadcrumb" }}
+			tableOfContent={{ component: <DocsTocAside /> }}
 			tableOfContentPopover={{ component: <DocsToc /> }}
 			footer={{ role: "navigation", "aria-label": "Previous and next page" }}
 		>

@@ -203,7 +203,7 @@ describe("SidebarMenuBadge", () => {
 		const classes = [...screen.getByText("42").classList];
 		expect(classes).toEqual(
 			expect.arrayContaining([
-				"group-data-[collapsible=icon]:left-10",
+				"group-data-[collapsible=icon]:left-[2.625rem]",
 				"group-data-[collapsible=icon]:h-4",
 				"group-data-[collapsible=icon]:px-0.5",
 			]),

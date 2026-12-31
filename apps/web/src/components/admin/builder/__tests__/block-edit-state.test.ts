@@ -233,6 +233,27 @@ describe("times", () => {
 		);
 	});
 
+	it("refuses an unfinished birthday on a contact card", () => {
+		const config = JSON.stringify({ fullName: "Alex Kim", birthday: UNFINISHED_DATE });
+		expect(blockErrors("vcard", { ...values, title: "Card", config })).toEqual({
+			"vc-birthday": "Enter the whole date, or clear it",
+		});
+	});
+
+	it("puts the saved birthday back when the control of an unfinished one is gone", () => {
+		const card = (birthday?: string) => JSON.stringify({ fullName: "Alex Kim", birthday });
+		const typed = { ...values, config: card(UNFINISHED_DATE) };
+		const birthday = (saved: string) =>
+			JSON.parse(withTypedTimes(typed, typed, { config: saved }).config).birthday;
+		expect(birthday(card("1990-05-12"))).toBe("1990-05-12");
+		// None was saved: the key goes, and the card is as it was.
+		expect(birthday(card())).toBeUndefined();
+		expect(withTypedTimes(typed, typed, { config: card() }).config).not.toContain("birthday");
+		// A whole date that was typed stays.
+		const whole = { ...values, config: card("2001-02-03") };
+		expect(withTypedTimes(whole, whole, { config: card("1990-05-12") }).config).toBe(whole.config);
+	});
+
 	it("refuses the last evening of 9999, which is the year 10000 in UTC", () => {
 		const late = "9999-12-31T23:30";
 		expect(blockErrors("link", { ...values, scheduledEnd: late })).toEqual({

@@ -1210,6 +1210,14 @@ function TextField({
 						enterKeyHint="done"
 						rows={2}
 					/>
+				) : type === "date" ? (
+					<DateTimeInput
+						{...control}
+						type="date"
+						value={value}
+						onValueChange={onChange}
+						autoComplete="off"
+					/>
 				) : (
 					<Input
 						{...control}

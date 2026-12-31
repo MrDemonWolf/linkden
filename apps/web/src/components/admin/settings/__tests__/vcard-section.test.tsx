@@ -323,6 +323,73 @@ describe("VCardSection", () => {
 		expect(phone.getAttribute("aria-invalid")).toBe("true");
 	});
 
+	it("refuses a half-typed birthday: the browser reads it as empty, which would erase the saved one", async () => {
+		api.getConfig.mockResolvedValue({
+			enabled: true,
+			data: { fullName: "Wolf", birthday: "1990-05-12" },
+		});
+		renderSection();
+		const birthday = await screen.findByLabelText<HTMLInputElement>("Birthday");
+		expect(birthday.value).toBe("1990-05-12");
+		// jsdom has no `badInput`.
+		Object.defineProperty(birthday, "validity", { configurable: true, value: { badInput: true } });
+		fireEvent.change(birthday, { target: { value: "" } });
+		expect(await save()).toBe(false);
+		expect(api.updateConfig).not.toHaveBeenCalled();
+		expect(await screen.findByText("Enter the whole date, or clear it")).toBeTruthy();
+		expect(birthday.getAttribute("aria-invalid")).toBe("true");
+
+		// Cleared in full, it is saved as none.
+		Object.defineProperty(birthday, "validity", { configurable: true, value: { badInput: false } });
+		fireEvent.keyUp(birthday);
+		expect(await save()).toBe(true);
+		expect(api.updateConfig.mock.calls[0]?.[0]).toEqual({
+			enabled: true,
+			data: { fullName: "Wolf", urls: undefined },
+		});
+	});
+
+	it("puts the saved birthday back, not half of one, when its field is gone", async () => {
+		api.getConfig.mockResolvedValue({
+			enabled: true,
+			data: { fullName: "Wolf", birthday: "1990-05-12" },
+		});
+		renderSection();
+		const half = () => {
+			const birthday = field("Birthday");
+			// jsdom has no `badInput`.
+			Object.defineProperty(birthday, "validity", {
+				configurable: true,
+				value: { badInput: true },
+			});
+			fireEvent.change(birthday, { target: { value: "" } });
+			expect(form.card?.birthday).toBe("unfinished");
+		};
+		await screen.findByLabelText("Birthday");
+
+		// Off and on: a new, blank field. Left as it was, it would save the card without a birthday.
+		half();
+		fireEvent.click(toggle());
+		fireEvent.click(toggle());
+		expect(field("Birthday").value).toBe("1990-05-12");
+		fireEvent.blur(field("Birthday"));
+		expect(form.card?.birthday).toBe("1990-05-12");
+		expect(form.isDirty).toBe(false);
+
+		// Discard, then Undo: the field shows the whole saved date, so that is what Undo brings back.
+		half();
+		type(field("Nickname"), "Account");
+		let undo = () => {};
+		act(() => {
+			undo = form.reset();
+		});
+		act(() => undo());
+		expect(field("Nickname").value).toBe("Account");
+		expect(form.card?.birthday).toBe("1990-05-12");
+		expect(field("Birthday").value).toBe("1990-05-12");
+		expect(screen.queryByText("Enter the whole date, or clear it")).toBeNull();
+	});
+
 	it("sends blanks as nothing and web addresses with https://", async () => {
 		renderSection();
 		type(await screen.findByLabelText("Photo link"), "example.com/me.jpg", { leave: false });
