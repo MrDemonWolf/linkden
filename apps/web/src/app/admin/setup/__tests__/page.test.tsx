@@ -543,7 +543,7 @@ describe("step 2: your page", () => {
 		expect(
 			screen.getByText(/^Your first link is saved\. To change it, edit it here and choose/),
 		).toBeTruthy();
-		expect(screen.queryByText(/^This link is saved/)).toBeNull();
+		expect(screen.queryAllByText(/\blink is saved/)).toHaveLength(1);
 		await press("Skip for now");
 		await title(LOOK);
 		expect(mocks.updateBlock).not.toHaveBeenCalled();

@@ -34,13 +34,19 @@ export async function answerApi(page: Page, answers: Record<string, Answer>) {
 		const url = new URL(request.url());
 		const names = url.pathname.split("/").pop()?.split(",") ?? [];
 		const isRead = request.method() === "GET";
-		if (!isRead && names.some((name) => !answers[name])) return route.abort();
 		if (isRead && !names.some((name) => answers[name])) return route.fallback();
 
 		const isBatch = url.searchParams.has("batch");
 		const sent = isRead
 			? JSON.parse(url.searchParams.get("input") ?? "null")
 			: request.postDataJSON();
+		if (!isRead && names.some((name) => !answers[name])) {
+			// Refused, but sent: a test that expects no write must see it.
+			names.forEach((procedure, index) => {
+				writes.push({ procedure, input: isBatch ? sent?.[index] : sent });
+			});
+			return route.abort();
+		}
 		// Asked once and only when somebody needs it: a list on its own answers at once.
 		let asked: Promise<unknown[]> | undefined;
 		const real = (index: number) => {

@@ -120,7 +120,9 @@ const listOrder = () =>
 		.filter(Boolean);
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const save = () => press(/^(Save changes|Try again)$/);
-const settled = () => waitFor(() => expect(screen.queryByText("Unsaved changes")).toBeNull());
+/** Saved: the bar is gone. Its text alone changes as soon as a save starts. */
+const settled = () =>
+	waitFor(() => expect(document.querySelector("[data-save-surface]")).toBeNull());
 const menu = (name: string) => screen.getByRole("button", { name: `More actions for ${name}` });
 async function choose(name: string, item: string) {
 	fireEvent.click(menu(name));

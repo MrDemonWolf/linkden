@@ -87,8 +87,10 @@ test("/admin is gated", async ({ page }) => {
 	await expect(page.getByRole("heading").first()).toBeVisible();
 });
 
-// Every destination and every legacy shim must exist as a route. Unauthenticated
-// they land on login (the edge proxy runs first), which still proves no 404/500.
+// Every destination and every legacy shim answers without an error. Signed out they
+// land on sign-in, because the edge proxy runs before the route is looked up, so this
+// does not prove that a route exists: admin-layout.spec.ts opens each destination
+// signed in, and lib/__tests__/admin-redirects.test.ts holds the legacy map.
 const ADMIN_ROUTES = [
 	"/admin/links",
 	"/admin/links/profile",
@@ -121,7 +123,7 @@ for (const route of ADMIN_ROUTES) {
 		const res = await page.goto(route);
 		expect(res?.status()).toBeLessThan(400);
 		await expect(page).toHaveURL(/\/admin\//);
-		await expect(page.locator("body")).not.toContainText(/404|This page could not be found/);
+		await expect(page.locator("body")).not.toContainText(/404|Page not found/);
 	});
 }
 

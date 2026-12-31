@@ -506,7 +506,7 @@ describe("SigningKeysSection", () => {
 			await waitFor(() =>
 				expect(screen.queryByText("Couldn't check your signing keys")).toBeNull(),
 			);
-			expect(screen.getAllByText("Added")).toHaveLength(4);
+			await waitFor(() => expect(screen.getAllByText("Added")).toHaveLength(4));
 			expect(screen.getAllByText("From environment")).toHaveLength(1);
 			expect(teamId.value).toBe("NEWTEAM123");
 		},

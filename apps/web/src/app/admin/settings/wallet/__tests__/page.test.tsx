@@ -967,6 +967,7 @@ describe("One save", () => {
 		await edit();
 		api.keys.mockResolvedValue({ ...savedKeys, teamId: "THEIRS1234" });
 		await act(() => client.invalidateQueries({ queryKey: ["wallet", "keys"] }));
+		await waitFor(() => expect(screen.getByLabelText("Team ID")).toHaveValue("THEIRS1234"));
 		expect(screen.queryByText(/Also changed in another tab/)).toBeNull();
 		api.config.mockResolvedValue({ wallet_organization_name: "Theirs" });
 		await act(() => client.invalidateQueries({ queryKey: ["wallet", "config"] }));
@@ -1298,6 +1299,7 @@ describe("One save", () => {
 		await press("Try again");
 		await waitFor(() => expect(api.updateKeys).toHaveBeenCalledTimes(1));
 		expect(toast.success).not.toHaveBeenCalled();
+		await screen.findByRole("button", { name: "Try again" });
 		await press("Try again");
 		await waitFor(() => expect(toast.success).toHaveBeenCalled());
 		expect(api.update).toHaveBeenCalledTimes(2);
@@ -1607,7 +1609,10 @@ describe("One save", () => {
 		// The removal had arrived.
 		api.keys.mockResolvedValue({ ...savedKeys, hasSignerKey: false });
 		await press("Try again");
-		await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+		// While the save runs, the same button is called "Saving…".
+		await waitFor(() =>
+			expect(screen.queryByRole("button", { name: /^(Try again|Saving…)$/ })).toBeNull(),
+		);
 		expect(screen.getByLabelText("Signing key")).toHaveValue("");
 		expect(screen.queryByText("Unsaved changes")).toBeNull();
 		expect(api.updateKeys).toHaveBeenCalledTimes(1);

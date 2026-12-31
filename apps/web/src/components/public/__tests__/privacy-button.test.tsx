@@ -42,6 +42,8 @@ it("opens nothing in the editor's preview", () => {
 });
 
 it("the sign-in page's dialog stays under body, in the editor's colors", () => {
+	// Here before the dialog, so that one looking for it while it renders would find it.
+	render(<div id="ld-portal" />);
 	render(<LegalTextDialog open onOpenChange={() => {}} title="Terms" text="Words" />);
 	const dialog = screen.getByRole("dialog", { name: "Terms" });
 	expect(dialog.closest("#ld-portal")).toBeNull();

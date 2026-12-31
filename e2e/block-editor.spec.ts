@@ -82,7 +82,10 @@ test("a pasted address becomes a link", async ({ page, baseURL, isMobile }) => {
 
 	await page.getByRole("button", { name: "Add 1 draft to page" }).click();
 	await expect.poll(() => rows()[0]?.status).toBe("published");
-	await expect(page.getByRole("button", { name: /^Add \d+ drafts? to page$/ })).toHaveCount(0);
+	// While the request runs the button is still there, named "Adding…".
+	await expect(
+		page.getByRole("button", { name: /^(Add \d+ drafts? to page|Adding…)$/ }),
+	).toHaveCount(0);
 	await page.unrouteAll({ behavior: "wait" });
 });
 
@@ -251,7 +254,8 @@ test("a block deleted elsewhere says so and leaves the text to copy", async ({
 		page.getByText(/^Couldn't save\. This block was deleted in another tab/).last(),
 	).toBeVisible();
 	await expect(title(page)).toHaveValue("Typed before it went");
-	await expect(save(page)).toHaveCount(0);
+	// After a failed save the button is named "Try again".
+	await expect(page.getByRole("button", { name: /^(Save changes|Try again)$/ })).toHaveCount(0);
 	// Save is gone, so Discard gets its focus. By keyboard: on phones the dev tools' button lies on it.
 	const discard = page.getByRole("button", { name: "Discard", exact: true });
 	await expect(discard).toBeFocused();

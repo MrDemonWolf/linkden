@@ -12,7 +12,9 @@ const LONG_NAME = "N".repeat(100);
 
 const wait = async (page: Page) => {
 	await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15_000 });
-	await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
+	// The skeleton of LoadingRegion, then the previews' status. A status is not named by its text.
+	await expect(page.locator('[aria-busy="true"][aria-hidden="true"]')).toHaveCount(0);
+	await expect(page.getByRole("status").filter({ hasText: /^\s*Loading/ })).toHaveCount(0);
 	await page.evaluate(() => document.fonts.ready);
 };
 
@@ -67,12 +69,10 @@ const screens = {
 		await expect(page.getByRole("list", { name: "Page blocks" })).toBeVisible();
 	},
 	"the block editor": async (page: Page) => {
-		await page.goto("/admin/links?block=shop");
+		await page.goto("/admin/links");
 		await wait(page);
-		const title = page.getByRole("textbox", { name: "Title", exact: true });
-		if (!(await title.isVisible()))
-			await page.getByRole("button", { name: /^Edit (Shop|W{20})/ }).click();
-		await expect(title).toBeVisible();
+		await page.getByRole("button", { name: /^Edit (Shop|W{20})/ }).click();
+		await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeVisible();
 	},
 	Inbox: async (page: Page) => {
 		await page.goto("/admin/inbox");

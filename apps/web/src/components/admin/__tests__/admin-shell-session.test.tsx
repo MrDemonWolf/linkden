@@ -208,7 +208,8 @@ describe("admin session gate", () => {
 		expect(screen.queryAllByRole("button")).toEqual([]);
 		expect(screen.queryByRole("navigation")).toBeNull();
 		expect(document.body.textContent).not.toMatch(/Rowan|rowan@example\.com/);
-		expect(document.querySelector("img")).toBeNull();
+		// jsdom loads no photo, so its disc stands in for it.
+		expect(document.querySelector('img, [data-slot="avatar"]')).toBeNull();
 		// The frame is there: the rail or sidebar and the header.
 		expect(sidebar()).toBeTruthy();
 		// On a phone the header holds the place of the picture.

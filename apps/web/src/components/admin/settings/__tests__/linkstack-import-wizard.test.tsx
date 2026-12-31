@@ -297,7 +297,9 @@ describe("LinkStack import", () => {
 			expect.anything(),
 		);
 		expect(complete).toHaveBeenCalledOnce();
-		expect(button("Choose a LinkStack file…")).toBeEnabled();
+		await waitFor(() =>
+			expect(button("Choose a LinkStack file…")).not.toHaveAttribute("aria-disabled"),
+		);
 	});
 
 	it("drops a file that was still being read when the dialog closed", async () => {

@@ -181,7 +181,7 @@ describe("ContactForm", () => {
 		fillRequired();
 		// Line breaks at the end are not sent, so they are not counted.
 		type("Message (optional)", `${"a".repeat(3999)}\n`);
-		expect(screen.queryByText("3,999/5,000")).toBeNull();
+		expect(screen.queryByText(/\/5,000$/)).toBeNull();
 		type("Message (optional)", `${"a".repeat(5000)}\n`);
 		expect(screen.getByText("5,000/5,000").parentElement).toHaveStyle({ color: palette.mutedFg });
 		type("Message (optional)", "a".repeat(5001));

@@ -564,6 +564,7 @@ describe("ImageUploadField", () => {
 	it("drops the local preview when the parent discards the upload", async () => {
 		render(<Harness />);
 		await uploadOnce();
+		await waitFor(() => expect(status()).toBe("Image uploaded"));
 
 		act(() => fireEvent.click(screen.getByRole("button", { name: "discard" })));
 		expect(screen.getByRole("img").getAttribute("src")).toBe(SAVED);

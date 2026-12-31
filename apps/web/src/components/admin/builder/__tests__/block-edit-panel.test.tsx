@@ -399,6 +399,9 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 		return { ...view, newest };
 	}
 	const answer = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+	/** The next question is open. The one just answered stays in the page while it closes. */
+	const askedAgain = () =>
+		waitFor(() => expect(screen.getByRole("alertdialog").hasAttribute("data-open")).toBe(true));
 
 	it("keeps everything with Keep editing and asks again on the next save", async () => {
 		const { onSave, newest } = await conflict();
@@ -439,7 +442,7 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 			newest: makeBlock({ title: "Theirs again" }),
 		});
 		save();
-		await screen.findByRole("alertdialog");
+		await askedAgain();
 		answer("Use the other version");
 		expect(footer()).toContain("Showing the other version.");
 		// Leaving a field that is fine is not an edit.
@@ -497,7 +500,7 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 		answer("Save my version");
 		await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
 		expect(JSON.parse(lastRequest(onSave).changes.config)).toEqual(JSON.parse(card("Mine", "b")));
-		await waitFor(() => expect(screen.queryAllByRole("alertdialog")).toHaveLength(1));
+		await askedAgain();
 		answer("Use the other version");
 		expect(field("Link 1 label").value).toBe("A");
 		fireEvent.click(screen.getByRole("button", { name: "Undo" }));

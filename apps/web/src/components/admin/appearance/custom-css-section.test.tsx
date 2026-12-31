@@ -144,7 +144,7 @@ it("says when the preview leaves the CSS out", () => {
 		"A brace, a quote or a comment isn't closed, or there is an extra }. The preview leaves out all your CSS, but your page will use it once you save.";
 	const { rerender } = render(css(".a{color:red"));
 	expect(said()).toContain(text);
-	expect(document.querySelector("[aria-invalid=true]")).toBeNull();
+	expect(document.querySelector("[data-slot=css-editor].border-destructive")).toBeNull();
 	// The last is over the limit: the preview cuts it mid-rule, and the field's own error speaks.
 	for (const fine of [".a{color:red}", "", "  ", ".a{color:red}".repeat(1539)]) {
 		rerender(css(fine));

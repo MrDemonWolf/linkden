@@ -157,7 +157,7 @@ describe("explicit publication control", () => {
 		);
 		renderPill();
 		await open("Publishing not set up");
-		expect(screen.queryByText("Publish changes")).toBeNull();
+		expect(screen.queryAllByText(READY)).toEqual([]);
 		const guide = screen.getByRole("link", { name: /^hosting guide/ });
 		expect(guide.getAttribute("href")).toMatch(/#split-deployment-and-public-publication$/);
 		expect(guide.getAttribute("target")).toBe("_blank");
@@ -314,7 +314,7 @@ describe("explicit publication control", () => {
 				"The last scheduled publish didn't work, and a scheduled block is overdue. Publish now to update your page.",
 			),
 		).toBeTruthy();
-		expect(screen.queryByText("RAW_PROVIDER_DETAIL")).toBeNull();
+		expect(screen.queryByText(/RAW_PROVIDER_DETAIL/)).toBeNull();
 		expect(api.request).not.toHaveBeenCalled();
 	});
 
@@ -460,7 +460,7 @@ describe("explicit publication control", () => {
 			expect.arrayContaining(["py-1.25", "pointer-coarse:py-3.75"]),
 		);
 		expect(screen.queryByRole("link", { name: /^View page/ })).toBeNull();
-		expect(screen.queryByText("provider-secret-must-not-render")).toBeNull();
+		expect(screen.queryByText(/provider-secret-must-not-render/)).toBeNull();
 		expect(isOff()).toBe(true);
 	});
 
@@ -489,7 +489,7 @@ describe("explicit publication control", () => {
 		api.status.mockRejectedValue(new Error("RAW_PROVIDER_SECRET"));
 		renderPill();
 		await open("Status unknown");
-		expect(screen.queryByText("RAW_PROVIDER_SECRET")).toBeNull();
+		expect(screen.queryByText(/RAW_PROVIDER_SECRET/)).toBeNull();
 		expect(screen.getByText(/Couldn't check the status\./)).toBeTruthy();
 		api.status.mockResolvedValue(status());
 		fireEvent.click(screen.getByRole("button", { name: "Check status" }));
@@ -570,7 +570,7 @@ describe("explicit publication control", () => {
 				expect.anything(),
 			),
 		);
-		expect(screen.queryByText("RAW_PROVIDER_SECRET")).toBeNull();
+		expect(screen.queryByText(/RAW_PROVIDER_SECRET/)).toBeNull();
 	});
 
 	it("closes with Escape and returns keyboard focus to its trigger", async () => {

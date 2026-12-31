@@ -83,7 +83,8 @@ describe("supported Settings controls", () => {
 		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
 			{ key: "email_from", value: "new@example.com" },
 		]);
-		await waitFor(() => expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull());
+		// Discard stays while it saves. Save changes is called "Saving…" by then.
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
 		fireEvent.click(screen.getByRole("button", { name: "Use Resend" }));
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(2));
@@ -169,9 +170,7 @@ describe("supported Settings controls", () => {
 			const key = await screen.findByLabelText("Resend API key");
 			fireEvent.change(key, { target: { value: "re_new_key" } });
 			fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-			await waitFor(() =>
-				expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull(),
-			);
+			await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
 			expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
 				{ key: "email_api_key", value: "re_new_key" },
 			]);
@@ -566,9 +565,7 @@ describe("supported Settings controls", () => {
 				),
 			);
 			expect(toast.info).toHaveBeenCalledTimes(1);
-			await waitFor(() =>
-				expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull(),
-			);
+			await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
 			expect(service()).toHaveTextContent("hCaptcha");
 			expect(site()).toHaveValue("THEIR-SITE");
 			expect(secret()).toHaveValue(SECRET_MASK);
@@ -693,7 +690,7 @@ describe("supported Settings controls", () => {
 			};
 			const typeTheirs = () => fireEvent.change(site(), { target: { value: THEIRS } });
 			const isClean = () =>
-				waitFor(() => expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull());
+				waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
 
 			it("bring it back once the site key is theirs again", async () => {
 				await emptied();
@@ -813,9 +810,7 @@ describe("supported Settings controls", () => {
 			api.getAll.mockResolvedValue({ ...SAVED, captcha_provider: "none" });
 			save();
 			await screen.findByText("Spam protection is off.");
-			await waitFor(() =>
-				expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull(),
-			);
+			await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
 			expect(api.updateBulk).not.toHaveBeenCalled();
 		});
 

@@ -511,6 +511,8 @@ describe("the request", () => {
 		expect(screen.getByRole("alert").textContent).toBe(message);
 		expect(field().value).toBe("delete");
 		expect(button("Delete content").disabled).toBe(false);
+		// While the request runs the button has only `aria-disabled`.
+		expect(button("Delete content")).not.toHaveAttribute("aria-disabled");
 	});
 
 	it.each([

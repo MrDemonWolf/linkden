@@ -77,6 +77,8 @@ describe("PreviewColumn", () => {
 	it("downloads the page preview only once a page registers one", async () => {
 		const register = mount(null);
 		expect(screen.queryByRole("complementary")).toBeNull();
+		// A download that had started would be done after this.
+		await vi.dynamicImportSettled();
 		expect(loaded.preview).toBe(false);
 		register({ focusBlockId: "b" });
 		expect(await screen.findByText("page in rail, dark, open: b")).toBeTruthy();

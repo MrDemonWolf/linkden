@@ -1037,7 +1037,8 @@ describe("an empty Inbox", () => {
 		server.list.mockRejectedValue(new Error("no"));
 		await act(() => client.refetchQueries({ queryKey: [["forms", "list"]] }));
 		expect(await heading("No unread messages")).toBeTruthy();
-		expect(screen.queryByText("Loading messages…")).toBeNull();
+		// The words come 150ms after the rest of the loading screen.
+		expect(document.querySelector('[aria-busy="true"]')).toBeNull();
 	});
 
 	it("puts focus on All when Show all messages finds some", async () => {
@@ -1760,7 +1761,7 @@ describe("answers that cross", () => {
 			const words = watchWords();
 			server.messages.shift();
 			await pollUnread(client);
-			await waitFor(() => expect(queryRow("Sender 1")).toBeNull());
+			await waitFor(() => expect(rowNames()).not.toContain("Sender 1"));
 			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 			await settle(300);
 			await waitFor(() =>

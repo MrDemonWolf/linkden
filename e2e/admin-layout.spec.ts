@@ -35,13 +35,17 @@ test("admin destinations fit their viewport and retain the shared navigation", a
 		await expect(
 			page.getByRole("navigation", { name: "Main navigation", exact: true }),
 		).toBeVisible();
-		await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
-		// The previews' own status is named by its text, which `name` never matches.
+		// The skeleton of LoadingRegion is there from the first draw; its status has no words for 150ms.
+		await expect(page.locator('[aria-busy="true"][aria-hidden="true"]')).toHaveCount(0);
+		// The previews' own status. A status is not named by its text, so `name` never matches one.
 		await expect(page.getByRole("status").filter({ hasText: /^\s*Loading/ })).toHaveCount(0);
 		await expect
 			.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
 			.toBeLessThanOrEqual(1);
-		await expect(page.getByText(/couldn't load|failed to load/i)).toHaveCount(0);
+		// A part that failed, or the whole page: both keep the frame and the heading.
+		await expect(
+			page.getByText(/couldn't load|failed to load|this page didn't load|page not found/i),
+		).toHaveCount(0);
 		if (["links/profile", "design", "inbox", "settings"].includes(route)) {
 			await page.screenshot({
 				path: info.outputPath(`${route.replaceAll("/", "-")}.png`),

@@ -816,6 +816,13 @@ The version you run is at the bottom of the editor. This page follows
   countdown closed it in a later test. Each such test now ends what it starts, the
   Wallet, Data and block editor test files fail a test that leaves a save open, and
   the Blocks and Inbox harnesses end every toast after each test.
+- Checks that could not fail were corrected in 18 unit test files and 5 browser
+  specs. The kinds: a wait for a button to go that looked for its idle name while
+  the button was called "Saving…", `toBeEnabled()` on a button that is locked with
+  `aria-disabled` only, and a search for a text in a form the page never shows.
+  No fault of the app was behind any of them. The browser tests' API stand-in
+  (`e2e/editor-api.ts`) records a write that it refuses, so a test that expects
+  no write sees it.
 
 #### Security
 

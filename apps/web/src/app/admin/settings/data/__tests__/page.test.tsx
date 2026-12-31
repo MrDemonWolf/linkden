@@ -1009,7 +1009,7 @@ describe("What a restore sends", () => {
 		show();
 		await locked();
 		await act(async () => answers[1]?.({ skipped: NOTHING_SKIPPED }));
-		await waitFor(() => expect(button("Reset LinkDen…")).toBeEnabled());
+		await waitFor(() => expect(button("Reset LinkDen…")).not.toHaveAttribute("aria-disabled"));
 		expect(toast.success).toHaveBeenCalledWith("Backup restored", expect.anything());
 	});
 
@@ -1108,7 +1108,10 @@ describe.each([
 		const dialog = await screen.findByRole("alertdialog");
 		await act(async () => settle());
 		await within(dialog).findByText(words);
-		expect(within(dialog).getByRole("button", { name: "Download a backup first" })).toBeEnabled();
+		const again = within(dialog).getByRole("button", { name: "Download a backup first" });
+		expect(again).toBeEnabled();
+		// While it downloads the button has only `aria-disabled`, which `toBeEnabled` does not see.
+		expect(again).not.toHaveAttribute("aria-disabled");
 		expect(toast.error).not.toHaveBeenCalled();
 		expect(toast.success).not.toHaveBeenCalled();
 

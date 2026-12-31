@@ -99,7 +99,8 @@ describe("PublicPage chrome", () => {
 		],
 	] as const)("shows neither when %s, and no player", async (_, data, props) => {
 		render(page(data, props));
-		await act(async () => {});
+		// The banner draws only once its file is here.
+		await act(() => import("../consent-banner"));
 		expect(cookieSettings()).toBeNull();
 		expect(banner()).toBeNull();
 		expect(document.querySelector("iframe")).toBeNull();

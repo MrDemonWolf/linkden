@@ -74,8 +74,10 @@ test("a link from paste to the page, and everything after", async ({ page, baseU
 		).toBeVisible({ timeout: 15_000 });
 		for (const [title, address] of OWN) {
 			const paste = page.getByRole("textbox", { name: "Paste a link" });
-			// An empty page shows it at once.
-			if (!(await paste.isVisible())) await page.getByRole("button", { name: "Add block" }).click();
+			// An empty page shows it at once. The list may come after the header, so wait for one of the two.
+			const add = page.getByRole("button", { name: "Add block" });
+			await expect(paste.or(add).first()).toBeVisible();
+			if (!(await paste.isVisible())) await add.click();
 			await paste.fill(address);
 			await paste.press("Enter");
 			await page.getByRole("textbox", { name: "Title", exact: true }).fill(title);
@@ -116,6 +118,8 @@ test("a link from paste to the page, and everything after", async ({ page, baseU
 		await page.bringToFront();
 		await row(FIRST).choose("Delete");
 		await page.getByRole("alertdialog").getByRole("button", { name: "Delete block" }).click();
+		// The open question hides the list from role queries, so the row counts only once it has closed.
+		await expect(page.getByRole("alertdialog")).toHaveCount(0);
 		await expect(row(FIRST).edit).toHaveCount(0);
 		await patient.poll(live).toEqual([]);
 		await page.bringToFront();
