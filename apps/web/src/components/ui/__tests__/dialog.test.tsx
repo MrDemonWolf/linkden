@@ -506,7 +506,13 @@ it("mirrors on a right-to-left page", () => {
 	);
 	const close = screen.getByRole("button", { name: "Close" }).className.split(/\s+/);
 	const header = document.querySelector('[data-slot="dialog-header"]')?.className.split(/\s+/);
-	expect(close).toEqual(expect.arrayContaining(["end-3", "top-3"]));
+	expect(close).toEqual(
+		// 4px at least, or the dialog's edge cuts the focus ring when large text makes the button bigger.
+		expect.arrayContaining([
+			expect.stringMatching(/^end-\[max\(4px,/),
+			expect.stringMatching(/^top-\[max\(4px,/),
+		]),
+	);
 	expect(header).toEqual(expect.arrayContaining(["pe-10", "text-start"]));
 	for (const name of [...close, ...(header ?? [])]) {
 		expect(name).not.toMatch(/^(right-|pr-|text-left)/);

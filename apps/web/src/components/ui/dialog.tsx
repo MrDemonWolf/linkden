@@ -103,6 +103,7 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
  * `max-w-md`. The one column never grows past the dialog, so its content wraps.
  * Widen a dialog with `sm:max-w-*` so `cn` replaces that default; a bare
  * `max-w-*` only narrows it on phones and leaves `sm:max-w-md` in force.
+ * `--dialog-pad` repeats the padding, for the place of the close button.
  */
 function DialogContent({
 	className,
@@ -122,7 +123,7 @@ function DialogContent({
 			<DialogPrimitive.Popup
 				data-slot="dialog-content"
 				className={cn(
-					"fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] grid-cols-1 max-w-[calc(100%-32px)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-[16px] text-ui text-popover-foreground shadow-modal focus-ring-inset sm:max-w-md sm:p-6 dark:border-input-border",
+					"fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] grid-cols-1 max-w-[calc(100%-32px)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-[16px] text-ui text-popover-foreground shadow-modal focus-ring-inset [--dialog-pad:16px] sm:max-w-md sm:p-6 sm:[--dialog-pad:1.5rem] dark:border-input-border",
 					// Centred in what the on-screen keyboard leaves free (useKeyboardInset).
 					"in-data-keyboard:top-[calc((100dvh-var(--keyboard-inset,0px))/2)] in-data-keyboard:max-h-[calc(100dvh-var(--keyboard-inset,0px)-32px)]",
 					// The hook measures in the next frame, so the new size must not animate.
@@ -136,7 +137,16 @@ function DialogContent({
 					<DialogPrimitive.Close
 						data-slot="dialog-close"
 						disabled={locked}
-						render={<Button variant="ghost" className="absolute end-3 top-3" size="icon" />}
+						render={
+							<Button
+								variant="ghost"
+								// The cross (16px) sits on the title's first line (24px) and ends where the content ends.
+								// Never nearer than 4px to an edge, which would cut its focus ring: large text makes
+								// the button bigger than the padding.
+								className="absolute end-[max(4px,calc(var(--dialog-pad)_+_0.5rem_-_var(--control-height)_/_2))] top-[max(4px,calc(var(--dialog-pad)_+_0.75rem_-_var(--control-height)_/_2))]"
+								size="icon"
+							/>
+						}
 					>
 						<XIcon aria-hidden="true" />
 						<span className="sr-only">Close</span>

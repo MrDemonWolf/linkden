@@ -604,7 +604,8 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			toast.error.mock.calls.map(([, options]) => (options as { id?: string }).id);
 		const wasEnded = (id: string) => toast.dismiss.mock.calls.some(([ended]) => ended === id);
 		const addDivider = async () => {
-			// The last one that was added is open.
+			// The add before this one opens its block when its answer is drawn. Wait for that.
+			await waitFor(() => expect(screen.queryAllByRole("button", { busy: true })).toHaveLength(0));
 			const back = screen.queryByRole("button", { name: "Back to blocks" });
 			if (back) press(back);
 			await editorGone();

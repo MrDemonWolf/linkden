@@ -328,6 +328,10 @@ The version you run is at the bottom of the editor. This page follows
 - On phones, headings and links in the documentation have a 44px touch area.
 - In the documentation, the token tables of the design guide can be reached and
   scrolled with the keyboard, and the GitHub button says that it opens a new tab.
+- The close button of a dialog sits on the line of its title and ends where the
+  content ends. The icon picker's sheet is no taller than its icons need. In
+  the documentation's menu, the GitHub mark starts where the text above it
+  starts.
 - The Wallet pass preview has larger labels.
 
 #### Security and dependencies

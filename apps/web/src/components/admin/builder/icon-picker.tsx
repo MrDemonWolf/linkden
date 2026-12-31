@@ -256,7 +256,8 @@ export function IconPicker({ id, value, onChange, ...control }: IconPickerProps)
 					scrollBody={false}
 					initialFocus={initialFocus}
 					finalFocus={trigger}
-					className="h-[85dvh]"
+					// One height while the list changes, and no taller than the common icons need on a phone.
+					className="h-[min(85dvh,40rem)]"
 				>
 					{/* The icons scroll. This scrolls too only when large text leaves them less than two rows. */}
 					<div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

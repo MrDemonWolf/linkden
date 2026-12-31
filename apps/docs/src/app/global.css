@@ -770,6 +770,12 @@ pre code {
   border-radius: var(--ld-control-radius);
 }
 
+/* The mark starts where the sidebar's text starts, 8px in. Its box is 30px wide here and 44px on
+   touch and in the menu of a narrow window. */
+.ld-docs #nd-sidebar a[aria-label^="GitHub"] {
+  margin-inline-start: 2px;
+}
+
 :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"] {
   background: var(--color-fd-accent);
   color: var(--color-fd-accent-foreground);
@@ -1971,6 +1977,8 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
     border-radius: var(--ld-control-radius);
   }
 
+  #nd-sidebar-mobile a[aria-label^="GitHub"] { margin-inline-start: -5px; }
+
   #nd-subnav a:has(.ld-brand) {
     min-height: 44px;
   }
@@ -2059,6 +2067,8 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   .ld-theme-switch label,
   .ld-docs :is(#nd-subnav, #nd-sidebar) a[aria-label^="GitHub"],
   .shiki button { width: 44px; height: 44px; }
+
+  .ld-docs #nd-sidebar a[aria-label^="GitHub"] { margin-inline-start: -5px; }
 
   .shiki > .absolute { top: 0.25rem; }
   .ld-command button { margin-top: 0; }

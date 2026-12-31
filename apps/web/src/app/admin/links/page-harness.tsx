@@ -282,7 +282,9 @@ export const title = () => screen.getByLabelText("Title") as HTMLInputElement;
 export const type = (value: string) => fireEvent.change(title(), { target: { value } });
 export const save = () => fireEvent.click(button("Save changes"));
 export const saveAndAdd = () => press(button("Save and add to page"));
-export const editorGone = () => waitFor(() => expect(screen.queryByLabelText("Title")).toBeNull());
+/** A divider's field is "Title (optional)", so the name is matched from its start. */
+export const editorGone = () =>
+	waitFor(() => expect(screen.queryAllByLabelText(/^Title/)).toHaveLength(0));
 export const discardQuestion = () =>
 	screen.findByRole("alertdialog", { name: "Close this block without saving?" });
 
