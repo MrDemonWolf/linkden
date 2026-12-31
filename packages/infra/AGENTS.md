@@ -23,8 +23,9 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
     cannot read the runs or when the commit is not among the 100 newest CI runs on `main`. It cannot
     see a deleted run, so keep the CI runs of `main`. To go back to older code, revert it in a new
     commit on `main`. No deploying workflow restores a cache. The smoke test requires the version in
-    `version.json` and the deployed commit (`DEPLOY_SHA`) from `/api/health`, and the wrapper that
-    only `PublicPage` draws (`class="ld-page`) in the public page. It never looks for words there,
+    `version.json` and the deployed commit (`DEPLOY_SHA`) from `/api/health`, this job's
+    build id from the web Worker (`/BUILD_ID`, a file OpenNext adds), and the wrapper that only
+    `PublicPage` draws (`class="ld-page`) in the public page. It never looks for words there,
     because the owner's blocks can hold the same ones.
   - `release.yml` and `deploy-docs.yml` use the same `workflow_run` guards and act on the commit CI
     tested. Both also allow a manual run from `main`, which needs a green CI run for that commit. A
@@ -75,7 +76,7 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
     source preparation, not proof of Access protection: owner-approved Access policies,
     alternate-URL closure readback (including existing version previews), a dedicated public
     contact ingress, and staged end-to-end proof are required before cutover. Split smoke checks
-    use admin for health/editor OG and public for home; optional paired `CF_ACCESS_CLIENT_ID` /
+    use admin for health, the build id and editor OG, and public for home; optional paired `CF_ACCESS_CLIENT_ID` /
     `CF_ACCESS_CLIENT_SECRET` headers go only to admin probes, never public or redirect targets.
     The serving mode is build-hashed and baked into Next; split admin `/` redirects to
     `/admin/links` before profile rendering. Changing a runtime binding alone cannot switch mode.
@@ -91,9 +92,12 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
     2026-04-24); bump it together with `apps/server/wrangler.jsonc`.
   - Migration history is `0000`–`0015` (`0011_relative_image_paths` is a data-only upload-path
     rewrite, `0012` adds `contact_quota`, `0013`–`0015` the publication tables). New migrations
-    must be additive (expand/contract) before relying on a code-only `wrangler rollback`. Historical migrations 0002, 0008 and 0010 remove data or
-    columns, and 0011 rewrites stored upload URLs to relative paths; verify old code against the migrated schema, or restore the pre-deploy
-    D1 Time Travel bookmark (which also rewinds later data).
+    must be additive (expand/contract) before relying on a code-only `wrangler rollback`.
+    `migration-upgrade.test.ts` refuses a new one that drops or renames a table or column; one that
+    removes what no released version reads any more is named in its `REMOVALS`, with the reason.
+    Historical migrations 0002, 0008 and 0010 remove data or columns, and 0011 rewrites stored
+    upload URLs to relative paths; verify old code against the migrated schema, or restore the
+    pre-deploy D1 Time Travel bookmark (which also rewinds later data).
   - This package has no tsconfig of its own: `packages/env` type-checks the deploy program through
     the `@linkden/infra/alchemy.run` import in `packages/env/env.d.ts`, so keep that import.
     `scripts/tsconfig.json` covers the root scripts and configs, their tests, this package's tests

@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { cn } from "@/lib/utils";
 import { normalizeHex } from "@/lib/validate";
 
 const NOT_A_COLOR = "Enter a color code, like #0FACED, or pick a color with the square.";
@@ -66,6 +67,16 @@ function contrastLines(hex: string, checks: ContrastCheck[], use: keyof typeof N
 	});
 }
 
+/** The way out of a fill that is hard to see: only what can pass on every background it fails on. */
+function fillAdvice(hex: string, checks: ContrastCheck[]) {
+	const failed = checks.filter((check) => getContrastRatio(hex, check.hex) < NEEDED.fill);
+	const [canDarken, canLighten] = FIXES.map((end) =>
+		failed.every((check) => getContrastRatio(end.hex, check.hex) >= NEEDED.fill),
+	);
+	if (canDarken === canLighten) return "a lighter or darker";
+	return canLighten ? "a lighter" : "a darker";
+}
+
 /**
  * A color as hex text, with the browser's color picker on the swatch. Empty means
  * the theme's color. A short or bare hex becomes `#AABBCC` when the field is left;
@@ -87,6 +98,7 @@ export function ColorField({
 	const input = useRef<HTMLInputElement>(null);
 	const [hasLeft, setHasLeft] = useState(false);
 	const hex = normalizeHex(value);
+	const swatch = hex ?? normalizeHex(presetValue ?? "");
 
 	// A form that passes neither `error` nor `onBlur` has no error of its own yet.
 	const isUnmanaged = error === undefined && onBlur === undefined;
@@ -126,10 +138,15 @@ export function ColorField({
 						{/* Not in an InputGroupAddon: a click there would focus the text field. */}
 						<input
 							type="color"
-							value={hex ?? normalizeHex(presetValue ?? "") ?? "#FFFFFF"}
+							value={swatch ?? "#FFFFFF"}
 							onChange={(event) => set(event.target.value.toUpperCase())}
 							aria-label={`${label.replace(/ color$/, "")} color picker`}
-							className="ms-1 size-7 shrink-0 cursor-pointer appearance-none rounded-sm bg-transparent focus-ring pointer-coarse:-ms-px pointer-coarse:size-11 pointer-coarse:p-1.5 [&::-moz-color-swatch]:rounded-sm [&::-moz-color-swatch]:border [&::-moz-color-swatch]:border-solid [&::-moz-color-swatch]:border-input-border [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-input-border"
+							// The input can't be empty, so white would look like a choice.
+							className={cn(
+								"ms-1 size-7 shrink-0 cursor-pointer appearance-none rounded-sm bg-transparent focus-ring pointer-coarse:-ms-px pointer-coarse:size-11 pointer-coarse:p-1.5 [&::-moz-color-swatch]:rounded-sm [&::-moz-color-swatch]:border [&::-moz-color-swatch]:border-solid [&::-moz-color-swatch]:border-input-border [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-input-border",
+								!swatch &&
+									"[&::-moz-color-swatch]:border-dashed [&::-moz-color-swatch]:bg-transparent! [&::-webkit-color-swatch]:border-dashed [&::-webkit-color-swatch]:bg-transparent!",
+							)}
 						/>
 						<InputGroupInput
 							{...control}
@@ -197,10 +214,10 @@ export function ColorField({
 					Use {fix.name}
 				</Button>
 			)}
-			{hasFailed && contrastFor === "fill" && (
+			{hex && hasFailed && contrastFor === "fill" && (
 				<p className="text-helper text-muted-foreground">
 					Buttons keep this color. Text and small marks change so people can still read them. To
-					make the buttons stand out, pick a lighter or darker color.
+					make the buttons stand out, pick {fillAdvice(hex, checks)} color.
 				</p>
 			)}
 		</div>

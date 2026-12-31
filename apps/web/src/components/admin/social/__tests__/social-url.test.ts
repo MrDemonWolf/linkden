@@ -286,6 +286,39 @@ describe("what is stored", () => {
 		expect(tidyAddress("https://x.com/ada", X)).toBe("https://x.com/ada");
 	});
 
+	it("turns a whole Mastodon handle into its address, on Mastodon only", () => {
+		const b = brand("mastodon");
+		for (const [handle, address] of [
+			["@ada@mastodon.social", "https://mastodon.social/@ada"],
+			[" @a.b_c@social.example.org ", "https://social.example.org/@a.b_c"],
+		] as const) {
+			expect(toAddress(handle, "{}", "mastodon")).toBe(address);
+			expect(tidyAddress(handle, "{}", "mastodon")).toBe(address);
+			expect(addressError(address, b)).toBeUndefined();
+		}
+		expect(toAddress("@ada@mastodon.social", "{}", "signal")).toBe("@ada@mastodon.social");
+		expect(addressError(toAddress("@ada@github.com", "{}", "mastodon"), b)).toBe(
+			"This link goes to GitHub. Enter your Mastodon link.",
+		);
+	});
+
+	it("asks for the whole Bluesky handle", () => {
+		const b = brand("bluesky");
+		for (const input of ["ada", "@ada", "https://bsky.app/profile/ada"]) {
+			expect(addressError(toAddress(input, b.urlTemplate), b), input).toBe(
+				"Enter your full handle, like ada.bsky.social, or your Bluesky link.",
+			);
+		}
+		for (const input of [
+			"@ada.bsky.social",
+			"ada.dev",
+			"https://bsky.app/profile/did:plc:abc123",
+			"https://ada.bsky.social",
+		]) {
+			expect(addressError(toAddress(input, b.urlTemplate), b), input).toBeUndefined();
+		}
+	});
+
 	it("refuses what can't be an address, in the words of that field", () => {
 		const username = (name: string) => `Enter a username, like ada, or your ${name} link.`;
 		for (const input of ["", "@", "ada lovelace", "mailto:ada@example.com", "https:/x.com/ada"]) {
@@ -294,12 +327,17 @@ describe("what is stored", () => {
 		// Would otherwise point at the host "a".
 		expect(addressError(toAddress("a/b", TUMBLR), brand("tumblr"))).toBe(username("Tumblr"));
 		for (const input of ["", "ada", "mailto:ada@example.com", "https://a b.com"]) {
-			expect(addressError(toAddress(input, "{}"), brand("mastodon"))).toBe(
+			expect(addressError(toAddress(input, "{}"), brand("signal"))).toBe(
 				"Enter a web address, like https://example.com/you",
 			);
 		}
+		for (const input of ["", "ada", "@ada", "@ada@localhost", "ada@gmail.com", "https://a b.com"]) {
+			expect(addressError(toAddress(input, "{}", "mastodon"), brand("mastodon")), input).toBe(
+				"Enter your full handle, like @ada@mastodon.social, or your Mastodon link.",
+			);
+		}
 		expect(addressError(toAddress("a".repeat(2100), X), brand("x"))).toBe(
-			"Shorten this to 2048 characters or fewer.",
+			"Shorten this to 2,048 characters or fewer.",
 		);
 	});
 });

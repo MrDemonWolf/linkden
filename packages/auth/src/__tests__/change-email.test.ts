@@ -1,5 +1,6 @@
 // @vitest-environment node
 // (jose, which signs the email-verification JWTs, rejects jsdom's Uint8Array.)
+import { auditLog } from "@linkden/db/schema/audit-log";
 import { session, user } from "@linkden/db/schema/auth";
 import { describe, expect, it, vi } from "vitest";
 import { EMAIL_NOT_CONFIGURED_MESSAGE } from "../auth-options";
@@ -70,9 +71,19 @@ describe("change email", () => {
 		expect(sent[1]?.text).toMatch(/^Confirm your new sign-in email\n\nThis is the last step\./);
 		expect(sent[1]?.text).toContain("Use this email:\nhttp://localhost:3000/");
 		expect((await db.select().from(user))[0]?.email).toBe(EMAIL);
+		expect(await db.select().from(auditLog)).toEqual([]);
 
 		// Step 3: verifying the new address switches it.
 		await followLink(auth, linkFrom(sent[1]), cookie);
+		// The entry says what changed, never the address.
+		expect(await db.select().from(auditLog)).toEqual([
+			expect.objectContaining({
+				action: "account.email-change",
+				resourceType: "account",
+				resourceId: null,
+				details: null,
+			}),
+		]);
 		const [admin] = await db.select().from(user);
 		expect(admin?.email).toBe(NEW_EMAIL);
 		expect(admin?.emailVerified).toBe(true);

@@ -8,6 +8,9 @@ describe("fallback messages", () => {
 		expect(fieldError(z.string().max(40), "a".repeat(41))).toBe(
 			"Shorten this to 40 characters or fewer.",
 		);
+		expect(fieldError(z.string().max(2000), "a".repeat(2001))).toBe(
+			"Shorten this to 2,000 characters or fewer.",
+		);
 		expect(fieldError(z.object({ a: z.string() }), {})).toBe("Fill this in");
 		expect(configErrors("link", { customBgColor: "blue" })).toEqual({
 			customBgColor: "Enter a color code, like #0FACED, or pick a color with the square.",

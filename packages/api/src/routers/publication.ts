@@ -428,7 +428,7 @@ export async function requestPublication(
 		if (isGuardError(failure, "publication_request_limit"))
 			throw new TRPCError({
 				code: "TOO_MANY_REQUESTS",
-				message: `LinkDen can publish once a minute, up to ${PUBLICATION_DAILY_LIMIT} times a day. Wait a minute, then try again. If it still can't publish, try again after midnight UTC.`,
+				message: `LinkDen can publish once a minute, up to ${PUBLICATION_DAILY_LIMIT} times a day. Wait a minute, then try again. If it still can't publish, try again later today or tomorrow.`,
 			});
 		throw failure;
 	}

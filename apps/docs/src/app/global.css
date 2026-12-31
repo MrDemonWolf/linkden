@@ -376,6 +376,11 @@ pre code {
   padding-inline: var(--ld-gutter);
 }
 
+/* Doubled text: brand, search and menu fit side by side on the smallest phone. */
+@media (max-width: 359px) {
+  .ld-header-bar { gap: 0.5rem; }
+}
+
 .ld-header .ld-brand {
   min-height: 44px;
 }
@@ -876,10 +881,13 @@ pre code {
 
 /* The menu icon ends on the edge the text ends on, as it does on the landing page. */
 #nd-subnav div:has(> .ld-icon-button) {
+  gap: 0.25rem;
   margin-inline-end: -0.75rem;
 }
 
 .ld-table {
+  /* Holds the hidden words of a link, which would otherwise widen the page. */
+  position: relative;
   container-type: inline-size;
   margin-block: 1.5rem;
   overflow-x: auto;
@@ -947,6 +955,11 @@ pre code {
     flex: 0 0 100%;
     padding-bottom: 0.75rem;
   }
+
+  /* The name has the line to itself here, so with large text it breaks instead of being cut. */
+  .ld-docs #nd-page .prose[data-page="reference/api"] table:has(th:nth-child(3)) td:first-child code {
+    overflow-wrap: anywhere;
+  }
 }
 
 /* Long code breaks rather than widening the table. The first column holds the names people look
@@ -959,9 +972,19 @@ pre code {
   overflow-wrap: normal;
 }
 
+/* A route stays on one line where the table has the room. */
+@media (min-width: 1024px) {
+  .ld-docs #nd-page .prose[data-page="reference/api"] td:first-child code { white-space: nowrap; }
+}
+
 /* Only phones need the breaks that InlineCode offers. */
 @media (min-width: 768px) {
   .ld-docs wbr { display: none; }
+}
+
+/* A tablet's design-system tables are narrow enough to cut a long name: break it after an underscore. */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .ld-docs .prose[data-page^="design-system"] td:not(:first-child) wbr { display: inline; }
 }
 
 /* Two colors of the code theme are too faint: comments are 2.9:1 on the dark card, and orange is
@@ -1403,6 +1426,14 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   scroll-snap-type: x proximity;
 }
 
+/* The row scrolls: the fade shows that more themes follow. The last one stops clear of it. */
+@media (max-width: 1023px) {
+  .ld-picker-options > div {
+    padding-right: 48px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+  }
+}
+
 .ld-picker label {
   position: relative;
   flex: none;
@@ -1693,6 +1724,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   display: grid;
   gap: 2rem;
   padding: 1rem;
+  border: 1px solid var(--color-fd-border);
   border-radius: 16px;
   background: var(--color-fd-card);
 }
@@ -1747,7 +1779,11 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 
 .ld-steps p code {
   font-family: var(--font-mono);
-  font-size: 0.875em;
+  padding: 3px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.375rem;
+  background: var(--color-fd-muted);
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 
@@ -1807,8 +1843,8 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 .ld-command button svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 /* The block is navy, but its label and its message stand on the page. */
@@ -2040,8 +2076,11 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   /* Several links in one block can stand on neighbouring lines, so none reaches into the next line. */
   .ld-docs #nd-page .prose :is(p, li, td):has(a ~ a) a,
   .ld-home :is(p, dd):has(a ~ a) a { padding-block: 0.1875rem; }
-  .ld-docs #nd-page .prose li:has(a) { margin-block: 1.25rem; }
+  /* Every item of a list that holds a link, so the list keeps even gaps. */
+  .ld-docs #nd-page .prose :is(ul, ol):has(> li a) > li { margin-block: 1.25rem; }
   .ld-docs #nd-page .prose a[data-short] { margin-inline: -0.8125rem; padding-inline: 0.8125rem; }
+  /* Beside another link the wide sides would lie over it. */
+  .ld-docs #nd-page .prose :is(p, li, td):has(a ~ a) a[data-short] { margin-inline: -0.1875rem; padding-inline: 0.1875rem; }
   /* Smaller text, and two links under each other. */
   .ld-hero-more { gap: 1.5rem; }
   .ld-hero-more p a { padding-block: 0.875rem; }

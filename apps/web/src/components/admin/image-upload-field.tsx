@@ -1,7 +1,6 @@
 "use client";
 
 import { UPLOADED_IMAGE_PATH } from "@linkden/validators/upload-path";
-import { MAX_UPLOAD_BYTES } from "@linkden/validators/uploads";
 import { Crop, Image as ImageIcon, Upload, X } from "lucide-react";
 import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +9,7 @@ import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { CROP_PRESETS, type ImagePurpose } from "@/lib/image-crop-presets";
 import { safeImageSrc } from "@/lib/safe-url";
 import { cn } from "@/lib/utils";
-import { DiscardCount } from "./appearance/discard-count";
+import { DiscardCount, ReportBusyImage } from "./appearance/discard-count";
 import { ImageCropDialog } from "./image-crop-dialog";
 
 /** Pixel size of an uploaded image; undefined when the browser can't decode it. */
@@ -27,11 +26,13 @@ async function imageSize(file: File) {
 
 /** What the file picker offers. A dropped picture of another kind is tried too. */
 const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
-const LIMITS = "PNG, JPG, GIF or WebP, up to 5 MB.";
+/** For the chosen file. Only the crop is uploaded, and the crop dialog holds that to the server's limit. */
+const MAX_ORIGINAL_BYTES = 50 * 1024 * 1024;
+const LIMITS = "PNG, JPG, GIF or WebP, up to 50 MB.";
 
 const FAILED = "Couldn't upload the image. Try again.";
 const NOT_AN_IMAGE = "That isn't an image. Choose a PNG, JPG, GIF or WebP file.";
-const TOO_LARGE = "That image is over 5 MB. Choose a smaller one.";
+const TOO_LARGE = "That image is over 50 MB. Choose a smaller one.";
 const NOT_FOUND = "Couldn't open the image to crop it. Upload it again.";
 const MISSING = "This image didn't load. Try again, or choose Replace to use another one.";
 
@@ -112,6 +113,12 @@ export function ImageUploadField({
 	// Leaving the page, or signing out, asks first while a picture is on its way.
 	const isBusy = cropOpen || uploading;
 	useUnsavedChanges(isBusy);
+	const reportBusy = useContext(ReportBusyImage);
+	useEffect(() => {
+		if (!isBusy) return;
+		reportBusy(true);
+		return () => reportBusy(false);
+	}, [isBusy, reportBusy]);
 
 	const setLocalPreview = useCallback((url: string | null) => {
 		if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
@@ -233,7 +240,7 @@ export function ImageUploadField({
 		setUploadError(null);
 		setStatus("");
 		if (!file.type.startsWith("image/")) return fail(NOT_AN_IMAGE);
-		if (file.size > MAX_UPLOAD_BYTES) return fail(TOO_LARGE);
+		if (file.size > MAX_ORIGINAL_BYTES) return fail(TOO_LARGE);
 		returnRef.current = mainRef.current;
 		openCropper(URL.createObjectURL(file), file.name);
 	};

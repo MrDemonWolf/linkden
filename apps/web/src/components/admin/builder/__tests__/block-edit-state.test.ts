@@ -492,6 +492,22 @@ describe("blockErrors", () => {
 		expect(blockErrors("text", { ...values, config: '{"body":""}' })).toEqual({});
 	});
 
+	it("names the block for an email address or a phone number", () => {
+		const answer = (url: string) => blockErrors("link", { ...values, url })["edit-url"];
+		for (const url of ["ada@example.com", "mailto:ada@example.com"]) {
+			expect(answer(url)).toBe(
+				"A link can't open an email address. Add a Contact form or a Contact card instead.",
+			);
+		}
+		for (const url of ["tel:+15551234567", "+1 (555) 123-4567"]) {
+			expect(answer(url)).toBe("A link can't call a number. Add a Contact card instead.");
+		}
+		for (const url of ["exmaple", "12345", "https://"]) {
+			expect(answer(url)).toBe("Enter a web address, like https://example.com");
+		}
+		expect(answer("https://user@example.com")).toBe("Take out the part before the @ in this link.");
+	});
+
 	it("asks for the service of a new embed address", () => {
 		const embedUrl = "https://youtube.com/watch?v=dQw4w9WgXcQ";
 		const chosen = { "edit-embed-type": "Choose a service for this link" };

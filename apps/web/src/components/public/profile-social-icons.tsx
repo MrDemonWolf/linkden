@@ -24,7 +24,8 @@ export function ProfileSocialIcons({ networks, fills, shape = "circle" }: Profil
 
 	return (
 		<nav
-			className="ld-social-icons ld-social-block mt-4 flex flex-wrap items-center justify-center gap-2"
+			// Under 21rem five icons fit in one row only with the smaller gap.
+			className="ld-social-icons ld-social-block mt-4 flex flex-wrap items-center justify-center gap-2 @max-[21rem]:gap-1"
 			lang="en"
 			aria-label="Social links"
 		>

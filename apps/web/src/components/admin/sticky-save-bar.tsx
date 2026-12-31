@@ -238,6 +238,7 @@ function useSpokenStatus({
 			const gone = [
 				!facts.announce && before.announce,
 				!facts.noticeText && before.noticeText,
+				!facts.failure && before.failure?.text,
 			].filter(Boolean);
 			const isCountGone = before.hasErrors && !facts.hasErrors;
 			setSpoken((now) =>

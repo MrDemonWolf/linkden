@@ -712,7 +712,8 @@ export function useInboxMessages(filters: InboxFilters, openId: string | null) {
 				if (!blockId && !local.isBusy()) setUnread(0);
 			})
 			.finally(() => void recount());
-		await refreshShown();
+		// Not awaited: the messages are marked, and a slow list is not part of that.
+		void refreshShown();
 	};
 
 	const remove = async (messages: readonly InboxMessage[]): Promise<Outcome> => {

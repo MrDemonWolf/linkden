@@ -70,8 +70,8 @@ export function SiteHeader({ brand }: { brand: ReactNode }) {
 					</ul>
 					<div className="ld-header-tools">
 						<SearchButton look="field" />
-						<ThemeSwitch />
 						<GitHubLink />
+						<ThemeSwitch />
 						<Link href="/docs/self-hosting/deploy" className="ld-header-action">
 							Deploy your page
 						</Link>

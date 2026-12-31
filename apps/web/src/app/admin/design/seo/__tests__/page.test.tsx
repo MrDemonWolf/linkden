@@ -67,6 +67,9 @@ it("previews the live page's own fallbacks and host while the fields are empty",
 	expect(title.value).toBe("");
 	expect(title.placeholder).toContain("Ada Lovelace");
 	expect(description.placeholder).toContain("Notes on engines");
+	// Said in words too: a placeholder alone reads as an example.
+	expect(screen.getByText(/Leave blank to use your name\./)).toBeTruthy();
+	expect(screen.getByText(/Leave blank to use your bio\./)).toBeTruthy();
 	// The search result and the share card show exactly what the placeholders promise.
 	const alt = drawAlt(preview);
 	for (const text of [title.placeholder, description.placeholder, "links.example.com"]) {
@@ -90,7 +93,7 @@ it("previews the saved title and description, and unsaved edits as they are made
 	expect(drawAlt(preview).getAllByText("New title")).toHaveLength(2);
 });
 
-it("shows the template while Upload image has no picture, as visitors will see it", async () => {
+it("shows the template while Your image has no picture, as visitors will see it", async () => {
 	server.settings = { seo_og_mode: "custom", seo_og_template: "bold", profile_name: "Ada" };
 	const { preview } = await open();
 	const src = () => preview.current && drawAlt(preview).getByRole("img").getAttribute("src");
@@ -120,8 +123,8 @@ it("says when the templates can't show the whole name", async () => {
 	server.settings = { profile_name: "山田 花子" };
 	await open();
 	expect(screen.getByText(text)).toBeTruthy();
-	expect(screen.getByText(/To show your name, choose Upload image above\.$/)).toBeTruthy();
-	fireEvent.click(screen.getByRole("radio", { name: "Upload image" }));
+	expect(screen.getByText(/To show your name, choose Your image above\.$/)).toBeTruthy();
+	fireEvent.click(screen.getByRole("radio", { name: "Your image" }));
 	expect(screen.queryByText(text)).toBeNull();
 	cleanup();
 

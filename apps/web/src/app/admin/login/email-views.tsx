@@ -177,8 +177,8 @@ export function CheckEmailView({
 					</>
 				) : (
 					<>
-						Check {address} for a link to set a new password. It works for 1 hour. Nothing there?
-						Check spam, then check that this is your sign-in email.
+						Check {address} for a link to set a new password. It works once, for 1 hour. Nothing
+						there? Check spam, then check that this is your sign-in email.
 					</>
 				)
 			}

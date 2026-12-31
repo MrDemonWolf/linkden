@@ -82,7 +82,11 @@ describe("IconPicker", { timeout: 30_000 }, () => {
 		expect(button.getAttribute("aria-haspopup")).toBe("dialog");
 		cleanup();
 		render(<Field start="" />);
-		expect(screen.getByRole("button", { name: "Icon Choose an icon" })).toBeTruthy();
+		const empty = screen.getByRole("button", { name: "Icon Choose an icon" });
+		// Grows with large text instead of cutting its words off.
+		expect(empty.classList).toContain("min-h-(--control-height)");
+		expect(empty.classList).not.toContain("h-(--control-height)");
+		expect(empty.querySelector("[id$='-value']")?.classList).not.toContain("truncate");
 		cleanup();
 		render(<Field start="lucide:arrow-right" />);
 		expect(screen.getByRole("button", { name: "Icon arrow right" })).toBeTruthy();
@@ -220,6 +224,17 @@ describe("IconPicker", { timeout: 30_000 }, () => {
 		await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
 		await waitFor(() => expect(document.activeElement).toBe(button));
 		expect(onPick).not.toHaveBeenCalled();
+	});
+
+	it("keeps its footer clear of the icons when text is large", async () => {
+		open("lucide:star", { isLg: false });
+		const list = (await screen.findByRole("listbox")).parentElement;
+		const tabs = list?.parentElement;
+		const root = tabs?.parentElement;
+		expect(list?.classList).toContain("max-lg:basis-0");
+		expect(tabs?.classList).toContain("max-lg:min-h-min");
+		expect(root?.classList).toContain("max-lg:min-h-min");
+		expect(root?.parentElement?.classList).toContain("overflow-y-auto");
 	});
 
 	it("does not open the keyboard on touch", async () => {

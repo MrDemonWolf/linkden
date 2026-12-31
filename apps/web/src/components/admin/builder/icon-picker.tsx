@@ -214,7 +214,7 @@ export function IconPicker({ id, value, onChange, ...control }: IconPickerProps)
 					aria-expanded={open}
 					className={cn(
 						fieldControl,
-						"flex h-(--control-height) cursor-pointer items-center gap-2 text-start md:max-w-96",
+						"flex h-auto min-h-(--control-height) cursor-pointer items-center gap-[8px] py-1 text-start md:max-w-96",
 					)}
 				>
 					<span className="flex size-5 shrink-0 items-center justify-center" aria-hidden="true">
@@ -227,7 +227,7 @@ export function IconPicker({ id, value, onChange, ...control }: IconPickerProps)
 					<span
 						id={`${id}-value`}
 						className={cn(
-							"min-w-0 flex-1 truncate",
+							"min-w-0 flex-1 wrap-anywhere",
 							label ? "first-letter:uppercase" : "text-muted-foreground",
 						)}
 					>
@@ -258,8 +258,8 @@ export function IconPicker({ id, value, onChange, ...control }: IconPickerProps)
 					finalFocus={trigger}
 					className="h-[85dvh]"
 				>
-					{/* Not a scroller of its own: only the icons scroll. */}
-					<div className="relative flex min-h-0 flex-1 flex-col px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+					{/* The icons scroll. This scrolls too only when large text leaves them less than two rows. */}
+					<div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
 						{choices}
 					</div>
 				</BottomSheet>
@@ -306,7 +306,7 @@ function IconChoices({
 	const backToSearch = () => searchField.current?.focus();
 
 	return (
-		<div ref={ref} className="flex min-h-0 flex-1 flex-col gap-3">
+		<div ref={ref} className="flex min-h-0 flex-1 flex-col gap-3 max-lg:min-h-min">
 			<div className="flex shrink-0 flex-col gap-2">
 				<Label htmlFor={searchId}>Search icons</Label>
 				<InputGroup>
@@ -328,7 +328,7 @@ function IconChoices({
 			<Tabs
 				value={tab}
 				onValueChange={(next) => setTab(next as Tab)}
-				className="flex min-h-0 flex-1 flex-col gap-2"
+				className="flex min-h-0 flex-1 flex-col gap-2 max-lg:min-h-min"
 			>
 				<TabsList aria-label="Kind of icon" className="shrink-0">
 					<TabsTrigger value="icons">Icons</TabsTrigger>
@@ -343,7 +343,7 @@ function IconChoices({
 				<TabsContent
 					value={tab}
 					tabIndex={-1}
-					className="relative mt-0 min-h-24 flex-1 overflow-y-auto overscroll-contain lg:max-h-64"
+					className="relative mt-0 min-h-24 flex-1 overflow-y-auto max-lg:basis-0 overscroll-contain lg:max-h-64"
 				>
 					{found.length === 0 ? (
 						<div className="flex flex-wrap gap-2 py-1">
@@ -417,7 +417,7 @@ function IconChoices({
 				</TabsContent>
 			</Tabs>
 
-			<div className="flex shrink-0 items-center justify-between gap-2 border-t border-border pt-2">
+			<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
 				<Button variant="ghost" disabled={!value} onClick={() => onPick("")}>
 					No icon
 				</Button>
@@ -428,7 +428,7 @@ function IconChoices({
 				>
 					{describeIcon(focused ?? value)}
 				</span>
-				<Button variant="outline" onClick={onDone}>
+				<Button variant="outline" className="ms-auto" onClick={onDone}>
 					Done
 				</Button>
 			</div>

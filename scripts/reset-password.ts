@@ -17,7 +17,8 @@ import { normalizeEmail, passwordProblem, passwordResetSql } from "./lib/reset-s
 const USAGE = `Usage: bun reset:password -- --email <email> [--disable-2fa] [--remote] [--db <name>]
 
 The new password is read from a hidden prompt, from the first line of stdin
-(e.g. \`... < pw.txt\`), or from LINKDEN_RESET_PASSWORD — never from argv.
+(e.g. \`... < ~/linkden-password.txt\`, a file outside this folder that you
+delete afterwards), or from LINKDEN_RESET_PASSWORD — never from argv.
 
   (default)  the local dev databases (bun dev and bun dev:server). Stop the dev
              server first.
@@ -33,7 +34,10 @@ Every session of the account is signed out.`;
 async function readPassword(): Promise<string> {
 	// biome-ignore lint/suspicious/noUndeclaredEnvVars: read by a bun script, not a turbo task
 	const fromEnv = process.env.LINKDEN_RESET_PASSWORD;
-	if (fromEnv) return fromEnv;
+	if (fromEnv) {
+		console.error("Using the password from LINKDEN_RESET_PASSWORD.");
+		return fromEnv;
+	}
 	const password = await readSecretLine("New password: ");
 	if (process.stdin.isTTY && (await readSecretLine("Repeat password: ")) !== password) {
 		fail("Passwords do not match. Nothing was changed.");

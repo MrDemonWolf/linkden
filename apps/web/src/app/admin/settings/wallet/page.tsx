@@ -31,6 +31,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Switch } from "@/components/ui/switch";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { notify, SAVED_TOAST_ID } from "@/lib/notify";
+import { saveFile } from "@/lib/save-file";
 import { SAVE_TIMEOUT_MS, saveResultText } from "@/lib/save-result";
 import { cn } from "@/lib/utils";
 import { normalizeHex } from "@/lib/validate";
@@ -381,15 +382,6 @@ const TOAST_LEAVES_MS = 400;
 let newestPress: object | null = null;
 /** Goes up with each press and each check, so an older check says nothing. */
 let turn = 0;
-
-function saveFile(file: Blob, name: string) {
-	const url = URL.createObjectURL(file);
-	const link = document.createElement("a");
-	link.href = url;
-	link.download = name;
-	link.click();
-	URL.revokeObjectURL(url);
-}
 
 /** What to do about a refused download. */
 async function refusalText(res: Response) {

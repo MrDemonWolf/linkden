@@ -2,7 +2,7 @@
 
 import { CodeBlock } from "fumadocs-ui/components/codeblock";
 import { buttonVariants } from "fumadocs-ui/components/ui/button";
-import { Check, Clipboard } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 
 /** Copies the text, and holds the line that says whether it worked. */
@@ -52,11 +52,7 @@ export function CopyBlock({
 								className: "hover:text-fd-accent-foreground",
 							})}
 						>
-							{message === "Copied" ? (
-								<Check aria-hidden="true" />
-							) : (
-								<Clipboard aria-hidden="true" />
-							)}
+							{message === "Copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
 						</button>
 					</div>
 				)}

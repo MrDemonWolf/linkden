@@ -4,11 +4,14 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 // Counts the JavaScript a visitor's browser asks for on "/", from a finished
-// `next build`, and fails when it grows past LIMIT. Nothing is deployed or fetched.
+// `next build`, and fails when it grows past LIMIT, or the stylesheet past STYLE_LIMIT. Nothing is deployed or fetched.
 // Usage: bun scripts/public-page-js.ts [--report]
 
 /** Bytes, gzip level 9. It only goes down: take code out of the first download instead. */
 export const LIMIT = 180_000;
+
+/** The one stylesheet that every page waits for (src/index.css), gzip level 9. It only goes down too. */
+export const STYLE_LIMIT = 33_000;
 
 /** Words that only the parts loaded on demand contain. One in a first file means that part came along. */
 export const LATE_MARKERS = {
@@ -34,6 +37,7 @@ interface Options {
 	/** Print the numbers and never fail on them. */
 	report?: boolean;
 	limit?: number;
+	styleLimit?: number;
 	log?: (line: string) => void;
 }
 
@@ -60,6 +64,7 @@ export function checkPublicPageJs({
 	build,
 	report = false,
 	limit = LIMIT,
+	styleLimit = STYLE_LIMIT,
 	log = console.log,
 }: Options): number {
 	const files = firstLoadFiles(build);
@@ -104,10 +109,23 @@ export function checkPublicPageJs({
 			`Too heavy by ${(total - limit).toLocaleString("en-US")} bytes. The files above are a visitor's first download. Load new code with import() when it is needed, or take it out. Don't raise the limit.`,
 		);
 	const chunks = path.join(build, "static/chunks");
-	const everything = readdirSync(chunks, { recursive: true })
-		.map(String)
-		.filter((name) => name.endsWith(".js"))
-		.map((name) => `static/chunks/${name.split(path.sep).join("/")}`);
+	const built = readdirSync(chunks, { recursive: true }).map(
+		(name) => `static/chunks/${String(name).split(path.sep).join("/")}`,
+	);
+	// The other stylesheets of the build hold only font rules, a few KB each.
+	const styles = Math.max(
+		0,
+		...built.filter((name) => name.endsWith(".css")).map((name) => gzipSize(read(name))),
+	);
+	log(
+		`Stylesheet: ${styles.toLocaleString("en-US")} bytes gzip. Limit: ${styleLimit.toLocaleString("en-US")}.`,
+	);
+	if (!styles) problems.push("No stylesheet in this build: update scripts/public-page-js.ts.");
+	if (styles > styleLimit)
+		problems.push(
+			`The stylesheet is too heavy by ${(styles - styleLimit).toLocaleString("en-US")} bytes. Every page waits for it before it shows anything.`,
+		);
+	const everything = built.filter((name) => name.endsWith(".js"));
 	for (const [part, marker] of Object.entries(LATE_MARKERS)) {
 		const holders = everything.filter((name) => read(name).includes(marker));
 		const early = holders.filter((name) => files.includes(name));

@@ -68,7 +68,10 @@ afterEach(() => {
 it("has one header with the title, the light and dark control and Close, and no Share", async () => {
 	const onOpenChange = mount({});
 	expect(screen.getByRole("dialog", { name: "Preview" })).toBeTruthy();
-	expect(screen.getByRole("heading", { level: 2, name: "Preview" })).toBeTruthy();
+	const title = screen.getByRole("heading", { level: 2, name: "Preview" });
+	// With large text the buttons go under it, or the title breaks after every letter.
+	expect(title.classList).not.toContain("min-w-0");
+	expect(title.parentElement?.classList).toContain("flex-wrap");
 	expect(await screen.findByText("page in sheet, light")).toBeTruthy();
 	fireEvent.click(screen.getByRole("radio", { name: "Preview in dark mode" }));
 	expect(await screen.findByText("page in sheet, dark")).toBeTruthy();
@@ -98,6 +101,11 @@ it("offers both views of a page with an alternate one", async () => {
 	expect(screen.queryByRole("radiogroup", { name: "Preview color mode" })).toBeNull();
 	fireEvent.click(screen.getByRole("radio", { name: "Page" }));
 	expect(await screen.findByText(/page in sheet/)).toBeTruthy();
+	// With large text it takes a row of its own, or the light and dark control lies on top of it.
+	const box = screen.getByRole("radio", { name: "Page" }).closest(".min-w-0.grow");
+	expect(box?.classList).toContain("basis-32");
+	expect(box?.classList).not.toContain("flex-1");
+	expect(box?.parentElement?.classList).toContain("flex-wrap");
 });
 
 it("says only that changes are unsaved beside another kind of preview", () => {

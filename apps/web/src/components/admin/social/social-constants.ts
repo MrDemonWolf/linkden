@@ -11,10 +11,22 @@ export const CATEGORY_LABELS: Record<SocialCategory, string> = {
 	gaming: "Gaming",
 };
 
-/** Networks whose address holds something other than a user name. */
+/** Networks whose field asks for something other than a user name or a plain web address. */
 export const ADDRESS_HELP: Partial<
 	Record<SocialSlug, { label: string; what: string; example: string; hint: string }>
 > = {
+	bluesky: {
+		label: "Handle or link",
+		what: "your full handle",
+		example: "ada.bsky.social",
+		hint: "Use the whole handle, like ada.bsky.social.",
+	},
+	mastodon: {
+		label: "Handle or web address",
+		what: "your full handle",
+		example: "@ada@mastodon.social",
+		hint: "Use the whole handle, with your server.",
+	},
 	whatsapp: {
 		label: "Phone number or link",
 		what: "your phone number with the country code",

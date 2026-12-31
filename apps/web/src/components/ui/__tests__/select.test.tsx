@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FormField } from "../form-field";
 import { Select } from "../select";
 
 const positioner = vi.hoisted(() => ({ props: vi.fn() }));
@@ -50,6 +51,43 @@ describe("Select field feedback", () => {
 		for (const id of field.getAttribute("aria-describedby")?.split(" ") ?? []) {
 			expect(document.getElementById(id)?.textContent).toBeTruthy();
 		}
+	});
+
+	it("names the open list after its field", async () => {
+		render(
+			<FormField id="lang" label="Language">
+				{(control) => (
+					<Select
+						{...control}
+						value="en"
+						onValueChange={vi.fn()}
+						items={[{ value: "en", label: "English" }]}
+					/>
+				)}
+			</FormField>,
+		);
+		const field = screen.getByRole("combobox", { name: "Language" });
+		act(() => field.focus());
+		fireEvent.keyDown(field, { key: "ArrowDown" });
+		expect(await screen.findByRole("listbox", { name: "Language" })).toBeTruthy();
+	});
+
+	it("names the open list after its aria-label when there is no label on screen", async () => {
+		render(
+			<Select
+				id="form-filter"
+				value="all"
+				onValueChange={vi.fn()}
+				items={[{ value: "all", label: "All forms" }]}
+				aria-label="Filter by form"
+			/>,
+		);
+		const field = screen.getByRole("combobox", { name: "Filter by form" });
+		act(() => field.focus());
+		fireEvent.keyDown(field, { key: "ArrowDown" });
+		const list = await screen.findByRole("listbox", { name: "Filter by form" });
+		// An id alone does not mean that a label with that id exists.
+		expect(list.hasAttribute("aria-labelledby")).toBe(false);
 	});
 
 	it("still selects an option by keyboard when helper metadata is supplied", async () => {

@@ -127,7 +127,15 @@ export const SOCIAL_SITES: Record<SocialSlug, SocialSite> = {
 	reddit: { ...on("reddit.com", "redd.it"), subdomains: true },
 	threads: on("threads.net", "threads.com"),
 	mastodon: any("mastodon.social"),
-	bluesky: { ...on("bsky.app", "bsky.social"), subdomains: true },
+	bluesky: {
+		...on("bsky.app", "bsky.social"),
+		subdomains: true,
+		// A handle is a whole domain name. "ada" alone is nobody's.
+		path: {
+			at: "bsky.app/profile/",
+			rule: /^(?:[a-z\d-]+(?:\.[a-z\d-]+)+|did:[a-z]+:[\w.:-]+)(?:\/.*)?$/i,
+		},
+	},
 	discord: {
 		hosts: ["discord.gg", "discord.com", "discordapp.com"],
 		path: { at: "discord.gg/", rule: /^[\w-]+\/?$/ },

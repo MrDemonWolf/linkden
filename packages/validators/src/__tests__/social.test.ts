@@ -70,6 +70,7 @@ describe("social validators", () => {
 
 describe("socialAddressProblem", () => {
 	const accounts: Partial<Record<SocialSlug, string>> = {
+		bluesky: "ada.bsky.social",
 		whatsapp: "15551234567",
 		discord: "aBcD1234",
 		stackoverflow: "12345/ada",
@@ -139,6 +140,10 @@ describe("socialAddressProblem", () => {
 		["linkedin", "https://uk.linkedin.com/in/ada", null],
 		["telegram", "https://ada.t.me/", null],
 		["bluesky", "https://ada.bsky.social", null],
+		["bluesky", "https://bsky.app/profile/ada", "account"],
+		["bluesky", "https://bsky.app/profile/ada.bsky.social", null],
+		["bluesky", "https://bsky.app/profile/ada.dev/post/3k", null],
+		["bluesky", "https://bsky.app/profile/did:plc:abc123", null],
 		["reddit", "https://pics.reddit.com/", null],
 		["facebook", "https://ada.facebook.com/", null],
 		["medium", "https://ada.medium.com/", null],

@@ -52,9 +52,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const KEYS_SAVED =
-	"Your key and from address are saved. LinkDen hasn't tested them. To check them, choose Inbox and email below, save, then send a message from your page.";
+	"Your key and from address are saved. LinkDen hasn't tested them. To check them, choose Inbox and email below, save, then send a message from your page. This needs Accept messages on in the Inbox and a contact form on your page.";
 const KEYS_SAVED_SENDS =
-	"Your key and from address are saved. LinkDen hasn't tested them. To check them, send a message from your page.";
+	"Your key and from address are saved. LinkDen hasn't tested them. To check them, send a message from your page. This needs Accept messages on in the Inbox and a contact form on your page.";
 
 describe("supported Settings controls", () => {
 	it.each(["resend", ""])(
@@ -213,14 +213,16 @@ describe("supported Settings controls", () => {
 		api.getAll.mockResolvedValue({ email_from: "me@example.com" });
 		renderPage(<EmailSettingsPage />);
 		const key = await screen.findByLabelText("Resend API key");
-		fireEvent.change(key, { target: { value: "nonsense" } });
-		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-		await waitFor(() =>
-			expect(key).toHaveAccessibleDescription(
-				/ A Resend key starts with re_\. Copy it again from Resend\.$/,
-			),
-		);
-		expect(api.updateBulk).not.toHaveBeenCalled();
+		for (const value of ["nonsense", "re_"]) {
+			fireEvent.change(key, { target: { value } });
+			fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+			await waitFor(() =>
+				expect(key).toHaveAccessibleDescription(
+					/ Paste the whole key from Resend\. It starts with re_\.$/,
+				),
+			);
+			expect(api.updateBulk).not.toHaveBeenCalled();
+		}
 		fireEvent.change(key, { target: { value: "re_new" } });
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() =>
@@ -320,7 +322,7 @@ describe("supported Settings controls", () => {
 	});
 
 	describe("the two keys of a spam protection service", () => {
-		const service = () => screen.getByLabelText("Service");
+		const service = () => screen.getByLabelText("Service", { selector: "button" });
 		// By label, and without the check for hidden parents: those are slow on a busy machine.
 		const pick = async (name: string) => {
 			fireEvent.click(service());
@@ -884,7 +886,7 @@ describe("supported Settings controls", () => {
 			[{}, "Spam protection is off."],
 			[
 				SAVED,
-				"Cloudflare Turnstile is on. LinkDen hasn't tested the keys. To check them, send a message from your page.",
+				"Cloudflare Turnstile is on. LinkDen hasn't tested the keys. To check them, send a message from your page. This needs Accept messages on in the Inbox and a contact form on your page.",
 			],
 			[
 				{ ...SAVED, captcha_secret_key: "" },

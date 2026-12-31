@@ -1,12 +1,15 @@
+import { auditLog } from "@linkden/db/schema/audit-log";
 import { verification } from "@linkden/db/schema/auth";
 import { describe, expect, it, vi } from "vitest";
 import {
 	cookieHeader,
 	EMAIL,
+	enableTotp,
 	linkFrom,
 	PASSWORD,
 	setupAdmin,
 	signInCookie,
+	totpFromURI,
 } from "./auth-test-utils";
 
 // Integration test for the password-reset flow the login page drives via
@@ -25,9 +28,13 @@ function tokenFrom(url: string): string {
 	return m[1];
 }
 
+async function loggedActions(db: Awaited<ReturnType<typeof setupAdmin>>["db"]) {
+	return (await db.select().from(auditLog)).map(({ action }) => action);
+}
+
 describe("password reset flow", () => {
 	it("requests a reset email and completes the reset with the token", async () => {
-		const { auth, sent } = await setupAdmin();
+		const { db, auth, sent } = await setupAdmin();
 		await auth.api.requestPasswordReset({ body: { email: EMAIL, redirectTo: REDIRECT } });
 
 		expect(sent).toHaveLength(1);
@@ -36,6 +43,7 @@ describe("password reset flow", () => {
 		expect(token).toBeTruthy();
 
 		await auth.api.resetPassword({ body: { newPassword: NEW_PASSWORD, token } });
+		expect(await loggedActions(db)).toEqual(["account.password-reset"]);
 
 		// New password works.
 		const ok = await auth.api.signInEmail({ body: { email: EMAIL, password: NEW_PASSWORD } });
@@ -53,12 +61,10 @@ describe("password reset flow", () => {
 
 		expect(sent[0]?.subject).toBe("Reset your LinkDen password");
 		for (const part of [sent[0]?.html, sent[0]?.text]) {
-			expect(part).toContain("This link works for 1 hour.");
-			// The HTML writes apostrophes as entities, so both parts are checked after one.
-			expect(part).toContain("signed out everywhere when you change it.");
+			expect(part).toContain("This link works once, for 1 hour.");
+			expect(part).toContain("Setting a new password signs you out everywhere.");
 			expect(part).toContain("Ignore it and your password stays the same.");
 		}
-		expect(sent[0]?.text).toContain("You'll be signed out everywhere when you change it.");
 		expect(sent[0]?.text).toContain(`Set a new password:\n${linkFrom(sent[0])}`);
 		const [stored] = await db.select().from(verification);
 		const minutesLeft = ((stored?.expiresAt.getTime() ?? 0) - Date.now()) / 60_000;
@@ -152,6 +158,48 @@ describe("password reset flow", () => {
 		}
 	});
 
+	it("mails no fifth link while four still work, and answers the same", async () => {
+		const { db, auth, sent } = await setupAdmin();
+		const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const ask = (email = EMAIL) =>
+			auth.api.requestPasswordReset({ body: { email, redirectTo: REDIRECT } });
+		try {
+			const unknown = await ask("nobody@example.com");
+			for (let i = 0; i < 7; i++) expect(await ask()).toEqual(unknown);
+			expect(sent).toHaveLength(4);
+			expect(await db.select().from(verification)).toHaveLength(4);
+
+			// Once they have run out, the owner gets a link again.
+			await db.update(verification).set({ expiresAt: new Date(Date.now() - 1000) });
+			await ask();
+			expect(sent).toHaveLength(5);
+		} finally {
+			warned.mockRestore();
+		}
+	});
+
+	it.each([{}, { redirectTo: "" }, { redirectTo: "/" }])(
+		"mails a link that opens the reset page when the request asks for %j",
+		async (extra) => {
+			const { auth, sent } = await setupAdmin();
+			// Better Auth skips its origin checks under NODE_ENV=test; production runs them.
+			(await auth.$context).skipOriginCheck = false;
+			const headers = { "content-type": "application/json", origin: "http://localhost:3000" };
+			const asked = await auth.handler(
+				new Request("http://localhost:3000/api/auth/request-password-reset", {
+					method: "POST",
+					headers,
+					body: JSON.stringify({ email: EMAIL, ...extra }),
+				}),
+			);
+			expect(asked.status).toBe(200);
+
+			const link = linkFrom(sent[0]).replaceAll("&amp;", "&");
+			const opened = await auth.handler(new Request(link));
+			expect(opened.headers.get("location")).toBe(`${REDIRECT}?token=${tokenFrom(link)}`);
+		},
+	);
+
 	it("does not leak whether an email exists (no send for unknown email)", async () => {
 		const { auth, sent } = await setupAdmin();
 		await auth.api.requestPasswordReset({
@@ -187,4 +235,56 @@ describe("password change", () => {
 			expect((await sessionFor(cookieHeader(headers)))?.user.email).toBe(EMAIL);
 		},
 	);
+
+	it("does not answer over HTTP whether a password is right", async () => {
+		const { auth } = await setupAdmin();
+		const cookie = await signInCookie(auth);
+		const response = await auth.handler(
+			new Request("http://localhost:3000/api/auth/verify-password", {
+				method: "POST",
+				headers: { "content-type": "application/json", origin: "http://localhost:3000", cookie },
+				body: JSON.stringify({ password: PASSWORD }),
+			}),
+		);
+		expect(response.status).toBe(404);
+		// Reset LinkDen still asks from the server.
+		await expect(
+			auth.api.verifyPassword({
+				body: { password: PASSWORD },
+				headers: new Headers({ cookie }),
+			}),
+		).resolves.toMatchObject({ status: true });
+	});
+
+	it("writes one entry per change and none for a refused one", async () => {
+		const { db, auth } = await setupAdmin();
+		const cookie = await signInCookie(auth);
+		const { totpURI } = await enableTotp(auth, cookie);
+		// Only asked for: nothing has changed yet.
+		expect(await loggedActions(db)).toEqual([]);
+
+		const on = await auth.api.verifyTOTP({
+			body: { code: totpFromURI(totpURI) },
+			headers: new Headers({ cookie }),
+			returnHeaders: true,
+		});
+		await auth.api.disableTwoFactor({
+			body: { password: PASSWORD },
+			headers: new Headers({ cookie: cookieHeader(on.headers) }),
+		});
+
+		const changePassword = async (currentPassword: string) =>
+			auth.api.changePassword({
+				body: { currentPassword, newPassword: NEW_PASSWORD },
+				headers: new Headers({ cookie: await signInCookie(auth) }),
+			});
+		await expect(changePassword("wrong-password")).rejects.toThrow();
+		await changePassword(PASSWORD);
+
+		expect(await loggedActions(db)).toEqual([
+			"account.two-factor-on",
+			"account.two-factor-off",
+			"account.password-change",
+		]);
+	});
 });

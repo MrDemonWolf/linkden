@@ -76,7 +76,7 @@ async function submitPassword() {
 async function verify(label: string, code: string) {
 	fireEvent.change(await screen.findByLabelText(label), { target: { value: code } });
 	await act(async () => {
-		fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+		fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 	});
 }
 
@@ -200,7 +200,7 @@ describe("login with two-factor authentication", () => {
 		expect(document.activeElement).toBe(screen.getByLabelText("Backup code"));
 
 		await act(async () => {
-			fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+			fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 		});
 		await waitFor(() => expect(screen.getByText("Signing you in…")).toBeTruthy());
 	});
@@ -236,7 +236,7 @@ describe("login with two-factor authentication", () => {
 				expect(document.activeElement).toBe(field);
 			}
 			// From the button the focus moves, and the field is read with its message.
-			screen.getByRole("button", { name: "Verify" }).focus();
+			screen.getByRole("button", { name: "Sign in" }).focus();
 			request.mockResolvedValue({ data: null, error: { status: 401, code: reason } });
 			await verify(label, code);
 			expect(document.activeElement).toBe(field);

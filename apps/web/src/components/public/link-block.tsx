@@ -183,9 +183,9 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 					<span
 						className="mx-3 mt-5 block px-4 text-small @max-[18rem]:mx-0 @max-[18rem]:px-3"
 						style={{ color: palette.mutedFg }}
-						dir="auto"
 					>
-						{description}
+						{/* Inside, so the words choose their direction and not the side: the title's side is the page's. */}
+						<span dir="auto">{description}</span>
 					</span>
 				)}
 			</a>

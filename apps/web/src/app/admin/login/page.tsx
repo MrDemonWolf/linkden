@@ -91,7 +91,8 @@ export default function AdminLoginPage() {
 	const canEmail = setup?.emailConfigured !== false;
 	const canEmailLink = setup?.magicLinkEnabled === true && canEmail;
 	const focus = hasMoved ? "step" : "load";
-	const wantsPage = safeAdminRedirect(search.get("from")) !== "/admin";
+	const target = safeAdminRedirect(search.get("from"));
+	const wantsPage = target !== "/admin";
 
 	const go = (next: View) => {
 		if (next.name !== "forgot") clearForgot();
@@ -184,9 +185,12 @@ export default function AdminLoginPage() {
 		switch (view.name) {
 			case "password":
 				return passwordForm({
-					description: wantsPage
-						? "You're signed out. Sign in to open the page you asked for."
-						: `The editor for ${siteName}`,
+					description:
+						target === "/admin/setup"
+							? "You're signed out. Sign in to go on with setup."
+							: wantsPage
+								? "You're signed out. Sign in to open the page you asked for."
+								: `The editor for ${siteName}`,
 					// Why sign-in opened is said with the heading.
 					focus: wantsPage && !hasMoved ? "heading" : focus,
 					notice: view.notice,

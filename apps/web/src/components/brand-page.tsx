@@ -80,7 +80,7 @@ export function BrandPage({
 			<div className="relative min-h-max flex-[1.8_1_0px] bg-card px-6 pt-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-center [@media(max-height:600px)]:pt-3 [@media(max-height:600px)]:pb-6">
 				<div role={announce ? "alert" : undefined}>
 					<h1>
-						<span className="block font-mono text-[0.8125rem] leading-snug font-medium text-muted-foreground">
+						<span className="block font-mono text-helper leading-snug font-medium text-muted-foreground">
 							{label}
 						</span>{" "}
 						<span className="mt-2 block font-display text-[clamp(1.75rem,7.5cqi,2.5rem)] leading-[1.15] font-bold tracking-[-0.02em] text-balance [@media(max-height:600px)]:mt-1 [@media(max-height:600px)]:text-[1.75rem]">

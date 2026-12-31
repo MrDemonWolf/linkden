@@ -16,7 +16,7 @@ export function StepProgress({ step }: { step: 1 | 2 | 3 }) {
 						key={name}
 						className={cn(
 							"h-1 flex-1 rounded-full",
-							index < step ? "bg-accent-foreground" : "bg-input-border",
+							index < step ? "bg-accent-foreground" : "bg-border",
 						)}
 					/>
 				))}

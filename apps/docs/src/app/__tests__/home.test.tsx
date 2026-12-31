@@ -109,6 +109,9 @@ describe("landing page", () => {
 		expect(screen.getByRole("link", { name: "Add blocks" }).getAttribute("href")).toBe(
 			"/docs/guide/blocks",
 		);
+		// Written like the titles of the two pages.
+		expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeTruthy();
+		expect(screen.getByRole("link", { name: "Terms of Service" })).toBeTruthy();
 	});
 
 	it("lists what to install before what only a deploy needs", () => {

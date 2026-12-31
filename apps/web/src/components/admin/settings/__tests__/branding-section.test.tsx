@@ -67,6 +67,18 @@ afterEach(() => {
 });
 
 describe("site name and footer", () => {
+	it("shows the new year in the footer text at New Year", () => {
+		vi.useFakeTimers({ now: new Date(2026, 11, 31, 23, 59, 50) });
+		try {
+			render(<Section footerBrandingText="{{year}} LinkDen" />);
+			expect(screen.getByText("2026 LinkDen")).toBeTruthy();
+			act(() => void vi.advanceTimersByTime(11_000));
+			expect(screen.getByText("2027 LinkDen")).toBeTruthy();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("shows how the footer text comes out, and hides both fields with the footer off", () => {
 		render(<Section footerBrandingText="{{name}} on LinkDen" />);
 		expect(screen.getByText("Account on LinkDen")).toBeTruthy();

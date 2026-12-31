@@ -29,7 +29,7 @@ jobs:
       # (e.g. linkden-database-runner) via the LINKDEN_DB_NAME variable — the
       # same one deploy.yml/alchemy.run.ts honour. Exporting a hardcoded
       # `linkden-db` there would back up the wrong (or an empty) database.
-      DB_NAME: ${{ vars.LINKDEN_DB_NAME || 'linkden-db' }}
+      DB_NAME: ${{ vars.LINKDEN_DB_NAME }}
     steps:
       # Fail with a named list instead of wrangler's generic auth error. An unset
       # secret arrives as "", so test for emptiness.
@@ -79,6 +79,10 @@ jobs:
       - name: Export D1 and upload to R2
         run: |
           WRANGLER=./apps/server/node_modules/.bin/wrangler
+          # Same trim and fallback as "Record D1 restore point" in deploy.yml.
+          DB_NAME="${DB_NAME#"${DB_NAME%%[![:space:]]*}"}"
+          DB_NAME="${DB_NAME%"${DB_NAME##*[![:space:]]}"}"
+          DB_NAME="${DB_NAME:-linkden-db}"
           echo "Exporting $DB_NAME"
           "$WRANGLER" d1 export "$DB_NAME" --remote --output=backup.sql --skip-confirmation
           # A schema-only dump is not empty, so `test -s` alone would happily

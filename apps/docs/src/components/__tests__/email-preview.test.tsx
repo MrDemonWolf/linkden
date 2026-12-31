@@ -1,10 +1,26 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EmailPreview } from "../email-preview";
 
 const draw = vi.hoisted(() => vi.fn(async (..._: unknown[]) => "<p>Preview</p>"));
 vi.mock("@react-email/render", () => ({ render: draw }));
+
+beforeEach(() => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			constructor(private run: () => void) {}
+			observe() {
+				this.run();
+			}
+		},
+	);
+});
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
 
 it("keeps the site's focus outline on every field and draws the email without the formatter", async () => {
 	render(<EmailPreview />);
@@ -25,6 +41,16 @@ it("keeps the site's focus outline on every field and draws the email without th
 			]),
 		);
 	}
+});
+
+it("shows the whole email", async () => {
+	render(<EmailPreview />);
+	const frame = await screen.findByTitle("Email preview");
+	const body = document.createElement("body");
+	Object.defineProperty(body, "offsetHeight", { value: 799 });
+	Object.defineProperty(frame, "contentDocument", { value: { body } });
+	fireEvent.load(frame);
+	expect(frame.style.height).toBe("799px");
 });
 
 it("without JavaScript hides the fields and the empty preview, and says why", () => {

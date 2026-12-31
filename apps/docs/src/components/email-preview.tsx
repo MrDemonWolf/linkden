@@ -42,6 +42,15 @@ function Field({
 	);
 }
 
+/** Makes the frame as tall as the email, and keeps it so while the text or the width changes. */
+function fitFrame(frame: HTMLIFrameElement) {
+	const body = frame.contentDocument?.body;
+	if (!body) return;
+	new ResizeObserver(() => {
+		frame.style.height = `${body.offsetHeight}px`;
+	}).observe(body);
+}
+
 export function EmailPreview() {
 	const [data, setData] = useState(defaultData);
 	const [html, setHtml] = useState("");
@@ -129,6 +138,7 @@ export function EmailPreview() {
 							title="Email preview"
 							className="w-full border-0"
 							style={{ height: "650px" }}
+							onLoad={(event) => fitFrame(event.currentTarget)}
 							sandbox="allow-same-origin"
 						/>
 					) : (

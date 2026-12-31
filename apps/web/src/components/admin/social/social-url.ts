@@ -164,14 +164,21 @@ export function buildSocialUrl(input: string, template: string): string {
 	return handle ? fill(template, handle) : "";
 }
 
+/** "@ada@mastodon.social": the name, then the server it lives on. */
+const MASTODON_HANDLE = /^@([\w.-]+)@([a-z\d-]+(?:\.[a-z\d-]+)+)$/i;
+
+/** The address for a network without a template, where Mastodon also takes a handle. */
+const wholeAddress = (text: string, slug?: SocialBrand["slug"]) =>
+	normalizeUrl(slug === "mastodon" ? text.trim().replace(MASTODON_HANDLE, "https://$2/@$1") : text);
+
 /** The address that will be stored for what was typed, for either kind of network. */
-export function toAddress(input: string, template: string): string {
-	return isFullUrlTemplate(template) ? normalizeUrl(input) : buildSocialUrl(input, template);
+export function toAddress(input: string, template: string, slug?: SocialBrand["slug"]): string {
+	return isFullUrlTemplate(template) ? wholeAddress(input, slug) : buildSocialUrl(input, template);
 }
 
 /** What leaving a field and Save do to its address. Only a full address has anything to tidy. */
-export function tidyAddress(url: string, template: string): string {
-	return isFullUrlTemplate(template) ? normalizeUrl(url) : url;
+export function tidyAddress(url: string, template: string, slug?: SocialBrand["slug"]): string {
+	return isFullUrlTemplate(template) ? wholeAddress(url, slug) : url;
 }
 
 /** What stands between the host and the name: "/u" in "https://reddit.com/u/". */
@@ -198,9 +205,10 @@ export function addressError(
 	const { slug, name, urlTemplate } = brand;
 	const isFullUrl = isFullUrlTemplate(urlTemplate);
 	const help = ADDRESS_HELP[slug];
-	const expected = isFullUrl
-		? "Enter a web address, like https://example.com/you"
-		: `Enter ${help?.what ?? "a username"}, like ${help?.example ?? "ada"}, or your ${name} link.`;
+	const expected =
+		isFullUrl && !help
+			? "Enter a web address, like https://example.com/you"
+			: `Enter ${help?.what ?? "a username"}, like ${help?.example ?? "ada"}, or your ${name} link.`;
 	const shape = fieldError(httpUrlSchema, url);
 	if (shape) return shape.startsWith("Shorten") ? shape : expected;
 	// In "ada.tumblr.com" the name is a host: "a/b" would point at the host "a".

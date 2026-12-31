@@ -3,6 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DesignForm } from "@/components/admin/appearance/design-form";
+import { ReportBusyImage } from "@/components/admin/appearance/discard-count";
 import { reportSignedOut } from "@/hooks/use-admin-session";
 import { unsavedEditSnapshot, useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { ImageUploadField } from "./image-upload-field";
@@ -64,7 +65,7 @@ it("names every action after its own field and always shows the limits", () => {
 	const main = screen.getByRole("button", { name: "Upload Favicon" });
 	expect(main.id).toBe("icon");
 	expect(main.getAttribute("aria-describedby")).toBe("icon-hint");
-	expect(screen.getByText("PNG, JPG, GIF or WebP, up to 5 MB.")).toBeTruthy();
+	expect(screen.getByText("PNG, JPG, GIF or WebP, up to 50 MB.")).toBeTruthy();
 	expect(screen.getAllByRole("button")).toHaveLength(1);
 
 	rerender(
@@ -82,7 +83,7 @@ it("names every action after its own field and always shows the limits", () => {
 		"Crop Favicon",
 		"Remove Favicon",
 	]);
-	expect(screen.getByText("256 × 256. PNG, JPG, GIF or WebP, up to 5 MB.")).toBeTruthy();
+	expect(screen.getByText("256 × 256. PNG, JPG, GIF or WebP, up to 50 MB.")).toBeTruthy();
 	const invalid = screen.getByRole("button", { name: "Replace Favicon" });
 	expect(invalid.getAttribute("aria-invalid")).toBe("true");
 	expect(invalid.getAttribute("aria-describedby")).toBe("icon-hint icon-error");
@@ -178,15 +179,25 @@ describe("ImageUploadField", () => {
 		expect(document.getElementById(errorId)?.textContent).toBe(wrong);
 
 		const big = png();
-		Object.defineProperty(big, "size", { value: 6 * 1024 * 1024 });
+		Object.defineProperty(big, "size", { value: 51 * 1024 * 1024 });
 		fireEvent.drop(field(), { dataTransfer: { files: [big] } });
 		expect(document.getElementById(errorId)?.textContent).toBe(
-			"That image is over 5 MB. Choose a smaller one.",
+			"That image is over 50 MB. Choose a smaller one.",
 		);
 
 		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
 		expect(document.getElementById(errorId)).toBeNull();
 		await screen.findByRole("button", { name: "confirm crop" });
+	});
+
+	// Only the crop is uploaded, so the server's 5 MB limit is not for the original.
+	it("lets a large photo reach the crop dialog", async () => {
+		render(<Harness />);
+		const photo = png();
+		Object.defineProperty(photo, "size", { value: 9 * 1024 * 1024 });
+		fireEvent.drop(field(), { dataTransfer: { files: [photo] } });
+		await screen.findByRole("button", { name: "confirm crop" });
+		expect(screen.queryByText(/That image is over/)).toBeNull();
 	});
 
 	it("says it is uploading, protects it, and Cancel keeps the earlier image", async () => {
@@ -200,15 +211,19 @@ describe("ImageUploadField", () => {
 			),
 		);
 		const onUploadComplete = vi.fn();
+		const reportBusy = vi.fn();
 		render(
-			<ImageUploadField
-				label="Avatar"
-				value={SAVED}
-				purpose="avatar"
-				onUploadComplete={onUploadComplete}
-			/>,
+			<ReportBusyImage value={reportBusy}>
+				<ImageUploadField
+					label="Avatar"
+					value={SAVED}
+					purpose="avatar"
+					onUploadComplete={onUploadComplete}
+				/>
+			</ReportBusyImage>,
 		);
 		expect(unsavedEditSnapshot().dirty).toBe(false);
+		expect(reportBusy).not.toHaveBeenCalled();
 		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
 		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
 
@@ -229,6 +244,8 @@ describe("ImageUploadField", () => {
 		expect(status()).toBe("");
 		// The flag is dropped in an effect, which can run a moment after the button is gone.
 		await waitFor(() => expect(unsavedEditSnapshot().dirty).toBe(false));
+		// Once for the crop and the upload together: a gap between them would let a save through.
+		expect(reportBusy.mock.calls).toEqual([[true], [false]]);
 	});
 
 	it("moves focus to the main button after Remove", () => {

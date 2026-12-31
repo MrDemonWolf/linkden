@@ -32,6 +32,7 @@ import {
 	shown,
 	statusTexts,
 	title,
+	toast,
 	toastAction,
 	toasts,
 	toggle,
@@ -500,6 +501,86 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			await waitFor(() => expect(order().startsWith("C")).toBe(true));
 		});
 
+		const otherTabNames = (id: string) => {
+			server.rows = server.rows.map((r) => (r.id === id ? { ...r, title: "Other tab" } : r));
+		};
+		const footer = () => document.querySelector("[data-save-surface]")?.textContent;
+
+		it("gives up the read after a conflict when it has no answer for 30 seconds", async () => {
+			await show();
+			await edit("A");
+			otherTabNames("A");
+			type("Mine");
+			const reads = api.list.mock.calls.length;
+			const finish = hold(api.list);
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			save();
+			await waitFor(() => expect(api.list).toHaveBeenCalledTimes(reads + 1));
+			await act(async () => vi.advanceTimersByTime(30_000));
+			vi.useRealTimers();
+			await waitFor(() => expect(footer()).toContain("Try again"));
+			expect(title().value).toBe("Mine");
+			fireEvent.click(button("Try again"));
+			await screen.findByRole("alertdialog", { name: "This block changed somewhere else" });
+			await finish();
+		});
+
+		it("gives up a conflict that waits 30 seconds behind a duplicate", async () => {
+			await show();
+			const finish = hold(api.create);
+			await menu("B", "Duplicate");
+			await edit("A");
+			otherTabNames("A");
+			type("Mine");
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			save();
+			await waitFor(() => expect(api.update).toHaveBeenCalled());
+			await act(async () => vi.advanceTimersByTime(30_000));
+			vi.useRealTimers();
+			await waitFor(() => expect(footer()).toContain("Try again"));
+			await finish();
+			await waitFor(() => expect(document.querySelectorAll("li[data-block-id]")).toHaveLength(4));
+		});
+
+		it("gives up a conflict whose turn comes late, before the timer that ends it", async () => {
+			await show();
+			const finish = hold(api.create);
+			await menu("B", "Duplicate");
+			await edit("A");
+			otherTabNames("A");
+			type("Mine");
+			save();
+			await waitFor(() => expect(api.update).toHaveBeenCalled());
+			await pause();
+			// The clock is past the deadline. The timers are not: a hidden tab runs them late.
+			const late = Date.now() + 31_000;
+			const clock = vi.spyOn(Date, "now").mockImplementation(() => late);
+			try {
+				await finish();
+				await pause();
+			} finally {
+				clock.mockRestore();
+			}
+			await waitFor(() => expect(footer()).toContain("Try again"));
+			expect(title().value).toBe("Mine");
+		});
+
+		it("sends a duplicate that waits behind a read without an answer", async () => {
+			has(ready("A"), block("B"));
+			await show();
+			const reads = api.list.mock.calls.length;
+			const finish = hold(api.list);
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			press(button("Add 1 draft to page"));
+			await waitFor(() => expect(api.list).toHaveBeenCalledTimes(reads + 1));
+			await menu("B", "Duplicate");
+			expect(api.create).not.toHaveBeenCalled();
+			await act(async () => vi.advanceTimersByTime(30_000));
+			vi.useRealTimers();
+			await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
+			await finish();
+		});
+
 		it("keeps the last of three presses when the first fails", async () => {
 			await show();
 			const finish = hold(api.toggle);
@@ -516,6 +597,139 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			expect(isOn("A")).toBe(false);
 			expect(row("A")?.isEnabled).toBe(false);
 			expect(toasts("error")).toEqual([]);
+		});
+
+		/** The options of the failures on screen, and the ones that were ended. */
+		const failedIds = () =>
+			toast.error.mock.calls.map(([, options]) => (options as { id?: string }).id);
+		const wasEnded = (id: string) => toast.dismiss.mock.calls.some(([ended]) => ended === id);
+		const addDivider = async () => {
+			// The last one that was added is open.
+			const back = screen.queryByRole("button", { name: "Back to blocks" });
+			if (back) press(back);
+			await editorGone();
+			press(button("Add block"));
+			press(button("Divider"));
+		};
+
+		it("ends the message of a failed hide once the hide works", async () => {
+			await show();
+			for (const failures of [1, 2]) {
+				api.toggle.mockRejectedValueOnce(new Error("Failed to fetch"));
+				fireEvent.click(toggle("A"));
+				await waitFor(() => expect(failedIds()).toHaveLength(failures));
+				await waitFor(() => expect(isOn("A")).toBe(true));
+			}
+			expect(failedIds()).toEqual(["failed:switch:A", "failed:switch:A"]);
+			expect(wasEnded("failed:switch:A")).toBe(false);
+			fireEvent.click(toggle("A"));
+			await waitFor(() => expect(wasEnded("failed:switch:A")).toBe(true));
+			expect(row("A")?.isEnabled).toBe(false);
+		});
+
+		it("ends the message of a failed move once a move works", async () => {
+			await show();
+			api.reorder.mockRejectedValueOnce(new Error("Failed to fetch"));
+			await menu("A", "Move down");
+			await waitFor(() => expect(failedIds()).toEqual(["failed:order"]));
+			expect(wasEnded("failed:order")).toBe(false);
+			await menu("A", "Move down");
+			await waitFor(() => expect(wasEnded("failed:order")).toBe(true));
+			expect(order()).toBe("BAC");
+		});
+
+		it("ends the message of a failed duplicate once it works, and of a block that is deleted", async () => {
+			await show();
+			for (const id of ["A", "B"]) {
+				api.create.mockRejectedValueOnce(new Error("Failed to fetch"));
+				await menu(id, "Duplicate");
+				await waitFor(() => expect(failedIds()).toContain(`failed:copy:${id}`));
+			}
+			await menu("A", "Duplicate");
+			await waitFor(() => expect(wasEnded("failed:copy:A")).toBe(true));
+			expect(wasEnded("failed:copy:B")).toBe(false);
+			await remove("B");
+			await waitFor(() => expect(wasEnded("failed:copy:B")).toBe(true));
+		});
+
+		it("ends the message of a failed Add to page once the server answers", async () => {
+			has(ready("A"), block("B"));
+			await show();
+			api.publishAll.mockRejectedValueOnce(new Error("Failed to fetch"));
+			press(button("Add 1 draft to page"));
+			await waitFor(() => expect(failedIds()).toEqual(["failed:publish"]));
+			// The first try did arrive after all, so this one finds nothing to add.
+			api.publishAll.mockResolvedValueOnce({ published: 0, skipped: 0 });
+			await waitFor(() => expect(button("Add 1 draft to page")).toBeTruthy());
+			press(button("Add 1 draft to page"));
+			await waitFor(() => expect(wasEnded("failed:publish")).toBe(true));
+		});
+
+		it("keeps the message of a failed Add to page when another one that waited works", async () => {
+			has(ready("A"), ready("B"), block("C"));
+			await show();
+			const finish = hold(api.publishAll);
+			await menu("A", "Add to page");
+			await menu("B", "Add to page");
+			await finish(new Error("Failed to fetch"));
+			await waitFor(() => expect(toasts()).toContain("1 block added to your page"));
+			expect(failedIds()).toEqual(["failed:publish"]);
+			expect(wasEnded("failed:publish")).toBe(false);
+			expect([row("A")?.status, row("B")?.status]).toEqual(["draft", "published"]);
+			// The next press comes after the message, so its answer ends it.
+			await menu("A", "Add to page");
+			await waitFor(() => expect(wasEnded("failed:publish")).toBe(true));
+		});
+
+		it.each<[string, string, ReturnType<typeof vi.fn>, () => Promise<void>, () => Promise<void>]>([
+			[
+				"Add to page",
+				"failed:publish",
+				api.publishAll,
+				() => menu("A", "Add to page"),
+				() => menu("B", "Add to page"),
+			],
+			[
+				"move",
+				"failed:order",
+				api.reorder,
+				() => menu("A", "Move down"),
+				() => menu("C", "Move up"),
+			],
+			["add", "failed:add", api.create, addDivider, addDivider],
+		])(
+			"keeps the message of a failed %s when the page was left and opened again before the next one",
+			async (_, id, request, first, second) => {
+				has(ready("A"), ready("B"), block("C"));
+				const { comeBack } = await show();
+				const finish = hold(request);
+				await first();
+				await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+				await comeBack();
+				await second();
+				await finish(new Error("Failed to fetch"));
+				await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+				await pause();
+				expect(failedIds()).toEqual([id]);
+				expect(wasEnded(id)).toBe(false);
+				// The next press comes after the message, so its answer ends it.
+				await first();
+				await waitFor(() => expect(wasEnded(id)).toBe(true));
+			},
+		);
+
+		it("takes a copy back with Undo", async () => {
+			await show();
+			await menu("A", "Duplicate");
+			await waitFor(() => expect(toasts()).toEqual(["Copy added as a draft"]));
+			const id = api.create.mock.lastCall?.[0].id;
+			const undo = toastAction();
+			expect(undo?.label).toBe("Undo");
+			await act(async () => undo?.onClick());
+			await waitFor(() => expect(shown()).toBe("ABC"));
+			expect(api.remove.mock.calls.map(([input]) => input)).toEqual([{ id }]);
+			expect(screen.queryByRole("alertdialog")).toBeNull();
+			await hasFocus(() => button("Edit Block B"));
 		});
 
 		it("goes back to the server's value when the last press fails and nothing can be read", async () => {

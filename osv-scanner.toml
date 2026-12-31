@@ -28,3 +28,11 @@ reason = "esbuild's development server is never started; fumadocs-mdx only bundl
 id = "GHSA-ph72-6qx5-m2gq"
 ignoreUntil = 2027-03-31
 reason = "Deploy tooling only, on our own files; fixed in glob 15, which @opennextjs/cloudflare does not accept yet."
+
+# A second glob 14 advisory, same packages and same use as the one above. It
+# lets a pattern with a fixed path at its start match files an ignore rule
+# names. These tools only read this repository's own build output.
+[[IgnoredVulns]]
+id = "GHSA-w4g8-mp59-hhc3"
+ignoreUntil = 2027-03-31
+reason = "Deploy tooling only, on our own files; fixed in glob 15, which @opennextjs/cloudflare does not accept yet."

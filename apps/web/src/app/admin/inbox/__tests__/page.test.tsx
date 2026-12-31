@@ -918,10 +918,10 @@ describe("filters", () => {
 		await waitFor(() =>
 			expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
 		);
-		fireEvent.click(within(dialog).getByRole("button", { name: "Mark as read" }));
+		fireEvent.click(within(dialog).getByRole("button", { name: "Mark all as read" }));
 		await waitFor(() => expect(dialog).toHaveTextContent("Couldn't mark all messages as read."));
 		await settle();
-		expect(quickButton("Mark all as read")).toBeUndefined();
+		expect(document.querySelector("[data-mark-all]")).toBeNull();
 		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 		await waitFor(() => expect(button("All")).toHaveFocus());
@@ -962,7 +962,7 @@ describe("filters", () => {
 			() => new Promise((_, reject) => (fail = () => reject(new Error("no")))),
 		);
 		const dialog = await askInForm();
-		fireEvent.click(within(dialog).getByRole("button", { name: "Mark as read" }));
+		fireEvent.click(within(dialog).getByRole("button", { name: "Mark all as read" }));
 		await waitFor(() => expect(server.markAllRead).toHaveBeenCalledWith({ blockId: "form-1" }));
 		await goBack();
 		expect(dialog).toHaveAccessibleName(/from this form/);
@@ -999,7 +999,10 @@ describe("filters", () => {
 		server.unreadCount.mockReturnValue(new Promise(() => {}));
 		await markAllRead();
 		await waitFor(() => expect(button("Unread")).toBeTruthy());
-		expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull();
+		// The question has a button with these words too, and it may still be closing.
+		await waitFor(() =>
+			expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull(),
+		);
 	});
 });
 
@@ -1559,7 +1562,7 @@ describe("answers that cross", () => {
 		await closeSlow(
 			quickButton("Mark all as read"),
 			/^Mark all messages .*as read\?$/,
-			"Mark as read",
+			"Mark all as read",
 		);
 		return go;
 	};
@@ -1787,6 +1790,18 @@ describe("answers that cross", () => {
 		expect(toast.success).toHaveBeenCalledExactlyOnceWith("Message deleted", expect.anything());
 	});
 
+	it("says that all are marked before the list has loaded again", async () => {
+		server.messages = many(3, { isRead: false });
+		renderInbox();
+		await row("Sender 1");
+		const go = hold("list");
+		await markAllRead();
+		await waitFor(() => expect(listCalls()).toBe(2));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(toast.success).toHaveBeenCalledWith("All messages marked as read", expect.anything());
+		await go();
+	});
+
 	it("asks for no older messages while Mark all as read loads the list again", async () => {
 		server.messages = many(60, { isRead: false });
 		renderInbox();
@@ -1796,13 +1811,11 @@ describe("answers that cross", () => {
 		await waitFor(() => expect(listCalls()).toBe(2));
 		await settle();
 		const more = quickButton("Load older messages");
-		expect(more).toHaveAttribute("aria-busy", "true");
 		fireEvent.click(more);
+		await waitFor(() => expect(more).toHaveAttribute("aria-busy", "true"));
 		await settle();
 		expect(server.list.mock.calls.filter(([input]) => input.before)).toHaveLength(0);
 		await go();
-		await waitFor(() => expect(more).not.toHaveAttribute("aria-busy", "true"));
-		fireEvent.click(more);
 		await row("Sender 60");
 	});
 

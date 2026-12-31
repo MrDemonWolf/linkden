@@ -248,13 +248,13 @@ export const confirmDelete = async (title: string, label = "Delete message") => 
 	fireEvent.click(within(dialog).getByRole("button", { name: label }));
 	return dialog;
 };
-/** Presses Mark all as read, and Mark as read in its question. */
+/** Presses Mark all as read, and the same words in its question. */
 export const markAllRead = async () => {
 	fireEvent.click(quickButton("Mark all as read"));
 	const dialog = await screen.findByRole("alertdialog", {
 		name: /^Mark all messages .*as read\?$/,
 	});
-	fireEvent.click(within(dialog).getByRole("button", { name: "Mark as read" }));
+	fireEvent.click(within(dialog).getByRole("button", { name: "Mark all as read" }));
 	return dialog;
 };
 /** Confirms a question whose answer is slow, waits until it can be closed, and closes it. */

@@ -18,9 +18,11 @@ const toast = vi.hoisted(() => ({
 vi.mock("@/lib/auth-client", () => ({ authClient: { twoFactor: auth } }));
 vi.mock("@/hooks/use-admin-session", () => ({ reportSignedOut: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
+vi.mock("@/lib/save-file", () => ({ saveFile: vi.fn() }));
 vi.mock("qrcode", () => ({ toDataURL: vi.fn(async () => "data:image/png;base64,fixture") }));
 
 import { requestDiscard, useAnyUnsaved } from "@/hooks/use-unsaved-changes";
+import { saveFile } from "@/lib/save-file";
 import { TwoFactorDialog, type TwoFactorMode } from "../two-factor-dialog";
 
 const changed = vi.fn();
@@ -103,7 +105,9 @@ describe("Turning two-factor sign-in on", () => {
 	it("goes through password, key and code, then backup codes", async () => {
 		await start();
 		const first = screen.getByRole("dialog", { name: "Turn on two-factor sign-in" });
-		expect(first).toHaveAccessibleDescription(/^Step 1 of 3\./);
+		expect(first).toHaveAccessibleDescription(
+			/^Step 1 of 3\..* Devices that are already signed in stay signed in\. To sign them out, change your password\.$/,
+		);
 		const password = screen.getByLabelText("Current password");
 		expect(password).toHaveAttribute("name", "password");
 		expect(password).toHaveAttribute("autocomplete", "current-password");
@@ -331,6 +335,15 @@ describe("Backup codes step", () => {
 		expect(code.parentElement).toHaveClass("p-[10px]");
 		expect(header()).toHaveClass("pe-0");
 		expect(header()).not.toHaveClass("pe-10");
+	});
+
+	it("downloads every code in a text file", async () => {
+		await toSaveStep();
+		await press("Download codes");
+		expect(saveFile).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), "linkden-backup-codes.txt");
+		const reader = new FileReader();
+		reader.readAsText(vi.mocked(saveFile).mock.lastCall?.[0] as Blob);
+		await waitFor(() => expect(reader.result).toBe("LinkDen backup codes\n\ncode-one\ncode-two\n"));
 	});
 
 	it("asks for the check on Done", async () => {

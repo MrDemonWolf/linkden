@@ -202,6 +202,8 @@ describe("admin session gate", () => {
 		expect(otherLinks).toEqual([]);
 		expect(skip?.textContent).toBe("Skip to main content");
 		expect(skip?.getAttribute("href")).toBe("#main-content");
+		// 20px of text and 24px of padding: 44px for a thumb.
+		expect(skip?.className).toContain("focus:py-3");
 		expect(document.getElementById("main-content")).toBeTruthy();
 		expect(screen.queryAllByRole("button")).toEqual([]);
 		expect(screen.queryByRole("navigation")).toBeNull();
@@ -232,6 +234,8 @@ describe("admin session gate", () => {
 
 		answers.push(SIGNED_IN);
 		const button = screen.getByRole("button", { name: "Try again" });
+		// Its words wrap with enlarged text.
+		expect([...button.classList]).toEqual(expect.arrayContaining(["whitespace-normal", "h-auto"]));
 		button.focus();
 		fireEvent.click(button);
 		await advance(0);

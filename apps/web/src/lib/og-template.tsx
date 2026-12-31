@@ -234,6 +234,9 @@ export function renderOgTemplate({ template, name, bio, theme }: OgParams, avata
 					fontSize: bioSize(bio, sizes),
 					color: colors.soft,
 					lineHeight: 1.4,
+					// No single word on the last line. Not "balance": with a line limit it cuts the text.
+					// Above four lines the narrower wrap could need one line more than the limit.
+					textWrap: lineClamp > 4 ? "wrap" : "pretty",
 					textAlign: align,
 					wordBreak: "break-word",
 					lineClamp,
@@ -315,10 +318,10 @@ export function renderOgTemplate({ template, name, bio, theme }: OgParams, avata
 						<div
 							style={{
 								display: "flex",
-								fontSize: 24,
+								fontSize: 30,
 								fontWeight: 500,
 								color: colors.label,
-								letterSpacing: 4,
+								letterSpacing: 5,
 								marginBottom: 20,
 							}}
 						>

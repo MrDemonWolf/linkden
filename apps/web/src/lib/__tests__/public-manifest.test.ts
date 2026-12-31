@@ -24,6 +24,14 @@ describe("publicManifest", () => {
 		expect(manifest(settings)).toMatchObject({ background_color, theme_color });
 	});
 
+	it("installs with the owner's icon alone, or with LinkDen's four files", () => {
+		expect(manifest({ branding_favicon_url: "/api/images/favicon/1.png" }).icons).toEqual([
+			{ src: "/api/images/favicon/1.png", sizes: "256x256" },
+		]);
+		for (const branding_favicon_url of ["", "javascript:alert(1)"])
+			expect(manifest({ branding_favicon_url }).icons).toHaveLength(4);
+	});
+
 	it("falls back to the icon's navy when the page is unavailable", () => {
 		expect(publicManifest(null)).toMatchObject({
 			background_color: "#0A1633",

@@ -151,6 +151,7 @@ it("names the browser tab after the screen", async () => {
 
 it.each([
 	["?from=/admin/design", "You're signed out. Sign in to open the page you asked for.", "H1"],
+	["?from=/admin/setup", "You're signed out. Sign in to go on with setup.", "H1"],
 	["", "The editor for LinkDen", "INPUT"],
 	["?from=//evil.example", "The editor for LinkDen", "INPUT"],
 ])("says why it opened: %j", async (query, text, focused) => {
@@ -463,7 +464,7 @@ describe("asking for an email", () => {
 			email: EMAIL,
 			redirectTo: `${window.location.origin}/admin/reset-password`,
 		});
-		const text = `Check ${EMAIL} for a link to set a new password. It works for 1 hour.`;
+		const text = `Check ${EMAIL} for a link to set a new password. It works once, for 1 hour.`;
 		expect(document.body.textContent).toContain(text);
 		expect(document.body.textContent).not.toMatch(/\bsent\b/i);
 		// The address is what the person has to check.

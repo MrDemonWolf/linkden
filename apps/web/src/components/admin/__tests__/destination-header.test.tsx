@@ -120,6 +120,18 @@ describe("destination header", () => {
 		expect(saveLine()?.classList.contains("invisible")).toBe(false);
 	});
 
+	it("keeps the tabs in place where only some sections have the save line", () => {
+		show("/admin/settings/integrations", { mode: "direct", canPublish: false });
+		const tabs = screen.getByRole("navigation", { name: "Settings sections" });
+		expect(
+			tabs.compareDocumentPosition(saveLine() as Element) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		expect(saveLine()?.closest("header")).toBeNull();
+		cleanup();
+		show("/admin/design", { mode: "direct", canPublish: false });
+		expect(saveLine()?.closest("header")).not.toBeNull();
+	});
+
 	it("keeps the title and tabs while a page's code loads", () => {
 		state.pathname = "/admin/design";
 		const { unmount } = render(<AdminLoading />);

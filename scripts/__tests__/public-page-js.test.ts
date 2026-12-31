@@ -25,7 +25,7 @@ function write(directory: string, files: Record<string, string>) {
 describe("the weight of the public page", () => {
 	let build: string;
 	let lines: string[];
-	const check = (options: { report?: boolean; limit?: number } = {}) => {
+	const check = (options: { report?: boolean; limit?: number; styleLimit?: number } = {}) => {
 		lines = [];
 		return checkPublicPageJs({ build, log: (line) => lines.push(line), ...options });
 	};
@@ -52,6 +52,7 @@ describe("the weight of the public page", () => {
 			"static/chunks/next.js": "next",
 			"static/chunks/page.js": `page ${noise}`,
 			"static/chunks/admin.js": "admin",
+			"static/chunks/page.css": `.page{}/*${noise}*/`,
 			"static/chunks/late.js": Object.values(LATE_MARKERS).join(),
 		});
 	});
@@ -73,6 +74,14 @@ describe("the weight of the public page", () => {
 		const failed = lines;
 		expect(check({ limit: 1000, report: true })).toBe(0);
 		expect(lines).toEqual(failed);
+	});
+
+	it("fails when the stylesheet is too heavy, or missing from the build", () => {
+		expect(check({ styleLimit: 1000 })).toBe(1);
+		expect(lines.at(-1)).toMatch(/^- The stylesheet is too heavy by [\d,]+ bytes\./);
+		rmSync(path.join(build, "static/chunks/page.css"));
+		expect(check()).toBe(1);
+		expect(lines.at(-1)).toMatch(/^- No stylesheet in this build/);
 	});
 
 	it("fails when a part that should load on demand is in a first file", () => {

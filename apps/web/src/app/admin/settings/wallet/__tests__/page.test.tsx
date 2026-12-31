@@ -41,7 +41,10 @@ vi.mock("@/components/admin/wallet/pass-image-slots", () => ({ PassImageSlots: (
 vi.mock("sonner", () => ({ toast }));
 const reportSignedOut = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-admin-session", () => ({ reportSignedOut }));
+// The real one still runs.
+vi.mock("@/lib/save-file", { spy: true });
 
+import { saveFile } from "@/lib/save-file";
 import { SAVE_TIMEOUT_MS } from "@/lib/save-result";
 import WalletSettingsPage from "../page";
 
@@ -704,6 +707,7 @@ describe("Download pass", () => {
 		await waitFor(() => expect(names).toEqual(["ada.pkpass"]));
 		expect(answers).toHaveBeenCalledTimes(1);
 		expect(blobUrl).toHaveBeenCalledTimes(1);
+		expect(saveFile).toHaveBeenCalledWith(expect.anything(), "ada.pkpass");
 		expect(toast.error).not.toHaveBeenCalled();
 		// It can be pressed again.
 		fireEvent.click(pass);

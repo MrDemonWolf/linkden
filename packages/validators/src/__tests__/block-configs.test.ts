@@ -773,7 +773,7 @@ describe("embed URL must match its provider (create/update)", () => {
 		expect(res.success).toBe(false);
 		expect(res.error?.issues[0]).toMatchObject({
 			path: ["embedUrl"],
-			message: "That isn't a YouTube link. Check it, or pick another service.",
+			message: "That isn't a YouTube link. Check it, or choose another service.",
 		});
 	});
 

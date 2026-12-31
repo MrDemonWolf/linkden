@@ -189,9 +189,9 @@ export function CodeView({
 						size="lg"
 						className={WIDE_BUTTON}
 						loading={isBusy}
-						loadingText="Checking…"
+						loadingText="Signing in…"
 					>
-						Verify
+						Sign in
 					</Button>
 					<AuthFormStatus
 						attempt={form.attempt}

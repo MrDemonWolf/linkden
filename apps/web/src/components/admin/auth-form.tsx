@@ -165,7 +165,11 @@ export function AuthView({
 		// because the code screen's field has the focus already.
 		if (focus === "step") document.documentElement.scrollTop = 0;
 		// The person may have started in a field before the page was ready.
-		if (root.current?.contains(document.activeElement)) return;
+		if (root.current?.contains(document.activeElement)) {
+			// With enlarged text the code field may be below a small window.
+			if (focus === "step") document.activeElement?.scrollIntoView?.({ block: "nearest" });
+			return;
+		}
 		if (focus === "heading") document.documentElement.scrollTop = 0;
 		const field = root.current?.querySelector<HTMLElement>("[data-first-focus]");
 		const isMouse = window.matchMedia?.("(pointer: fine)").matches ?? true;
@@ -189,9 +193,12 @@ export function AuthView({
 							.filter(Boolean)
 							.join(" ") || undefined
 					}
-					className="w-fit max-w-full rounded-sm font-display text-title-sm text-balance focus-ring"
+					className="group/title font-display text-title-sm text-balance outline-none"
 				>
-					{title}
+					{/* Round the words: a block with two lines is as wide as the card. */}
+					<span className="rounded-sm group-focus-visible/title:outline-2 group-focus-visible/title:outline-offset-2">
+						{title}
+					</span>
 				</h1>
 				{description && (
 					<div id={`${id}-description`} className="text-ui text-pretty text-muted-foreground">
@@ -321,7 +328,11 @@ export function AuthFormStatus({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on each try, and when errors are all gone
 	useEffect(() => sayCount(), [hasErrors, attempt]);
 	useEffect(() => {
-		if (blurError) setSaid((before) => ({ ...before, text: blurError }));
+		if (!blurError) return;
+		setSaid((before) => ({ ...before, text: blurError }));
+		// Fixed or sent again: only these words go, so a new count stays.
+		return () =>
+			setSaid((before) => (before.text === blurError ? { ...before, text: "" } : before));
 	}, [blurError]);
 	// It replaces what was said before, which must not come back when it goes.
 	useEffect(() => {

@@ -262,10 +262,10 @@ jobs:
           WALLET_PASS_TYPE_ID: ${{ secrets.WALLET_PASS_TYPE_ID }}
           WALLET_SIGNER_KEY_PASSPHRASE: ${{ secrets.WALLET_SIGNER_KEY_PASSPHRASE }}
 
-      # Three probes: the API worker (/api/health — DB reachable, auth
-      # configured, version and commit reported), the web worker (the answer holds
-      # the public page itself) and its /og
-      # social-card route (a PNG, not a 500). Retries absorb
+      # Four probes: the API worker (/api/health: DB reachable, auth
+      # configured, version and commit reported), the web worker's build id
+      # (/BUILD_ID, the one built in this job), the public page itself and the
+      # /og social-card route (a PNG, not a 500). Retries absorb
       # propagation lag right after the upload. There is no automatic rollback
       # (a blind `wrangler rollback` could revert a release this run never
       # replaced); follow the rollback runbook in docs/self-hosting/cloudflare.
@@ -329,6 +329,21 @@ jobs:
             echo "ERROR: email status missing from health response"; exit 1
           fi
 
+          # The web Worker is a second upload, and its old version can answer for a moment too. Every
+          # build puts its own id in this file, so wait for the one built in this job.
+          WEB_ORIGIN="${SITE_URL%/}"
+          if [ "$LINKDEN_SERVING_MODE" = "split" ]; then WEB_ORIGIN="$ADMIN_SITE_URL"; fi
+          BUILD_ID=$(cat apps/web/.open-next/assets/BUILD_ID)
+          echo "Probing $WEB_ORIGIN/BUILD_ID"
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            WEB_BUILD=$(curl -fsS "${ADMIN_HEADERS[@]}" --max-time 15 "$WEB_ORIGIN/BUILD_ID") || WEB_BUILD="FAILED"
+            if [ "$WEB_BUILD" = "$BUILD_ID" ]; then break; fi
+            sleep 5
+          done
+          if [ "$WEB_BUILD" != "$BUILD_ID" ]; then
+            echo "ERROR: the web Worker does not serve the build of this deploy"; exit 1
+          fi
+
           HOME_URL="${SITE_URL%/}/"
           echo "Probing $HOME_URL"
           if ! HOME_ANSWER=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 \
@@ -353,9 +368,7 @@ jobs:
 
           # Social cards: /og renders a PNG in the web worker (next/og). A
           # bundling regression ships a 500 here while the page itself works.
-          OG_ORIGIN="${SITE_URL%/}"
-          if [ "$LINKDEN_SERVING_MODE" = "split" ]; then OG_ORIGIN="$ADMIN_SITE_URL"; fi
-          OG_URL="${OG_ORIGIN}/og?template=minimal&name=My%20Links&bio=&theme=%236366f1"
+          OG_URL="${WEB_ORIGIN}/og?template=minimal&name=My%20Links&bio=&theme=%236366f1"
           echo "Probing $OG_URL"
           OG=$(curl -fsS "${ADMIN_HEADERS[@]}" --retry 5 --retry-delay 5 --retry-all-errors --max-time 20 \
             -o /dev/null -w '%{http_code} %{content_type}' "$OG_URL") || OG="FAILED"

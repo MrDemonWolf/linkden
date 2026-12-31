@@ -136,17 +136,18 @@ describe("AuthView focus", () => {
 		expect(focused()).toBe(expected);
 	});
 
-	it("shows where the focus is", () => {
+	it("draws the focus ring round the words, not the card", () => {
 		render(view("heading"));
-		const { classList } = screen.getByRole("heading", { level: 1 });
-		expect(classList.contains("focus-ring")).toBe(true);
-		expect(classList.contains("outline-none")).toBe(false);
-	});
-
-	it("draws the ring round the words, not the card", () => {
-		render(view("heading"));
-		const classes = [...screen.getByRole("heading", { level: 1 }).classList];
-		expect(classes).toEqual(expect.arrayContaining(["w-fit", "max-w-full", "focus-ring"]));
+		const heading = screen.getByRole("heading", { level: 1 });
+		expect(heading.classList.contains("group/title")).toBe(true);
+		const words = heading.firstElementChild;
+		expect([words?.tagName, words?.textContent]).toEqual(["SPAN", "Title"]);
+		expect([...(words?.classList ?? [])]).toEqual(
+			expect.arrayContaining([
+				"group-focus-visible/title:outline-2",
+				"group-focus-visible/title:outline-offset-2",
+			]),
+		);
 	});
 
 	it.each(["load", "heading"] as const)(
@@ -185,6 +186,26 @@ describe("AuthView focus", () => {
 		expect(document.documentElement.scrollTop).toBe(0);
 		expect(focused()).toBe("Code");
 		document.documentElement.scrollTop = 0;
+	});
+
+	it.each([
+		["step", [[{ block: "nearest" }]]],
+		["load", []],
+	] as const)("brings a field that already has the focus into view: %s", (focus, calls) => {
+		const before = Element.prototype.scrollIntoView;
+		const scrollIntoView = vi.fn();
+		Element.prototype.scrollIntoView = scrollIntoView;
+		try {
+			render(
+				<AuthView title="Title" focus={focus}>
+					{/* biome-ignore lint/a11y/noAutofocus: the code screen's field has it */}
+					<input aria-label="Code" data-first-focus="always" autoFocus />
+				</AuthView>,
+			);
+			expect(scrollIntoView.mock.calls).toEqual(calls);
+		} finally {
+			Element.prototype.scrollIntoView = before;
+		}
 	});
 });
 
@@ -237,6 +258,27 @@ describe("AuthFormStatus", () => {
 		expect(screen.getByRole("status").textContent).toBe("2 fields need fixing");
 		rerender(<AuthFormStatus errorCount={2} blurError="Email: Enter your email" isBusy={false} />);
 		expect(screen.getByRole("status").textContent).toBe("Email: Enter your email");
+	});
+
+	it("takes a field's error away when it is fixed", () => {
+		const line = (blurError: string | null, errorCount = 0, attempt = 0) => (
+			<AuthFormStatus
+				attempt={attempt}
+				errorCount={errorCount}
+				blurError={blurError}
+				isBusy={false}
+			/>
+		);
+		const said = () => screen.getByRole("status").textContent;
+		const { rerender } = render(line("Email: Enter your email"));
+		expect(said()).toBe("Email: Enter your email");
+		rerender(line(null));
+		expect(said()).toBe("");
+		rerender(line("A"));
+		rerender(line("B"));
+		expect(said()).toBe("B");
+		rerender(line(null, 2, 1));
+		expect(said()).toBe("2 fields need fixing");
 	});
 
 	it("says a new count on the next try, not when one field is fixed", () => {

@@ -134,6 +134,7 @@ export function previewCaption({
 	isUnsaved,
 	drafts,
 	outsideSchedule,
+	unfinished,
 	empty,
 	mode,
 	now,
@@ -146,6 +147,8 @@ export function previewCaption({
 	drafts: number;
 	/** Blocks left out because of their start or end. */
 	outsideSchedule: number;
+	/** Blocks in the picture that visitors don't get before they are finished. */
+	unfinished: number;
 	/** Why the picture has no block: every one is turned off, or something else. */
 	empty: "all-hidden" | "other" | null;
 	now?: Date;
@@ -173,6 +176,13 @@ export function previewCaption({
 			outsideSchedule === 1
 				? "1 block is outside its schedule."
 				: `${outsideSchedule} blocks are outside their schedule.`,
+		);
+	}
+	if (unfinished > 0) {
+		lines.push(
+			unfinished === 1
+				? "Visitors won't see 1 block until it's finished."
+				: `Visitors won't see ${unfinished} blocks until they're finished.`,
 		);
 	}
 	if (!isSample && empty === "all-hidden") lines.push("All your blocks are hidden.");
@@ -346,6 +356,13 @@ export function PagePreview({
 	const shown = candidates.filter((block) => isInSchedule(block, now) || isOpen(block));
 	const drafts = new Set(shown.filter((b) => b.status === "draft").map((b) => b.id));
 	const open = all.find(isOpen);
+	// The page leaves these out. A draft or a hidden block has its own words.
+	const unfinished = shown.filter(
+		(block) =>
+			block.status !== "draft" &&
+			block.isEnabled !== false &&
+			["address", "contact"].includes(missingPart(block) ?? ""),
+	).length;
 
 	const caption = previewCaption({
 		isSample,
@@ -353,6 +370,7 @@ export function PagePreview({
 		isUnsaved,
 		drafts: drafts.size,
 		outsideSchedule: candidates.length - shown.length,
+		unfinished,
 		empty:
 			shown.length > 0
 				? null
@@ -374,7 +392,11 @@ export function PagePreview({
 					...overrides?.profile,
 				},
 				socialNetworks: overrides?.socialNetworks ?? page.socialNetworks,
-				settings,
+				settings: {
+					...settings,
+					// From `now`: a clock read while the footer draws can be kept by the React Compiler.
+					brandingText: settings.brandingText.replaceAll("{{year}}", String(now.getFullYear())),
+				},
 				blocks: isSample ? SAMPLE_BLOCKS : shown,
 			};
 	if (data) data.profile.image ||= null;

@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { FormField, SettingList } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { TEST_NEEDS } from "./email-section";
 import { SecretInput, secretHint } from "./secret-input";
 
 // Same caps the server applies (settings registry).
@@ -70,7 +71,7 @@ function statusText(saved: CaptchaState): string {
 	if (!usesCaptcha(saved)) return "Spam protection is off.";
 	const name = serviceName(saved.captchaProvider);
 	return saved.captchaSiteKey && saved.captchaSecretKey
-		? `${name} is on. LinkDen hasn't tested the keys. To check them, send a message from your page.`
+		? `${name} is on. LinkDen hasn't tested the keys. To check them, send a message from your page. ${TEST_NEEDS}`
 		: `${name} is on, but a key is missing. Your contact form can't take messages until you add it.`;
 }
 

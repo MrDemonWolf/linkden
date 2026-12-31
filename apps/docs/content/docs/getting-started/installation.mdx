@@ -8,9 +8,21 @@ This runs LinkDen on your own computer, and you don't need a Cloudflare account.
 You need:
 
 - [Git](https://git-scm.com/downloads)
-- [Bun](https://bun.sh). LinkDen pins a version in [`package.json`](https://github.com/MrDemonWolf/linkden/blob/main/package.json), after `bun@`; use that one if you want to match the project's own checks. To install it, run `curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.14"` with the number from that file.
-- [Node.js 24](https://nodejs.org/en/download) and OpenSSL. A Mac already has OpenSSL.
-- A terminal, such as Terminal on a Mac. You run each command below there, in order. The commands are for Mac and Linux. On Windows, install [WSL](https://learn.microsoft.com/windows/wsl/install) and use its Linux terminal for everything here, with the tools above installed inside it.
+- [Bun](https://bun.sh)
+- [Node.js 24](https://nodejs.org/en/download), OpenSSL and `unzip`. A Mac already has OpenSSL and `unzip`.
+- A terminal, such as Terminal on a Mac. You run each command below there, in order. The commands are for Mac and Linux.
+
+### On Windows
+
+Install [WSL](https://learn.microsoft.com/windows/wsl/install) and use its Linux terminal for everything, with the tools above, including `unzip`, installed inside it.
+
+### Install Bun
+
+```bash
+curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.14"
+```
+
+If [this file](https://github.com/MrDemonWolf/linkden/blob/main/package.json) has another number after `bun@`, use that one. Then open a new terminal: `bun --version` should show that number.
 
 ## Get the code [#clone-and-install]
 

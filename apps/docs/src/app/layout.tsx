@@ -83,8 +83,13 @@ export default function Layout({ children }: LayoutProps<"/">) {
 		>
 			<head>
 				<noscript>
-					{/* The second selector is the "On this page" bar. */}
-					<style>{"[data-ld-needs-js],[data-toc-popover]{display:none!important}"}</style>
+					{/* The "On this page" bar, and the page list with folders that can't open: a plain list
+					    of every page stands in its place (DocsSidebarTop). */}
+					<style>
+						{
+							"[data-ld-needs-js],[data-toc-popover],#nd-sidebar>:not(noscript){display:none!important}"
+						}
+					</style>
 				</noscript>
 			</head>
 			<body className="flex flex-col min-h-screen">

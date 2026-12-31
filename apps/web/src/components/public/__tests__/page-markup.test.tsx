@@ -50,6 +50,8 @@ describe("a written privacy policy", () => {
 		expect(details?.style.display).toBe("none");
 		expect(details?.hasAttribute("hidden")).toBe(false);
 		expect(details?.querySelector("summary")?.textContent).toBe("Privacy Policy");
+		// In the middle, like the row it stands in for.
+		expect(details?.querySelector("summary")?.className).toContain("text-center");
 		expect(details?.closest(".ld-page")).not.toBeNull();
 	});
 

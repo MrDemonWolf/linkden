@@ -124,7 +124,7 @@ The staging site uses its `workers.dev` address and the live one uses your own d
 
 ### Test through an Access policy [#optional-access-smoke-test-credentials]
 
-If a Cloudflare Access policy protects your editor, the checks after a deploy need a way in. Add `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` as secrets in the `production` environment. Set both or neither. They're sent only to the editor's health and share image checks, never to your public page or a redirect. They don't make the policy.
+If a Cloudflare Access policy protects your editor, the checks after a deploy need a way in. Add `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` as secrets in the `production` environment. Set both or neither. They're sent only to the editor's health, build (`/BUILD_ID`) and share image checks, never to your public page or a redirect. They don't make the policy.
 
 ## Set in the editor instead [#settings-managed-in-the-editor]
 

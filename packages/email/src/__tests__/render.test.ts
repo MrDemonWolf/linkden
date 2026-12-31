@@ -124,6 +124,8 @@ Sent from the contact form on links.example.com. Change where messages go under 
 		["Ada Lovelace", "Reply to Ada"],
 		[`${"W".repeat(20)} Hausen`, `Reply to ${"W".repeat(20)}`],
 		[`${"W".repeat(21)} Hausen`, "Reply by email"],
+		["Dr. Jane Smith", "Reply by email"],
+		["J. Smith", "Reply by email"],
 	])("keeps the Reply button short for %s", async (name, label) => {
 		const { html } = await renderContactEmail({ ...submission, name });
 		expect(parse(html).querySelector(".ld-action")?.textContent).toBe(label);

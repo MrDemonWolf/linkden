@@ -65,11 +65,12 @@ function SheetContent({
 
 	return (
 		<>
-			<div className="flex min-h-14 shrink-0 items-center gap-2 border-b border-border ps-4 pe-2">
-				<h2 className={cn("min-w-0 flex-1 font-display text-heading", control && "sr-only")}>
+			{/* With large text the buttons go under the title. */}
+			<div className="flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-x-2 border-b border-border ps-4 pe-2">
+				<h2 className={cn("grow basis-20 font-display text-heading", control ? "sr-only" : "py-2")}>
 					Preview
 				</h2>
-				{control && <div className="min-w-0 flex-1">{control}</div>}
+				{control && <div className="min-w-0 grow basis-32">{control}</div>}
 				{showsPage && <PreviewModeControl mode={mode} onModeChange={setMode} />}
 				<Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
 					<X aria-hidden="true" />

@@ -398,6 +398,7 @@ describe("previewCaption", () => {
 		isUnsaved: false,
 		drafts: 0,
 		outsideSchedule: 0,
+		unfinished: 0,
 		empty: null,
 		mode: "direct",
 	};
@@ -452,4 +453,37 @@ describe("previewCaption", () => {
 		// It draws its own "Add an address" box.
 		expect(caption({ open: { ...open, url: null } })).toBe("What visitors see");
 	});
+
+	it("says when a block is left out until it is finished", async () => {
+		const one = "Visitors won't see 1 block until it's finished.";
+		expect(caption({ unfinished: 1 })).toBe(one);
+		expect(caption({ unfinished: 2, isUnsaved: true })).toBe(
+			"Includes changes you haven't saved. Visitors won't see 2 blocks until they're finished.",
+		);
+
+		const card = { ...fixture("vcard", { id: "card", title: "Card" }), config: "{}" };
+		api.page.mockResolvedValue(pageData({ vcardEnabled: true }));
+		api.blocks.mockResolvedValue([
+			row("link"),
+			row("card", card),
+			// These have words of their own.
+			row("hidden", { url: null, isEnabled: false }),
+			row("draft", { url: null, status: "draft" }),
+		]);
+		mount();
+		await screen.findByText(`Includes 1 draft visitors can't see. ${one}`);
+		expect(screen.queryByText("What visitors see")).toBeNull();
+	});
+});
+
+it("moves the year of the footer text on at New Year", async () => {
+	vi.useFakeTimers({ now: new Date(2026, 11, 31, 23, 59, 50), shouldAdvanceTime: true });
+	try {
+		mount({ overrides: { settings: { brandingText: "Since {{year}}" } } });
+		await waitFor(() => expect(drawn.data?.settings.brandingText).toBe("Since 2026"));
+		await act(async () => vi.advanceTimersByTime(11_000));
+		expect(drawn.data?.settings.brandingText).toBe("Since 2027");
+	} finally {
+		vi.useRealTimers();
+	}
 });

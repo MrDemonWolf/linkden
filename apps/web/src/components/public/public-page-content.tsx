@@ -303,7 +303,7 @@ export function PageContent(props: PageContentProps) {
 			{/* The preview responds to its own width; split pages gain a sticky
 			    profile column from 896px without splitting the block list. */}
 			<Wrapper
-				{...(!isPreview ? { id: "main-content", role: "main", tabIndex: -1 } : {})}
+				{...(!isPreview ? { id: "main-content", tabIndex: -1 } : {})}
 				className={cn(
 					// Focus target for the skip link and a dismissed consent banner, not a control.
 					// At 320px 5vw is 1rem: with large text the sides stay as they are and the words get the room.
@@ -354,14 +354,13 @@ export function PageContent(props: PageContentProps) {
 					>
 						<Avatar src={safeImageSrc(profile.image)} name={profile.name} hasBanner={showCover} />
 
-						<h1
-							dir="auto"
-							className="mt-4 inline-flex items-center justify-center gap-2 text-h1 font-bold @max-[18rem]:flex-wrap"
-						>
-							{profile.name}
+						<h1 dir="auto" className="mt-4 text-h1 font-bold">
+							{/* Room for the mark after the last word, so the two wrap together. */}
+							<span className={profile.isVerified ? "pe-8" : undefined}>{profile.name}</span>
 							{profile.isVerified && (
 								<svg
-									className="h-6 w-6 shrink-0"
+									// As high as a line, so the mark is centered on it. It stands in that room.
+									className="absolute -ms-6 inline h-[1lh] w-6"
 									style={{
 										color: palette.markInk,
 										filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.15))",
@@ -500,7 +499,7 @@ export function PageContent(props: PageContentProps) {
 							>
 								<summary
 									lang="en"
-									className="min-h-11 cursor-pointer py-3 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+									className="min-h-11 cursor-pointer py-3 text-center underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2"
 									style={{ outlineColor: palette.fg }}
 								>
 									Privacy Policy

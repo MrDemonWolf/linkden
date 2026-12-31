@@ -12,7 +12,7 @@
 // IPv6 collapsed to its /64 so address rotation inside one allocation shares a
 // bucket:
 //   - RL_AUTH (10 req/60s): login, 2FA, contact form — generous for real users
-//   - RL_STRICT (5 req/60s): password reset, magic link, signup, Reset LinkDen — tight to prevent abuse
+//   - RL_STRICT (5 req/60s): password reset and change, magic link, signup, Reset LinkDen — tight to prevent abuse
 //   - RL_UPLOAD (20 req/60s): image uploads — higher since admin may batch-upload
 //   - RL_PUBLIC (60 req/60s): view/click tracking, vCard download — unauthenticated traffic
 //   - RL_SIGNIN (30 req/60s, optional): one shared bucket per auth route (per
@@ -385,6 +385,11 @@ app.use(
 );
 app.use(
 	"/api/auth/reset-password",
+	rateLimit((env) => env.RL_STRICT),
+);
+// It checks the current password. No shared bucket: a stranger could fill it and block the owner.
+app.use(
+	"/api/auth/change-password",
 	rateLimit((env) => env.RL_STRICT),
 );
 app.use(

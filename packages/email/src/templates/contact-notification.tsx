@@ -195,8 +195,9 @@ function contactContent(props: ContactNotificationProps) {
 		message: written || "No message was included.",
 		// The subject already names the sender, so the inbox line starts with the message.
 		preview: written ? previewLine(written) : `Reply to ${singleLine(email)}`,
+		// "Dr." or "J." is not a name to reply to.
 		replyLabel:
-			firstName && Array.from(firstName).length <= REPLY_NAME_MAX_LENGTH
+			firstName && !firstName.endsWith(".") && Array.from(firstName).length <= REPLY_NAME_MAX_LENGTH
 				? `Reply to ${firstName}`
 				: "Reply by email",
 		site,

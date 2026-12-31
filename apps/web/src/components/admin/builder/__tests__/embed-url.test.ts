@@ -7,7 +7,7 @@ describe("editor validateEmbedUrl", () => {
 		const wrong = "https://vimeo.com/123";
 		expect(isValidEmbedUrl("youtube", wrong)).toBe(false);
 		expect(validateEmbedUrl("youtube", wrong)).toBe(
-			"That isn't a YouTube link. Check it, or pick another service.",
+			"That isn't a YouTube link. Check it, or choose another service.",
 		);
 		expect(validateEmbedUrl("youtube", "https://www.youtube.com/watch?v=abc123")).toBeNull();
 	});

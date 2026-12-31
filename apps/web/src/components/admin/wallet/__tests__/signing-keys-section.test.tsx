@@ -623,7 +623,7 @@ describe("SigningKeysSection", () => {
 		save();
 		await waitFor(() =>
 			expect(passTypeId).toHaveAccessibleDescription(
-				/ Enter an identifier that starts with "pass\.", like pass\.com\.example\.linkden\.$/,
+				/ Enter an identifier that starts with "pass\.", like pass\.com\.example\.linkden$/,
 			),
 		);
 		fireEvent.change(passTypeId, { target: { value: "pass.com.example.card" } });
@@ -638,7 +638,7 @@ describe("SigningKeysSection", () => {
 		save();
 		await waitFor(() =>
 			expect(teamId).toHaveAccessibleDescription(
-				/ Enter the 10 letters and numbers of your Team ID\.$/,
+				/ Enter the 10 letters and numbers of your Team ID$/,
 			),
 		);
 		fireEvent.change(teamId, { target: { value: " newteam123 " } });

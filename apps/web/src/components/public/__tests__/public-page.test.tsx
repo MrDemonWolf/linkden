@@ -171,6 +171,7 @@ describe("PublicPage chrome", () => {
 			]);
 		const view = render(page(data(false)));
 		expect(card()).toBeNull();
+		expect(screen.queryByText("Add contact details to show this card")).toBeNull();
 		expect(screen.getByText("Nothing here yet.")).toBeTruthy();
 		// The card from Branding is still offered in the footer.
 		view.rerender(page(data(true)));
@@ -178,6 +179,7 @@ describe("PublicPage chrome", () => {
 		view.unmount();
 		render(page(data(false), { previewMode: "light" }));
 		expect(screen.getAllByText("Save contact")).toHaveLength(1);
+		expect(screen.getByText("Add contact details to show this card")).toBeTruthy();
 	});
 
 	it("offers the page's contact card only when there is one and no block draws it", () => {
@@ -196,12 +198,53 @@ describe("PublicPage chrome", () => {
 		const skip = screen.getByRole("link", { name: "Skip to content" });
 		expect(skip).toHaveClass("focus:outline-2", "focus:outline-solid");
 		expect(skip.style.outlineColor).toBe(palette.fg);
+		// 24px of text and 20px of padding: 44px for a thumb.
+		expect(skip).toHaveClass("focus:py-2.5");
 	});
 
 	it("names the page by the owner's name alone, verified or not", () => {
 		render(page(pageData({}, [], { isVerified: true })));
 		expect(screen.getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
 		expect(screen.queryByRole("img", { name: /verified/i })).toBeNull();
+	});
+
+	it("keeps the mark in the room after the last word of the name", () => {
+		const heading = (isVerified: boolean) =>
+			parse(page(pageData({}, [], { isVerified }))).querySelector("h1")!;
+		expect(heading(true).className).not.toContain("flex");
+		expect(heading(true).querySelector("span")?.className).toBe("pe-8");
+		expect(heading(true).querySelector("span + svg")?.getAttribute("class")).toBe(
+			"absolute -ms-6 inline h-[1lh] w-6",
+		);
+		expect(heading(false).innerHTML).toBe("<span>Ada</span>");
+	});
+
+	it("a featured link's description keeps the page's side and chooses only its direction", () => {
+		const config = {
+			variant: "featured",
+			thumbnail: "https://example.com/image.png",
+			description: "English words",
+		};
+		const link = block("link", { title: "Website", url: "https://example.com/", config });
+		const words = within(parse(page(pageData({}, [link]))).body).getByText("English words");
+		expect(words.dir).toBe("auto");
+		// The description's own box, not the link around it.
+		expect(words.parentElement?.tagName).toBe("SPAN");
+		expect(words.parentElement?.className.split(" ")).toEqual(
+			expect.arrayContaining(["block", "text-small"]),
+		);
+		expect(words.parentElement?.hasAttribute("dir")).toBe(false);
+	});
+
+	it("five social icons stand in one row on a 320px phone", () => {
+		const data = pageData();
+		data.socialNetworks = [
+			{ slug: "github", name: "GitHub", url: "https://github.com/ada", hex: "", svgPath: "M0 0" },
+		];
+		// 5 × 44px and 4 × 4px fit in the 238px of that card.
+		expect(parse(page(data)).querySelector(".ld-social-icons")?.className).toContain(
+			"@max-[21rem]:gap-1",
+		);
 	});
 });
 

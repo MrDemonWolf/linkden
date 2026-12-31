@@ -148,6 +148,23 @@ for (const [name, open] of Object.entries(screens)) {
 	});
 }
 
+test("the check sees words cut across the way a box scrolls", async ({ page }) => {
+	const box = (style: string, words: string) =>
+		`<div style="width:60px;height:40px;white-space:pre;${style}">${words}</div>`;
+	const long = "A label that is much too long";
+	const tall = "One\nTwo\nThree\nFour\nFive\nSix";
+	for (const [style, words, isCut] of [
+		["overflow-x:hidden;overflow-y:auto", long, true],
+		["overflow-x:auto;overflow-y:hidden", tall, true],
+		["overflow-x:auto;overflow-y:hidden", long, false],
+		["overflow-x:hidden;overflow-y:auto", tall, false],
+		["overflow:auto", long, false],
+	] as const) {
+		await page.setContent(box(style, words));
+		expect(await damagedText(page), `${style}: ${words}`).toHaveLength(isCut ? 1 : 0);
+	}
+});
+
 for (const [what, change] of Object.entries(CHANGES))
 	test(`sign-in with ${what}: nothing is cut or overlaps`, async ({ page }) => {
 		// biome-ignore lint/suspicious/noUndeclaredEnvVars: opt-in Playwright check, not a cached turbo task

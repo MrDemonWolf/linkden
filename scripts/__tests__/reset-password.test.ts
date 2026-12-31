@@ -27,4 +27,24 @@ describe("reset-password arguments", () => {
 		},
 		25_000,
 	);
+
+	// Too short, so the script stops before it reaches a database.
+	it("says when the password comes from the variable", () => {
+		const run = spawnSync(
+			"bun",
+			[
+				"--no-install",
+				path.join(process.cwd(), "scripts/reset-password.ts"),
+				"--email",
+				"owner@example.com",
+			],
+			{
+				encoding: "utf8",
+				timeout: 20_000,
+				env: { ...process.env, LINKDEN_RESET_PASSWORD: "short" },
+			},
+		);
+		expect(run.status, run.stderr).toBe(1);
+		expect(run.stderr).toContain("Using the password from LINKDEN_RESET_PASSWORD.");
+	}, 25_000);
 });

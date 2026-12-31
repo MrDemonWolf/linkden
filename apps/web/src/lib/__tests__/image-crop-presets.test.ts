@@ -10,6 +10,11 @@ describe("image crop presets", () => {
 		expect(CROP_PRESETS.banner.aspect).toBe(3);
 	});
 
+	it("saves photos for visitors and chats as JPEG", () => {
+		expect(CROP_PRESETS.avatar.format).toBe("jpeg");
+		expect(CROP_PRESETS.og_image.format).toBe("jpeg");
+	});
+
 	it.each(Object.entries(CROP_PRESETS))("describes the size %s is saved at", (_, preset) => {
 		const [width, height] = preset.dimensions.match(/\d+/g)!.map(Number);
 		expect(width).toBe(preset.maxSize);

@@ -64,9 +64,8 @@ export function NetworkIcon({
 
 /** An example of what to type, never a value that could be taken as filled in. */
 export const addressExample = (brand: SocialBrand) =>
-	isFullUrlTemplate(brand.urlTemplate)
-		? "https://example.com/you"
-		: (ADDRESS_HELP[brand.slug]?.example ?? "ada");
+	ADDRESS_HELP[brand.slug]?.example ??
+	(isFullUrlTemplate(brand.urlTemplate) ? "https://example.com/you" : "ada");
 
 export type Move = "up" | "down" | "top" | "bottom";
 
@@ -174,7 +173,8 @@ export function NetworkRow({
 									className="-my-px h-(--control-height) @max-[40rem]/social-row:px-3!"
 									name={slug}
 									value={text}
-									inputMode={isFullUrl ? "url" : undefined}
+									// The address keyboard of a phone hides the "@" of a handle.
+									inputMode={isFullUrl && !help ? "url" : undefined}
 									autoComplete="off"
 									autoCapitalize="none"
 									spellCheck={false}
@@ -220,6 +220,7 @@ export function NetworkRow({
 									type="button"
 									variant="ghost"
 									size="icon"
+									className="text-muted-foreground"
 									aria-label={`More actions for ${name}`}
 								/>
 							}

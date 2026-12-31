@@ -97,6 +97,30 @@ async function fillForm(form: Locator) {
 	await form.getByRole("checkbox").check();
 }
 
+test("the check mark follows the last word of the name", async ({ visit }) => {
+	for (const viewport of SIZES) {
+		const { page } = await visit("links", { viewport });
+		const heading = page.getByRole("heading", { level: 1 });
+		for (const name of ["Ada Lovelace", "Jonathan Smith", "Christopher Lee"]) {
+			const { gap, drop } = await heading.evaluate((h1, text) => {
+				const words = h1.querySelector("span") as HTMLElement;
+				words.textContent = text;
+				const range = document.createRange();
+				range.selectNodeContents(words);
+				const last = [...range.getClientRects()].at(-1) as DOMRect;
+				const mark = (h1.querySelector("svg") as SVGElement).getBoundingClientRect();
+				return {
+					gap: mark.left - last.right,
+					drop: Math.abs(mark.top + mark.bottom - last.top - last.bottom) / 2,
+				};
+			}, name);
+			expect(gap, name).toBeGreaterThanOrEqual(4);
+			expect(gap, name).toBeLessThanOrEqual(12);
+			expect(drop, name).toBeLessThanOrEqual(4);
+		}
+	}
+});
+
 test.describe("what the page asks for", () => {
 	test("a page of links loads no form, banner, menu or animation", async ({ visit }) => {
 		const { page, site } = await visit("links");
@@ -375,6 +399,30 @@ test.describe("the contact form", () => {
 			await outlined(thanks);
 			expect(site.sent).toHaveLength(2);
 			expect(site.sent[1]).toMatchObject({ message: "Hello from the test" });
+		}
+	});
+
+	test("an answer that comes late leaves a visitor who has gone on where they are", async ({
+		visit,
+	}) => {
+		for (const viewport of SIZES) {
+			const { page, site } = await visit("form-none", { viewport });
+			const form = page.getByRole("group", { name: "Write to me" });
+			const send = form.locator("button[type=submit]");
+			await fillForm(form);
+			await expect(page.locator("[data-spam-check]")).toBeVisible();
+			const answer = site.holdSend();
+			await send.press("Enter");
+			await expect(send).toHaveAttribute("aria-busy", "true");
+			const onward = page.getByRole("link").last();
+			await onward.focus();
+			answer(200);
+			await expect(page.getByRole("button", { name: "Send another message" })).toBeVisible();
+			await expect(onward).toBeFocused();
+			await expect(onward).toBeInViewport();
+			await expect(
+				page.getByRole("status").filter({ hasText: "Thanks. Your message was sent." }),
+			).toHaveCount(1);
 		}
 	});
 

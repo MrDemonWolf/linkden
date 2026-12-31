@@ -750,7 +750,7 @@ async function twoFactor(ctx: CaptureContext): Promise<void> {
 			await ctx.prepare(page, { settleMs: 300 });
 			await ctx.shot(loginCard, {
 				name: `login-backup-code-${scheme}`,
-				description: `Enter your code with a backup code: the Backup code field, Don't ask for a code on this device for 30 days, Verify and Use your app instead (${scheme})`,
+				description: `Enter your code with a backup code: the Backup code field, Don't ask for a code on this device for 30 days, Sign in and Use your app instead (${scheme})`,
 			});
 			if (scheme === "light") {
 				// Finish one sign-in end to end with a real code.
@@ -759,7 +759,7 @@ async function twoFactor(ctx: CaptureContext): Promise<void> {
 				await page
 					.getByRole("textbox", { name: "Code from your app" })
 					.fill(await freshTotp(secret));
-				await page.getByRole("button", { name: "Verify", exact: true }).click();
+				await page.getByRole("button", { name: "Sign in", exact: true }).click();
 				await page.waitForURL((url) => !url.pathname.startsWith("/admin/login"), {
 					timeout: 30_000,
 				});

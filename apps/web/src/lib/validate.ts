@@ -18,7 +18,8 @@ export function friendlyMessage(message: string): string {
 		return "Enter a color code, like #0FACED, or pick a color with the square.";
 	}
 	const tooLong = message.match(/^Too big: expected string to have <=(\d+) characters/);
-	if (tooLong) return `Shorten this to ${tooLong[1]} characters or fewer.`;
+	if (tooLong)
+		return `Shorten this to ${Number(tooLong[1]).toLocaleString("en-US")} characters or fewer.`;
 	const tooShort = message.match(/^Too small: expected string to have >=(\d+) characters/);
 	if (tooShort) return tooShort[1] === "1" ? EMPTY : `Use at least ${tooShort[1]} characters`;
 	if (/received undefined$/.test(message)) return EMPTY;

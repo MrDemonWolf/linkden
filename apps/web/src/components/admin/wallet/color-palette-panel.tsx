@@ -93,7 +93,7 @@ export function ColorPalettePanel({
 			</div>
 
 			<div className="space-y-4">
-				<SectionLabel>Your own colors</SectionLabel>
+				<SectionLabel>Custom colors</SectionLabel>
 				<FieldGroup columns={2}>
 					<ColorField
 						id="foregroundColor"

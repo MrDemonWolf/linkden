@@ -11,6 +11,7 @@ import {
 	type ComponentProps,
 	createContext,
 	type ReactNode,
+	useCallback,
 	useContext,
 	useEffect,
 	useEffectEvent,
@@ -46,7 +47,7 @@ import { saveOutcomeText, saveResultText, toSavedBlock } from "@/lib/save-result
 import { cn } from "@/lib/utils";
 import { normalizeUrl } from "@/lib/validate";
 import { trpc } from "@/utils/trpc";
-import { DiscardCount } from "../appearance/discard-count";
+import { DiscardCount, ReportBusyImage } from "../appearance/discard-count";
 import { ColorField } from "../color-field";
 import { ImageUploadField } from "../image-upload-field";
 import { FieldGroup } from "../settings/field-group";
@@ -120,6 +121,11 @@ const TEXT_MAX = 2000;
 const DELETED: SaveFailure = {
 	text: "Couldn't save. This block was deleted in another tab or on another device. Copy any text you want to keep, then choose Discard.",
 	canRetry: false,
+	signIn: false,
+};
+const UPLOADING: SaveFailure = {
+	text: "The image is still uploading. Wait for it to finish, then save.",
+	canRetry: true,
 	signIn: false,
 };
 /** Inputs where Enter saves. */
@@ -275,7 +281,13 @@ function BlockEditor({
 	}
 	const [isSending, setIsSending] = useState(false);
 	const [isClosed, setIsClosed] = useState(false);
+	/** An image is being cropped or uploaded. A save now would go without it, and closing would end it. */
+	const [isImageBusy, setIsImageBusy] = useState(false);
 	const [failure, setFailure] = useState<Outcome["failure"]>(null);
+	const reportBusyImage = useCallback((isBusy: boolean) => {
+		setIsImageBusy(isBusy);
+		if (!isBusy) setFailure((now) => (now === UPLOADING ? null : now));
+	}, []);
 	const [newest, setNewest] = useState<Outcome["newest"]>(null);
 	const [dropped, setDropped] = useState<Outcome["dropped"]>(null);
 	/** Ends an upload that still belongs to the edits dropped for the other version. */
@@ -529,12 +541,12 @@ function BlockEditor({
 			return show({ newest: stored });
 		}
 		const { next, hasNewer } = standOn(stored, sent);
-		if (!hasNewer && !isConflict) return close();
+		if (!hasNewer && !isConflict && !isImageBusy) return close();
 		latest.current.values = next;
 		setValues(next);
 		rebase(stored);
 		// Both places saved the same thing: nothing to choose. The page still says what was saved.
-		if (!hasNewer) void send(next, stored, sent.add);
+		if (!hasNewer && isConflict) void send(next, stored, sent.add);
 	};
 	const save = (current: BlockValues = values, from: Block = base, add = false) => {
 		// The session knows before the next render does.
@@ -544,6 +556,7 @@ function BlockEditor({
 		setDropped(null);
 		const tidied = tidyBlockValues(current);
 		setValues(tidied);
+		if (isImageBusy) return setFailure(UPLOADING);
 		if (check(blockErrors(block.type, tidied, from))) void send(tidied, from, add);
 	};
 
@@ -584,7 +597,12 @@ function BlockEditor({
 	}, [openGroups]);
 	useLayoutEffect(() => {
 		if (lastPlace?.block === block.id) {
-			const { field, groups, session, outcome } = lastPlace;
+			const { field, groups, session } = lastPlace;
+			// The upload ended with the field that went away.
+			const outcome =
+				lastPlace.outcome.failure === UPLOADING
+					? { ...lastPlace.outcome, failure: null }
+					: lastPlace.outcome;
 			const values = restoreTimes(lastPlace.values);
 			returnTo.current = field;
 			setOpenGroups(groups);
@@ -939,6 +957,12 @@ function BlockEditor({
 		</form>
 	);
 
+	const guardedFields = (
+		<DiscardCount value={discards}>
+			<ReportBusyImage value={reportBusyImage}>{fields}</ReportBusyImage>
+		</DiscardCount>
+	);
+
 	return (
 		<>
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: Escape is a shortcut for "Back to blocks" */}
@@ -966,7 +990,7 @@ function BlockEditor({
 			>
 				{isInSheet ? (
 					<>
-						<DiscardCount value={discards}>{fields}</DiscardCount>
+						{guardedFields}
 						{frame.preview && (
 							<div
 								hidden={!isPreview}
@@ -994,7 +1018,7 @@ function BlockEditor({
 							{name && <p className="-mt-1 truncate text-helper text-muted-foreground">{name}</p>}
 						</div>
 						<div className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
-							<DiscardCount value={discards}>{fields}</DiscardCount>
+							{guardedFields}
 						</div>
 					</>
 				)}
@@ -1387,7 +1411,7 @@ function LinkFields({ form }: { form: Form }) {
 			</FormField>
 			<SwitchRow
 				label="Highlight"
-				description="Fills the button with your accent color."
+				description="Fills the button with your primary color."
 				disabled={form.isLocked}
 				checked={!!form.config.isHighlighted}
 				onCheckedChange={(isHighlighted) => form.setConfig({ isHighlighted })}
@@ -1958,6 +1982,7 @@ function LocationFields({ form }: { form: Form }) {
 
 function LookFields({ form, hasOutline }: { form: Form; hasOutline: boolean }) {
 	const background = form.text("customBgColor");
+	const isCovered = !hasOutline && !!form.config.isHighlighted && !form.config.isOutlined;
 	return (
 		<>
 			{hasOutline && (
@@ -1967,6 +1992,11 @@ function LookFields({ form, hasOutline }: { form: Form; hasOutline: boolean }) {
 					checked={!!form.config.isOutlined}
 					onCheckedChange={(isOutlined) => form.setConfig({ isOutlined })}
 				/>
+			)}
+			{isCovered && (
+				<p className="text-helper text-muted-foreground">
+					Highlight is on, so these colors aren't used. Turn Highlight off to use them.
+				</p>
 			)}
 			<FieldGroup columns={2}>
 				<ColorField
@@ -1984,7 +2014,9 @@ function LookFields({ form, hasOutline }: { form: Form; hasOutline: boolean }) {
 					onChange={(color) => form.setConfig({ customTextColor: color || undefined })}
 					error={form.errors["edit-custom-text"]}
 					onBlur={() => form.leave("edit-custom-text", "Text color")}
-					contrastChecks={background ? [{ hex: background, label: "your button color" }] : []}
+					contrastChecks={
+						background && !isCovered ? [{ hex: background, label: "your button color" }] : []
+					}
 				/>
 			</FieldGroup>
 		</>

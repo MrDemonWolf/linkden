@@ -56,7 +56,7 @@ export function BrandedError({
 			}
 			footnote={
 				error.digest ? (
-					<p className="font-mono text-[0.8125rem]">
+					<p className="font-mono text-helper">
 						Error reference: <span className="select-all">{error.digest}</span>
 					</p>
 				) : null
@@ -86,7 +86,7 @@ export function GlobalErrorMessage({ error }: { error: Error & { digest?: string
 			}
 			footnote={
 				error.digest ? (
-					<p className="font-mono text-[0.8125rem]">
+					<p className="font-mono text-helper">
 						Error reference: <span className="select-all">{error.digest}</span>
 					</p>
 				) : null

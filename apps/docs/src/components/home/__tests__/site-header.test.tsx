@@ -98,3 +98,10 @@ it("closes the menu when the focus or a tap goes elsewhere", () => {
 		expect(button.getAttribute("aria-expanded")).toBe("false");
 	}
 });
+
+it("puts GitHub before the light and dark switch, as in the guides", () => {
+	const tools = document.querySelector<HTMLElement>(".ld-header-tools")!;
+	const github = within(tools).getByRole("link", { name: "GitHub" });
+	const theme = tools.querySelector("fieldset")!;
+	expect(github.compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

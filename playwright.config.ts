@@ -4,9 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 // run this with `bun run test:e2e`. Specs live in e2e/*.spec.ts, which the
 // Vitest include (**/*.test.{ts,tsx}) never matches.
 //
-// Targets the running dev stack (web :3001 + wrangler :3000). If the servers
-// are already up (normal on the devbox) they are reused; otherwise Playwright
-// boots them and waits on the health endpoints.
+// Locally it uses the servers that are already up (web :3001, wrangler :3000), or
+// starts them and waits until both answer. In CI it always starts its own.
 // biome-ignore lint/suspicious/noUndeclaredEnvVars: Playwright runtime override, not a cached turbo task
 const BASE_URL = process.env.PW_BASE_URL ?? "http://127.0.0.1:3001";
 // biome-ignore lint/suspicious/noUndeclaredEnvVars: Playwright runtime override, not a cached turbo task
@@ -35,9 +34,8 @@ export default defineConfig({
 		screenshot: "only-on-failure",
 	},
 	projects: [
-		// Both projects run on Chromium — the only browser installed on the
-		// devbox. Pixel 7 (not an iPhone profile) because iPhone device presets
-		// default to WebKit, which would demand a second browser download.
+		// Both projects run on Chromium, so one browser is enough for them. The iPhone
+		// profiles would need WebKit. e2e/public-page.spec.ts starts WebKit and Firefox itself.
 		{ name: "desktop", use: { ...devices["Desktop Chrome"] } },
 		{ name: "mobile", use: { ...devices["Pixel 7"] } },
 	],

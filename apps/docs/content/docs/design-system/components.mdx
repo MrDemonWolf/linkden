@@ -142,7 +142,7 @@ Import the existing component from its owning module. Do not install another com
 | `default` | `bg-primary text-primary-foreground`; hover `bg-primary-hover`, pressed `bg-primary-pressed` | The one primary action of a view, such as Save changes |
 | `outline` | `border-input-border bg-card text-foreground` with `state-layer`; the border turns `muted-foreground` on hover | Secondary actions, and the submit button of a form that opens inside a card, such as Change password |
 | `secondary` | `bg-secondary text-secondary-foreground` with `state-layer` | A quiet action that is not the submit button of a form: its fill is also the fill of a disabled control |
-| `ghost` | No fill or border, `state-layer` | Discard, icon buttons and other quiet actions |
+| `ghost` | No fill or border, `state-layer` | Discard, Cancel in a form inside a card (its submit button is `outline`, so the two don't look the same), icon buttons and other quiet actions |
 | `destructive` | `bg-destructive-subtle text-destructive`; `border-destructive-border` on hover and press | Opens a confirmation |
 | `destructive-solid` | `bg-destructive text-destructive-foreground`; hover and pressed `bg-destructive-hover` | The last step inside a confirmation, in `ConfirmDialog`, `DiscardDialogHost` and `DangerConfirmDialog` |
 | `link` | `text-accent-foreground`, underlined unless disabled; the line gets thicker on hover | Text actions, such as "Use your password" on the sign-in page |
@@ -341,8 +341,8 @@ Some switches save at once and confirm with a toast: Inbox "Accept messages" (`c
 | `hint`, `error`, `onBlur` | | As on `FormField`. `error` is the form's own message |
 
 - On blur the value is normalized: `#RGB` becomes `#RRGGBB`, a missing `#` is added and the result is uppercased. For a value that is not a color, the form shows "Enter a color code, like #0FACED, or pick a color with the square."
-- The swatch only ever receives a valid 7-character value. It falls back to `presetValue`, then `#FFFFFF`.
-- Each check is one line with a `text-success` or `text-warning` icon. For text, 4.5:1 or more says "Easy to read on your light background." Below that it adds the ratio: "Hard to read on your light background (3.1:1, needs 4.5:1)." For a fill, 3:1 or more says "Easy to see on your light background." Below that it says "Hard to see on your light background." and adds "Buttons keep this color. Text and small marks change so people can still read them. To make the buttons stand out, pick a lighter or darker color." It is help and never blocks a save.
+- The swatch only ever receives a valid 7-character value. It falls back to `presetValue`. With neither, the square is empty with a dashed edge, and the input holds `#FFFFFF` because a color input can't be empty.
+- Each check is one line with a `text-success` or `text-warning` icon. For text, 4.5:1 or more says "Easy to read on your light background." Below that it adds the ratio: "Hard to read on your light background (3.1:1, needs 4.5:1)." For a fill, 3:1 or more says "Easy to see on your light background." Below that it says "Hard to see on your light background." and adds "Buttons keep this color. Text and small marks change so people can still read them. To make the buttons stand out, pick a darker color." It says "a lighter", "a darker" or "a lighter or darker", whichever can reach 3:1 on every background where the color fails. It is help and never blocks a save.
 - When black or white would pass on every background, a failing text color offers a button, "Use black" or "Use white". A fill has no button.
 - The swatch is a direct child of the group, not an `InputGroupAddon`: the addon would refocus the text input and fight the native picker.
 
@@ -381,7 +381,7 @@ Use `ImageUploadField` (`components/admin/image-upload-field.tsx`) for every ima
 | `hint` | `string` | Appears before the accepted file types and size limit |
 | `error`, `onBlur` | | The form's own error, such as a missing image, and its `touch` |
 
-1. Choose, drop or paste a file. A file that can't be used is refused in the field itself, not in a toast: "That isn't an image. Choose a PNG, JPG, GIF or WebP file." or, over 5 MB (`MAX_UPLOAD_BYTES`), "That image is over 5 MB. Choose a smaller one."
+1. Choose, drop or paste a file. A file that can't be used is refused in the field itself, not in a toast: "That isn't an image. Choose a PNG, JPG, GIF or WebP file." or, over 50 MB, "That image is over 50 MB. Choose a smaller one." Only the crop is uploaded, and the crop dialog holds that to 5 MB (`MAX_UPLOAD_BYTES`).
 2. The crop dialog opens with the purpose's preset from `lib/image-crop-presets.ts`, for example avatar 512×512 JPEG, banner 1344×448 WebP, favicon 256×256 PNG and block thumbnail 256×256 WebP.
 3. "Use this crop" uploads to `/api/upload`. The field shows the new image and says "Image uploaded" to screen readers. The form still needs saving.
 
@@ -486,7 +486,7 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
 | Component | Contract |
 | --- | --- |
 | `PageShell` | `space-y-4`, `sm:space-y-6`. Vertical rhythm only; no page fade |
-| `DestinationHeader` (`components/admin/destination-header.tsx`) | The section's label as the `h1`, its description, a line that says when visitors see a save, and `SubTabs` when the destination has more than one section. `actions` sit at the right |
+| `DestinationHeader` (`components/admin/destination-header.tsx`) | The section's label as the `h1`, its description, a line that says when visitors see a save, and `SubTabs` when the destination has more than one section. The line sits under the description where every section has it, and under the tabs where only some do, so the tabs keep their place. `actions` sit at the right |
 | `PageHeader` | `title` (an h1 with `font-display text-title-sm md:text-title`), `badge`, `actions`, `children` (description row) |
 | `SubTabs` | `items` of `{ href, label }`, `ariaLabel` (default "Sections"). Route links with `aria-current="page"`, 4px gaps, `text-ui`, at least 44px tall (40px from `md` with a fine pointer), a 2px primary underline and horizontal scrolling. The side that has more tabs fades and shows an arrow. Long labels can wrap. The longest matching `href` wins |
 

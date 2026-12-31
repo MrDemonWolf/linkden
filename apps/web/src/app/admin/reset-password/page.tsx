@@ -57,7 +57,7 @@ function NewLinkView({
 					href={`${LOGIN}?forgot=1`}
 					className={cn(buttonVariants({ size: "lg" }), WIDE_BUTTON)}
 				>
-					Get a new link
+					Reset your password
 				</Link>
 				<BackToSignIn />
 			</div>
@@ -205,7 +205,7 @@ export default function ResetPasswordPage() {
 			return (
 				<NewLinkView
 					title="This link doesn't work anymore"
-					description="Reset links work once and last 1 hour. Get a new one below."
+					description="Reset links work once and last 1 hour. Start again below."
 					focus="heading"
 				/>
 			);
@@ -214,7 +214,7 @@ export default function ResetPasswordPage() {
 			return (
 				<NewLinkView
 					title="This link is incomplete"
-					description="Open it again from the email, or get a new one."
+					description="Open it again from the email, or start again below."
 					focus="heading"
 				/>
 			);

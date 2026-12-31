@@ -75,9 +75,9 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text", "html", "lcov"],
-			// Scope coverage to the logic the unit/integration suite owns. UI
-			// components and Next/docs pages are exercised via the app, not the
-			// unit suite, so including them would make the thresholds meaningless.
+			// Scope coverage to the logic the unit/integration suite owns. Components
+			// and pages are left out. The editor's own logic files are in: they hold
+			// what the owner has not saved yet.
 			// The routers, the tRPC auth middleware (packages/api/src/index.ts), the
 			// auth options, the edge proxy and web lib helpers are in scope because
 			// that is where the scoped AGENTS.md invariants live.
@@ -102,6 +102,9 @@ export default defineConfig({
 				"apps/server/src/index.ts",
 				"apps/web/src/proxy.ts",
 				"apps/web/src/lib/**",
+				"apps/web/src/hooks/*.ts",
+				"apps/web/src/components/admin/builder/*.ts",
+				"apps/web/src/app/admin/inbox/*.ts",
 				// The publisher and its way back. build.ts, run.ts and the og files need Bun or a child process.
 				"apps/public/{cloudflare,media,publication-preflight,publish,recover,runner-config,security,stage}.ts",
 				"packages/db/src/publication.ts",
@@ -140,6 +143,19 @@ export default defineConfig({
 				"packages/validators/src/**": { statements: 85, branches: 80, functions: 85, lines: 85 },
 				"apps/server/src/lib/**": { statements: 80, branches: 75, functions: 80, lines: 80 },
 				"apps/web/src/lib/**": { statements: 85, branches: 80, functions: 85, lines: 85 },
+				"apps/web/src/hooks/*.ts": { statements: 88, branches: 84, functions: 83, lines: 90 },
+				"apps/web/src/components/admin/builder/*.ts": {
+					statements: 92,
+					branches: 88,
+					functions: 90,
+					lines: 94,
+				},
+				"apps/web/src/app/admin/inbox/*.ts": {
+					statements: 94,
+					branches: 90,
+					functions: 92,
+					lines: 95,
+				},
 				"apps/server/src/lib/upload-validation.ts": {
 					statements: 90,
 					branches: 90,

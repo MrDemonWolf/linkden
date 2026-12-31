@@ -145,7 +145,7 @@ export function validateEmbedUrl(type: string, url: string): string | null {
 	}
 	const provider = EMBED_PROVIDER_MAP[type];
 	return provider
-		? `That isn't a ${provider.label} link. Check it, or pick another service.`
+		? `That isn't a ${provider.label} link. Check it, or choose another service.`
 		: null;
 }
 

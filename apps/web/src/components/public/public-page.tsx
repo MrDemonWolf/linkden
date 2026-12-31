@@ -80,7 +80,7 @@ export function PublicPage({
 						href="#main-content"
 						lang="en"
 						data-ld-print="hide"
-						className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-[#091533] focus:px-4 focus:py-2 focus:text-white focus:outline-2 focus:outline-offset-2 focus:outline-solid"
+						className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-[#091533] focus:px-4 focus:py-2.5 focus:text-white focus:outline-2 focus:outline-offset-2 focus:outline-solid"
 						style={{ outlineColor: palette.fg }}
 					>
 						Skip to content

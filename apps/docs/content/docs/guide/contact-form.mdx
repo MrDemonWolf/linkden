@@ -74,7 +74,7 @@ The daily cleanup deletes Inbox messages once they are more than 365 days old. I
 
 ### Daily limit
 
-Your whole site takes **100 messages a day**, across every form and wherever messages go. After that, the form asks the visitor to try again tomorrow, and the message isn't saved. The count starts again at midnight UTC. A message counts even if its email can't be sent.
+Your whole site takes **100 messages a day**, across every form and wherever messages go. After that, the form asks the visitor to try again later today or tomorrow, and the message isn't saved. The count starts again at midnight UTC. A message counts even if its email can't be sent.
 
 Your Inbox shows a notice while the limit is reached. It doesn't count the messages that were turned away. Each one leaves an error line in the API Worker's log, with the path `public.submitContact` and the stage `quota`.
 

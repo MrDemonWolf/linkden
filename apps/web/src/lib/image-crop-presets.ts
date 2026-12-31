@@ -29,7 +29,8 @@ export const CROP_PRESETS: Record<ImagePurpose, CropPreset> = {
 	wallet_strip: { aspect: 375 / 144, maxSize: 1125, format: "png", dimensions: "1125 × 432" },
 	// Twice the widest cover on the page (672 px), in about the shape a phone shows (354 × 112).
 	banner: { aspect: 3, maxSize: 1344, format: "webp", dimensions: "1344 × 448" },
-	og_image: { aspect: 1.91, maxSize: 1200, format: "png", dimensions: "1200 × 630" },
+	// Every chat app downloads it for a preview, and a photo as PNG is over 1 MB.
+	og_image: { aspect: 1.91, maxSize: 1200, format: "jpeg", dimensions: "1200 × 630" },
 	logo: { aspect: undefined, maxSize: 1024, format: "png", dimensions: "≤ 1024" },
 	login_logo: { aspect: undefined, maxSize: 512, format: "png", dimensions: "≤ 512" },
 	login_background: { aspect: 16 / 9, maxSize: 2560, format: "webp", dimensions: "2560 × 1440" },

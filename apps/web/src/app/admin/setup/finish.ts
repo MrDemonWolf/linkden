@@ -29,10 +29,11 @@ export function finishView(
 	facts: FinishFacts | null,
 	{ address, isLocal }: { address: string; isLocal: boolean },
 ): FinishView {
-	const saved = { title: "Your page is saved", canCopy: false } as const;
+	// Both steps can be skipped, so it does not say that anything was saved.
+	const finished = { title: "Setup is finished", canCopy: false } as const;
 	if (!facts) {
 		return {
-			...saved,
+			...finished,
 			text: "Checking your publishing setup…",
 			primary: null,
 			secondary: "editor",
@@ -41,7 +42,7 @@ export function finishView(
 	const { publishing, hasLink } = facts;
 	if (!publishing) {
 		return {
-			...saved,
+			...finished,
 			text: "Couldn't check your publishing setup.",
 			primary: "retry",
 			secondary: "editor",
@@ -61,12 +62,14 @@ export function finishView(
 	}
 	const later = isEmpty
 		? "Add a link, then publish from the editor."
-		: "Visitors will see it after you publish it from the editor.";
+		: "Visitors will see your page after you publish it from the editor.";
 	return {
-		...saved,
+		...finished,
 		text: publishing.available
 			? later
-			: ["Visitors won't see it yet.", publishing.unavailableReason].filter(Boolean).join(" "),
+			: ["Visitors won't see your page yet.", publishing.unavailableReason]
+					.filter(Boolean)
+					.join(" "),
 		primary: isEmpty ? "add-first" : "editor",
 		secondary: null,
 	};

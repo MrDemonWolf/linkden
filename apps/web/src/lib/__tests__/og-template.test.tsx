@@ -9,7 +9,7 @@ import { NextRequest } from "next/server";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canonicalOgSearch, normalizeOgParams, ogContentFromPage } from "../og-params";
+import { canonicalOgSearch, normalizeOgParams, ogContentFromPage, ogImagePath } from "../og-params";
 import {
 	loadOgFonts,
 	OG_FONT_FILES,
@@ -63,6 +63,12 @@ const request = (template = "minimal", cookie?: string) =>
 		`${origin}/og?${canonicalOgSearch(query(template), "")}`,
 		cookie ? { headers: { cookie } } : undefined,
 	);
+/** The address the page itself names for its stored profile. */
+const storedRequest = (template = "minimal", cookie?: string) =>
+	new NextRequest(
+		`${origin}${ogImagePath(ogContentFromPage(page, template, origin, new Set([origin])))}`,
+		cookie ? { headers: { cookie } } : undefined,
+	);
 beforeEach(() => {
 	api.rendered.length = 0;
 	api.page.mockReset().mockResolvedValue(page);
@@ -110,7 +116,7 @@ describe("share image fonts", () => {
 		vi.stubGlobal("fetch", fetched);
 		try {
 			const route = await freshRoute();
-			const response = await route.GET(request());
+			const response = await route.GET(storedRequest());
 			const { fonts } = api.rendered[0]!.options as { fonts: unknown };
 			expect(fonts).toEqual(expected);
 			expect(fetched).not.toHaveBeenCalled();
@@ -220,6 +226,15 @@ describe("share image text sizes", () => {
 		expect(long.map((both) => both[1])).toEqual(bioSizes[template]);
 	});
 
+	it("keeps one word from standing alone on the last line", () => {
+		expect(markup("minimal", "Wolf", "a bio")).toContain("text-wrap:pretty");
+		expect(markup("doorway", "Wolf", "a bio")).not.toContain("text-wrap:pretty");
+	});
+
+	it("draws Bold's label large enough for a chat", () => {
+		expect(markup("bold", "Wolf", "")).toMatch(/font-size:30px[^>]*>LINKS</);
+	});
+
 	it("keeps Profile's large photo until the bio needs more lines than it has room for", () => {
 		const bio =
 			"Product designer and illustrator. I make calm interfaces, field guides and the occasional zine. ".repeat(
@@ -269,9 +284,39 @@ describe("shared OG templates and live route preservation", () => {
 			expect(markup).not.toMatch(/linkden/i);
 			expect(markup).not.toContain("<b>Wolf</b>");
 			expect(api.rendered[0]!.options).toMatchObject(OG_IMAGE_SIZE);
-			expect(response.headers.get("Cache-Control")).toContain("s-maxage=604800");
+			expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+			const own = await GET(storedRequest(template));
+			expect(own.headers.get("Cache-Control")).toContain("s-maxage=604800");
 		},
 	);
+
+	it("keeps a card only under the address that names it", async () => {
+		const put = vi.fn(async () => {});
+		vi.stubGlobal("caches", { default: { match: async () => undefined, put } });
+		const image = "/api/images/avatars/1.png";
+		const named = (name: string, avatar = image) => ({
+			...page,
+			profile: { ...page.profile, name, image: avatar },
+		});
+		// The page names the photo on the site's own address, which can differ from the request's.
+		vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://site.example.test");
+		const address = (stored: typeof page) =>
+			`${origin}${ogImagePath(ogContentFromPage(stored, "profile", "https://site.example.test", new Set(["https://site.example.test"])))}`;
+		const ask = async (stored: unknown, url: string) => {
+			api.page.mockResolvedValue(stored);
+			// Each call reads the avatar again, and a Response can be read once.
+			api.session.mockImplementation(
+				async () => new Response("png", { headers: { "Content-Type": "image/png" } }),
+			);
+			return (await GET(new NextRequest(url))).headers.get("Cache-Control");
+		};
+		const old = address(named("Old") as never);
+		expect(await ask(named("New"), old)).toBe("private, no-store");
+		expect(await ask(named("Old", "/api/images/avatars/2.png"), old)).toBe("private, no-store");
+		expect(put).not.toHaveBeenCalled();
+		expect(await ask(named("Old"), old)).toContain("s-maxage=604800");
+		expect(put).toHaveBeenCalledOnce();
+	});
 
 	it("canonicalizes before auth, database or rendering work", async () => {
 		const response = await GET(new NextRequest(`${origin}/og`));
@@ -283,7 +328,7 @@ describe("shared OG templates and live route preservation", () => {
 	});
 
 	it("requires a validated session before rendering uncached query-supplied preview content", async () => {
-		const response = await GET(request("bold", "better-auth.session_token=forged"));
+		const response = await GET(storedRequest("bold", "better-auth.session_token=forged"));
 		expect(renderToStaticMarkup(api.rendered[0]!.element)).toContain(
 			"Stored &lt;b&gt;Wolf&lt;/b&gt;",
 		);

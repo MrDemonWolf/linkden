@@ -84,7 +84,8 @@ export function validateContactForm(
 	opts: { askWhereMet: boolean; captchaRequired: boolean; captchaToken: string | null },
 ): Partial<Record<ContactFormField, string>> {
 	const errs: Partial<Record<ContactFormField, string>> = {};
-	const tooLong = (max: number) => `Shorten this to ${max} characters or fewer.`;
+	const tooLong = (max: number) =>
+		`Shorten this to ${max.toLocaleString("en-US")} characters or fewer.`;
 
 	const firstName = values.firstName.trim();
 	if (!firstName) errs.firstName = "Enter your first name";
@@ -108,7 +109,8 @@ export function validateContactForm(
 			errs.whereMet = tooLong(CONTACT_LIMITS.whereMet);
 	}
 
-	if (values.message.length > CONTACT_LIMITS.message)
+	// Trimmed, as it is sent.
+	if (values.message.trim().length > CONTACT_LIMITS.message)
 		errs.message = tooLong(CONTACT_LIMITS.message);
 	if (!values.consent) errs.consent = "Check the box so your message can be sent";
 	if (opts.captchaRequired && !opts.captchaToken) errs.captcha = "Complete the spam check";
@@ -129,7 +131,7 @@ export function contactSubmitErrorMessage(error: unknown): string {
 	const status = e?.data?.httpStatus;
 	// CONTACT_DAILY_LIMIT resets at midnight UTC, so waiting a minute won't help.
 	if (/daily contact limit/i.test(e?.message ?? ""))
-		return "This form has had too many messages today. Try again tomorrow.";
+		return "This page has reached its daily message limit. Try again later today or tomorrow.";
 	if (code === "TOO_MANY_REQUESTS" || status === 429)
 		return "Too many tries. Wait a minute, then send again.";
 	if (code === "BAD_REQUEST" && /captcha/i.test(e?.message ?? ""))

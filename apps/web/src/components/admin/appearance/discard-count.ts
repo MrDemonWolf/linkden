@@ -5,3 +5,6 @@ import { createContext } from "react";
  * upload, stops when it goes up: nothing started before a Discard changes the form after it.
  */
 export const DiscardCount = createContext(0);
+
+/** Tells the form that a field under it is cropping or uploading a picture, which a save would miss. */
+export const ReportBusyImage = createContext<(isBusy: boolean) => void>(() => {});

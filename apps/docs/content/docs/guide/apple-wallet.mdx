@@ -49,6 +49,8 @@ openssl pkcs12 -in pass.p12 -clcerts -nokeys -out signer_cert.pem
 openssl pkcs12 -in pass.p12 -nocerts -nodes -out signer_key.pem
 ```
 
+If `openssl` stops with `unsupported` and leaves an empty file, your terminal uses a newer version that can't read this `.p12`. Write `/usr/bin/openssl` in place of `openssl` to use the Mac's own.
+
 You need the WWDR certificate that matches yours. Apple's [guide](https://developer.apple.com/support/expiration/) lists G4 for current pass certificates.
 
 Keep `signer_key.pem` private and delete it once LinkDen has it. If you left out `-nodes`, set `WALLET_SIGNER_KEY_PASSPHRASE` to the passphrase you chose. If the passphrase is wrong, the API log says "Unable to load wallet signer key (wrong passphrase?)".

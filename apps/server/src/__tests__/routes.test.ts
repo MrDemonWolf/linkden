@@ -3,7 +3,7 @@
 // gates, limiters, origin/body guards, upload, image serving, downloads, cron.
 // Workers-only modules are mocked; the DB is the in-memory libsql test DB.
 import forge from "node-forge";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MAX_UPLOAD_BODY_SIZE } from "../lib/upload-validation";
 import { copyText, fakeBackupBucket } from "./backup-bucket";
 
@@ -285,6 +285,7 @@ describe("rate limits", () => {
 	it.each([
 		["/api/auth/request-password-reset", "RL_STRICT", "global:password-reset"],
 		["/api/auth/reset-password", "RL_STRICT", null],
+		["/api/auth/change-password", "RL_STRICT", null],
 		["/api/auth/two-factor/verify-totp", "RL_AUTH", "global:two-factor"],
 		["/api/auth/two-factor/verify-backup-code", "RL_AUTH", "global:two-factor"],
 	])("limits %s per address with %s", async (path, binding, global) => {
@@ -1045,6 +1046,10 @@ describe("scheduled()", () => {
 			.values({ id: "u1", name: "Admin", email: "admin@x.co", createdAt })
 			.onConflictDoUpdate({ target: user.id, set: { createdAt } });
 		const backups = fakeBackupBucket().bucket;
+		// The Worker reads the clock itself. By the real one, the cleanup in this run would one day
+		// delete the row as older than the retention time.
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T03:00:00.000Z") });
+		onTestFinished(() => void vi.useRealTimers());
 		// The cleanup never ends, so the run stops before it writes a run row.
 		bucket.list.mockImplementationOnce(() => new Promise<never>(() => {}));
 		await worker.scheduled(

@@ -577,6 +577,8 @@ describe("the deploy's first and last checks", () => {
 		["the old version for good", health("1.1.0"), "stale", 1],
 		["no health answer", "", "health", 1],
 		["a share image cut off after its headers", health("1.2.0"), "og", 1],
+		["the old web Worker at first", health("1.2.0"), "web-first", 0],
+		["the old web Worker for good", health("1.2.0"), "web", 1],
 	])(
 		"the smoke test with %s behaves",
 		(_case, first, broken, expected, home = "200 ", body = page) => {
@@ -590,6 +592,10 @@ case "$url" in
 */api/health)
 	[ "$BROKEN" != health ] || exit 22
 	if [ "$BROKEN" = stale ] || [ "$(grep -c health calls)" = 1 ]; then echo "$FIRST"; else echo "$NEXT"; fi ;;
+*/BUILD_ID)
+	if [ "$BROKEN" = web ]; then echo old
+	elif [ "$BROKEN" = web-first ] && [ "$(grep -c BUILD_ID calls)" = 1 ]; then exit 22
+	else echo build-2; fi ;;
 */og*) printf '200 image/png'; [ "$BROKEN" != og ] || exit 18 ;;
 *) echo "$HOME_BODY" > home.html; printf '%s' "$HOME_REPLY" ;;
 esac`,
@@ -604,11 +610,50 @@ esac`,
 					SITE_URL: "https://links.example",
 					SERVER_URL: "https://links.example",
 				},
-				`echo '{ "version": "1.2.0" }' > version.json`,
+				`echo '{ "version": "1.2.0" }' > version.json
+mkdir -p apps/web/.open-next/assets
+printf build-2 > apps/web/.open-next/assets/BUILD_ID`,
 			);
 			expect(status, output).toBe(expected);
 		},
 	);
+
+	it("asks the admin site for the build in split mode, and shows the Access token only there", () => {
+		const { status, output, calls } = runStep(
+			"deploy.yml",
+			"Smoke test production",
+			{
+				"bin/curl": `url="\${!#}"
+case "$*" in *"--header @"*) echo "token $url" >> calls ;; *) echo "plain $url" >> calls ;; esac
+case "$url" in
+*/api/health) echo "$HEALTH" ;;
+*/BUILD_ID) echo build-2 ;;
+*/og*) printf '200 image/png' ;;
+*) echo "$HOME_BODY" > home.html; printf '200 ' ;;
+esac`,
+			},
+			{
+				HEALTH: health("1.2.0"),
+				HOME_BODY: page,
+				DEPLOY_SHA: "new",
+				LINKDEN_SERVING_MODE: "split",
+				SITE_URL: "https://links.example",
+				ADMIN_SITE_URL: "https://admin.example",
+				CF_ACCESS_CLIENT_ID: "id",
+				CF_ACCESS_CLIENT_SECRET: "secret",
+			},
+			`echo '{ "version": "1.2.0" }' > version.json
+mkdir -p apps/web/.open-next/assets
+printf build-2 > apps/web/.open-next/assets/BUILD_ID`,
+		);
+		expect(status, output).toBe(0);
+		expect(calls.map((call) => call.replace(/\?.*/, ""))).toEqual([
+			"token https://admin.example/api/health",
+			"token https://admin.example/BUILD_ID",
+			"plain https://links.example/",
+			"token https://admin.example/og",
+		]);
+	});
 
 	it("looks for the wrapper the public page really draws", () => {
 		const source = readFileSync(
@@ -631,6 +676,23 @@ describe("the database copy", () => {
 	it("never writes over a nightly copy", () => {
 		const uploads = [...source.matchAll(/r2 object put "([^"]+)"/g)].map((match) => match[1]);
 		expect(uploads).toEqual(["linkden-backups/d1/manual-$(date -u +%F).sql"]);
+	});
+
+	it.each([
+		[" linkden-database-runner ", "linkden-database-runner"],
+		["", "linkden-db"],
+	])("copies the database the deploy migrates when the variable is '%s'", (DB_NAME, expected) => {
+		const { status, output, calls } = runStep(
+			"backup-db.yml",
+			"Export D1 and upload to R2",
+			{
+				"apps/server/node_modules/.bin/wrangler": `echo "$1 $2 [$3]" >> calls
+[ "$1" != d1 ] || echo 'INSERT INTO "user" VALUES(1);' > backup.sql`,
+			},
+			{ DB_NAME },
+		);
+		expect(status, output).toBe(0);
+		expect(calls[0]).toBe(`d1 export [${expected}]`);
 	});
 
 	it("is the only workflow that exports the database", () => {

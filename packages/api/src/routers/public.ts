@@ -189,12 +189,27 @@ export async function submitContact(
 	if (settings.contact_form_enabled !== "true")
 		throw new TRPCError({ code: "FORBIDDEN", message: FORM_CLOSED });
 	if (input.website) return { success: true };
+	// The name of the form is read here: a visitor could send any text as the name.
+	const [form] = input.blockId
+		? await db
+				.select({ id: block.id, title: block.title })
+				.from(block)
+				.where(and(eq(block.id, input.blockId), eq(block.type, "connect")))
+				.limit(1)
+		: [];
 	// A published static page can be older than the blocks table, so only the live page's form is checked.
 	if (!options.requireCaptcha) {
 		const [open] = await db
 			.select({ type: block.type })
 			.from(block)
-			.where(and(eq(block.type, "connect"), publicBlockWhere(new Date())))
+			.where(
+				and(
+					eq(block.type, "connect"),
+					// The form the message names, or any form when it names none that exists.
+					form ? eq(block.id, form.id) : undefined,
+					publicBlockWhere(new Date()),
+				),
+			)
 			.limit(1);
 		if (!open) throw new TRPCError({ code: "FORBIDDEN", message: FORM_CLOSED });
 	}
@@ -211,14 +226,6 @@ export async function submitContact(
 			expectedHostname: expectedCaptchaHostname(options.expectedOrigin),
 		});
 	}
-	// The name of the form is read here: a visitor could send any text as the name.
-	const [form] = input.blockId
-		? await db
-				.select({ id: block.id, title: block.title })
-				.from(block)
-				.where(and(eq(block.id, input.blockId), eq(block.type, "connect")))
-				.limit(1)
-		: [];
 	const submission: Submission = {
 		name: stripHtml(`${input.firstName} ${input.lastName}`),
 		email: input.email,

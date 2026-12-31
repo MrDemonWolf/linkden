@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Clipboard } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { Fragment } from "react";
 import { useCopy } from "../copy";
 
@@ -47,7 +47,7 @@ export function Command({
 					title="Copy"
 					onClick={copy}
 				>
-					{message === "Copied" ? <Check aria-hidden="true" /> : <Clipboard aria-hidden="true" />}
+					{message === "Copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
 				</button>
 			</div>
 			<p role="status">{message}</p>

@@ -57,7 +57,8 @@ const wrapsWhenLarge =
  * because one short choice does not need a whole card's width.
  *
  * `name`, `required`, `readOnly` and `disabled` go to the root; `id`, `ref` and
- * every `aria-*` go to the trigger, which is the combobox people focus.
+ * every `aria-*` go to the trigger, which is the combobox people focus. The open
+ * list takes the same name.
  */
 export function Select({
 	value,
@@ -76,6 +77,9 @@ export function Select({
 }: SelectProps) {
 	const ownId = useId();
 	const triggerId = id ?? ownId;
+	// The open list has its field's name. In a FormField the label is `${id}-label`.
+	const listLabelId =
+		props["aria-labelledby"] ?? (id && !props["aria-label"] ? `${id}-label` : undefined);
 	const open = useRef(false);
 	// Whether someone is in the field, so leaving it is reported once.
 	const inside = useRef(true);
@@ -160,7 +164,11 @@ export function Select({
 						<SelectPrimitive.ScrollUpArrow className={cn(scrollArrow, "top-0")}>
 							<ChevronUp className="size-4" aria-hidden="true" />
 						</SelectPrimitive.ScrollUpArrow>
-						<SelectPrimitive.List className="relative max-h-[var(--available-height)] scroll-py-6 overflow-y-auto overscroll-contain p-1.5">
+						<SelectPrimitive.List
+							aria-label={props["aria-label"]}
+							aria-labelledby={listLabelId}
+							className="relative max-h-[var(--available-height)] scroll-py-6 overflow-y-auto overscroll-contain p-1.5"
+						>
 							{items.map((item) => (
 								<SelectPrimitive.Item
 									key={item.value}

@@ -5,6 +5,8 @@
 // (index.ts pulls in cloudflare:workers + a live D1 binding, so it can't be
 // imported there).
 
+import { countLiveLinks } from "@linkden/db/live-links";
+import { auditLog } from "@linkden/db/schema/audit-log";
 import * as authSchema from "@linkden/db/schema/auth";
 import { type AnySqliteDb, readSettings } from "@linkden/db/settings-read";
 import { type ActionEmailProps, renderActionEmail, singleLine } from "@linkden/email";
@@ -91,12 +93,30 @@ export const MAGIC_LINK_EXPIRES_IN_SECONDS = 10 * 60;
 /** Password reset links live this long; the email copy quotes it. */
 export const PASSWORD_RESET_EXPIRES_IN_SECONDS = 60 * 60;
 
+/**
+ * No further link of a kind is made while this many still work: a stranger who knows the admin's
+ * address could fill the mailbox and use up the mail allowance, which contact notices share.
+ */
+const MAX_LIVE_LINKS = 4;
+
+/** Room for the return addresses in a sign-in link, as encoded there. Ours need under 300. */
+const MAX_RETURN_ADDRESS_LENGTH = 2000;
+
 /** A link's lifetime in words: 600 is "10 minutes", 3600 is "1 hour". */
 function lifetime(seconds: number): string {
 	const minutes = seconds / 60;
 	const [count, unit] = minutes % 60 === 0 ? [minutes / 60, "hour"] : [minutes, "minute"];
 	return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
+
+/** What the activity log calls a changed account, by the request that changed it. */
+const ACCOUNT_CHANGES = new Map([
+	["/change-password", "account.password-change"],
+	["/reset-password", "account.password-reset"],
+	["/verify-email", "account.email-change"],
+	["/two-factor/verify-totp", "account.two-factor-on"],
+	["/two-factor/disable", "account.two-factor-off"],
+]);
 
 export const EMAIL_NOT_CONFIGURED_MESSAGE =
 	"Email isn't set up yet. Add a Resend API key under Settings, Email.";
@@ -202,6 +222,18 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 			console.error(`Auth email "${subject}" not sent: ${reason}`);
 		}
 	};
+	/**
+	 * Ask before the link is stored, never after: a stored link that was not mailed would count
+	 * too, and a stranger could keep the admin without a link. A failed count holds nothing back.
+	 * shortcut: requests at the same moment can each count before the others store, so a burst may
+	 * pass four (RL_SIGNIN caps it); count inside the insert if that ever matters.
+	 */
+	const enoughLinks = async (kind: Parameters<typeof countLiveLinks>[1]) => {
+		const live = await countLiveLinks(db, kind).catch(() => 0);
+		if (live < MAX_LIVE_LINKS) return false;
+		console.warn(`Auth email not sent: ${live} earlier links still work`);
+		return true;
+	};
 	const magicLinkPlugin = magicLink({
 		// Single admin: never create an account from a magic link.
 		disableSignUp: true,
@@ -226,6 +258,19 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 		},
 	});
 
+	/** Runs after the user or the password was written. No address in it; a failed entry stops nothing. */
+	const logAccountChange = async (path: string | undefined) => {
+		const action = ACCOUNT_CHANGES.get(path ?? "");
+		if (!action) return;
+		try {
+			await db
+				.insert(auditLog)
+				.values({ id: crypto.randomUUID(), action, resourceType: "account" });
+		} catch {
+			console.warn("[audit] Failed to write audit log for action:", action);
+		}
+	};
+
 	return {
 		database: drizzleAdapter(db, {
 			provider: "sqlite",
@@ -243,7 +288,7 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 				// same for known and unknown addresses (no account enumeration).
 				await sendActionEmail(user.email, "Reset your LinkDen password", {
 					heading: "Set a new password",
-					body: `This link works for ${lifetime(PASSWORD_RESET_EXPIRES_IN_SECONDS)}. You'll be signed out everywhere when you change it.`,
+					body: `This link works once, for ${lifetime(PASSWORD_RESET_EXPIRES_IN_SECONDS)}. Setting a new password signs you out everywhere.`,
 					actionLabel: "Set a new password",
 					url,
 					note: "Didn't ask for this? Ignore it and your password stays the same.",
@@ -283,7 +328,9 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 			},
 		},
 		databaseHooks: {
+			account: { update: { after: (_account, ctx) => logAccountChange(ctx?.path) } },
 			user: {
+				update: { after: (_user, ctx) => logAccountChange(ctx?.path) },
 				create: {
 					// The single admin signs up through the setup wizard with no
 					// verification email. Left unverified, Better Auth's magic-link
@@ -292,6 +339,15 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 					// (server middleware + the 0007 DB trigger), so this only ever
 					// applies to the admin.
 					before: async (user) => ({ data: { ...user, emailVerified: true } }),
+				},
+			},
+			verification: {
+				create: {
+					// Better Auth answers a refused reset link like an unknown address.
+					before: async (link, ctx) => {
+						if (ctx?.path !== "/request-password-reset") return;
+						if (await enoughLinks({ resetFor: link.value })) return false;
+					},
 				},
 			},
 			session: {
@@ -320,6 +376,9 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 		// which Workers never set. Enable it explicitly: it adds per-route limits
 		// (2FA verify, sign-in, change-email) on top of the Cloudflare RL bindings.
 		rateLimit: { enabled: true },
+		// It tells whoever holds a session whether a password is right. Only danger.resetEverything
+		// needs it, through auth.api, which this list does not touch.
+		disabledPaths: ["/verify-password"],
 		// No `level` needed: without `onAPIError.throw`, one would make Better Auth's own logger print API error messages.
 		logger: { log: logAuthProblem },
 		// The Worker's error handler logs what is thrown, without values. Better Auth's router
@@ -352,6 +411,12 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 				if (ctx.path === "/change-password" && ctx.body && typeof ctx.body === "object") {
 					return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
 				}
+				// Whoever asks picks the return address, so ours replaces it: four mailed links that
+				// lead nowhere would use up MAX_LIVE_LINKS and keep the owner out.
+				if (ctx.path === "/request-password-reset" && ctx.body && typeof ctx.body === "object") {
+					const page = new URL("/admin/reset-password", deps.trustedOrigins?.[0] || deps.baseURL);
+					return { context: { body: { ...ctx.body, redirectTo: page.href } } };
+				}
 				// Runs before the magic-link endpoint stores a verification token, so a
 				// disabled feature or a stranger's address never creates a row or an
 				// email (the endpoint would otherwise mail any address it is given).
@@ -367,13 +432,22 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 				// there would reject the admin's address alone.
 				await formCsrfMiddleware(ctx);
 				const body = magicLinkPlugin.endpoints.signInMagicLink.options.body.safeParse(ctx.body);
-				if (!body.success) {
+				// A link too long to open would still count toward MAX_LIVE_LINKS.
+				const returnAddresses = new URLSearchParams({
+					callbackURL: body.data?.callbackURL ?? "",
+					newUserCallbackURL: body.data?.newUserCallbackURL ?? "",
+					errorCallbackURL: body.data?.errorCallbackURL ?? "",
+				}).toString();
+				if (!body.success || returnAddresses.length > MAX_RETURN_ADDRESS_LENGTH) {
 					throw new APIError("BAD_REQUEST", {
 						message: "Check the email address and try again.",
 						code: "VALIDATION_ERROR",
 					});
 				}
-				if (!(await isMagicLinkRecipient(ctx, body.data.email))) {
+				if (
+					!(await isMagicLinkRecipient(ctx, body.data.email)) ||
+					(await enoughLinks("magic-link"))
+				) {
 					// Same answer as a real send: don't reveal which address is the admin's.
 					return ctx.json({ status: true });
 				}

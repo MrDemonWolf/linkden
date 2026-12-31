@@ -2,10 +2,10 @@
 // caching policy changes; the app version (`?v=` on the registration URL, from
 // version.json via sw-register.tsx) rolls the cache on every release.
 //
-//   public /           → network-first (navigation preload), cached copy on
-//                        failure, then /offline. Only a 200 render is stored, under
-//                        one "/" key whatever the query (?fbclid=, ?utm_*…); the
-//                        API-outage page is a 5xx and never replaces the good copy.
+//   public /           → network-first (navigation preload), cached copy when the
+//                        network or the server fails (5xx), then /offline. Only a
+//                        200 render is stored, under one "/" key whatever the query
+//                        (?fbclid=, ?utm_*…); a 5xx never replaces the good copy.
 //   other navigations  → network-only, then /offline (never cache admin HTML)
 //   /offline           → cached at install with the styles, scripts and fonts it
 //                        needs, in a cache of its own that is never trimmed
@@ -142,6 +142,8 @@ async function trimStatic(cache) {
 
 // Every read names its cache: another app on this address may have stored the same path.
 const offlinePage = () => caches.match(OFFLINE_URL, { cacheName: OFFLINE_CACHE_NAME });
+// A failed read counts as no copy, so the visitor still gets the server's answer.
+const homeCopy = () => caches.match(HOME_KEY, { cacheName: CACHE_NAME }).catch(() => undefined);
 
 self.addEventListener("fetch", (event) => {
 	// Local previews use mutable development chunk URLs, so an old worker must pass them through.
@@ -159,19 +161,17 @@ self.addEventListener("fetch", (event) => {
 		}
 		event.respondWith(
 			networkFirst(event)
-				.then((response) => {
+				.then(async (response) => {
 					// A 200 only: the API-outage render is a 500 and must not replace the
 					// last good copy that offline visits fall back to.
 					if (isPage(response, HOME_KEY)) {
 						const clone = response.clone();
 						event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(HOME_KEY, clone)));
 					}
-					return response;
+					// The server failed: the last good copy helps the visitor more than its error page.
+					return (response.status >= 500 && (await homeCopy())) || response;
 				})
-				.catch(async () => {
-					const cached = await caches.match(HOME_KEY, { cacheName: CACHE_NAME });
-					return cached || offlinePage();
-				}),
+				.catch(async () => (await homeCopy()) || offlinePage()),
 		);
 		return;
 	}

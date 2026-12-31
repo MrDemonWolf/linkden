@@ -150,6 +150,13 @@ describe("the save bar's states", () => {
 		expect(spoken()).toBe("1 field needs fixing");
 	});
 
+	it("forgets a failure that ends without a save", () => {
+		const { rerender } = render(<StickySaveBar {...base} saveError={FAILED} />);
+		expect(spoken()).toBe(FAILED.text);
+		rerender(<StickySaveBar {...base} saveError={null} />);
+		expect(spoken()).toBe("");
+	});
+
 	it("stays for a failure when nothing is unsaved", () => {
 		render(<StickySaveBar {...base} isDirty={false} saveError={FAILED} />);
 		expect(surface()?.textContent).toContain(FAILED.text);

@@ -22,6 +22,10 @@ export const FIRST_RESULTS = [
 	["price", "/docs/reference/faq"],
 	["locked out", "/docs/guide/security"],
 	["lost my phone", "/docs/guide/security"],
+	["schedule", "/docs/guide/blocks"],
+	["schedule a link", "/docs/guide/blocks"],
+	["gdpr", "/docs/guide/connections"],
+	["windows", "/docs/getting-started/installation"],
 ] as const;
 
 /** Bytes the first search may download, compressed as GitHub Pages does. */

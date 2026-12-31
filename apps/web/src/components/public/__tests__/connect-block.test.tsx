@@ -95,7 +95,7 @@ describe("ContactForm", () => {
 		expect(text).not.toHaveClass("focus:outline-2");
 		expect(text.className).not.toContain("outline-none");
 		expect(text.style.outlineColor).toBe(palette.fieldFocus);
-		expect(screen.queryByRole("status")).toBeNull();
+		expect(screen.getByRole("status").textContent).toBe("");
 		expect(fetchFn).not.toHaveBeenCalled();
 		vi.unstubAllGlobals();
 
@@ -103,6 +103,95 @@ describe("ContactForm", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Send another message" }));
 		expect(field("First name").value).toBe("");
 		expect(field("First name")).toHaveFocus();
+	});
+
+	it("leaves focus alone when the answer comes after the visitor has gone on", async () => {
+		let answer = () => {};
+		submitFn.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+		render(
+			<>
+				<ContactForm {...props} />
+				<a href="/card.vcf">Save contact card</a>
+			</>,
+		);
+		const status = screen.getByRole("status");
+		fillRequired();
+		send();
+		const link = screen.getByRole("link");
+		link.focus();
+		await act(async () => answer());
+		expect(screen.getByRole("button", { name: "Send another message" })).toBeVisible();
+		expect(link).toHaveFocus();
+		// The line that was there before says it instead.
+		expect(screen.getByRole("status")).toBe(status);
+		expect(status.textContent).toBe("Thanks. Your message was sent.");
+	});
+
+	it("moves focus to the thank-you text when Safari focused a box around the form", async () => {
+		let answer = () => {};
+		submitFn.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+		render(
+			<div tabIndex={-1} data-testid="around">
+				<ContactForm {...props} />
+			</div>,
+		);
+		fillRequired();
+		send();
+		screen.getByTestId("around").focus();
+		expect(screen.getByTestId("around")).toHaveFocus();
+		await act(async () => answer());
+		const thanks = screen.getByText("Thanks. Your message was sent.");
+		await waitFor(() => expect(thanks.closest("p")).toHaveFocus());
+	});
+
+	it.each([
+		["sent", "above", -200],
+		["sent", "below", window.innerHeight + 200],
+		["failed", "above", -200],
+	])(
+		"leaves the page alone when Safari focused a box around the form: %s, Send %s the window",
+		async (result, _side, top) => {
+			let answer = () => {};
+			submitFn.mockReturnValue(
+				new Promise<void>((resolve, reject) => {
+					answer = result === "sent" ? resolve : () => reject(new Error("no"));
+				}),
+			);
+			render(
+				<div tabIndex={-1} data-testid="around">
+					<ContactForm {...props} />
+				</div>,
+			);
+			fillRequired();
+			send();
+			const around = screen.getByTestId("around");
+			around.focus();
+			screen.getByRole("button", { name: "Sending…" }).getBoundingClientRect = () =>
+				new DOMRect(0, top, 100, 44);
+			await act(async () => answer());
+			const line = screen.getByRole(result === "sent" ? "status" : "alert");
+			expect(line.textContent).not.toBe("");
+			expect(around).toHaveFocus();
+			expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+		},
+	);
+
+	it("keeps a pasted text that is too long, says so and sends nothing", () => {
+		form();
+		fillRequired();
+		type("Message (optional)", "a".repeat(3999));
+		expect(screen.queryByText("3999/5000")).toBeNull();
+		type("Message (optional)", "a".repeat(5001));
+		expect(screen.getByText("5001/5000")).toBeVisible();
+		type("First name", "b".repeat(51));
+		for (const label of ["First name", "Last name", "Email", "Message (optional)"])
+			expect(field(label), label).not.toHaveAttribute("maxlength");
+		send();
+		expect(field("Message (optional)").value).toHaveLength(5001);
+		expect(errorOf(field("Message (optional)"))).toBe("Shorten this to 5,000 characters or fewer.");
+		expect(errorOf(field("First name"))).toBe("Shorten this to 50 characters or fewer.");
+		expect(field("First name")).toHaveFocus();
+		expect(submitFn).not.toHaveBeenCalled();
 	});
 
 	it("passes a filled honeypot through so the server can drop the bot", async () => {

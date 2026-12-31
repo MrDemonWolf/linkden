@@ -851,7 +851,7 @@ export default function InboxPage() {
 				}
 				subject="all"
 				description="This also marks messages that aren't in the list yet. You can't undo this."
-				confirmLabel="Mark as read"
+				confirmLabel="Mark all as read"
 				pendingLabel="Marking…"
 				onConfirm={markAllRead}
 				errorMessage={markAllFailureText}

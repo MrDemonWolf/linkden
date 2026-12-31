@@ -1129,6 +1129,29 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		expect(isOpen(/^Look/)).toBe(true);
 	});
 
+	it("says which color Highlight uses", () => {
+		open();
+		expect(screen.getByText("Fills the button with your primary color.")).toBeTruthy();
+	});
+
+	it("says that Highlight covers the block's own colors", async () => {
+		const covered = "Highlight is on, so these colors aren't used. Turn Highlight off to use them.";
+		const colors = { customBgColor: "#FF0000", customTextColor: "#000000" };
+		withConfig({ ...colors, isHighlighted: true });
+		expect(screen.getByText(covered)).toBeTruthy();
+		expect(screen.queryByText(/on your button color/)).toBeNull();
+		cleanup();
+		await settle();
+		withConfig({ ...colors, isHighlighted: false });
+		expect(screen.queryByText(covered)).toBeNull();
+		expect(screen.getByText(/on your button color/)).toBeTruthy();
+		cleanup();
+		await settle();
+		// An outlined link still uses its text color.
+		withConfig({ ...colors, isHighlighted: true, isOutlined: true });
+		expect(screen.queryByText(covered)).toBeNull();
+	});
+
 	it("sums up the closed groups", () => {
 		open({
 			config: '{"newTab":false}',
@@ -1406,6 +1429,113 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		});
 	});
 
+	const holdUpload = () => {
+		let finish = (_: Response) => {};
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(
+				(_url: string, init: RequestInit) =>
+					new Promise<Response>((resolve, reject) => {
+						finish = resolve;
+						init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+					}),
+			),
+		);
+		return () =>
+			act(async () =>
+				finish(new Response(JSON.stringify({ publicUrl: "/api/images/block_thumbnail/up.webp" }))),
+			);
+	};
+	const chooseImage = async () => {
+		fireEvent.change(document.querySelector("input[type=file]")!, {
+			target: { files: [new File(["x"], "me.png", { type: "image/png" })] },
+		});
+		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
+		await waitFor(() => expect(fetch).toHaveBeenCalled());
+	};
+
+	it("does not save or close while an image uploads, and saves the image after it", async () => {
+		const finish = holdUpload();
+		const { onSave, onClose } = withConfig({ variant: "thumbnail", description: "old" });
+		type("Title", "New title");
+		await chooseImage();
+		save();
+		await waitFor(() => expect(footer()).toContain("The image is still uploading."));
+		expect(onSave).not.toHaveBeenCalled();
+		expect(onClose).not.toHaveBeenCalled();
+		await finish();
+		await screen.findByRole("button", { name: "Save changes" });
+		expect(screen.queryAllByText(/still uploading/)).toHaveLength(0);
+		// The refusal is over: another image does not bring it back.
+		const finishNext = holdUpload();
+		await chooseImage();
+		expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+		await finishNext();
+		save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		expect(onSave).toHaveBeenCalledTimes(1);
+		const [sent] = onSave.mock.lastCall!;
+		expect(sent.title).toBe("New title");
+		expect(JSON.parse(sent.config).thumbnail).toBe("/api/images/block_thumbnail/up.webp");
+	});
+
+	it("forgets the refusal for an upload when the editor moves to its other place", async () => {
+		holdUpload();
+		const block = makeBlock({
+			config: JSON.stringify({ variant: "thumbnail", description: "old" }),
+		});
+		const onSave = vi.fn();
+		const client = new QueryClient();
+		const place = (key: string, title: string | null) => (
+			<QueryClientProvider client={client}>
+				<BlockEditPanel
+					key={key}
+					block={{ ...block, title }}
+					savedBlock={block}
+					onClose={() => {}}
+					onSave={onSave}
+					onChange={() => {}}
+					onRebase={() => {}}
+					isSaving={false}
+				/>
+			</QueryClientProvider>
+		);
+		const { rerender } = render(place("page", block.title));
+		type("Title", "Mine");
+		await chooseImage();
+		save();
+		await waitFor(() => expect(footer()).toContain("still uploading"));
+		rerender(place("sheet", "Mine"));
+		await settle();
+		expect(field("Title").value).toBe("Mine");
+		expect(footer()).not.toContain("still uploading");
+		// The next answer keeps what the editor remembers, so it must be gone there too.
+		onSave.mockResolvedValueOnce({ status: "conflict", newest: { ...block, title: "Theirs" } });
+		save();
+		await screen.findByRole("alertdialog", { name: "This block changed somewhere else" });
+		expect(footer()).not.toContain("still uploading");
+	});
+
+	it("stays open when a save is answered while an image uploads", async () => {
+		const finish = holdUpload();
+		const { onSave, onClose } = withConfig({ variant: "thumbnail", description: "old" });
+		const answer = hold(onSave);
+		type("Title", "New title");
+		save();
+		await waitFor(() => expect(onSave).toHaveBeenCalled());
+		await chooseImage();
+		await answer({ status: "saved" });
+		await settle();
+		expect(onClose).not.toHaveBeenCalled();
+		expect(onSave).toHaveBeenCalledTimes(1);
+		await finish();
+		save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		expect(JSON.parse(onSave.mock.lastCall?.[0].config).thumbnail).toBe(
+			"/api/images/block_thumbnail/up.webp",
+		);
+	});
+
 	it("ends an upload of the edits that Use the other version drops", async () => {
 		let finish = (_: Response) => {};
 		vi.stubGlobal(
@@ -1423,13 +1553,15 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 			config: JSON.stringify({ variant: "thumbnail", description: "old" }),
 		});
 		type("Title", "Mine");
+		const answer = hold(onSave);
+		save();
+		await waitFor(() => expect(onSave).toHaveBeenCalled());
 		fireEvent.change(document.querySelector("input[type=file]")!, {
 			target: { files: [new File(["x"], "me.png", { type: "image/png" })] },
 		});
 		fireEvent.click(await screen.findByRole("button", { name: "confirm crop" }));
 		await waitFor(() => expect(fetch).toHaveBeenCalled());
-		onSave.mockResolvedValueOnce({ status: "conflict", newest });
-		save();
+		await answer({ status: "conflict", newest });
 		await screen.findByRole("alertdialog", { name: "This block changed somewhere else" });
 		fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
 		await act(async () => {

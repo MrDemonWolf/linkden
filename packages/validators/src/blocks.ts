@@ -345,7 +345,7 @@ function refineEmbed(val: BlockRefineInput, ctx: z.RefinementCtx) {
 					? WEB_ADDRESS_TEXT.login
 					: val.embedType === "custom"
 						? "Use an https:// address for a custom embed"
-						: `That isn't a ${label} link. Check it, or pick another service.`,
+						: `That isn't a ${label} link. Check it, or choose another service.`,
 		});
 	}
 }

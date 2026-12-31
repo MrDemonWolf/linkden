@@ -51,7 +51,12 @@ it("fits a button's corner to the 12px frame around it", () => {
 it("starts table cells at the top, and stacks the API tables in a narrow box", () => {
 	expect(rule(".ld-docs #nd-page .prose :is(th, td)")).toContain("vertical-align: top;");
 	expect(rule(".ld-table")).toContain("container-type: inline-size;");
+	// Without it, the hidden "opens in new tab" of a link in a wide table makes the page scroll sideways.
+	expect(rule(".ld-table")).toContain("position: relative;");
 	expect(rule("@container (width < 36rem)")).toContain('[data-page="reference/api"]');
+	expect(rule("@container (width < 36rem)")).toMatch(
+		/table:has\(th:nth-child\(3\)\) td:first-child code \{\s*overflow-wrap: anywhere;/,
+	);
 	expect(read("../docs/[[...slug]]/page.tsx")).toContain(
 		'<DocsBody data-page={page.slugs.join("/")}>',
 	);
@@ -67,6 +72,7 @@ it("lets the landing page and the footer narrow with large text", () => {
 	expect(rule(".ld-map-stores")).toContain("repeat(auto-fit, minmax(min(100%, 8rem), 1fr))");
 	expect(rule(".ld-map")).toContain("overflow-wrap: anywhere;");
 	expect(rule(".ld-address")).toContain("overflow-wrap: anywhere;");
+	expect(css).toMatch(/@media \(max-width: 359px\) \{\s*\.ld-header-bar \{ gap: 0\.5rem; \}/);
 });
 
 it("switches the header by text size, not by pixels", () => {
@@ -119,6 +125,10 @@ it("lets words and inline code in an article grow with the reader's text", () =>
 	expect(code).toContain("font-size: 0.8125rem;");
 	expect(code).toContain("border-radius: 0.375rem;");
 	expect(rule("[data-toc-popover-trigger] .truncate")).toContain("-webkit-line-clamp: 2;");
+	const step = rule(".ld-steps p code");
+	expect(step).toContain("border-radius: 0.375rem;");
+	expect(step).toContain("font-size: 0.8125rem;");
+	expect(step).toContain("background: var(--color-fd-muted);");
 });
 
 it("shows the whole description on the previous and next cards", () => {
@@ -136,9 +146,28 @@ it("gives links in sentences 24px with a mouse and 44px on touch", () => {
 		/\.prose :is\(p, li, td\) a,\s+\.ld-home :is\(p, dd\) a \{ padding-block: 0\.8125rem; \}/,
 	);
 	expect(coarse).toMatch(/:has\(a ~ a\) a \{ padding-block: 0\.1875rem; \}/);
-	expect(coarse).toContain(".ld-docs #nd-page .prose li:has(a) { margin-block: 1.25rem; }");
+	expect(coarse).toContain(
+		".ld-docs #nd-page .prose :is(ul, ol):has(> li a) > li { margin-block: 1.25rem; }",
+	);
 	expect(coarse).toContain(
 		".prose a[data-short] { margin-inline: -0.8125rem; padding-inline: 0.8125rem; }",
+	);
+	expect(coarse).toContain(
+		":has(a ~ a) a[data-short] { margin-inline: -0.1875rem; padding-inline: 0.1875rem; }",
+	);
+});
+
+it("draws the copy icon at 16px", () => {
+	expect(rule(".ld-command button svg")).toContain("width: 16px;");
+});
+
+it("gives the panel on the landing page the edge of a card", () => {
+	expect(rule(".ld-suits")).toContain("border: 1px solid var(--color-fd-border);");
+});
+
+it("shows that the row of themes goes on", () => {
+	expect(css).toMatch(
+		/@media \(max-width: 1023px\) \{\s*\.ld-picker-options > div \{\s*padding-right: 48px;\s*mask-image: linear-gradient\(to right, #000 calc\(100% - 48px\), transparent\);/,
 	);
 });
 

@@ -6,9 +6,9 @@ versioned section lists the changes in that version.
 - **What's new** describes behavior for site owners.
 - **Technical** records implementation details for developers and self-hosters.
 
-Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-Canonical version: [`version.json`](./version.json).
+The version you run is at the bottom of the editor. This page follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
@@ -28,9 +28,18 @@ Canonical version: [`version.json`](./version.json).
   social-icons blocks. If an image is hosted on another LinkDen site, add its
   link again afterwards. See the
   [migration history](https://mrdemonwolf.github.io/linkden/docs/self-hosting/cloudflare#migration-history).
+- **Choose where the deploy tool keeps its records.** If you removed the
+  `stateStore` lines from `packages/infra/alchemy.run.ts`, put the file back and
+  set `LINKDEN_STATE_STORE=local` in `packages/infra/.env`. Your existing
+  `packages/infra/.alchemy` folder is used as before. A deploy with neither this
+  nor `ALCHEMY_STATE_TOKEN` stops. The steps are in
+  [Update LinkDen](https://mrdemonwolf.github.io/linkden/docs/self-hosting/cloudflare#update-linkden).
 - **On `workers.dev`, check your URLs.** Set `BETTER_AUTH_URL`,
   `NEXT_PUBLIC_SERVER_URL` and `CORS_ORIGIN` to your web address, the same as
   `NEXT_PUBLIC_SITE_URL`. Deploys that use the `linkden-api` address are refused.
+
+#### What is different after it
+
 - **Consent asks everyone once more.** The banner now offers Embedded media by
   default, and visitors who answered an older banner see it again. If you turn
   off Embedded media under Design → Branding → Visitor choices, the banner and
@@ -55,19 +64,13 @@ Canonical version: [`version.json`](./version.json).
   cropped. Choose "Crop to fill" on a block to crop it again.
 - **Contact forms accept 100 messages per UTC day** across the whole site. Later
   messages that day are refused and logged, and the form asks visitors to try
-  again tomorrow. See the
+  again later today or tomorrow. See the
   [contact form guide](https://mrdemonwolf.github.io/linkden/docs/guide/contact-form#daily-limit).
 - **Profile analytics are gone.** Your page no longer records views or clicks,
   and the dashboard is removed. Old records are deleted at 365 days.
 - **Wallet passes are yours to share.** The public "Add to Wallet" button and
   `/api/wallet-pass` are removed. Download the signed pass from
   Settings → Wallet pass.
-- **Choose where the deploy tool keeps its records.** If you removed the
-  `stateStore` lines from `packages/infra/alchemy.run.ts`, put the file back and
-  set `LINKDEN_STATE_STORE=local` in `packages/infra/.env`. Your existing
-  `packages/infra/.alchemy` folder is used as before. A deploy with neither this
-  nor `ALCHEMY_STATE_TOKEN` stops. The steps are in
-  [Update LinkDen](https://mrdemonwolf.github.io/linkden/docs/self-hosting/cloudflare#update-linkden).
 
 #### Public page
 
@@ -76,8 +79,8 @@ Canonical version: [`version.json`](./version.json).
 - The page follows the visitor's light or dark setting when you choose "system",
   including after they follow a link back from another page such as the 404.
 - Browser tabs, search results and shared links use your profile name and bio
-  until you set an SEO title and description. With no name saved they use your
-  account name. With no bio the description is "Links from Ada, all on one page.",
+  until you set a title and description under Design → Sharing. With no name saved
+  they use your account name. With no bio the description is "Links from Ada, all on one page.",
   with your name in place of Ada. Both used to be LinkDen's own text.
 - Your page loads less code, so it is ready sooner, most of all on slow phones.
 - The light and dark switch works as soon as the page shows.
@@ -108,6 +111,14 @@ Canonical version: [`version.json`](./version.json).
   longer starts with a stray full stop or dash when the words before it can't be
   drawn.
 - The name under the home screen icon ends after a whole word where it can.
+- A visitor who adds your page to their home screen gets your own icon, if you
+  uploaded one. Before, it was LinkDen's.
+- If your site has a server problem, someone who has visited before can still see
+  the last good copy of your page instead of an error.
+- A message that is too long for the contact form is kept and counted, so the visitor
+  can shorten it. Before, the end of a pasted message was cut off without a word.
+- A share image is no longer kept under the wrong address. Before, if you changed your
+  name or bio and then changed it back, links could show the wrong image for days.
 - Dark social icons, such as LinkedIn in dark mode, switch to the text color when
   their brand color is too dim to see.
 
@@ -131,6 +142,10 @@ Canonical version: [`version.json`](./version.json).
 - Add block is a normal button beside the filters on tablets and computers. On
   phones it still fills the row.
 - If a block can't be saved, the editor takes you to the first field to fix.
+- An email address or phone number typed as a link is refused, and the message names
+  the block to use instead.
+- The message after you duplicate a block has Undo.
+- The preview says when visitors won't see a block until it's finished.
 - When your page has no room for more blocks, or sign-in links need email first,
   the message now says what to do.
 - On touch screens, admin text areas fit at least three lines and grow as you
@@ -138,9 +153,12 @@ Canonical version: [`version.json`](./version.json).
 - Edits survive uploads and slow saves. A saved block shows its new text in the
   list right away, and reopening it during a save opens that text. LinkDen asks before you lose unsaved
   changes, including when you sign out.
+- The block editor waits for an image that is still uploading. It no longer saves or
+  closes without it.
 - Text expanders no longer lose a character in Profile and Social fields.
-- Paste a full profile URL or an `@handle` into a social row. A network is
-  removed only by Remove in its menu.
+- Paste a full profile URL or an `@handle` into a social row. Bluesky needs the
+  whole handle, such as `ada.bsky.social`, and Mastodon takes
+  `@ada@mastodon.social`. A network is removed only by Remove in its menu.
 - Crops upload on Safari and iOS, and undoing a delete restores the block's
   position.
 - Reordering blocks by dragging or with the keyboard works again.
@@ -172,6 +190,11 @@ Canonical version: [`version.json`](./version.json).
 - The design preview now shows custom CSS written for `.ld-page`.
 - The crop step for a banner image now shows about the shape visitors see, a wide
   strip instead of a 16:9 picture. Banners you already saved keep working.
+- You can choose a picture up to 50 MB, under 8,000 pixels wide and high. LinkDen
+  crops and shrinks it in your browser before the upload. Before, a photo over 5 MB
+  was refused.
+- A share image you upload is saved as a JPEG, so chats load it faster. See-through
+  parts turn white. Images you uploaded before stay as they are.
 - Design → Banner tells you when the banner is on but has nothing to show, and
   how to fix it. Its preview opens in your default color mode.
 - Color mode for new visitors shows System until you choose one, which is what your page
@@ -194,8 +217,9 @@ Canonical version: [`version.json`](./version.json).
   lists what goes and what stays.
 - **Reset LinkDen now asks for your current password,** so somebody at an unlocked
   computer can't delete your account and take over the site.
-- Saving your contact card is now recorded in the activity log. The card's details
-  are not logged.
+- The activity log now records when you save your contact card, set a new password,
+  change your sign-in email, or turn two-factor sign-in on or off. It doesn't hold
+  the card's details, the password or the address.
 - **Reply to a contact alert from your mail app.** Reply now writes to the visitor.
 - A name, bio or other text setting that holds only spaces is saved as empty, so
   your page shows its fallback instead of a blank.
@@ -244,11 +268,13 @@ Canonical version: [`version.json`](./version.json).
   for keyboard users.
 - In the documentation the copy button no longer covers the code, wide tables
   stack on phones, and the previous and next cards line up with the text.
+- Both setup guides have steps for Windows, and the blocks guide explains how to
+  schedule a block.
 
 #### Publishing
 
 - Your page updates when you save, as before. New blocks stay drafts until you
-  apply them.
+  add them to your page.
 - Static publishing is optional. It reports Published only after it has checked
   the live page.
 - Publishing stops early with a clear reason when the page has custom CSS, a
@@ -281,8 +307,8 @@ Canonical version: [`version.json`](./version.json).
 - Closing the block editor beside the list returns keyboard focus to that block's
   Edit button.
 - Deleting a block, or switching one on in the Hidden filter, moves keyboard
-  focus to a neighbouring block, or to Add block when none is left. Applying new
-  blocks keeps focus on that button.
+  focus to a neighbouring block, or to Add block when none is left. Adding
+  drafts to your page keeps focus on that button.
 - If adding a block fails, keyboard focus goes back to Add block instead of being
   lost.
 - The wallet pass tabs show the whole keyboard focus outline.
@@ -304,6 +330,9 @@ Canonical version: [`version.json`](./version.json).
 
 - Asking for a sign-in link gives the same answer for every address. Magic links
   need working email and can't be used with two-factor.
+- LinkDen sends no more than four password reset links, and no more than four sign-in
+  links, that still work. This slows down anyone who tries to flood your mailbox. If
+  no new email comes, use the newest one you have.
 - Framework, editor, styling and icon libraries are on newer releases. Animated
   banners may look slightly different.
 
@@ -320,7 +349,7 @@ Canonical version: [`version.json`](./version.json).
 - `OwnerAvatar` and the `--avatar-*` tokens.
 - `scripts/public-page-js.ts` counts the JavaScript a visitor downloads for `/`.
   CI fails above 180,000 bytes gzip, or when a part that should load later is in
-  the first download.
+  the first download. It also fails when the stylesheet is above 33,000 bytes gzip.
 - `wallet.getSigningStatus` returns `problem`, the reason a configured signing item
   can't be used.
 - Opt-in static publisher (`apps/public`): reuses the public components, fonts
@@ -332,7 +361,8 @@ Canonical version: [`version.json`](./version.json).
 - Migrations `0012`–`0015` add the contact quota and publication tables.
   Released `0000`–`0010` filenames and snapshots are unchanged. Upgrade tests
   run the installed migration runner on a fresh database and on stores migrated
-  through `0010`, `0011` and a frozen-publication `0014`.
+  through `0010`, `0011` and a frozen-publication `0014`. A test refuses a new
+  migration that drops or renames a table or column.
 - Publication preflight refuses custom CSS, an empty vCard, and a contact form
   without CAPTCHA (or, in split mode, without a public contact address) before a
   request is queued. It returns `PRECONDITION_FAILED` with the reason, and
@@ -350,7 +380,8 @@ Canonical version: [`version.json`](./version.json).
   makes every web and docs icon and the paths `BrandMark` draws
   (`packages/ui/src/brand-mark.generated.ts`). The output is committed, and
   `brand-icons.test.ts` fails when a master changes without a new run. Both web
-  manifests list maskable and monochrome icons.
+  manifests list maskable and monochrome icons. In the web app, `publicManifest`
+  lists `branding_favicon_url` as the only icon when it is set (256x256, no type).
 - `doorway` in `OG_TEMPLATE_IDS`. Share images use the static TrueType files in
   `apps/web/public/og-fonts`: `/og` reads them through the Worker's `ASSETS`
   binding (from disk in development) and the static publisher reads them from
@@ -431,8 +462,9 @@ Canonical version: [`version.json`](./version.json).
 - Tests: Worker-entry route tests (`apps/server/src/__tests__/routes.test.ts`),
   router integration tests in `packages/api/src/routers/__tests__/`, and
   per-glob coverage floors for routers, the tRPC middleware,
-  auth-options/dev-login, `apps/web` `proxy.ts` + `lib/**`,
-  `packages/infra/deploy-config.ts` and `scripts/lib/reset-sql.ts`.
+  auth-options/dev-login, `apps/web` `proxy.ts` + `lib/**`, the editor's logic
+  files (hooks, block editor and Inbox), `packages/infra/deploy-config.ts` and
+  `scripts/lib/reset-sql.ts`.
   `PW_API_URL` overrides the API origin for the e2e `getPage` check.
 - `.github/dependabot.yml`: weekly grouped update pull requests for Bun packages
   (three-day cooldown; majors of the deliberately pinned packages are ignored)
@@ -440,10 +472,11 @@ Canonical version: [`version.json`](./version.json).
 
 #### Changed
 
-- The live page's first JavaScript download fell from 337,500 to 159,834 bytes gzip,
-  and the static page's from 192,924 to 105,720, both measured on local builds. The
-  privacy banner, share menu, contact form, animated banner and error page load when
-  needed. Block icons come from a generated table instead of `lucide-react/dynamic`.
+- The live page's first JavaScript download fell from 337,500 to about 159,800 bytes
+  gzip, and the static page's from 192,924 to about 105,700, both measured on local
+  builds (the total moves by a few bytes between builds). The privacy banner,
+  share menu, contact form, animated banner and error page load when needed. Block
+  icons come from a generated table instead of `lucide-react/dynamic`.
 - `danger.deleteAllContent` removes unreferenced `publication_revision` rows in its
   existing batch. `requestPublication` stores a version only while the publishing
   generation it read is unchanged, and a new `publication_state` row starts at a
@@ -477,6 +510,9 @@ Canonical version: [`version.json`](./version.json).
   thumb, tinted buttons, focus rings and the base palette.
 - `/og` URLs carry a design version (`v`, `OG_DESIGN_VERSION`). A URL without it
   gets the existing 307 to the current one, so cached images are not reused.
+- `/og` caches a card only when the asked address names the stored profile. Any
+  other address gets the stored card with `private, no-store`.
+- The `og_image` crop preset encodes JPEG instead of PNG.
 - `resolvePageMetadata` falls back to "Links" and
   `Links from {name}, all on one page.`, or `Links, all on one page.` without a
   name. The root layout, the web manifest and static pages use it too. The
@@ -505,8 +541,8 @@ Canonical version: [`version.json`](./version.json).
   capped at 20 (`maxBatchSize`) and oversize or undecodable batches get
   400. Limiter keys are the client IP with IPv6 collapsed to its /64.
   `/api/auth/two-factor/*` is limited (RL_AUTH + RL_SIGNIN) and the
-  magic-link send path gets RL_STRICT. The server calls
-  `RateLimit.limit()` directly.
+  magic-link send path gets RL_STRICT, as does `/api/auth/change-password`
+  (5 a minute per client IP). The server calls `RateLimit.limit()` directly.
 - Better Auth's built-in limiter is explicitly enabled
   (`rateLimit: { enabled: true }`, in-memory per isolate; it was always
   off on Workers because `NODE_ENV` is never "production"): 3/10s for
@@ -561,7 +597,7 @@ Canonical version: [`version.json`](./version.json).
   compatibility date is pinned (2026-04-24); Alchemy reads app `.env`
   files only in dev mode; standalone Next also loads its own env files. `deploy.yml` deploys only `push` runs from this repo's
   `main` and never cancels a running deploy.
-- `backup-db.yml` honors `LINKDEN_DB_NAME` and refuses to upload a dump
+- `backup-db.yml` honors `LINKDEN_DB_NAME`, trims it like the deploy does, and refuses to upload a dump
   with no `user` row. CI runs its jobs in parallel: Vitest in four shards, with
   the coverage floors enforced once on the merged report. Branch protection can
   require the single check `CI OK`.
@@ -569,7 +605,9 @@ Canonical version: [`version.json`](./version.json).
   from a prompt / stdin / `LINKDEN_RESET_PASSWORD`, signs every session
   out, fails when no account matches, and supports `--remote`,
   `--db` and `--disable-2fa`. `--password` is no longer accepted; use the
-  prompt, stdin or `LINKDEN_RESET_PASSWORD`. `bun reset:factory` is one
+  prompt, stdin or `LINKDEN_RESET_PASSWORD`. It says when it takes the password
+  from that variable, and its example keeps the password file outside the
+  checkout. `bun reset:factory` is one
   atomic batch over every data table and asks you to type the DB name for
   `--remote`.
   `bun db:reset` wipes both local dev stores.
@@ -620,7 +658,9 @@ Canonical version: [`version.json`](./version.json).
 - The deploy stops when Cloudflare's answer has no usable restore point, and its last
   check no longer accepts any redirect as the public page. That check looks for the
   public page itself, so the words in a block can't fail it, and it waits until the
-  API reports the deployed commit (`DEPLOY_SHA`), not only the version.
+  API reports the deployed commit (`DEPLOY_SHA`), not only the version. It also waits
+  for the web build of this deploy (`/BUILD_ID`), so the version before can no longer
+  pass it.
 - The type check covers the tests of the scripts, the deployment and the browser. The
   browser tests also open the built app, with the production security policy
   (`PW_BUILT=1`), and a test that passes only on a second try now fails the run.
@@ -629,8 +669,9 @@ Canonical version: [`version.json`](./version.json).
   moved to `app/page.tsx`); block icons resolved server-side;
   the public admin shortcut performs no session probe; an API outage
   on legacy `/` renders `app/error.tsx` with HTTP 500. Its service worker
-  uses cache `linkden-v7-<version>` and rejects redirected/non-root
-  navigation responses. Native public pages retire the old worker/cache; `/og` runs on Node with the Workers Cache
+  uses cache `linkden-v7-<version>`, rejects redirected/non-root
+  navigation responses and answers a 5xx on `/` with the last good copy, if it
+  has one. Native public pages retire the old worker/cache; `/og` runs on Node with the Workers Cache
   API (anonymous requests always render the stored profile); the CSP
   (`contentSecurityPolicy()`) allows the CAPTCHA providers; `/` sends
   `Accept-CH: Sec-CH-Prefers-Color-Scheme`.
@@ -661,10 +702,10 @@ Canonical version: [`version.json`](./version.json).
   `@paper-design/shaders-react` 0.0.84, plus overrides for transitive packages
   with published fixes. Hono 5 and Vitest 5 are held for a separate upgrade.
 - node-forge 1.5.0 (it signs the Wallet pass), minimatch 11.0.28 and js-yaml
-  4.3.3 close every advisory that has a fix LinkDen can take. Three are left,
+  4.3.3 close every advisory that has a fix LinkDen can take. Four are left,
   all in build and deploy tools: two about the development server of esbuild
-  (drizzle-kit, fumadocs-mdx), which LinkDen never starts, and one in glob 14,
-  whose fix is in glob 15 only. `osv-scanner.toml` ignores them until
+  (drizzle-kit, fumadocs-mdx), which LinkDen never starts, and two in glob 14,
+  whose fixes are in glob 15 only. `osv-scanner.toml` ignores them until
   2027-03-31, each with its reason. The advisory scan in CI now fails the build
   and CI OK on a new advisory.
 - Better Auth 1.7.32. The link sent to a new email address now changes the
@@ -734,6 +775,8 @@ Canonical version: [`version.json`](./version.json).
 - Contact forms missing from public pages after upgrading (legacy
   `form` / `contact_form` rows).
 - The footer vCard download 404ed when the page had no vCard block.
+- On the live page, `public.submitContact` refuses a message for a form that is
+  hidden, a draft or outside its schedule. Before, any other open form let it through.
 - `bun reset:password` wrote a hash Better Auth could not verify and only
   touched one local store; `bun reset:factory` reported success after
   failing and was not atomic.
@@ -771,6 +814,12 @@ Canonical version: [`version.json`](./version.json).
   Better Auth's 5-per-challenge cap, with a test that fails if it is
   disabled. With 2FA on, a signed-out email-change verification or an
   older magic link cannot create a session.
+- Password reset and magic links are counted before one is stored
+  (`countLiveLinks`, `@linkden/db/live-links`). With four of a kind still live, a
+  request stores and mails nothing and gets the same answer.
+- Password, sign-in email and two-factor changes write an `account.*` entry to
+  `audit_log`, without the address. `/api/auth/verify-password` no longer answers
+  over HTTP, so a session can't be used to test passwords.
 - Enabling magic link is refused without a configured email transport or
   while 2FA is on, for `settings.update`/`updateBulk` and backup imports
   (`assertMagicLinkAllowed`).

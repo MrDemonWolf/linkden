@@ -12,7 +12,7 @@ Search is a static English Orama index exported by `src/app/api/search/route.ts`
 
 The root layout starts with a "Skip to main content" link. Every page type must put `id="main-content"` and `tabIndex={-1}` on its content. `src/app/not-found.tsx` is exported as `404.html`, which GitHub Pages serves for every missing address. `theme-color` is navy on the landing page. Everywhere else it follows the device's light or dark setting, not the site's theme switch.
 
-A control that needs JavaScript carries `data-ld-needs-js`, and a `<noscript>` style in the root layout hides it. On phones a plain Docs link stands in for the menu button.
+A control that needs JavaScript carries `data-ld-needs-js`, and a `<noscript>` style in the root layout hides it. On phones a plain Docs link stands in for the menu button. From 768px `DocsSidebarTop` lists every page in place of the page list, whose folders can't open.
 
 `check-types` runs `next typegen`, then `fumadocs-mdx`, then `tsc`, in that order. Loading `next.config.mjs` starts a rewrite of `.source/` that `next typegen` does not wait for, so it can exit with `.source/server.ts` left empty, and `tsc` then fails with "is not a module" (seen in CI on 2026-12-29). `fumadocs-mdx` must be the last to write those files.
 

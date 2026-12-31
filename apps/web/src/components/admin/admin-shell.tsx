@@ -18,7 +18,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { signInFrom } from "@/app/admin/login/redirect";
 import { AdminFooter } from "@/components/admin/admin-footer";
-import { AuthFrame, AuthView } from "@/components/admin/auth-form";
+import { AuthFrame, AuthView, WIDE_BUTTON } from "@/components/admin/auth-form";
 import { DiscardDialogHost } from "@/components/admin/discard-dialog";
 import { MobilePreviewSheet } from "@/components/admin/mobile-preview-sheet";
 import { activeNavItem, activeSection, isNavActive, NAV_ITEMS } from "@/components/admin/nav-list";
@@ -528,7 +528,7 @@ function SessionError({ isRetrying, onRetry }: { isRetrying: boolean; onRetry: (
 				>
 					<Button
 						size="lg"
-						className="w-full"
+						className={WIDE_BUTTON}
 						onClick={onRetry}
 						loading={isRetrying}
 						loadingText="Trying again…"
@@ -697,7 +697,7 @@ export function AdminShell({
 						{/* Light on navy in both modes: from md it appears over the sidebar. */}
 						<a
 							href="#main-content"
-							className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-md focus:bg-sidebar-foreground focus:px-4 focus:py-2.5 focus:text-ui focus:font-medium focus:text-sidebar focus:shadow-overlay focus-ring"
+							className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-md focus:bg-sidebar-foreground focus:px-4 focus:py-3 focus:text-ui focus:font-medium focus:text-sidebar focus:shadow-overlay focus-ring"
 						>
 							Skip to main content
 						</a>

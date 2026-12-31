@@ -27,6 +27,7 @@ import {
 import { useSaveEffect } from "@/hooks/use-save-effect";
 import { requestDiscard } from "@/hooks/use-unsaved-changes";
 import { notify } from "@/lib/notify";
+import { saveFile } from "@/lib/save-file";
 import { trpc } from "@/utils/trpc";
 import { mutationErrorMessage } from "./mutation-error";
 
@@ -204,12 +205,8 @@ export function useBackupDownload() {
 			.finally(() => qc.removeQueries({ queryKey: request.queryKey, exact: true }));
 		if (!data) throw new Error("The backup is empty");
 		const file = new Blob([JSON.stringify(data)], { type: "application/json" });
-		const url = URL.createObjectURL(file);
-		const link = document.createElement("a");
-		link.href = url;
-		link.download = `linkden-backup-${new Date().toISOString().slice(0, 10)}.json`;
-		link.click();
-		URL.revokeObjectURL(url);
+		// The day on this device. Swedish writes dates as 2026-12-27.
+		saveFile(file, `linkden-backup-${new Date().toLocaleDateString("sv-SE")}.json`);
 		const isTooBig = file.size > MAX_FILE_BYTES;
 		return {
 			isTooBig,
@@ -631,6 +628,12 @@ export function BackupSection() {
 									counts.hasExpired &&
 										`Messages more than ${DEFAULT_RETENTION.contactsDays} days old are added, but the daily cleanup deletes them again. Keep the file if you need them.`,
 									counts.hasExpired ? "The restore itself deletes nothing." : "Nothing is deleted.",
+								],
+								[
+									// A file with only messages replaces nothing.
+									counts.usable.blocks + counts.usable.settings + counts.usable.socialNetworks >
+										0 &&
+										"You can't undo this. To keep a copy of your page as it is now, cancel and download a backup first.",
 								],
 								[
 									"Images aren't in the file, so they show only if they are still on this server. Your password and saved keys aren't in it either, and stay as they are.",

@@ -360,7 +360,7 @@ function AddNetwork({
 	// Typed text here counts as unsaved, so signing out doesn't close the page over it.
 	useUnsavedChanges(isOpen && text !== start);
 
-	const url = toAddress(text, brand.urlTemplate);
+	const url = toAddress(text, brand.urlTemplate, brand.slug);
 	const error = addressError(url, brand);
 	const { visibleErrors, errorCount, blurError, touch, attempt } = useVisibleErrors(
 		{ address: error },
@@ -368,7 +368,7 @@ function AddNetwork({
 	);
 	const isFullUrl = isFullUrlTemplate(brand.urlTemplate);
 	const help = ADDRESS_HELP[brand.slug];
-	const label = isFullUrl ? "Web address" : (help?.label ?? "Username or link");
+	const label = help?.label ?? (isFullUrl ? "Web address" : "Username or link");
 	const savesAs = error ? undefined : `Saves as ${url}`;
 
 	return (
@@ -413,7 +413,7 @@ function AddNetwork({
 						<Input
 							{...control}
 							name="address"
-							inputMode={isFullUrl ? "url" : undefined}
+							inputMode={isFullUrl && !help ? "url" : undefined}
 							autoComplete="off"
 							autoCapitalize="none"
 							spellCheck={false}

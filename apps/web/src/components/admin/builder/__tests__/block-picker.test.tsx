@@ -94,13 +94,25 @@ describe("BlockPicker", { timeout: 30_000 }, () => {
 	});
 
 	it("says what an address looks like", () => {
-		show();
+		const onAdd = show();
 		paste("not a link");
 		expect(screen.getByText("Enter a web address, like https://example.com")).toBeTruthy();
 		paste("https://example.com/a b");
 		expect(screen.getByText("Enter a web address, like https://example.com")).toBeTruthy();
 		paste("https://user:secret@example.com");
 		expect(screen.getByText("Take out the part before the @ in this link.")).toBeTruthy();
+		// Refused as before. The words name a block that can do it.
+		paste("ada@example.com");
+		expect(
+			screen.getByText(
+				"A link can't open an email address. Add a Contact form or a Contact card instead.",
+			),
+		).toBeTruthy();
+		paste("+1 555 123 4567");
+		expect(
+			screen.getByText("A link can't call a number. Add a Contact card instead."),
+		).toBeTruthy();
+		expect(onAdd).not.toHaveBeenCalled();
 	});
 
 	it("names its three lists, in one or three columns", () => {

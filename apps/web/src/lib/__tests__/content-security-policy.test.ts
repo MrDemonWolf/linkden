@@ -33,7 +33,7 @@ describe("Next content security policy", () => {
 		]);
 	});
 
-	it("pins HTTPS for this host only, isolates the opener and hides the framework", async () => {
+	it("sends every other security header, pins HTTPS for this host only and hides the framework", async () => {
 		vi.stubEnv("LINKDEN_SERVING_MODE", "legacy");
 		const config = (await import("../../../next.config")).default;
 		const all = (await config.headers?.())?.find((rule) => rule.source === "/(.*)");
@@ -41,6 +41,13 @@ describe("Next content security policy", () => {
 			expect.arrayContaining([
 				{ key: "Strict-Transport-Security", value: "max-age=31536000" },
 				{ key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+				{ key: "X-Content-Type-Options", value: "nosniff" },
+				{ key: "X-Frame-Options", value: "DENY" },
+				{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+				{
+					key: "Permissions-Policy",
+					value: "camera=(), microphone=(), geolocation=(), payment=()",
+				},
 			]),
 		);
 		expect(config.poweredByHeader).toBe(false);

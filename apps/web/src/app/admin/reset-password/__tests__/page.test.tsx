@@ -123,7 +123,11 @@ describe("reset password", () => {
 		expect(heading().textContent).toBe("This link doesn't work anymore");
 		expect(document.querySelector("form")).toBeNull();
 		expect(document.body.textContent).not.toContain("Invalid token");
-		expect(screen.getByRole("link", { name: "Get a new link" }).getAttribute("href")).toBe(
+		// Not "a new link": a site without email shows a command there instead.
+		expect(
+			screen.getByText("Reset links work once and last 1 hour. Start again below."),
+		).toBeTruthy();
+		expect(screen.getByRole("link", { name: "Reset your password" }).getAttribute("href")).toBe(
 			"/admin/login?forgot=1",
 		);
 	});

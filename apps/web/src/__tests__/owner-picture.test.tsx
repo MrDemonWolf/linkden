@@ -22,7 +22,14 @@ vi.mock("@linkden/env/web", () => ({
 }));
 vi.mock("@/lib/auth-client", () => {
 	const session = {
-		data: { user: { name: "Rowan Ellis", email: "rowan@example.com" } },
+		data: {
+			user: {
+				name: "Rowan Ellis",
+				email: "rowan@example.com",
+				// Never shown: the photo is the saved avatar_url, or the initials.
+				image: "https://pictures.example/owner.png",
+			},
+		},
 		error: null,
 		isPending: false,
 		refetch: () => {},

@@ -385,7 +385,8 @@ export function PagePreviewViewport({
 				{isLoading && (
 					<div
 						role="status"
-						className="flex min-h-64 items-center justify-center text-ui text-muted-foreground"
+						// In px like the setup preview box: in rem, large text would push the words out of it.
+						className="flex min-h-[240px] items-center justify-center px-4 text-center text-ui text-muted-foreground"
 					>
 						Loading preview…
 					</div>

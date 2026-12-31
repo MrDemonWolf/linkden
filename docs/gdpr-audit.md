@@ -103,7 +103,7 @@ The findings below are the original 2026-03-31 audit and are kept as written. Th
 | 8 | 🟡 Operator task | CAPTCHA (Turnstile, reCAPTCHA v2, hCaptcha) now renders on the contact form and the server sends `remoteip`. The shipped privacy page lists the providers; the operator's notice must too. |
 | 9 | 🟡 Partial | `backup.export` gives the admin a JSON export of their data. |
 | 10 | 🔴 Open | Revised 2026-12-23: secrets in `site_settings` are masked in API responses and left out of the JSON export (`backup.export`), but they are stored in plaintext in D1 and are therefore in the nightly copies in R2 (`packages/db/src/database-dump.ts`). |
-| 11 | ✅ Resolved | `audit_log` table + `logAudit` for settings, imports, exports, deletes, "Delete page content", publish requests, nightly copies, wallet changes and `contact.email_failed`; no IP or UA stored. A full reset empties the log and leaves no entry. |
+| 11 | ✅ Resolved | `audit_log` table + `logAudit` for settings, imports, exports, deletes, "Delete page content", publish requests, nightly copies, wallet changes and `contact.email_failed`, and since 2026-12-30 changes of the password, the sign-in email and two-factor sign-in; no IP or UA stored. A full reset empties the log and leaves no entry. |
 | 12 | 🟡 Partial | Structured JSON error logs (PII-redacted, `apps/server/src/lib/log.ts`), `/api/health`, and failing cron runs are visible in Workers observability. No breach procedure is documented. |
 | 13 | ✅ Resolved | Birthday is optional. The editor asks for it with a date field, and the server limits it to 10 characters. |
 | 14 | ✅ Resolved | "Where did we meet?" is asked only when the block enables `showWhereMet` or uses the `connect` preset (`shouldAskWhereMet`). |

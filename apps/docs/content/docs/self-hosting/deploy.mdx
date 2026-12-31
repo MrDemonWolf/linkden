@@ -8,8 +8,20 @@ Your page gets a free `workers.dev` address, or your own domain.
 ## What you need
 
 - A [Cloudflare account](https://dash.cloudflare.com/sign-up). In its dashboard, open **R2 Object Storage** and turn it on. Cloudflare may ask for a payment method. LinkDen is free, but Cloudflare can charge for what you use: see [Workers Free and Paid](/docs/self-hosting/cloudflare#workers-free-and-paid).
-- [Git](https://git-scm.com/downloads), [Node.js 24](https://nodejs.org/en/download), OpenSSL and [Bun](https://bun.sh). The Bun version is after `bun@` in [this file](https://github.com/MrDemonWolf/linkden/blob/main/package.json). To install it, run `curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.14"` with the number from that file. A Mac already has OpenSSL.
-- A terminal, such as Terminal on a Mac. Run each command below there, in order. The commands are for Mac and Linux. On Windows, install [WSL](https://learn.microsoft.com/windows/wsl/install) and use its Linux terminal for everything here, with the tools above installed inside it.
+- [Git](https://git-scm.com/downloads), [Node.js 24](https://nodejs.org/en/download), OpenSSL, `unzip` and [Bun](https://bun.sh). A Mac already has OpenSSL and `unzip`.
+- A terminal, such as Terminal on a Mac. Run each command there, in order. The commands are for Mac and Linux.
+
+### On Windows
+
+Install [WSL](https://learn.microsoft.com/windows/wsl/install) and use its Linux terminal for everything, with the tools above, including `unzip`, installed inside it.
+
+### Install Bun
+
+```bash
+curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.14"
+```
+
+If [this file](https://github.com/MrDemonWolf/linkden/blob/main/package.json) has another number after `bun@`, use that one. Then open a new terminal: `bun --version` should show that number.
 
 ## 1. Get the code
 

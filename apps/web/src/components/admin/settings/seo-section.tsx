@@ -161,7 +161,7 @@ function TemplateDrawing({ template, primaryColor }: { template: string; primary
 
 const IMAGE_MODES = [
 	{ value: "template", label: "Template" },
-	{ value: "custom", label: "Upload image" },
+	{ value: "custom", label: "Your image" },
 ] as const;
 
 interface SeoSectionProps {
@@ -227,7 +227,7 @@ export function SeoSection({
 						label="Title"
 						hint={
 							<>
-								Shown in the browser tab and in search results.{" "}
+								Shown in the browser tab and in search results. Leave blank to use your name.{" "}
 								{lengthAdvice(seoTitle.length, SEO_TITLE_RECOMMENDED, SEO_TITLE_MAX)}
 							</>
 						}
@@ -252,7 +252,7 @@ export function SeoSection({
 						label="Description"
 						hint={
 							<>
-								Shown under the title in search results.{" "}
+								Shown under the title in search results. Leave blank to use your bio.{" "}
 								{lengthAdvice(
 									seoDescription.length,
 									SEO_DESCRIPTION_RECOMMENDED,
@@ -317,7 +317,7 @@ export function SeoSection({
 									<TriangleAlert aria-hidden="true" />
 									<AlertTitle>{`These templates can't show your full ${undrawn}`}</AlertTitle>
 									<AlertDescription>
-										{`They only have Latin and Cyrillic letters. To show your ${undrawn}, choose Upload image above.`}
+										{`They only have Latin and Cyrillic letters. To show your ${undrawn}, choose Your image above.`}
 									</AlertDescription>
 								</Alert>
 							)}

@@ -9,6 +9,21 @@ vi.mock("fumadocs-ui/components/sidebar/base", () => ({ useSidebar: () => sideba
 vi.mock("fumadocs-ui/contexts/search", () => ({
 	useSearchContext: () => ({ hotKey: [], setOpenSearch() {} }),
 }));
+vi.mock("fumadocs-ui/contexts/tree", () => ({
+	useTreeContext: () => ({
+		root: {
+			children: [
+				{ type: "page", name: "LinkDen documentation", url: "/docs" },
+				{
+					type: "folder",
+					name: "Self-hosting",
+					children: [{ type: "page", name: "Deploy", url: "/docs/self-hosting/deploy" }],
+				},
+				{ type: "separator", name: "Legal" },
+			],
+		},
+	}),
+}));
 vi.mock("next/navigation", () => ({ usePathname: () => "/docs" }));
 
 function Page() {
@@ -86,4 +101,22 @@ it("without JavaScript offers a link to the docs in place of the buttons", () =>
 	const controls = [...page.querySelectorAll("button, fieldset")];
 	expect(controls).toHaveLength(2);
 	expect(controls.every((control) => control.hasAttribute("data-ld-needs-js"))).toBe(true);
+});
+
+it("without JavaScript lists every page, also those in closed folders", () => {
+	sidebar.mode = "full";
+	const html = renderToStaticMarkup(<DocsSidebarTop />);
+	sidebar.mode = "drawer";
+	const page = new DOMParser().parseFromString(
+		html.replaceAll("noscript", "x-notice"),
+		"text/html",
+	);
+	const links = [...page.querySelectorAll("x-notice a")];
+	expect(links.map((link) => link.getAttribute("href"))).toEqual([
+		"/docs",
+		"/docs/self-hosting/deploy",
+	]);
+	expect(links[0]!.getAttribute("aria-current")).toBe("page");
+	expect(page.querySelector("button")).toBeNull();
+	expect(page.body.textContent).toContain("Self-hosting");
 });

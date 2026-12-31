@@ -77,6 +77,8 @@ export function useContactForm(props: ContactFormProps) {
 	/** Raised by each press on Send. It keys the messages, so the same words are read out again. */
 	const [attempt, setAttempt] = useState(0);
 	const [sent, setSent] = useState(false);
+	/** The answer came after the visitor had left the form: the thank-you text leaves focus alone. */
+	const [movedOn, setMovedOn] = useState(false);
 	const [captchaToken, setCaptchaToken] = useState<string | null>(null);
 	// Tokens are single-use: bumping the key remounts a fresh widget.
 	const [captchaKey, setCaptchaKey] = useState(0);
@@ -164,6 +166,7 @@ export function useContactForm(props: ContactFormProps) {
 				},
 				giveUp.signal,
 			);
+			setMovedOn(hasMovedOn(document.getElementById(ids.firstName)?.closest("form")));
 			setSent(true);
 			setValues(EMPTY_FORM);
 			setOther(false);
@@ -225,6 +228,7 @@ export function useContactForm(props: ContactFormProps) {
 		pending,
 		sendError,
 		sent,
+		movedOn,
 		again: () => {
 			// Drawn at once, so the field takes focus inside the press: phones open their keyboard only then.
 			flushSync(() => setSent(false));
@@ -241,7 +245,11 @@ export function useContactForm(props: ContactFormProps) {
 			active: captchaActive,
 			activate: () => setCaptchaActive(true),
 			setToken,
-			clear: () => setCaptchaToken(null),
+		},
+		/** The fields have left the page: a dialog opened again asks for a new spam check and starts at the top. */
+		leave: () => {
+			setCaptchaToken(null);
+			setMovedOn(false);
 		},
 	};
 }
@@ -306,7 +314,7 @@ function FloatingField({
 	error,
 	multiline = false,
 	autoComplete,
-	maxLength,
+	counterMax,
 	readOnly,
 }: {
 	id: string;
@@ -318,7 +326,8 @@ function FloatingField({
 	error?: string;
 	multiline?: boolean;
 	autoComplete?: string;
-	maxLength?: number;
+	/** From 80% of this many characters the field counts them. */
+	counterMax?: number;
 	/** While a message is sent. Not `disabled`: that drops focus. */
 	readOnly?: boolean;
 }) {
@@ -336,7 +345,6 @@ function FloatingField({
 		id,
 		placeholder: label,
 		required,
-		maxLength,
 		readOnly,
 		value,
 		...problem(id, error),
@@ -392,6 +400,16 @@ function FloatingField({
 				</div>
 			</div>
 			{error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+			{counterMax !== undefined && value.length >= counterMax * 0.8 && (
+				<span
+					className="mt-1 block text-end text-small tabular-nums"
+					style={{ color: value.length > counterMax ? palette.errorInk : palette.mutedFg }}
+				>
+					<span dir="ltr">
+						{value.length}/{counterMax}
+					</span>
+				</span>
+			)}
 		</div>
 	);
 }
@@ -467,7 +485,6 @@ function WhereMetSelect({ form }: { form: ContactFormState }) {
 					id={`${id}-other`}
 					label="Where we met"
 					required
-					maxLength={CONTACT_LIMITS.whereMet}
 					readOnly={form.pending}
 					value={values.whereMet}
 					onChange={(value) => update("whereMet", value)}
@@ -484,10 +501,16 @@ function KeyboardInset() {
 	return null;
 }
 
-/** The owner's thank-you text. Focus moves to it when it appears, which also reads it out. */
+const thankYou = (form: ContactFormState) =>
+	ownerWords(form.props.config.successMessage, "Thanks. Your message was sent.");
+
+/** The owner's thank-you text. Focus moves to it, which also reads it out, unless the visitor has gone on. */
 function Sent({ form }: { form: ContactFormState }) {
 	const ref = useRef<HTMLParagraphElement>(null);
-	useEffect(() => ref.current?.focus(), []);
+	const takeFocus = useEffectEvent(() => {
+		if (!form.movedOn) ref.current?.focus();
+	});
+	useEffect(() => takeFocus(), []);
 	return (
 		<div className="py-6 text-center">
 			<div
@@ -522,10 +545,7 @@ function Sent({ form }: { form: ContactFormState }) {
 				style={{ outlineColor: palette.fieldFocus }}
 			>
 				{/* The box around an inline form can be English: the owner's words are not. */}
-				<span
-					lang={pageLocale().lang}
-					{...ownerWords(form.props.config.successMessage, "Thanks. Your message was sent.")}
-				/>
+				<span lang={pageLocale().lang} {...thankYou(form)} />
 			</p>
 			<button
 				type="button"
@@ -572,23 +592,46 @@ function SpamCheck({ form }: { form: ContactFormState }) {
 	);
 }
 
+/** Focus is on something outside the form. Safari focuses a box around a pressed button or link, not the button or
+ *  link: with focus there, the visitor is still here while Send is in view. */
+function hasMovedOn(form: Element | null | undefined) {
+	const at = document.activeElement;
+	if (!form || !at || form.contains(at)) return false;
+	if (!at.contains(form)) return true;
+	const send = form.querySelector("[type=submit]")?.getBoundingClientRect();
+	return !!send && (send.bottom < 0 || send.top > window.innerHeight);
+}
+
 /** A failed send is said under the button, often below the window's edge. Not for someone who has gone on elsewhere. */
 const bringIntoView = (line: HTMLSpanElement | null) => {
-	const at = document.activeElement;
-	// Safari does not focus a pressed button: the body counts as still here.
-	if (!line || (at && at !== document.body && !line.closest("form")?.contains(at))) return;
+	if (!line || hasMovedOn(line.closest("form"))) return;
 	line.scrollIntoView({ block: "nearest" });
 };
 
 export function ContactFormFields({ form }: { form: ContactFormState }) {
+	// The answer goes with the widget: a dialog opened again asks for a new one.
+	const leave = useEffectEvent(form.leave);
+	useEffect(() => () => leave(), []);
+
+	return (
+		<>
+			{form.sent ? <Sent form={form} /> : <Fields form={form} />}
+			{/* The form's one status line; a failed send has its own. It outlives the fields: a thank-you
+			    that leaves focus alone is read out from here. */}
+			<p role="status" lang="en" className="sr-only">
+				{form.sent && form.movedOn ? (
+					<span lang={pageLocale().lang} {...thankYou(form)} />
+				) : (
+					<span key={form.attempt}>{form.status}</span>
+				)}
+			</p>
+		</>
+	);
+}
+
+function Fields({ form }: { form: ContactFormState }) {
 	const { ids, values, update, errors, pending, props } = form;
 	const { isPreview, privacyNotice } = props;
-
-	// The answer goes with the widget: a dialog opened again asks for a new one.
-	const forgetCaptcha = useEffectEvent(form.captcha.clear);
-	useEffect(() => () => forgetCaptcha(), []);
-
-	if (form.sent) return <Sent form={form} />;
 
 	return (
 		<form
@@ -629,7 +672,6 @@ export function ContactFormFields({ form }: { form: ContactFormState }) {
 					label="First name"
 					required
 					autoComplete="given-name"
-					maxLength={CONTACT_LIMITS.firstName}
 					value={values.firstName}
 					readOnly={pending}
 					onChange={(value) => update("firstName", value)}
@@ -640,7 +682,6 @@ export function ContactFormFields({ form }: { form: ContactFormState }) {
 					label="Last name"
 					required
 					autoComplete="family-name"
-					maxLength={CONTACT_LIMITS.lastName}
 					value={values.lastName}
 					readOnly={pending}
 					onChange={(value) => update("lastName", value)}
@@ -654,7 +695,6 @@ export function ContactFormFields({ form }: { form: ContactFormState }) {
 				type="email"
 				required
 				autoComplete="email"
-				maxLength={CONTACT_LIMITS.email}
 				value={values.email}
 				readOnly={pending}
 				onChange={(value) => update("email", value)}
@@ -667,7 +707,7 @@ export function ContactFormFields({ form }: { form: ContactFormState }) {
 				id={ids.message}
 				label="Message (optional)"
 				multiline
-				maxLength={CONTACT_LIMITS.message}
+				counterMax={CONTACT_LIMITS.message}
 				value={values.message}
 				readOnly={pending}
 				onChange={(value) => update("message", value)}
@@ -715,12 +755,6 @@ export function ContactFormFields({ form }: { form: ContactFormState }) {
 			/>
 
 			<SpamCheck form={form} />
-
-			{/* The form's one status line; a failed send has its own, and success takes focus.
-			    Before the button, so the form's spacing adds no gap under it. */}
-			<p role="status" className="sr-only">
-				<span key={form.attempt}>{form.status}</span>
-			</p>
 
 			<div>
 				<button

@@ -163,7 +163,7 @@ it("names the network in the error of an empty field, and lists errors in page o
 	];
 	expect(Object.entries(rowErrors(rows))).toEqual([
 		["github", "Enter a username, like ada, or your GitHub link."],
-		["mastodon", "Enter a web address, like https://example.com/you"],
+		["mastodon", "Enter your full handle, like @ada@mastodon.social, or your Mastodon link."],
 		["x", "Add your X link, or remove X."],
 	]);
 });

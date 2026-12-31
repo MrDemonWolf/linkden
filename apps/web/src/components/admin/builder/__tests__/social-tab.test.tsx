@@ -435,12 +435,15 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 			await open();
 			press(/^Add Mastodon/);
 			const dialog = await screen.findByRole("dialog");
-			const input = within(dialog).getByLabelText("Web address");
+			const input = within(dialog).getByLabelText("Handle or web address");
+			const message = "Enter your full handle, like @ada@mastodon.social, or your Mastodon link.";
 			type(input, "ada");
 			fireEvent.blur(input);
-			expect(
-				within(dialog).getByText("Enter a web address, like https://example.com/you"),
-			).toBeTruthy();
+			expect(within(dialog).getByText(message)).toBeTruthy();
+			type(input, "@ada@mastodon.social");
+			expect(within(dialog).getByText("Saves as https://mastodon.social/@ada")).toBeTruthy();
+			// The address keyboard of a phone hides the "@".
+			expect(input.getAttribute("inputmode")).toBeNull();
 			type(input, "mastodon.social/@ada");
 			expect(within(dialog).getByText("Saves as https://mastodon.social/@ada")).toBeTruthy();
 			fireEvent.click(within(dialog).getByRole("button", { name: "Add Mastodon" }));
@@ -453,8 +456,17 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 			}
 			fireEvent.blur(field("Mastodon"));
 			expect(field("Mastodon").value).toBe("https://hachyderm.io/@ada");
+			// An error goes as soon as the handle is whole, and leaving the field turns it into the address.
+			type(field("Mastodon"), "@ada");
+			fireEvent.blur(field("Mastodon"));
+			expect(await screen.findByText(message)).toBeTruthy();
+			type(field("Mastodon"), "@ada@mastodon.social");
+			expect(field("Mastodon").value).toBe("@ada@mastodon.social");
+			expect(screen.queryByText(message)).toBeNull();
+			fireEvent.blur(field("Mastodon"));
+			expect(field("Mastodon").value).toBe("https://mastodon.social/@ada");
 			// Enter saves without leaving the field.
-			type(field("Mastodon"), "fosstodon.org/@ada");
+			type(field("Mastodon"), "@ada@fosstodon.org");
 			fireEvent.submit(field("Mastodon").form as HTMLFormElement);
 			await settled();
 			expect(server.requests[0]?.changes[0]?.url).toBe("https://fosstodon.org/@ada");
@@ -642,7 +654,8 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 
 	it.each([
 		["WhatsApp", "min-h-34", "pointer-coarse:min-h-36"],
-		["Bluesky", "min-h-27", "pointer-coarse:min-h-29"],
+		["Mastodon", "min-h-34", "pointer-coarse:min-h-36"],
+		["GitLab", "min-h-27", "pointer-coarse:min-h-29"],
 	])("keeps room for an error, so Add stays in place (%s)", async (name, ...room) => {
 		await open();
 		press(new RegExp(`^Add ${name},`));

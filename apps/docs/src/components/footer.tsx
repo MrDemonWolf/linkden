@@ -54,8 +54,8 @@ export function Footer() {
 						&copy; {new Date().getFullYear()}{" "}
 						<a href="https://www.mrdemonwolf.com">MrDemonWolf, Inc.</a>
 					</p>
-					<Link href="/docs/privacy-policy">Privacy policy</Link>
-					<Link href="/docs/terms-of-service">Terms of service</Link>
+					<Link href="/docs/privacy-policy">Privacy Policy</Link>
+					<Link href="/docs/terms-of-service">Terms of Service</Link>
 				</div>
 			</div>
 		</footer>

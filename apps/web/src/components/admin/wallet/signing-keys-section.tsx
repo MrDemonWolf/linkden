@@ -105,7 +105,7 @@ function keysErrors(form: KeysForm, saved: SavedIds): Record<string, string> {
 	}
 	const teamId = form.teamId.trim().toUpperCase();
 	if (teamId && form.teamId !== saved?.teamId && !/^[A-Z0-9]{10}$/.test(teamId)) {
-		errors.teamId = "Enter the 10 letters and numbers of your Team ID.";
+		errors.teamId = "Enter the 10 letters and numbers of your Team ID";
 	}
 	const passTypeId = form.passTypeId.trim();
 	if (passTypeId && form.passTypeId !== saved?.passTypeId) {
@@ -113,7 +113,7 @@ function keysErrors(form: KeysForm, saved: SavedIds): Record<string, string> {
 			errors.passTypeId = `Shorten this to ${PASS_TYPE_ID_MAX} characters or fewer.`;
 		} else if (!/^pass\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/.test(passTypeId)) {
 			errors.passTypeId =
-				'Enter an identifier that starts with "pass.", like pass.com.example.linkden.';
+				'Enter an identifier that starts with "pass.", like pass.com.example.linkden';
 		}
 	}
 	return errors;

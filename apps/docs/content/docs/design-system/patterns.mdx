@@ -156,7 +156,7 @@ export default function LinksLayout({ children }: { children: React.ReactNode })
 - `NAV_ITEMS` (`components/admin/nav-list.tsx`) holds every destination with its sections, their addresses and their descriptions. The first section is the destination's own address. The sidebar, the tab bar, the breadcrumb, the header, the tabs and the browser's page titles all read it, so a name is written once.
 - `DestinationHeader` draws the section's name as the `h1`, its description, the page's actions, and `SubTabs` when the destination has more than one section.
 - `PageShell` adds the space between a page's parts and nothing else. It has no entrance animation.
-- `SubTabs` are links in a row, 44px high. They never wrap. When they don't all fit, the row scrolls, with a fade and an arrow at the side that has more. The current tab has `aria-current="page"`.
+- `SubTabs` are links in one row that never wraps. Each link is at least 44px high, or 40px from `md` with a fine pointer, and a long label can wrap inside its link. When the links don't all fit, the row scrolls, with a fade and an arrow at the side that has more. The current tab has `aria-current="page"`.
 
 ### Folded sidebar
 
@@ -235,6 +235,7 @@ A status line above the frame says what the preview contains when that differs f
 | Includes 2 drafts visitors can't see. | Drafts are drawn in the preview |
 | Includes unsaved changes and 2 drafts visitors can't see. | Both at once |
 | 1 block is outside its schedule. | A block is left out because of its dates |
+| Visitors won't see 1 block until it's finished. | A link without an address or a contact card without details is on |
 | All your blocks are hidden. | Blocks are saved and every one is switched off |
 | Preview only. This block is hidden. | The open block is switched off, and is drawn so it can be edited |
 | Example links. They go when you add your own. | No block is saved yet |

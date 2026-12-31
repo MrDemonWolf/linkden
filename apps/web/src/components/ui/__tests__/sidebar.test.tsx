@@ -205,6 +205,7 @@ describe("SidebarMenuBadge", () => {
 			expect.arrayContaining([
 				"group-data-[collapsible=icon]:left-10",
 				"group-data-[collapsible=icon]:h-4",
+				"group-data-[collapsible=icon]:px-0.5",
 			]),
 		);
 		expect(classes).not.toContain("group-data-[collapsible=icon]:left-9");

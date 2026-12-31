@@ -143,11 +143,40 @@ describe("service worker navigation policy", () => {
 		expect(cache.put).toHaveBeenCalledWith("/", expect.any(Response));
 	});
 
-	it("never lets an outage render (5xx) replace the last good copy", async () => {
+	it("answers an outage (5xx) with the last good copy and never replaces that copy", async () => {
+		const stored = page("last good copy");
+		caches.match.mockResolvedValueOnce(stored);
 		fetch.mockResolvedValueOnce(new Response("Couldn't load this page", { status: 500 }));
-		const response = await navigate("https://linkden.test/");
-		expect(response.status).toBe(500);
+		expect(await navigate("https://linkden.test/?fbclid=abc")).toBe(stored);
+		expect(caches.match).toHaveBeenCalledWith("/", { cacheName: CACHE });
 		expect(cache.put).not.toHaveBeenCalled();
+	});
+
+	it("shows the error page in an outage when no copy is stored", async () => {
+		caches.match.mockResolvedValueOnce(undefined);
+		const failed = new Response("Couldn't load this page", { status: 500 });
+		fetch.mockResolvedValueOnce(failed);
+		expect(await navigate("https://linkden.test/")).toBe(failed);
+		expect(cache.put).not.toHaveBeenCalled();
+	});
+
+	it("shows the error page in an outage when the stored copy cannot be read", async () => {
+		caches.match.mockRejectedValue(new Error("storage failed"));
+		const failed = new Response("Couldn't load this page", { status: 500 });
+		fetch.mockResolvedValueOnce(failed);
+		const answer = navigate("https://linkden.test/").finally(() =>
+			caches.match.mockImplementation(async () => new Response("offline")),
+		);
+		expect(await answer).toBe(failed);
+	});
+
+	it("passes a 404 or 429 on, without the stored copy", async () => {
+		for (const status of [404, 429]) {
+			const refused = new Response("no", { status });
+			fetch.mockResolvedValueOnce(refused);
+			expect(await navigate("https://linkden.test/")).toBe(refused);
+		}
+		expect(caches.match).not.toHaveBeenCalled();
 	});
 
 	it('keeps the saved home page when "/" answers with data', async () => {

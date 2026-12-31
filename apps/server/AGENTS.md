@@ -5,7 +5,8 @@ Read the [root guidance](../../AGENTS.md) first. This file applies to `apps/serv
 Read [auth guidance](../../packages/auth/AGENTS.md) for authentication, [API guidance](../../packages/api/AGENTS.md) for procedures, and [deployment guidance](../../packages/infra/AGENTS.md) for bindings or routing. Public contact publication follows [apps/public](../public/AGENTS.md).
 
 - **Rate limits apply per call, not per URL.** Cloudflare RL bindings: `RL_AUTH` 10/60s,
-  `RL_STRICT` 5/60s, `RL_UPLOAD` 20/60s, `RL_PUBLIC` 60/60s, `RL_SIGNIN` 30/60s (constant keys
+  `RL_STRICT` 5/60s (`/api/auth/change-password` too, without a shared bucket, which a stranger
+  could fill), `RL_UPLOAD` 20/60s, `RL_PUBLIC` 60/60s, `RL_SIGNIN` 30/60s (constant keys
   `global:sign-in` / `global:two-factor` / `global:password-reset`), `RL_OG` 10/60s on the web
   worker. Server and OG share `@linkden/validators/rate-limit`, which collapses IPv6 to /64. A Hono `/trpc/*` middleware parses
   the batch like tRPC does and spends one token per `public.submitContact` (RL_AUTH) /

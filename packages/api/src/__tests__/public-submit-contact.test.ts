@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // public.submitContact end to end against the in-memory libsql database: the
@@ -99,11 +100,13 @@ describe("public.submitContact gate", () => {
 		expect(await rows()).toHaveLength(0);
 	});
 
-	it.each([
+	const notVisible = [
 		["hidden", { isEnabled: false }],
 		["unpublished", { status: "draft" as const }],
 		["out of its schedule", { scheduledStart: new Date(Date.now() + 86_400_000) }],
-	])("is FORBIDDEN when every form is %s", async (_, change) => {
+	] as const;
+
+	it.each(notVisible)("is FORBIDDEN when every form is %s", async (_, change) => {
 		await db.update(block).set(change);
 		try {
 			await expect(caller.public.submitContact(validInput)).rejects.toMatchObject({
@@ -115,6 +118,26 @@ describe("public.submitContact gate", () => {
 		}
 		expect(await rows()).toHaveLength(0);
 	});
+
+	it.each(notVisible)(
+		"is FORBIDDEN when the form it names is %s and another one is open",
+		async (_, change) => {
+			await db.update(block).set(change).where(eq(block.id, "b2"));
+			try {
+				await expect(
+					caller.public.submitContact({ ...validInput, blockId: "b2" }),
+				).rejects.toMatchObject({
+					code: "FORBIDDEN",
+					message: "This form isn't accepting messages right now.",
+				});
+				expect(await rows()).toHaveLength(0);
+				await caller.public.submitContact({ ...validInput, blockId: "b1" });
+				expect(await rows()).toMatchObject([{ blockId: "b1" }]);
+			} finally {
+				await db.update(block).set({ isEnabled: true, status: "published", scheduledStart: null });
+			}
+		},
+	);
 
 	it("answers a filled honeypot with success but stores and sends nothing", async () => {
 		await setSettings({ contact_delivery: "both", email_api_key: "re_x", email_from: "a@b.co" });

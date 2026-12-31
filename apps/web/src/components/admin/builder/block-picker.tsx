@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useVisibleErrors } from "@/hooks/use-visible-errors";
 import { cn } from "@/lib/utils";
 import { fieldError, normalizeUrl } from "@/lib/validate";
+import { notALinkText } from "./block-edit-state";
 import { FULL_PAGE, SLOW } from "./block-messages";
 import { BLOCK_TYPES, type BlockType } from "./builder-constants";
 
@@ -71,7 +72,9 @@ export function BlockPicker({
 	const { visibleErrors, errorCount, blurError, touch, attempt, clear } = useVisibleErrors(
 		{
 			[PASTE_ID]:
-				fieldError(httpUrlSchema, url) ?? (problem ? WEB_ADDRESS_TEXT[problem] : undefined),
+				notALinkText(url) ??
+				fieldError(httpUrlSchema, url) ??
+				(problem ? WEB_ADDRESS_TEXT[problem] : undefined),
 		},
 		{ root: form, empty: address.trim() ? [] : [PASTE_ID] },
 	);

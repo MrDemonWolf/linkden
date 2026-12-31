@@ -36,7 +36,7 @@ LinkDen is a navy den with the light on. The frame is dark, the work is on calm 
 | Rank | On Page and Design the owner's page is the richest thing on screen. The work column is at most 760px, beside a preview of 300px, or 390px on wide windows. Editor controls stay flat and matte beside it. |
 | Accent | One filled primary button per view, and one more in an open dialog. Selected items use the accent fill with an `accent-foreground` edge, or a 3px bar in list rows. A switch that is on has a primary edge and thumb on the accent fill, never a primary track. |
 | Rhythm | 8 to 16px inside a group, 24px between groups. A Heading block starts a visible section. |
-| Type | Montserrat 700 at 28, 24 and 18px for page, card, dialog and Heading block titles, and for the owner's initials. The site's name beside the mark is Montserrat 600. Roboto at 14, 13 and 12px for everything a person reads or presses. JetBrains Mono for exact values. Size carries the rank, not color. |
+| Type | Montserrat 700 at 28, 24 and 18px for page, card, dialog and Heading block titles, and for the owner's initials. The site's name beside the mark is Montserrat 600. The title at the top of the landing page is Montserrat 800. Roboto at 14, 13 and 12px for everything a person reads or presses. JetBrains Mono for exact values. Size carries the rank, not color. |
 | Edges | One frame around a group, dividers inside it. No card in a card. |
 | Doorway arch | The landing page only: hero, theme picker, closing band. Never in the editor or on sign-in. |
 | Den scenes | The 404, error and offline pages only. |

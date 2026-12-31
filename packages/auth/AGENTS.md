@@ -26,6 +26,15 @@ The single-admin constraint is owned by [the database](../db/AGENTS.md). Login U
     exactly `"true"`.
   - Auth emails are sent after the answer (`runInBackground`, `waitUntil` in the Worker). Never
     await a send in a request a stranger can make: the wait would show which address is the admin's.
+  - At most four live links of a kind (`countLiveLinks` in `packages/db/src/live-links.ts`): counted
+    before the link is stored, never inside `sendResetPassword` or `sendMagicLink`. The answer stays the same.
+    Every counted link must work for the owner: a reset link always opens `/admin/reset-password`,
+    whatever `redirectTo` the request names, and a sign-in link too long to open is refused.
+  - `/verify-password` is in `disabledPaths`: over HTTP it would let a session test passwords.
+    `danger.resetEverything` calls it through `auth.api`.
+  - Password, email and two-factor changes are written to `audit_log` by the `update` hooks in
+    `databaseHooks`, by request path (`ACCOUNT_CHANGES`). An address that only starts a change,
+    such as `/change-email`, does not belong there.
   - Change email is two-step (confirm from the current address, then verify the new one) and
     returns 400 when no Resend key is configured. The second link changes the address whoever
     opens it and signs nobody in (Better Auth 1.7; `change-email.test.ts` pins it with 2FA on and

@@ -205,7 +205,7 @@ export function rowErrors(
 
 function tidyRows(rows: readonly SocialDraft[]): readonly SocialDraft[] {
 	const tidied = rows.map((row) => {
-		const url = tidyAddress(row.url, BRANDS.get(row.slug)?.urlTemplate ?? "{}");
+		const url = tidyAddress(row.url, BRANDS.get(row.slug)?.urlTemplate ?? "{}", row.slug);
 		return url === row.url ? row : { ...row, url };
 	});
 	return tidied.some((row, index) => row !== rows[index]) ? tidied : rows;
@@ -332,7 +332,8 @@ export function useSocialForm({ root }: { root: RefObject<HTMLElement | null> })
 	useUnsavedChanges(isDirty, isSaving);
 
 	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(
-		useMemo(() => rowErrors(rows ?? [], saved ?? []), [rows, saved]),
+		// Judged as it will be saved, so an error goes once "@ada@mastodon.social" is typed in full.
+		useMemo(() => rowErrors(tidyRows(rows ?? []), saved ?? []), [rows, saved]),
 		{ empty: rows?.filter((row) => row.url.trim() === "").map((row) => row.slug), root },
 	);
 

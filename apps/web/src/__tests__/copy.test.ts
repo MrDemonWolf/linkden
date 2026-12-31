@@ -17,6 +17,7 @@ const FOLDERS = [
 	"apps/server/src",
 	"packages/api/src",
 	"packages/auth/src",
+	"packages/db/src",
 	"packages/email/src",
 	"packages/ui/src",
 	"packages/validators/src",
@@ -68,6 +69,11 @@ const EXCEPTIONS: { file: string; text: RegExp; reason: string }[] = [
 		reason: "Local development only, in the server log.",
 	},
 	{
+		file: "packages/db/src/live-links.ts",
+		text: /^2fa-%$/,
+		reason: "The start of a stored identifier in a database query. Nobody reads it.",
+	},
+	{
 		file: "packages/email/src/service.ts",
 		text: /^Failed to send email/,
 		reason: "Server log only, with the mail service's own answer.",
@@ -93,7 +99,7 @@ const parse = (file: string, text: string) =>
 const lineOf = (source: ts.SourceFile, node: ts.Node) =>
 	source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
 
-/** A label is read aloud or shown, even when it is one lower-case word. */
+/** A label, or a value written between two tags, is read even when it is one lower-case word. */
 const isLabel = (node: ts.Node) => {
 	let value = node;
 	let owner = node.parent;
@@ -107,6 +113,7 @@ const isLabel = (node: ts.Node) => {
 		value = owner;
 		owner = owner.parent;
 	}
+	if (ts.isJsxExpression(value) && (ts.isJsxElement(owner) || ts.isJsxFragment(owner))) return true;
 	return (
 		ts.isJsxAttribute(owner) &&
 		/^(?:aria-label|alt|title|label|placeholder)$/.test(owner.name.getText())
@@ -164,8 +171,12 @@ function scan(file: string, text: string): Fault[] {
 	const check = (node: ts.Node, value: string) => {
 		const words = value.replace(/\s+/g, " ");
 		if (PROTECTED.includes(words.trim())) return;
-		// A lone lower-case or hyphenated word is a value, such as a state or a header name.
-		if (!ts.isJsxText(node) && !isLabel(node) && /^(?:[a-z][\w-]*|\w+(?:-\w+)+)$/.test(words))
+		// A lone lower-case or hyphenated word is a value, such as a state or a header name. So is a path.
+		if (
+			!ts.isJsxText(node) &&
+			!isLabel(node) &&
+			/^(?:[a-z][\w-]*|\w+(?:-\w+)+|(?:\/[\w-]+)+)$/.test(words)
+		)
 			return;
 		for (const { word, pattern } of OLD_WORDS) {
 			if (pattern.test(words)) {
@@ -241,6 +252,18 @@ describe("words the owner and visitors read", () => {
 			.join(" ");
 		for (const sentence of PROTECTED) expect(all).toContain(sentence);
 	});
+
+	it("the screenshot script presses the code step's button by its name", () => {
+		const step = FILES.find(({ file }) => file.endsWith("/admin/login/code-view.tsx"));
+		const name = step?.text.match(/type="submit"[^>]*>\s*([^<]+?)\s*<\/Button>/)?.[1];
+		const script = readFileSync(
+			resolve(ROOT, "scripts/design-screenshots/groups/stateful.ts"),
+			"utf8",
+		);
+		const press = script.match(/await freshTotp\(secret\)\);\s*await page\.getByRole\(.+/g)?.at(-1);
+		expect(name).toBeTruthy();
+		expect(press).toContain(`{ name: "${name}", exact: true }).click()`);
+	});
 });
 
 describe("the check finds what it should", () => {
@@ -266,6 +289,9 @@ describe("the check finds what it should", () => {
 		['const a = <b title={"please"} />;', "please"],
 		['const a = <b placeholder={"retry"} />;', "Retry"],
 		['const a = <b aria-label={busy ? "wait" : "retry"} />;', "Retry"],
+		['const a = <p>{"please"}</p>;', "please"],
+		['const a = <button>{ready && "retry"}</button>;', "Retry"],
+		['const a = <>{ok ? "wait" : "please"}</>;', "please"],
 	])("%s", (code, word) => {
 		expect(wordsIn(code)).toEqual([word]);
 	});
@@ -277,6 +303,9 @@ describe("the check finds what it should", () => {
 		'headers.set("Retry-After", wait);',
 		'const next = "retry";',
 		'const a = <b aria-label={state === "retry" ? "Wait" : "Go"} />;',
+		'const a = <p>{state === "retry" ? "Wait" : <Row kind="retry" />}</p>;',
+		'const a = <p>{hintFor("retry")}</p>;',
+		'const a = ["/two-factor/verify-totp"];',
 		'const empty = <td>{value ?? "—"}</td>;',
 		`const a = <p>${PROTECTED[2]}</p>;`,
 	])("lets %s through", (code) => {

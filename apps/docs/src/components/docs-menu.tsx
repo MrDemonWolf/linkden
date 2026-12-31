@@ -1,6 +1,8 @@
 "use client";
 
+import type { Node } from "fumadocs-core/page-tree";
 import { useSidebar } from "fumadocs-ui/components/sidebar/base";
+import { useTreeContext } from "fumadocs-ui/contexts/tree";
 import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -121,5 +123,40 @@ function DrawerTop() {
 
 /** Fumadocs puts this above the page list, in the column and in the phone menu. */
 export function DocsSidebarTop(_: ComponentProps<"div">) {
-	return useSidebar().mode === "drawer" ? <DrawerTop /> : null;
+	return useSidebar().mode === "drawer" ? <DrawerTop /> : <PlainPageList />;
+}
+
+/** Without JavaScript the folders of the page list can't open, so every page is listed instead. */
+function PlainPageList() {
+	const { root } = useTreeContext();
+	return (
+		<noscript className="min-h-0 w-full flex-1 overflow-y-auto p-4 text-sm">
+			<PlainPages nodes={root.children} />
+		</noscript>
+	);
+}
+
+function PlainPages({ nodes }: { nodes: Node[] }) {
+	const pathname = usePathname();
+	return (
+		<ul>
+			{nodes.map((node, index) => (
+				<li key={node.$id ?? index}>
+					{node.type === "page" ? (
+						<Link
+							href={node.url}
+							data-active={node.url === pathname}
+							aria-current={node.url === pathname ? "page" : undefined}
+							className="flex items-center px-2 py-1.5"
+						>
+							{node.name}
+						</Link>
+					) : (
+						<p className="mt-4 px-2 font-medium">{node.name}</p>
+					)}
+					{node.type === "folder" && <PlainPages nodes={node.children} />}
+				</li>
+			))}
+		</ul>
+	);
 }

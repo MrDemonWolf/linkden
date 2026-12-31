@@ -8,9 +8,7 @@ import {
 	KeyboardSensor,
 	MeasuringStrategy,
 	type Modifier,
-	MouseSensor,
 	PointerSensor,
-	TouchSensor,
 	type UniqueIdentifier,
 	useSensor,
 	useSensors,
@@ -121,7 +119,7 @@ import { prefersReducedMotion } from "@/hooks/use-reduced-motion";
 import { useSaveEffect } from "@/hooks/use-save-effect";
 import { requestDiscard } from "@/hooks/use-unsaved-changes";
 import { notify, SAVED_TOAST_ID } from "@/lib/notify";
-import { SAVE_TIMEOUT_MS, saveResultText } from "@/lib/save-result";
+import { before, SAVE_TIMEOUT_MS, saveResultText } from "@/lib/save-result";
 import { trpc } from "@/utils/trpc";
 
 /** The find field shows from the next block on. */
@@ -140,6 +138,10 @@ const SCREEN_READER_INSTRUCTIONS = {
 
 /** The toast that says a new block is a draft. */
 const addedToastId = (id: string) => `added:${id}`;
+/** One failure of each action at a time, which ends when that action works. */
+const failedToastId = (
+	action: "add" | "publish" | "order" | `copy:${string}` | `switch:${string}` | `delete:${string}`,
+) => `failed:${action}`;
 
 const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
 const errorCode = (error: unknown) =>
@@ -351,6 +353,11 @@ function clearAddress() {
 
 /** The last write to the list. Kept as long as the cache, so leaving the page keeps the order too. */
 const lastWrites = new WeakMap<QueryClient, Promise<unknown>>();
+/**
+ * How often each message that several blocks share has come up. A press ends only one that was
+ * there before it. Outside the page, as `lastWrites`: a press can wait while the page is left.
+ */
+const failures = { add: 0, publish: 0, order: 0 };
 
 /** Page → Blocks: the list, the picker and the editor of one block. */
 export default function LinksBlocksPage() {
@@ -427,10 +434,17 @@ export default function LinksBlocksPage() {
 	};
 	const patchRow = (id: string, patch: Partial<Block>) =>
 		changeRows((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
-	/** The list from the server, from a read that starts now. */
-	const readRows = async () => {
+	/** The list from the server, from a read that starts now. Given up at the deadline: the writes behind it wait. */
+	const readRows = async (deadline = Date.now() + SAVE_TIMEOUT_MS) => {
 		await qc.cancelQueries({ queryKey: listKey });
-		const rows = await qc.fetchQuery({ ...trpc.blocks.list.queryOptions(), staleTime: 0 });
+		const rows = await before(
+			deadline,
+			qc.fetchQuery({ ...trpc.blocks.list.queryOptions(), staleTime: 0 }),
+		).catch((error) => {
+			// Drops an answer that comes too late. Left alone, it would also hold up every later read.
+			void qc.cancelQueries({ queryKey: listKey });
+			throw error;
+		});
 		return rows as unknown as Block[];
 	};
 	const refresh = ({ hasRows = false } = {}) => {
@@ -704,8 +718,19 @@ export default function LinksBlocksPage() {
 				return { status: "failed", failure: saveFailure(error) };
 			}
 			try {
-				// In the queue: the answer to another write would stop this read.
-				const rows = await write(readRows);
+				// In the queue: the answer to another write would stop this read. An add before it can
+				// wait without end, so the wait for the turn counts too.
+				const deadline = Date.now() + SAVE_TIMEOUT_MS;
+				const rows = await before(
+					deadline,
+					write(async () => {
+						// The timer of `before` runs late in a hidden tab, so this can be the first to know.
+						if (Date.now() >= deadline) {
+							throw new DOMException("The save timed out", "TimeoutError");
+						}
+						return readRows(deadline);
+					}),
+				);
 				const newest = rows.find((row) => row.id === from.id);
 				if (!newest) return { status: "deleted" };
 				// An earlier try did arrive, or both places saved the same.
@@ -748,6 +773,7 @@ export default function LinksBlocksPage() {
 		setAdding(source);
 		const from = visit.current;
 		const typed = address;
+		const failuresAtPress = failures.add;
 		try {
 			const block = await write(async () => {
 				const created = await createBlock.mutateAsync({
@@ -769,6 +795,7 @@ export default function LinksBlocksPage() {
 				}
 				return row;
 			});
+			if (failures.add === failuresAtPress) notify.dismiss(failedToastId("add"));
 			refresh();
 			setAddress((text) => (text === typed ? "" : text));
 			notify.success(addedText(type), {
@@ -789,10 +816,12 @@ export default function LinksBlocksPage() {
 				opened.current.index = shownRows().length - 1;
 			}
 		} catch (error) {
+			failures.add += 1;
 			notify.error(
 				isFullPageError(error)
 					? FULL_PAGE
 					: mutationErrorMessage(error, "Couldn't add the block. Try again."),
+				{ id: failedToastId("add") },
 			);
 			if (isFullPageError(error)) refresh();
 			// The empty page went meanwhile, with the focus: another tab added a block.
@@ -833,18 +862,23 @@ export default function LinksBlocksPage() {
 				await changeRows((rows) => withBlock(rows, row));
 				return row;
 			});
+			notify.dismiss(failedToastId(`copy:${block.id}`));
 			refresh();
 			const isOurs = (active: Element) =>
 				active === menuButtonOf(block.id) || active.closest("[role=menu]") !== null;
 			if (isWaiting(isOurs) && openId.current === null) {
 				placeFocus(() => editButtonOf(copy.id), { force: true });
 			}
-			notify.success("Copy added as a draft", { id: addedToastId(copy.id) });
+			notify.success("Copy added as a draft", {
+				id: addedToastId(copy.id),
+				action: { label: "Undo", onClick: () => void undoAdd(copy) },
+			});
 		} catch (error) {
 			notify.error(
 				isFullPageError(error)
 					? FULL_PAGE
 					: mutationErrorMessage(error, "Couldn't duplicate the block. Try again."),
+				{ id: failedToastId(`copy:${block.id}`) },
 			);
 		}
 		mark([key], false);
@@ -853,6 +887,7 @@ export default function LinksBlocksPage() {
 	const addToPage = async (all: string[]) => {
 		const ids = all.filter((id) => !underwayNow.current.has(`add:${id}`));
 		if (ids.length === 0) return;
+		const failuresAtPress = failures.publish;
 		const keys = ids.map((id) => `add:${id}`);
 		mark(keys, true);
 		const isSent = (row: Block) => ids.includes(row.id);
@@ -863,6 +898,9 @@ export default function LinksBlocksPage() {
 				// The words and the strip go by the list after it. Null when that can't be read.
 				return { ...answer, rows: await readRows().catch(() => null) };
 			});
+			// Also when nothing was added: the answer below says why, and takes its place. Not a
+			// message that came after the press: that is about other blocks, and may not be read yet.
+			if (failures.publish === failuresAtPress) notify.dismiss(failedToastId("publish"));
 			refresh({ hasRows: rows !== null });
 			// More of them than this press added: another tab was first with some, and which ones
 			// is not known.
@@ -894,7 +932,10 @@ export default function LinksBlocksPage() {
 				});
 			} else notify.info(text);
 		} catch (error) {
-			notify.error(mutationErrorMessage(error, addDraftsError(ids.length)));
+			failures.publish += 1;
+			notify.error(mutationErrorMessage(error, addDraftsError(ids.length)), {
+				id: failedToastId("publish"),
+			});
 		}
 		mark(keys, false);
 	};
@@ -918,7 +959,9 @@ export default function LinksBlocksPage() {
 			if (!isNewest()) return;
 			takeBack(block.id, drop, () => switchOf(block.id));
 			const verb = isEnabled ? "show" : "hide";
-			notify.error(mutationErrorMessage(error, `Couldn't ${verb} the block. Try again.`));
+			notify.error(mutationErrorMessage(error, `Couldn't ${verb} the block. Try again.`), {
+				id: failedToastId(`switch:${block.id}`),
+			});
 		};
 		press({ shown: new Map(pressedNow.current.shown).set(block.id, mine) });
 		writeInTime(async () => {
@@ -935,6 +978,7 @@ export default function LinksBlocksPage() {
 				// A later press has its own answer. Until then nothing contradicts the switch.
 				if (isNewest()) {
 					drop();
+					notify.dismiss(failedToastId(`switch:${block.id}`));
 					const { effect: mode, settings: values } = latest.current;
 					setStatus(visibilityText(now, isEnabled, mode.mode, blockFacts(now, values)));
 				}
@@ -971,9 +1015,12 @@ export default function LinksBlocksPage() {
 		// After a change somewhere else this tab doesn't know the places until the next read.
 		if (errorCode(error) === "CONFLICT") unsaid.current = null;
 		sayPlace(placeText);
-		notify.error(mutationErrorMessage(error, "Couldn't save the new order. Try again."));
+		failures.order += 1;
+		notify.error(mutationErrorMessage(error, "Couldn't save the new order. Try again."), {
+			id: failedToastId("order"),
+		});
 	};
-	const saveOrder = async () => {
+	const saveOrder = async (failuresAtPress: number) => {
 		isOrderQueued.current = false;
 		const { order } = pressedNow.current;
 		if (!order) return;
@@ -1001,6 +1048,7 @@ export default function LinksBlocksPage() {
 						.sort((a, b) => a.place - b.place)
 						.map(({ row, place }) => (row.position === place ? row : { ...row, position: place })),
 				);
+				if (failures.order === failuresAtPress) notify.dismiss(failedToastId("order"));
 				const live = kept.find((move) => move.block.status !== "draft");
 				if (live) noteUnpublished(live.block);
 			}
@@ -1032,7 +1080,8 @@ export default function LinksBlocksPage() {
 		});
 		if (isOrderQueued.current) return;
 		isOrderQueued.current = true;
-		writeInTime(saveOrder, giveUpOrder);
+		const failuresAtPress = failures.order;
+		writeInTime(() => saveOrder(failuresAtPress), giveUpOrder);
 	};
 	const moveFromMenu = (block: Block, move: BlockMove) => {
 		const shown = shownRows();
@@ -1114,6 +1163,10 @@ export default function LinksBlocksPage() {
 		});
 		// It says the block is there, and its Undo would delete it again.
 		notify.dismiss(addedToastId(block.id));
+		// Nothing is left to try again.
+		for (const action of ["copy", "switch", "delete"] as const) {
+			notify.dismiss(failedToastId(`${action}:${block.id}`));
+		}
 		if (openId.current === block.id) {
 			// Its dialog can stand inside the editor's sheet, and goes with it.
 			setIsAsking(false);
@@ -1153,7 +1206,9 @@ export default function LinksBlocksPage() {
 				isOpen && isWaiting((active) => !!active.closest("[role=dialog], [data-sonner-toaster]"));
 			placeFocus(() => landing(block.id, deletedAt.current.get(block.id) ?? 0), { force });
 		} catch (error) {
-			notify.error(mutationErrorMessage(error, "Couldn't delete the block. Try again."));
+			notify.error(mutationErrorMessage(error, "Couldn't delete the block. Try again."), {
+				id: failedToastId(`delete:${block.id}`),
+			});
 		}
 		mark([key], false);
 	};
@@ -1796,9 +1851,7 @@ const BlockRows = memo(function BlockRows({
 }) {
 	const [dragged, setDragged] = useState<string | null>(null);
 	const sensors = useSensors(
-		useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
 		useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-		useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
 		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
 	);
 	// Keeps a dragged row inside the list. dnd-kit's restrictToParentElement would

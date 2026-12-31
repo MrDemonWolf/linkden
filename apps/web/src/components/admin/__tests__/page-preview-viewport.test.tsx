@@ -107,7 +107,11 @@ describe("page preview geometry", () => {
 				<p>Public content</p>
 			</PagePreviewViewport>,
 		);
-		expect(screen.getByRole("status").textContent).toBe("Loading preview…");
+		const status = screen.getByRole("status");
+		expect(status.textContent).toBe("Loading preview…");
+		// In rem, large text would make it taller than the setup preview box.
+		expect(status.classList).toContain("min-h-[240px]");
+		expect(status.classList).not.toContain("min-h-64");
 		expect(screen.queryByRole("img")).toBeNull();
 		expect(screen.queryByText("In words")).toBeNull();
 		rerender(

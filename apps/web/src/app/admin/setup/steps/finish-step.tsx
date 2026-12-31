@@ -3,7 +3,6 @@
 import { env } from "@linkden/env/web";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Copy } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AuthView, WIDE_BUTTON } from "@/components/admin/auth-form";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -83,11 +82,12 @@ export function FinishStep() {
 				</a>
 			);
 		}
-		// One key for all three: the link keeps the focus when its words change.
+		// One key for all three: the link keeps the focus when its words change. A full load, not a
+		// client navigation: after a reset the editor must not show what it read before.
 		return (
-			<Link key="editor" href="/admin/links" className={look}>
+			<a key="editor" href="/admin/links" className={look}>
 				{LINK_WORDS[kind]}
-			</Link>
+			</a>
 		);
 	};
 

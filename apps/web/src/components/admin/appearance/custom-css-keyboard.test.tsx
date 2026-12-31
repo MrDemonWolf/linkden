@@ -57,3 +57,10 @@ it("leaves Escape and then Tab to the browser", async () => {
 	fireEvent(box, tab);
 	expect(tab.defaultPrevented).toBe(false);
 });
+
+// Two installed copies of @codemirror/view leave every extension of the other packages out, without an error.
+it("colors the CSS", async () => {
+	const box = await openEditor();
+	EditorView.findFromDOM(box)?.dispatch({ changes: { from: 0, insert: "a { color: red; }" } });
+	await waitFor(() => expect(box.querySelectorAll(".cm-line span").length).toBeGreaterThan(0));
+});

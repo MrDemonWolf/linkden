@@ -42,6 +42,12 @@ type Fault = { rule: Rule; file: string; line: number; found: string };
  */
 const EXCEPTIONS: { file: string; rules: Rule[]; found?: RegExp; reason: string }[] = [
 	{
+		file: "apps/web/src/components/admin/auth-form.tsx",
+		rules: ["outline-removed"],
+		found: /^outline-none$/,
+		reason: "The span inside the title draws the outline, round the words only.",
+	},
+	{
 		file: "apps/web/src/components/admin/wallet-pass-preview.tsx",
 		rules: ["raw-color", "opacity-tint", "palette-color", "text-size", "radius-px"],
 		reason: "A picture of an Apple Wallet pass at a fixed size, in the pass's own colors.",
@@ -266,14 +272,15 @@ function rendered(node: Element): Element | undefined {
 	return inner && isElement(inner) ? inner : undefined;
 }
 
-const isEmptyValue = (item: ts.JsxAttribute) =>
-	!item.initializer ||
-	(ts.isStringLiteral(item.initializer) && !item.initializer.text.trim()) ||
-	(ts.isJsxExpression(item.initializer) &&
-		(!item.initializer.expression ||
-			(ts.isStringLiteralLike(item.initializer.expression) &&
-				!item.initializer.expression.text.trim()) ||
-			item.initializer.expression.getText() === "undefined"));
+/** A value that plainly says nothing. */
+const isBlank = (value: ts.Node) =>
+	ts.isStringLiteralLike(value) ? !value.text.trim() : /^(?:undefined|null)$/.test(value.getText());
+
+const isEmptyValue = ({ initializer }: ts.JsxAttribute) => {
+	const value =
+		initializer && ts.isJsxExpression(initializer) ? initializer.expression : initializer;
+	return !value || isBlank(value);
+};
 
 /** `aria-hidden`, unless it plainly says false. */
 const isHidden = (node: Element) => {
@@ -313,11 +320,13 @@ function mayName(node: ts.Expression): boolean {
 		);
 	if (/^(?:undefined|null|false)$/.test(node.getText())) return false;
 	if (!ts.isObjectLiteralExpression(node)) return true;
-	return node.properties.some((item) =>
-		ts.isSpreadAssignment(item)
-			? mayName(item.expression)
-			: /^["']?(?:aria-label|aria-labelledby|children)["']?$/.test(item.name.getText()),
-	);
+	return node.properties.some((item) => {
+		if (ts.isSpreadAssignment(item)) return mayName(item.expression);
+		const name = item.name.getText().replace(/["']/g, "");
+		if (!/^(?:aria-label|aria-labelledby|children)$/.test(name)) return false;
+		if (!ts.isPropertyAssignment(item)) return true;
+		return name === "children" ? hasWords(item.initializer) : !isBlank(item.initializer);
+	});
 }
 
 const BUTTON = /^(?:button|a|Link|Button)$/;
@@ -396,7 +405,7 @@ function scan(file: string, text: string): Fault[] {
 			for (const token of words.split(/\s+/).filter(Boolean)) {
 				for (const rule of classFaults(token)) add(rule, node, token);
 				if (
-					/^(?:outline-(?:none|hidden|transparent|0|\[(?:0(?:px)?|(?:color:)?transparent)\])$|\[outline-color:transparent\]$|\[outline(?:-style|-width)?:(?:none|hidden|0(?:px)?)(?![\w.]))/.test(
+					/^(?:outline-(?:none|hidden|transparent|0|\[(?:(?:length:)?0(?:px)?|(?:color:)?transparent)\])$|\[outline-color:transparent\]$|\[outline(?:-style|-width)?:(?:none|hidden|0(?:px)?)(?![\w.]))/.test(
 						splitClass(token).base,
 					)
 				) {
@@ -415,10 +424,18 @@ function scan(file: string, text: string): Fault[] {
 				}
 			}
 		}
-		if (ts.isPropertyAssignment(node) && /^["']?fontSize["']?$/.test(node.name.getText())) {
+		if (
+			(ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) &&
+			/^["']?fontSize["']?$/.test(node.name.getText())
+		) {
 			add("text-size", node, node.getText());
 		}
-		if (ts.isPropertyAssignment(node) && /^outline: ["'](?:none|0)["']$/.test(node.getText())) {
+		if (
+			ts.isPropertyAssignment(node) &&
+			/^["']?outline(?:Style|Width|Color)?["']?:\s*(?:0|["'](?:none|0(?:px)?|transparent)["'])$/.test(
+				node.getText(),
+			)
+		) {
 			add("outline-removed", node, node.getText());
 		}
 		if (isElement(node)) {
@@ -485,6 +502,15 @@ describe("the editor and the kit use the design tokens", () => {
 		const editor = FILES.find(({ file }) => file.endsWith("/custom-css-section.tsx"));
 		expect(editor?.text).toMatch(/outline-ring focus-within:outline-2/);
 	});
+
+	it("draws a focus outline round the title of a sign-in screen", () => {
+		const form = FILES.find(({ file }) => file.endsWith("/admin/auth-form.tsx"));
+		// The one title that drops its outline, and the span inside that draws it.
+		expect(form?.text.match(/\boutline-none\b/g)).toHaveLength(1);
+		expect(form?.text).toMatch(
+			/"group\/title [^"]*\boutline-none"[^<]*<span className="[^"]*group-focus-visible\/title:outline-2\b/,
+		);
+	});
 });
 
 describe("the rules find what they should", () => {
@@ -518,6 +544,7 @@ describe("the rules find what they should", () => {
 		["focus-visible:outline-0", "outline-removed"],
 		["outline-[0]", "outline-removed"],
 		["outline-[0px]", "outline-removed"],
+		["outline-[length:0]", "outline-removed"],
 		["[outline:0px]", "outline-removed"],
 		["[outline-width:0]", "outline-removed"],
 		["[transition:all_0.2s]", "transition-all"],
@@ -547,6 +574,22 @@ describe("the rules find what they should", () => {
 		expect(rulesIn(`const a = <p className="${names}" />;`)).toEqual([]);
 	});
 
+	it.each<[string, Rule]>([
+		["outline: 0", "outline-removed"],
+		['outline: "none"', "outline-removed"],
+		['outlineStyle: "none"', "outline-removed"],
+		["outlineWidth: 0", "outline-removed"],
+		['outlineColor: "transparent"', "outline-removed"],
+		["fontSize: 11", "text-size"],
+		["fontSize", "text-size"],
+	])("style={{ %s }}", (style, rule) => {
+		expect(rulesIn(`const a = <p style={{ ${style} }} />;`)).toEqual([rule]);
+	});
+
+	it("lets a drawn outline in style through", () => {
+		expect(rulesIn("const a = <p style={{ outlineWidth: 2, outlineOffset: 0 }} />;")).toEqual([]);
+	});
+
 	it("names the line, and reads no comment", () => {
 		expect(scan("sample.tsx", '// text-xs\n\nconst a = "text-xs";')).toEqual([
 			{ rule: "text-size", file: "sample.tsx", line: 3, found: "text-xs" },
@@ -571,6 +614,12 @@ describe("the rules find what they should", () => {
 		'<button {...(on && { type: "button" })}><X /></button>',
 		'<button {...(on ? { type: "button" } : undefined)}><X /></button>',
 		'<button {...(on ? null : { type: "button" })}><X /></button>',
+		"<button aria-label={null}><X /></button>",
+		'<button {...{ "aria-label": "" }}><X /></button>',
+		'<button {...{ "aria-labelledby": " " }}><X /></button>',
+		'<button {...{ "aria-label": undefined }}><X /></button>',
+		"<button {...{ children: null }} />",
+		"<button {...{ children: <X /> }} />",
 	])("finds no name in %s", (jsx) => {
 		expect(rulesIn(`const a = ${jsx};`)).toEqual(["unnamed-icon-button"]);
 	});
@@ -585,6 +634,9 @@ describe("the rules find what they should", () => {
 		"<Button {...props} />",
 		'<button {...{ "aria-label": "Close" }}><X /></button>',
 		"<button {...{ ...props, disabled: true }}><X /></button>",
+		'<button {...{ "aria-label": label }}><X /></button>',
+		'<button {...{ children: "Save" }} />',
+		"<button {...{ children }} />",
 		"<button {...(props ?? {})}><X /></button>",
 		'<button children="Save" />',
 		'<button aria-hidden="true"><X /></button>',
@@ -611,7 +663,9 @@ describe("the rules find what they should", () => {
 
 it("no source file, and not the privacy policy page, names Gravatar", () => {
 	const paths = [
-		...sourceFiles(resolve(ROOT, "apps/web/src")).filter((path) => path !== __filename),
+		...["apps/web/src", "packages/ui/src", "packages/auth/src"]
+			.flatMap((folder) => sourceFiles(resolve(ROOT, folder)))
+			.filter((path) => path !== __filename),
 		resolve(ROOT, "apps/docs/content/docs/privacy-policy.mdx"),
 	];
 	const found = paths.flatMap((path) =>

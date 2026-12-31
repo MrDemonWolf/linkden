@@ -16,8 +16,8 @@ export function emailErrors(v: { emailApiKey: string; emailFrom: string }): Reco
 	const errors: Record<string, string> = {};
 	if (v.emailApiKey.length > API_KEY_MAX) {
 		errors.emailApiKey = `Shorten this to ${API_KEY_MAX} characters or fewer.`;
-	} else if (v.emailApiKey && v.emailApiKey !== SECRET_MASK && !v.emailApiKey.startsWith("re_")) {
-		errors.emailApiKey = "A Resend key starts with re_. Copy it again from Resend.";
+	} else if (v.emailApiKey && v.emailApiKey !== SECRET_MASK && !/^re_\S+$/.test(v.emailApiKey)) {
+		errors.emailApiKey = "Paste the whole key from Resend. It starts with re_.";
 	}
 	const from = v.emailFrom.trim();
 	if (!from) {
@@ -43,6 +43,10 @@ const isResend = (service: string) => service === "" || service === "resend";
 export const isEmailSetUp = (v: EmailFields) =>
 	isResend(v.emailProvider) && !!v.emailApiKey && !!v.emailFrom;
 
+/** What a test message needs. These pages don't know whether a form is on the page. */
+export const TEST_NEEDS =
+	"This needs Accept messages on in the Inbox and a contact form on your page.";
+
 interface EmailSectionProps {
 	state: EmailFields;
 	/** The values on the server. The status line is about these, not about what is typed. */
@@ -65,7 +69,7 @@ export function EmailSection({ state, saved, onChange, errors, touch }: EmailSec
 								saved.contactDelivery === "database"
 									? "choose Inbox and email below, save, then send"
 									: "send"
-							} a message from your page.`
+							} a message from your page. ${TEST_NEEDS}`
 						: "Email isn't set up. LinkDen can't send password resets, sign-in links or message alerts."}
 				</p>
 			) : (

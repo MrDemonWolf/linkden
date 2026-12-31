@@ -42,14 +42,14 @@ describe("saveFailureReason", () => {
 			"a field path behind an owner-facing message",
 			api(
 				400,
-				"That isn't a YouTube link. Check it, or pick another service.; config.urls.0.url: Invalid URL",
+				"That isn't a YouTube link. Check it, or choose another service.; config.urls.0.url: Invalid URL",
 			),
 			REFUSED,
 		],
 		[
 			"a block's owner-facing message",
-			api(400, "That isn't a YouTube link. Check it, or pick another service."),
-			"That isn't a YouTube link. Check it, or pick another service.",
+			api(400, "That isn't a YouTube link. Check it, or choose another service."),
+			"That isn't a YouTube link. Check it, or choose another service.",
 		],
 		["a 5xx", api(500, "D1_ERROR: no such table"), "The server had a problem."],
 		[

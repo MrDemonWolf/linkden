@@ -1,5 +1,6 @@
 "use client";
 
+import { env } from "@linkden/env/web";
 import { useRef, useState } from "react";
 import { readSessionEmail } from "@/app/admin/login/session";
 import {
@@ -19,6 +20,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth-client";
+import { localHttpUrl } from "@/lib/local-development";
 import { StepProgress } from "./step-parts";
 
 interface Account {
@@ -134,7 +136,11 @@ export function AccountStep({
 				<FormField
 					id="setup-name"
 					label="Name"
-					hint="Your page shows this name. Visitors may see it as soon as you create your account."
+					hint={
+						localHttpUrl(env.NEXT_PUBLIC_SITE_URL) !== null
+							? "Your page shows this name. You can change it in the next step."
+							: "Your page shows this name. Visitors may see it as soon as you create your account."
+					}
 					error={form.visibleErrors.name}
 					onBlur={() => form.touch("name", "Name")}
 				>

@@ -64,6 +64,7 @@ describe("contact form parity with the API", () => {
 			{ ...OPTS, askWhereMet: true },
 		);
 		expect(Object.keys(errs).sort()).toEqual(["firstName", "lastName", "message", "whereMet"]);
+		expect(errs.message).toBe("Shorten this to 5,000 characters or fewer.");
 	});
 });
 
@@ -88,6 +89,14 @@ describe("validateContactForm", () => {
 			"Shorten this to 254 characters or fewer.",
 		);
 		expect(validateContactForm({ ...VALID, email: " " }, OPTS).email).toBe("Enter your email");
+		// Spaces at the ends are not sent, so they don't count.
+		const message = "a".repeat(CONTACT_LIMITS.message);
+		expect(
+			validateContactForm({ ...VALID, message: `${message}\n` }, OPTS).message,
+		).toBeUndefined();
+		expect(validateContactForm({ ...VALID, message: `${message}a` }, OPTS).message).toBe(
+			"Shorten this to 5,000 characters or fewer.",
+		);
 	});
 
 	it("only requires where-met when the block asks for it", () => {
@@ -128,7 +137,7 @@ describe("contactSubmitErrorMessage", () => {
 					"The daily contact limit has been reached. Please try again tomorrow.",
 				),
 			),
-		).toBe("This form has had too many messages today. Try again tomorrow.");
+		).toBe("This page has reached its daily message limit. Try again later today or tomorrow.");
 		expect(contactSubmitErrorMessage(err("BAD_REQUEST", "CAPTCHA verification failed"))).toMatch(
 			/spam check/i,
 		);

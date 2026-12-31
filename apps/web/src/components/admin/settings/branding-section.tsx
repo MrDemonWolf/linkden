@@ -4,6 +4,7 @@ import { httpUrlSchema, WEB_ADDRESS_TEXT, webAddressProblem } from "@linkden/val
 import { DEFAULT_BRANDING_TEXT } from "@linkden/validators/public-settings";
 import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
 import { Info, Palette, PanelBottom, Scale } from "lucide-react";
+import { useScheduleNow } from "@/components/admin/builder/block-schedule";
 import { ImageUploadField } from "@/components/admin/image-upload-field";
 import { SectionCard } from "@/components/admin/section-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -167,6 +168,8 @@ export function BrandingSection({
 	touch,
 	profileName,
 }: BrandingSectionProps) {
+	// A value that moves on at New Year: a clock read while drawing can be kept by the React Compiler.
+	const year = String(useScheduleNow([]).getFullYear());
 	/** A web address gets its `https://` when the field is left. */
 	const leaveLink = (name: "footerBrandingLink" | "ppUrl" | "tosUrl", label: string) => () => {
 		const url = normalizeUrl(values[name]);
@@ -188,7 +191,7 @@ export function BrandingSection({
 						<FormField
 							id="branding-site-name"
 							label="Site name"
-							hint="Shown in the editor menu, on the sign-in page and in the browser tab."
+							hint="Shown in the editor menu and on the sign-in page."
 							error={errors.siteName}
 							counter={{ value: values.siteName, max: SITE_NAME_MAX }}
 							onBlur={() => touch?.("siteName", "Site name")}
@@ -271,7 +274,10 @@ export function BrandingSection({
 											your name.
 											{/\{\{(year|copyright|name)\}\}/.test(footerBrandingText) && (
 												<span className="mt-1 block text-foreground">
-													{replaceTemplateVars(footerBrandingText, profileName || "Your Name")}
+													{replaceTemplateVars(
+														footerBrandingText.replaceAll("{{year}}", year),
+														profileName || "Your Name",
+													)}
 												</span>
 											)}
 										</>

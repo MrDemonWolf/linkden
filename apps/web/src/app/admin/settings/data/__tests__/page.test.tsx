@@ -247,6 +247,26 @@ describe("Version", () => {
 });
 
 describe("Download backup", () => {
+	it("names the file after the day where the person is", async () => {
+		vi.stubEnv("TZ", "America/New_York");
+		vi.useFakeTimers({ now: new Date("2026-12-30T01:00:00Z"), toFake: ["Date"] });
+		try {
+			api.export.mockResolvedValue({ version: 1, data: {} });
+			const names: string[] = [];
+			vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+				this: HTMLAnchorElement,
+			) {
+				names.push(this.download);
+			});
+			show();
+			await press("Download backup");
+			await waitFor(() => expect(names).toEqual(["linkden-backup-2026-12-29.json"]));
+		} finally {
+			vi.useRealTimers();
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("does not download retained cached data after a failed refetch, and allows retry", async () => {
 		const firstBackup = { version: 1, data: { settings: { profile_name: "First profile" } } };
 		const nextBackup = { version: 1, data: { settings: { profile_name: "Updated profile" } } };
@@ -431,10 +451,10 @@ describe("Restore", () => {
 		);
 		const dialog = await question();
 		expect(dialog).toHaveAccessibleDescription(
-			`This file has 2 blocks, 1 setting and 1 message. Blocks, settings and social links that match are replaced by the copy in the file, and new ones are added. Messages you already have stay as they are. Nothing is deleted. Images aren't in the file, so they show only if they are still on this server. Your password and saved keys aren't in it either, and stay as they are.${last}`,
+			`This file has 2 blocks, 1 setting and 1 message. Blocks, settings and social links that match are replaced by the copy in the file, and new ones are added. Messages you already have stay as they are. Nothing is deleted. You can't undo this. To keep a copy of your page as it is now, cancel and download a backup first. Images aren't in the file, so they show only if they are still on this server. Your password and saved keys aren't in it either, and stay as they are.${last}`,
 		);
 		const text = document.getElementById(dialog.getAttribute("aria-describedby") ?? "");
-		expect(text?.querySelectorAll("p")).toHaveLength(4);
+		expect(text?.querySelectorAll("p")).toHaveLength(5);
 	});
 
 	it("says that the cleanup deletes old messages again", async () => {
@@ -447,6 +467,8 @@ describe("Restore", () => {
 			),
 		);
 		expect(dialog).not.toHaveTextContent("Nothing is deleted.");
+		// Messages replace nothing.
+		expect(dialog).not.toHaveTextContent("You can't undo this");
 	});
 
 	it("says nothing of the cleanup for a message without a date, which gets today's", async () => {

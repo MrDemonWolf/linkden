@@ -18,7 +18,13 @@ const CAN_PUBLISH =
 const CANNOT_PUBLISH = "Publishing isn't ready. Open the publishing status above to see why.";
 
 /** When visitors see a change made here. Invisible until that is known. */
-function SaveLine({ saves }: { saves: NonNullable<NavSection["saves"]> }) {
+function SaveLine({
+	saves,
+	className,
+}: {
+	saves: NonNullable<NavSection["saves"]>;
+	className?: string;
+}) {
 	const { mode, canPublish } = useSaveEffect();
 	let text = "";
 	if (mode === "direct") text = DIRECT[saves];
@@ -28,7 +34,7 @@ function SaveLine({ saves }: { saves: NonNullable<NavSection["saves"]> }) {
 			data-slot="save-line"
 			// Until the answer, the usual sentence holds the place at its real height.
 			aria-hidden={text ? undefined : true}
-			className={cn("mt-1 text-helper", !text && "invisible")}
+			className={cn("text-helper", className, !text && "invisible")}
 		>
 			{text || DIRECT[saves]}
 		</p>
@@ -45,14 +51,22 @@ export function DestinationHeader({ actions }: { actions?: ReactNode }) {
 	const item = activeNavItem(pathname);
 	const section = activeSection(pathname);
 	if (!item || !section) return null;
+	// Where only some sections have the line, it stands under the tabs, so they keep their place.
+	const isAboveTabs = item.sections.every((other) => other.saves);
 	return (
 		<>
 			<PageHeader title={section.label} actions={actions}>
 				<p>{section.description}</p>
-				{section.saves && <SaveLine saves={section.saves} />}
+				{section.saves && isAboveTabs && <SaveLine saves={section.saves} className="mt-1" />}
 			</PageHeader>
 			{item.sections.length > 1 && (
 				<SubTabs items={item.sections} ariaLabel={`${item.label} sections`} />
+			)}
+			{section.saves && !isAboveTabs && (
+				<SaveLine
+					saves={section.saves}
+					className="max-w-[60ch] text-pretty text-muted-foreground"
+				/>
 			)}
 		</>
 	);

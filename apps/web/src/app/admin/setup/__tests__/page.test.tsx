@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +19,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@linkden/env/web", () => ({ env: mocks.env }));
+vi.mock("next/link", () => ({
+	default: (props: ComponentProps<"a">) => <a data-client-link="" {...props} />,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("@/lib/auth-client", () => ({
 	authClient: { signUp: { email: mocks.signUp }, getSession: mocks.getSession },
@@ -233,6 +237,13 @@ it("posts every setup form, so nothing typed can reach the address", async () =>
 	expect(screen.queryByRole("textbox")).toBeNull();
 });
 
+it("fills one bar per step reached", async () => {
+	await openPageStep();
+	const bars = [...(screen.getByText("Step 2 of 3: Your page").nextElementSibling?.children ?? [])];
+	const fills = bars.map((bar) => [...bar.classList].find((name) => name.startsWith("bg-")));
+	expect(fills).toEqual(["bg-accent-foreground", "bg-accent-foreground", "bg-border"]);
+});
+
 describe("step 1: account", () => {
 	const password = () => screen.getByLabelText<HTMLInputElement>("Password");
 	beforeEach(() => mocks.hasUsers.mockResolvedValue({ hasUsers: false }));
@@ -256,6 +267,14 @@ describe("step 1: account", () => {
 		await open();
 		expect(described("Name")).toContain(
 			"Your page shows this name. Visitors may see it as soon as you create your account.",
+		);
+	});
+
+	it("does not speak of visitors on a local site", async () => {
+		mocks.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3001";
+		await open();
+		expect(described("Name")).toContain(
+			"Your page shows this name. You can change it in the next step.",
 		);
 	});
 
@@ -908,10 +927,12 @@ describe("finish", () => {
 		store({ step: 3, name: "Ada" });
 		await open();
 		await press("Skip for now");
-		expect(heading().textContent).toBe("Your page is saved");
+		expect(heading().textContent).toBe("Setup is finished");
 		expect(screen.getByText("Checking your publishing setup…")).toBeTruthy();
 		const editor = screen.getByRole("link", { name: "Open the editor" });
 		expect(editor.getAttribute("href")).toBe("/admin/links");
+		// The browser follows it: A client navigation would keep what was read before a reset.
+		expect(editor.hasAttribute("data-client-link")).toBe(false);
 
 		act(() => void vi.advanceTimersByTime(READ_TIMEOUT_MS));
 		await settle();

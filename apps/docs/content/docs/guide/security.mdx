@@ -23,13 +23,15 @@ Two-factor sign-in asks for a code from an app on your phone after your password
 
 It isn't on until that first code works. Each backup code works once. To replace them, open **Settings → Account** and select **Get new codes**. The old ones stop working. You can choose to trust a device for 30 days.
 
+Turning it on doesn't sign out devices that are already signed in. To sign them out, change your password.
+
 Five wrong codes in a row lock two-factor sign-in for an hour. Wait, then start again with your password.
 
 ## Email sign-in links [#email-sign-in-links]
 
 You can sign in with a link sent to your email instead of your password. Turn it on under **Settings → Account**. It needs working email, and two-factor sign-in must be off; LinkDen won't turn it on otherwise, even from a restored backup.
 
-A link only works for your account, lasts 10 minutes and never makes a new account. When you turn links off, any you haven't used stop working.
+A link only works for your account, lasts 10 minutes and never makes a new account. LinkDen sends no more than four links that still work, so if no new email comes, use the newest one you have. When you turn links off, any you haven't used stop working.
 
 Each link works once. Some mail services open links to check them, which uses the link up. If yours says it no longer works or sends you back to the sign-in page, ask for a new one or use your password. If it keeps happening, turn links off.
 
@@ -42,7 +44,7 @@ Each link works once. Some mail services open links to check them, which uses th
 
 ## Locked out or forgot your password [#account-recovery]
 
-If email is set up, select **Forgot password?** on the sign-in page. A reset link works for 1 hour.
+If email is set up, select **Forgot password?** on the sign-in page. A reset link works once, for 1 hour. LinkDen sends no more than four links that still work. If no new email comes, use the newest one you have. If you have none, wait an hour and ask again, or use the terminal as shown below.
 
 Without email, use the terminal. [Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) there first, and [look up your site's database name](/docs/self-hosting/cloudflare#database-name). Then run this in your `linkden` folder with your own sign-in email, and with that name in place of `your-database-name`:
 
@@ -114,6 +116,8 @@ The server counts the bytes it receives before it reads them:
 | Upload | 5 MiB + 16 KiB |
 
 One batch can have up to 20 calls. Cloudflare rate limits cover sign-in, uploads, the contact form, contact cards and share images, and IPv6 addresses are grouped by /64. Limited calls in a batch each count. Better Auth has a limit of its own. These slow down abuse; they don't cap your bill. A test copy without the rate limit settings doesn't have Cloudflare's limits.
+
+Sign-in attempts from everyone share one limit of 30 a minute. If someone keeps trying to sign in to your site, you can get "Too many requests" too. Devices that are already signed in keep working. If it doesn't stop and your site has its own domain, block the addresses it comes from with a Cloudflare WAF rule. The rule only covers your domain. Unless you use static publishing, your site also answers at its `workers.dev` addresses, which the rule doesn't protect.
 
 ## Public and private addresses [#public-and-private-ingress]
 

@@ -44,6 +44,9 @@ export const damagedText = (page: Page) =>
 			let isShown = boxes.length > 0;
 			let floats: Element | null = null;
 			let cut = "";
+			// Beyond a box that scrolls this way, what is out of view can be scrolled to.
+			let scrollsAcross = false;
+			let scrollsDown = false;
 			for (let up: HTMLElement | null = parent; up && up !== document.body; up = up.parentElement) {
 				const style = getComputedStyle(up);
 				const edge = up.getBoundingClientRect();
@@ -51,11 +54,16 @@ export const damagedText = (page: Page) =>
 				if (clips(style.overflowX) && (up.offsetWidth <= 2 || up.offsetHeight <= 2))
 					isShown = false;
 				if (style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none") isShown = false;
-				// Beyond the first box that scrolls, what is out of view can be scrolled to.
-				if (scrolls(style.overflowX) || scrolls(style.overflowY)) break;
+				scrollsAcross ||= scrolls(style.overflowX);
+				scrollsDown ||= scrolls(style.overflowY);
+				if (scrollsAcross && scrollsDown) break;
 				if (
-					(clips(style.overflowX) && (box.left < edge.left - 2 || box.right > edge.right + 2)) ||
-					(clips(style.overflowY) && (box.top < edge.top - 2 || box.bottom > edge.bottom + 2))
+					(!scrollsAcross &&
+						clips(style.overflowX) &&
+						(box.left < edge.left - 2 || box.right > edge.right + 2)) ||
+					(!scrollsDown &&
+						clips(style.overflowY) &&
+						(box.top < edge.top - 2 || box.bottom > edge.bottom + 2))
 				)
 					cut ||= up.className.toString().slice(0, 60) || up.tagName;
 			}

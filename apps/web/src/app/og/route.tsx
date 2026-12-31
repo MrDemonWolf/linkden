@@ -140,6 +140,11 @@ async function cardFonts(): Promise<OgFonts | undefined> {
 	}
 }
 
+/** The avatar by path only: the page names it on the site's address, this route on the request's. */
+const cardKey = ({ params, avatar }: OgContent) =>
+	canonicalOgSearch(params, avatar && new URL(avatar).pathname);
+const sameCard = (a: OgContent, b: OgContent) => cardKey(a) === cardKey(b);
+
 export async function GET(req: NextRequest) {
 	const { searchParams } = req.nextUrl;
 	const origin = req.nextUrl.origin;
@@ -191,6 +196,9 @@ export async function GET(req: NextRequest) {
 		// API down: generic card, not cached, so the real one renders next time.
 		if (!page) cacheable = false;
 		content = ogContentFromPage(page, params.template, origin, allowedOrigins);
+		// The card is the stored one, so it is only kept under an address that names it: a card
+		// kept under an old address would come back with that address.
+		if (!sameCard(content, { params, avatar })) cacheable = false;
 	}
 	const [avatarImage, fonts] = await Promise.all([avatarDataUrl(content.avatar), cardFonts()]);
 	// A card in the fallback face, or missing its avatar for now, must not be kept for a week.

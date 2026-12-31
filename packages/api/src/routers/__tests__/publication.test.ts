@@ -1145,7 +1145,7 @@ describe("protected publication requests", () => {
 			),
 		).rejects.toMatchObject({
 			code: "TOO_MANY_REQUESTS",
-			message: `LinkDen can publish once a minute, up to ${PUBLICATION_DAILY_LIMIT} times a day. Wait a minute, then try again. If it still can't publish, try again after midnight UTC.`,
+			message: `LinkDen can publish once a minute, up to ${PUBLICATION_DAILY_LIMIT} times a day. Wait a minute, then try again. If it still can't publish, try again later today or tomorrow.`,
 		});
 		expect(await db.select().from(publicationRevision)).toHaveLength(1);
 		await requestPublication(

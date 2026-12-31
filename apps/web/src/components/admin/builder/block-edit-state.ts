@@ -596,6 +596,22 @@ function timeError(local: string, saved: Date | string | null | undefined): stri
 	return date.getUTCFullYear() > 9999 ? "Choose an earlier time" : null;
 }
 
+/** Names the block for what a link can't open; null for anything else. */
+export function notALinkText(typed: string): string | null {
+	const text = typed.trim();
+	if (/^mailto:/i.test(text) || /^[^\s@/:?#]+@[^\s@/:?#]+\.[^\s@/:?#]+$/.test(text)) {
+		return "A link can't open an email address. Add a Contact form or a Contact card instead.";
+	}
+	// Without dots, so an IP address is not taken for a number.
+	if (
+		/^tel:/i.test(text) ||
+		(/^\+?[\d\s()-]+$/.test(text) && text.replace(/\D/g, "").length >= 7)
+	) {
+		return "A link can't call a number. Add a Contact card instead.";
+	}
+	return null;
+}
+
 /**
  * Every wrong value, by the id of its control, in form order. The rules are the
  * server's. A blank field is never wrong: a block may miss a part. `saved` is the
@@ -630,7 +646,8 @@ export function blockErrors(
 	const controls = known && config ? configControls(known, config) : {};
 
 	if (!TITLE_LAST.has(type) && type !== "embed" && type !== "connect") addTitle();
-	const addUrl = () => add("edit-url", addressError(values.url, { url: values.url }));
+	const addUrl = () =>
+		add("edit-url", notALinkText(values.url) ?? addressError(values.url, { url: values.url }));
 	if (type === "link") addUrl();
 	if (type === "embed") {
 		// Without a service the page would frame the address as it is, and most sites refuse that.

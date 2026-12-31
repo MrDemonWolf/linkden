@@ -150,6 +150,12 @@ describe("magic link sign-in", () => {
 			403,
 			(email) => ({ email, errorCallbackURL: "https://evil.example" }),
 		],
+		["a link too long to open", 400, (email) => ({ email, callbackURL: `/${"a".repeat(2000)}` })],
+		[
+			"return addresses too long once encoded",
+			400,
+			(email) => ({ email, errorCallbackURL: `http://localhost:3000/${"\u4e2d".repeat(250)}` }),
+		],
 		["non-object metadata", 400, (email) => ({ email, metadata: 5 })],
 		["a leading space", 400, (email) => ({ email: ` ${email}` })],
 		["an untrusted origin", 403, (email) => ({ email }), { origin: "https://evil.example" }],
@@ -220,6 +226,20 @@ describe("magic link sign-in", () => {
 		expect(await verifyError(auth, stored.identifier)).toBe("INVALID_TOKEN");
 		const res = await auth.api.magicLinkVerify({ query: { token }, headers: new Headers() });
 		expect(res.user.email).toBe(EMAIL);
+	});
+
+	it("mails no fifth link while four still work, and answers the same", async () => {
+		const { db, auth, sent } = await setupAdmin();
+		await setSetting(db, "magic_link_enabled", "true");
+		const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			for (let i = 0; i < 6; i++) {
+				await expect(requestLink(auth, EMAIL)).resolves.toEqual({ status: true });
+			}
+			expect(sent).toHaveLength(4);
+		} finally {
+			warned.mockRestore();
+		}
 	});
 
 	it("is off while 2FA is on, including links issued before 2FA was enabled", async () => {

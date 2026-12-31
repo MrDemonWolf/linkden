@@ -654,7 +654,7 @@ export function VCardSection({ form }: { form: ReturnType<typeof useVCardForm> }
 			<div className="space-y-2">
 				<SwitchRow
 					label="Allow contact cards"
-					description="Shows a Save contact button at the bottom of your page, unless a contact card block is there with its own. When off, contact card blocks don't show either. Everything you fill in below becomes public."
+					description="Shows a Save contact button at the bottom of your page, unless a contact card block is there with its own. When off, contact card blocks don't show either. When on, everything you fill in here is public."
 					checked={card.enabled}
 					onCheckedChange={form.setEnabled}
 				/>

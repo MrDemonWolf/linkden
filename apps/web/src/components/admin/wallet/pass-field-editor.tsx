@@ -353,7 +353,7 @@ function FieldRow({
 								variant="ghost"
 								size="icon"
 								data-part="menu"
-								className="mt-7 -me-2 @max-[15rem]/wallet-fields:ms-auto @max-[15rem]/wallet-fields:mt-0"
+								className="mt-7 -me-2 text-muted-foreground @max-[15rem]/wallet-fields:ms-auto @max-[15rem]/wallet-fields:mt-0"
 								aria-label={`More actions for ${name}`}
 							/>
 						}

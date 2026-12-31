@@ -72,6 +72,17 @@ describe("the value", () => {
 		expect(screen.queryByRole("button")).toBeNull();
 	});
 
+	it("shows an empty square when no color is known", () => {
+		const EMPTY = "[&::-webkit-color-swatch]:bg-transparent!";
+		const { unmount } = render(<Field value="" />);
+		expect(swatch().classList).toContain(EMPTY);
+		fireEvent.change(hex(), { target: { value: "#112233" } });
+		expect(swatch().classList).not.toContain(EMPTY);
+		unmount();
+		render(<Field value="" presetValue="#0FACED" />);
+		expect(swatch().classList).not.toContain(EMPTY);
+	});
+
 	it("names the pass default where that is what an empty field stands for", () => {
 		const { unmount } = render(<Field />);
 		expect(hex().placeholder).toBe("Theme color");
@@ -153,7 +164,7 @@ describe("contrast help", () => {
 			{ hex: "#101012", label: "your dark background" },
 		];
 		const page =
-			"Buttons keep this color. Text and small marks change so people can still read them. To make the buttons stand out, pick a lighter or darker color.";
+			"Buttons keep this color. Text and small marks change so people can still read them. To make the buttons stand out, pick a lighter color.";
 		render(<Field value="#777777" contrastFor="fill" contrastChecks={themeChecks} />);
 		expect(description()).toEqual(["Easy to see on your light and dark backgrounds."]);
 		expect(screen.queryByText(page)).toBeNull();
@@ -167,5 +178,21 @@ describe("contrast help", () => {
 		expect(screen.queryByRole("button", { name: /^Use/ })).toBeNull();
 		// Help only: the field itself is not wrong.
 		expect(hex().getAttribute("aria-invalid")).toBeNull();
+	});
+
+	it.each([
+		["#FFEE00", "#AABBCC", "a darker"],
+		["#808080", "#767676", "a lighter or darker"],
+	])("names the way that can work for a fill of %s on %s", (value, background, way) => {
+		render(
+			<Field
+				value={value}
+				contrastFor="fill"
+				contrastChecks={[{ hex: background, label: "your background" }]}
+			/>,
+		);
+		expect(screen.getByText(/^Buttons keep this color/).textContent).toBe(
+			`Buttons keep this color. Text and small marks change so people can still read them. To make the buttons stand out, pick ${way} color.`,
+		);
 	});
 });
