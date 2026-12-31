@@ -81,6 +81,16 @@ For auth changes read [auth guidance](../../packages/auth/AGENTS.md); for API tr
 - Login page: `/admin/login` - every sign-in, reset and setup screen uses `AuthFrame` and `AuthView` (`components/admin/auth-form.tsx`). `AuthView` names the browser tab from its h1, so a screen sets no title of its own. Large buttons as wide as the card use `WIDE_BUTTON`. Error text comes from `error.code` through `authErrorMessage`, never from the library's `message`. Existing `branding_login_*` records remain for backup compatibility and are not cleared by preference saves. After password sign-in it shows an app-code / backup-code step when Better Auth answers `twoFactorRedirect` (optional 30-day trusted device). Honours `?from=` after every sign-in method, validated by `safeAdminRedirect` (`app/admin/login/redirect.ts`: plain `/admin` paths, `/admin/setup`, and `/admin/inbox?message={id}`; never login or reset-password). `?tab=1` ends on "You're signed in" and opens nothing. Links from emails land here with `?email-change=` or `?error=` (`landing.ts`); the value is never shown and is removed from the address.
 - Design → Theme: `custom_primary/secondary/accent/background` are true overrides — empty inherits the preset in light and dark; picking a preset clears them (`app/admin/design/theme-form.ts`).
 
+## Tests
+
+A check that something is gone must be able to fail: make sure its query finds the thing while it is there. The traps this app has:
+
+- **A button that changes its name while busy** ("Save changes" or "Try again" becomes "Saving…"): "the button is gone" is true in the middle of the request. Wait for something that stays through it (the save bar's "Discard", `[data-save-surface]`), or match both names.
+- **A loading `Button`** is locked with `aria-disabled` only, which `toBeEnabled()` does not read: use `not.toHaveAttribute("aria-disabled")`. A plain `disabled` lock is native, and `toBeEnabled()` is right for it.
+- **`LoadingRegion`** (`components/admin/skeleton-rows.tsx`) says its words 150ms after it draws: look for `[aria-busy="true"][aria-hidden="true"]`, not for the status by its name.
+- **Text:** an exact string does not match a longer one ("Title" against "Title (optional)"), and a button's `loadingText` is always in the page in a hidden span that keeps its width, so the busy word alone proves nothing.
+- **Order:** wait for the answer of the request before the one you test (`screen.queryAllByRole("button", { busy: true })` is empty), or a late answer changes the screen under the test.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
