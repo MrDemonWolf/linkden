@@ -17,13 +17,13 @@ export const ADDRESS_HELP: Partial<
 > = {
 	bluesky: {
 		label: "Handle or link",
-		what: "your full handle",
+		what: "your whole handle",
 		example: "ada.bsky.social",
 		hint: "Use the whole handle, like ada.bsky.social.",
 	},
 	mastodon: {
-		label: "Handle or web address",
-		what: "your full handle",
+		label: "Handle or link",
+		what: "your whole handle",
 		example: "@ada@mastodon.social",
 		hint: "Use the whole handle, with your server.",
 	},

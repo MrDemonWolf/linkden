@@ -93,8 +93,9 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
   - Migration history is `0000`–`0015` (`0011_relative_image_paths` is a data-only upload-path
     rewrite, `0012` adds `contact_quota`, `0013`–`0015` the publication tables). New migrations
     must be additive (expand/contract) before relying on a code-only `wrangler rollback`.
-    `migration-upgrade.test.ts` refuses a new one that drops or renames a table or column; one that
-    removes what no released version reads any more is named in its `REMOVALS`, with the reason.
+    `migration-upgrade.test.ts` refuses a new one that drops or renames a table or column, or deletes
+    rows; one that removes what no released version reads any more is named in its `REMOVALS`, with
+    the reason.
     Historical migrations 0002, 0008 and 0010 remove data or columns, and 0011 rewrites stored
     upload URLs to relative paths; verify old code against the migrated schema, or restore the
     pre-deploy D1 Time Travel bookmark (which also rewinds later data).

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { siteSettings } from "@linkden/db/schema/index";
+import { siteSettings, verification } from "@linkden/db/schema/index";
 import { afterEach, expect, it, vi } from "vitest";
 import { EMAIL, PASSWORD } from "./auth-test-utils";
 
@@ -54,4 +54,20 @@ it("sends the plain-text part of an auth email to Resend", async () => {
 		html: expect.stringContaining("Set a new password"),
 		text: expect.stringContaining("Set a new password"),
 	});
+});
+
+it("takes the reset link back when email is not set up", async () => {
+	await db.delete(siteSettings);
+	await db.delete(verification);
+	const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+	try {
+		await auth.api.requestPasswordReset({ body: { email: EMAIL } });
+		await Promise.all(background);
+		expect(await db.select().from(verification)).toHaveLength(0);
+		expect(logged).toHaveBeenCalledExactlyOnceWith(
+			expect.stringContaining("not sent: email delivery is not configured"),
+		);
+	} finally {
+		logged.mockRestore();
+	}
 });

@@ -24,7 +24,7 @@ it("gives the links of the docs pages and of search 44px on touch", () => {
 		]),
 	);
 	expect(selectors("width: 44px; height: 44px;")).toContain(
-		'.ld-docs :is(#nd-subnav, #nd-sidebar) a[aria-label="GitHub"]',
+		'.ld-docs :is(#nd-subnav, #nd-sidebar) a[aria-label^="GitHub"]',
 	);
 	expect(css).toMatch(/\n\.ld-search-message a \{\s*display: inline-flex;[^}]*min-height: 24px;/);
 });

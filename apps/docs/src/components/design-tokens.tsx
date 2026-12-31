@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { CSSProperties, ReactNode } from "react";
+import { TableBox } from "./table-box";
 
 /**
  * Build-time token tables for the design-system docs. Everything here is read
@@ -154,18 +155,16 @@ function Value({ raw, resolved, note }: { raw: string; resolved: string; note?: 
 
 function Table({ head, children }: { head: string[]; children: ReactNode }) {
 	return (
-		<div className="relative my-6 overflow-auto prose-no-margin">
-			<table>
-				<thead>
-					<tr>
-						{head.map((cell) => (
-							<th key={cell}>{cell}</th>
-						))}
-					</tr>
-				</thead>
-				<tbody>{children}</tbody>
-			</table>
-		</div>
+		<TableBox>
+			<thead>
+				<tr>
+					{head.map((cell) => (
+						<th key={cell}>{cell}</th>
+					))}
+				</tr>
+			</thead>
+			<tbody>{children}</tbody>
+		</TableBox>
 	);
 }
 

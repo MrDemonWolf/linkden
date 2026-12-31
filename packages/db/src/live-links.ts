@@ -28,3 +28,8 @@ export async function countLiveLinks(
 		);
 	return row?.live ?? 0;
 }
+
+/** Takes back a link whose email could not be sent, by its stored identifier. */
+export async function deleteLink(db: AnySqliteDb, identifier: string): Promise<void> {
+	await db.delete(verification).where(eq(verification.identifier, identifier));
+}

@@ -178,6 +178,25 @@ describe("password reset flow", () => {
 		}
 	});
 
+	it("takes a link back when its email fails, and keeps the ones that were mailed", async () => {
+		const { db, auth, sent, mailer } = await setupAdmin();
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const ask = () => auth.api.requestPasswordReset({ body: { email: EMAIL } });
+		try {
+			await ask();
+			const mailed = await db.select().from(verification);
+			mailer.error = new Error("Failed to send email (429)");
+			for (let i = 0; i < 4; i++) await expect(ask()).resolves.toMatchObject({ status: true });
+			expect(await db.select().from(verification)).toEqual(mailed);
+
+			mailer.error = undefined;
+			await ask();
+			expect(sent).toHaveLength(2);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it.each([{}, { redirectTo: "" }, { redirectTo: "/" }])(
 		"mails a link that opens the reset page when the request asks for %j",
 		async (extra) => {
@@ -200,6 +219,17 @@ describe("password reset flow", () => {
 		},
 	);
 
+	it("opens the reset page on the web app when the API has another address", async () => {
+		const { auth, sent } = await setupAdmin({ trustedOrigins: ["http://localhost:3001"] });
+		await auth.api.requestPasswordReset({ body: { email: EMAIL } });
+
+		const link = linkFrom(sent[0]).replaceAll("&amp;", "&");
+		const opened = await auth.handler(new Request(link));
+		expect(opened.headers.get("location")).toBe(
+			`http://localhost:3001/admin/reset-password?token=${tokenFrom(link)}`,
+		);
+	});
+
 	it("does not leak whether an email exists (no send for unknown email)", async () => {
 		const { auth, sent } = await setupAdmin();
 		await auth.api.requestPasswordReset({
@@ -209,10 +239,16 @@ describe("password reset flow", () => {
 	});
 
 	it("answers the same when email delivery is not configured", async () => {
-		const { auth } = await setupAdmin({ emailConfigured: false });
-		await expect(
-			auth.api.requestPasswordReset({ body: { email: EMAIL, redirectTo: REDIRECT } }),
-		).resolves.toMatchObject({ status: true });
+		const { db, auth } = await setupAdmin({ emailConfigured: false });
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			await expect(
+				auth.api.requestPasswordReset({ body: { email: EMAIL, redirectTo: REDIRECT } }),
+			).resolves.toMatchObject({ status: true });
+			expect(await db.select().from(verification)).toHaveLength(0);
+		} finally {
+			logged.mockRestore();
+		}
 	});
 });
 

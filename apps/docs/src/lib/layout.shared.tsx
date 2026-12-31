@@ -1,6 +1,7 @@
 import type { DocsLayoutProps } from "fumadocs-ui/layouts/notebook";
 import type { ReactNode } from "react";
 import { DocsLinks, DocsPhoneTools, DocsSidebarTop } from "../components/docs-menu";
+import { gitHubMark, repository } from "../components/github-link";
 import { SiteHeader } from "../components/home/site-header";
 import { SearchButton } from "../components/search-button";
 import { ThemeSwitch } from "../components/theme-switch";
@@ -22,8 +23,18 @@ export function docsOptions(): Omit<DocsLayoutProps, "tree" | "children"> {
 			mode: "top",
 			transparentMode: "none",
 		},
-		githubUrl: "https://github.com/MrDemonWolf/linkden",
-		links: [{ type: "custom", on: "nav", children: <DocsLinks /> }],
+		links: [
+			{ type: "custom", on: "nav", children: <DocsLinks /> },
+			// Not `githubUrl`: its name does not say that it opens a new tab.
+			{
+				type: "icon",
+				url: repository,
+				text: "GitHub",
+				label: "GitHub (opens in new tab)",
+				icon: gitHubMark,
+				external: true,
+			},
+		],
 		themeSwitch: { component: <ThemeSwitch /> },
 		searchToggle: {
 			components: { lg: <SearchButton look="field" />, sm: <DocsPhoneTools /> },

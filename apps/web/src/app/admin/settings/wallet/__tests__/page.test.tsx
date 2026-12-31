@@ -89,8 +89,11 @@ beforeEach(() => {
 	});
 });
 afterEach(() => {
+	const unanswered = client.isMutating();
 	cleanup();
 	client.clear();
+	// A save gives up after SAVE_TIMEOUT_MS and then reads the design, in whichever test runs by then.
+	expect(unanswered, "every save must have its answer before the test ends").toBe(0);
 });
 
 const renderPage = () =>
@@ -464,6 +467,8 @@ describe("Allow downloads, pressed again or refused", () => {
 		expect(toast.success.mock.calls[0]?.[0]).toBe("Downloads are on");
 		expect(toast.error).not.toHaveBeenCalled();
 		expect(server.stored).toBe(true);
+		await answer(1);
+		await waitFor(() => expect(toast.success.mock.lastCall?.[0]).toBe("Changes saved"));
 	});
 
 	it("ends with the last choice when it is pressed again during the request", async () => {
@@ -504,6 +509,8 @@ describe("Allow downloads, pressed again or refused", () => {
 		await answer(0);
 		await answer(1);
 		await waitFor(() => expect(api.update.mock.lastCall?.[0]).toEqual({ enabled: true }));
+		await answer(2);
+		await waitFor(() => expect(toast.success.mock.lastCall?.[0]).toBe("Downloads are on"));
 	});
 
 	/** Long enough for a request that should not go out, or an answer nobody should see. */

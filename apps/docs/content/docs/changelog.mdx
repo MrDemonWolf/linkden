@@ -119,7 +119,8 @@ The version you run is at the bottom of the editor. This page follows
 - If your site has a server problem, someone who has visited before can still see
   the last good copy of your page instead of an error.
 - A message that is too long for the contact form is kept and counted, so the visitor
-  can shorten it. Before, the end of a pasted message was cut off without a word.
+  can shorten it. Before, the end of a pasted message was cut off without a word. Spaces
+  and line breaks at the ends are not counted, because they are not sent.
 - A share image is no longer kept under the wrong address. Before, if you changed your
   name or bio and then changed it back, links could show the wrong image for days.
 - Dark social icons, such as LinkedIn in dark mode, switch to the text color when
@@ -219,7 +220,8 @@ The version you run is at the bottom of the editor. This page follows
   unfinished version that started publishing no more than a day ago. The dialog
   lists what goes and what stays.
 - **Reset LinkDen now asks for your current password,** so somebody at an unlocked
-  computer can't delete your account and take over the site.
+  computer can't delete your account and take over the site. After a reset, setup
+  starts clean and shows nothing of the deleted page.
 - The activity log now records when you save your contact card, set a new password,
   change your sign-in email, or turn two-factor sign-in on or off. It doesn't hold
   the card's details, the password or the address.
@@ -327,14 +329,16 @@ The version you run is at the bottom of the editor. This page follows
 - A press on the frame of a field with a button inside, such as a password,
   lands in the field.
 - On phones, headings and links in the documentation have a 44px touch area.
+- In the documentation, the token tables of the design guide can be reached and
+  scrolled with the keyboard, and the GitHub button says that it opens a new tab.
 - The Wallet pass preview has larger labels.
 
 #### Security and dependencies
 
 - Asking for a sign-in link gives the same answer for every address. Magic links
   need working email and can't be used with two-factor.
-- LinkDen sends no more than four password reset links, and no more than four sign-in
-  links, that still work. This slows down anyone who tries to flood your mailbox. If
+- While four password reset links still work, LinkDen sends no new one. The same goes for
+  sign-in links. This slows down anyone who tries to flood your mailbox. If
   no new email comes, use the newest one you have.
 - Framework, editor, styling and icon libraries are on newer releases. Animated
   banners may look slightly different.
@@ -365,7 +369,7 @@ The version you run is at the bottom of the editor. This page follows
   Released `0000`–`0010` filenames and snapshots are unchanged. Upgrade tests
   run the installed migration runner on a fresh database and on stores migrated
   through `0010`, `0011` and a frozen-publication `0014`. A test refuses a new
-  migration that drops or renames a table or column.
+  migration that drops or renames a table or column, or deletes rows.
 - Publication preflight refuses custom CSS, an empty vCard, and a contact form
   without CAPTCHA (or, in split mode, without a public contact address) before a
   request is queued. It returns `PRECONDITION_FAILED` with the reason, and
@@ -798,6 +802,11 @@ The version you run is at the bottom of the editor. This page follows
   and image `src`/thumbnails (`safeImageSrc`); image-only links get an
   accessible name; segmented and toggle controls use
   `border-input-border`.
+- The documentation's files are sorted by path before the page tree and the search
+  index are built (`apps/docs/src/lib/source.ts`), so equal search results come in
+  the same order on every machine.
+- The coverage floors for the editor's logic files sit about three points under the
+  merged report, and `packages/db/src/live-links.ts` is in the coverage scope.
 
 #### Security
 
@@ -819,7 +828,8 @@ The version you run is at the bottom of the editor. This page follows
   older magic link cannot create a session.
 - Password reset and magic links are counted before one is stored
   (`countLiveLinks`, `@linkden/db/live-links`). With four of a kind still live, a
-  request stores and mails nothing and gets the same answer.
+  request stores and mails nothing and gets the same answer. A link whose email fails is
+  deleted, so it does not count.
 - Password, sign-in email and two-factor changes write an `account.*` entry to
   `audit_log`, without the address. `/api/auth/verify-password` no longer answers
   over HTTP, so a session can't be used to test passwords.

@@ -645,14 +645,14 @@ pre code {
 }
 
 /* The size of the landing page's button. The touch rule further down makes it 44px. */
-#nd-subnav a[aria-label="GitHub"] {
+#nd-subnav a[aria-label^="GitHub"] {
   width: 36px;
   height: 36px;
   padding: 8px;
   border-radius: var(--ld-control-radius);
 }
 
-#nd-subnav a[aria-label="GitHub"] svg {
+#nd-subnav a[aria-label^="GitHub"] svg {
   width: 20px;
   height: 20px;
 }
@@ -2057,7 +2057,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   .ld-icon-button,
   .ld-command button,
   .ld-theme-switch label,
-  .ld-docs :is(#nd-subnav, #nd-sidebar) a[aria-label="GitHub"],
+  .ld-docs :is(#nd-subnav, #nd-sidebar) a[aria-label^="GitHub"],
   .shiki button { width: 44px; height: 44px; }
 
   .shiki > .absolute { top: 0.25rem; }

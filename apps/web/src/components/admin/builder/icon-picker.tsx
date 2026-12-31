@@ -319,7 +319,7 @@ function IconChoices({
 						type="search"
 						value={query}
 						onChange={(event) => setQuery(event.target.value)}
-						placeholder="arrow or mail"
+						placeholder="mail"
 						autoComplete="off"
 					/>
 				</InputGroup>

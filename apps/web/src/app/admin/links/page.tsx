@@ -457,7 +457,7 @@ export default function LinksBlocksPage() {
 	 * one starts. So places and orders are always worked out from what the server has.
 	 */
 	const write = <T,>(run: () => Promise<T>): Promise<T> => {
-		const answer = (lastWrites.get(qc) ?? Promise.resolve()).then(run);
+		const answer = (lastWrites.get(qc) ?? Promise.resolve()).then(() => run());
 		lastWrites.set(
 			qc,
 			answer.catch(() => {}),

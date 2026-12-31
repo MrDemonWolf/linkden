@@ -602,10 +602,12 @@ export function notALinkText(typed: string): string | null {
 	if (/^mailto:/i.test(text) || /^[^\s@/:?#]+@[^\s@/:?#]+\.[^\s@/:?#]+$/.test(text)) {
 		return "A link can't open an email address. Add a Contact form or a Contact card instead.";
 	}
-	// Without dots, so an IP address is not taken for a number.
+	// Dots count too, as in 503.555.0142, but not in the four parts of an IP address.
 	if (
 		/^tel:/i.test(text) ||
-		(/^\+?[\d\s()-]+$/.test(text) && text.replace(/\D/g, "").length >= 7)
+		(/^\+?[\d\s().-]+$/.test(text) &&
+			!/^\d{1,3}(\.\d{1,3}){3}$/.test(text) &&
+			text.replace(/\D/g, "").length >= 7)
 	) {
 		return "A link can't call a number. Add a Contact card instead.";
 	}

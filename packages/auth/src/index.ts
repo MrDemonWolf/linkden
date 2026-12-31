@@ -23,15 +23,14 @@ async function getEmailTransport() {
 }
 
 // Single Resend path (via packages/email) for every auth email. With no usable
-// transport it only logs: reset and magic link must answer the same either way
-// (the change-email flow checks isEmailConfigured up front instead).
+// transport it throws: createAuthOptions logs the reason, takes the unsent link back and
+// answers the same (the change-email flow checks isEmailConfigured up front instead).
 async function sendAuthEmail({ to, subject, html, text }: AuthEmail): Promise<void> {
 	const transport = await getEmailTransport();
 	if (!transport) {
-		console.error(
-			`Auth email "${subject}" not sent: email delivery is not configured (Settings › Email: Resend API key and sender). Use \`bun reset:password\` to recover access without email.`,
+		throw new Error(
+			"email delivery is not configured (Settings › Email: Resend API key and sender). Use `bun reset:password` to recover access without email.",
 		);
-		return;
 	}
 	await createResendEmailService(transport.apiKey, transport.from).send({
 		to,

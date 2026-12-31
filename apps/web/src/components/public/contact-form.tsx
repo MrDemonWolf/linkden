@@ -349,6 +349,8 @@ function FloatingField({
 		value,
 		...problem(id, error),
 	};
+	// Trimmed, as it is checked and sent.
+	const used = value.trim().length;
 
 	return (
 		<div>
@@ -400,13 +402,13 @@ function FloatingField({
 				</div>
 			</div>
 			{error && <FieldError id={`${id}-error`}>{error}</FieldError>}
-			{counterMax !== undefined && value.length >= counterMax * 0.8 && (
+			{counterMax !== undefined && used >= counterMax * 0.8 && (
 				<span
 					className="mt-1 block text-end text-small tabular-nums"
-					style={{ color: value.length > counterMax ? palette.errorInk : palette.mutedFg }}
+					style={{ color: used > counterMax ? palette.errorInk : palette.mutedFg }}
 				>
 					<span dir="ltr">
-						{value.length}/{counterMax}
+						{used.toLocaleString("en-US")}/{counterMax.toLocaleString("en-US")}
 					</span>
 				</span>
 			)}

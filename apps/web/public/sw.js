@@ -1,5 +1,6 @@
-// LinkDen service worker — root scope. Bump CACHE_VERSION whenever this file's
-// caching policy changes; the app version (`?v=` on the registration URL, from
+// LinkDen service worker — root scope. Bump CACHE_VERSION when what is stored, or
+// under which key, changes. A change to which answer is used keeps it, because a
+// new one deletes every stored copy. The app version (`?v=` on the registration URL, from
 // version.json via sw-register.tsx) rolls the cache on every release.
 //
 //   public /           → network-first (navigation preload), cached copy when the

@@ -435,8 +435,8 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 			await open();
 			press(/^Add Mastodon/);
 			const dialog = await screen.findByRole("dialog");
-			const input = within(dialog).getByLabelText("Handle or web address");
-			const message = "Enter your full handle, like @ada@mastodon.social, or your Mastodon link.";
+			const input = within(dialog).getByLabelText("Handle or link");
+			const message = "Enter your whole handle, like @ada@mastodon.social, or your Mastodon link.";
 			type(input, "ada");
 			fireEvent.blur(input);
 			expect(within(dialog).getByText(message)).toBeTruthy();

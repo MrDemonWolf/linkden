@@ -107,6 +107,8 @@ export default function SetupPage() {
 			if (isStale()) return;
 			const stored = loadProgress();
 			if (!hasUsers) {
+				// After a reset the cache still holds the deleted install, and Look would draw it.
+				client.removeQueries({ type: "inactive" });
 				// Left over from an earlier database: the words are still useful, the rest is not.
 				const test = testAccount();
 				setPrefill(test);

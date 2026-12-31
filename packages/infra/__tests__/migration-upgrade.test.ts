@@ -18,7 +18,7 @@ const { listSqlFiles } = await import(
 	new URL(`./d1-sql-file${alchemyExtension}`, alchemyEntry).href
 );
 /** What the code before a deploy can still be reading. A trigger or an index is not data. */
-const REMOVES = /\bDROP\s+(?!\s|(?:TRIGGER|INDEX)\b)|\bRENAME\b/i;
+const REMOVES = /\bDROP\s+(?!\s|(?:TRIGGER|INDEX)\b)|\bRENAME\b|\bDELETE\s+FROM\b/i;
 /** Later migrations that remove what no released version reads any more, each with its reason. */
 const REMOVALS: string[] = [];
 type Client = Awaited<ReturnType<typeof createTestDb>>["client"];
@@ -30,7 +30,12 @@ beforeAll(async () => {
 // The new schema is live before the new Workers are, and stays when someone goes back to older code.
 it("a new migration only adds things", () => {
 	const removing = migrations.filter(({ sql }) => REMOVES.test(sql)).map(({ id }) => id);
-	expect(removing).toEqual(["0002_busy_wallflower.sql", "0008_two_factor.sql", ...REMOVALS]);
+	expect(removing).toEqual([
+		"0002_busy_wallflower.sql",
+		"0008_two_factor.sql",
+		"0010_drop_social_icons_blocks.sql",
+		...REMOVALS,
+	]);
 });
 
 async function isolatedDatabase() {

@@ -52,9 +52,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const KEYS_SAVED =
-	"Your key and from address are saved. LinkDen hasn't tested them. To check them, choose Inbox and email below, save, then send a message from your page. This needs Accept messages on in the Inbox and a contact form on your page.";
+	"Your key and from address are saved. LinkDen hasn't tested them. To check them, choose Inbox and email below, save, then send a message from your page. This works only while Accept messages is on in the Inbox and your page has a contact form.";
 const KEYS_SAVED_SENDS =
-	"Your key and from address are saved. LinkDen hasn't tested them. To check them, send a message from your page. This needs Accept messages on in the Inbox and a contact form on your page.";
+	"Your key and from address are saved. LinkDen hasn't tested them. To check them, send a message from your page. This works only while Accept messages is on in the Inbox and your page has a contact form.";
 
 describe("supported Settings controls", () => {
 	it.each(["resend", ""])(
@@ -217,9 +217,7 @@ describe("supported Settings controls", () => {
 			fireEvent.change(key, { target: { value } });
 			fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 			await waitFor(() =>
-				expect(key).toHaveAccessibleDescription(
-					/ Paste the whole key from Resend\. It starts with re_\.$/,
-				),
+				expect(key).toHaveAccessibleDescription(/ Paste the whole key from Resend$/),
 			);
 			expect(api.updateBulk).not.toHaveBeenCalled();
 		}
@@ -886,7 +884,7 @@ describe("supported Settings controls", () => {
 			[{}, "Spam protection is off."],
 			[
 				SAVED,
-				"Cloudflare Turnstile is on. LinkDen hasn't tested the keys. To check them, send a message from your page. This needs Accept messages on in the Inbox and a contact form on your page.",
+				"Cloudflare Turnstile is on. LinkDen hasn't tested the keys. To check them, send a message from your page. This works only while Accept messages is on in the Inbox and your page has a contact form.",
 			],
 			[
 				{ ...SAVED, captcha_secret_key: "" },

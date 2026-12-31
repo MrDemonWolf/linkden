@@ -11,6 +11,10 @@ describe("type scale", () => {
 		expect(clampRange(fluid, new Map([["--min", "0.625rem"]]))).toBe("10px–13px");
 	});
 
+	it("sits in the box that scrolls and takes the keyboard", () => {
+		expect(renderToStaticMarkup(<TypeScale />)).toMatch(/^<div class="ld-table"><table/);
+	});
+
 	it("shows a px range for every step in index.css", () => {
 		const rows = renderToStaticMarkup(<TypeScale />)
 			.split("<tr>")

@@ -41,6 +41,8 @@ interface ColorFieldProps {
 	contrastChecks?: ContrastCheck[];
 	/** What the color is for. A fill needs less contrast: the page changes text and marks itself. */
 	contrastFor?: keyof typeof NEEDED;
+	/** The id of a note outside the field that is about this color. */
+	describedBy?: string;
 }
 
 /** Rounded down, so a color that just misses never reads as "4.5:1, needs 4.5:1". */
@@ -94,6 +96,7 @@ export function ColorField({
 	onBlur,
 	contrastChecks = [],
 	contrastFor = "text",
+	describedBy,
 }: ColorFieldProps) {
 	const input = useRef<HTMLInputElement>(null);
 	const [hasLeft, setHasLeft] = useState(false);
@@ -141,6 +144,7 @@ export function ColorField({
 							value={swatch ?? "#FFFFFF"}
 							onChange={(event) => set(event.target.value.toUpperCase())}
 							aria-label={`${label.replace(/ color$/, "")} color picker`}
+							aria-describedby={describedBy}
 							// The input can't be empty, so white would look like a choice.
 							className={cn(
 								"ms-1 size-7 shrink-0 cursor-pointer appearance-none rounded-sm bg-transparent focus-ring pointer-coarse:-ms-px pointer-coarse:size-11 pointer-coarse:p-1.5 [&::-moz-color-swatch]:rounded-sm [&::-moz-color-swatch]:border [&::-moz-color-swatch]:border-solid [&::-moz-color-swatch]:border-input-border [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-input-border",
@@ -159,7 +163,11 @@ export function ColorField({
 								control.onBlur(event);
 							}}
 							aria-describedby={
-								[control["aria-describedby"], ...lines.map((_, index) => lineId(index))]
+								[
+									describedBy,
+									control["aria-describedby"],
+									...lines.map((_, index) => lineId(index)),
+								]
 									.filter(Boolean)
 									.join(" ") || undefined
 							}

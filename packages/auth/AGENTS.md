@@ -26,8 +26,9 @@ The single-admin constraint is owned by [the database](../db/AGENTS.md). Login U
     exactly `"true"`.
   - Auth emails are sent after the answer (`runInBackground`, `waitUntil` in the Worker). Never
     await a send in a request a stranger can make: the wait would show which address is the admin's.
-  - At most four live links of a kind (`countLiveLinks` in `packages/db/src/live-links.ts`): counted
+  - No new link while four of a kind are live (`countLiveLinks` in `packages/db/src/live-links.ts`): counted
     before the link is stored, never inside `sendResetPassword` or `sendMagicLink`. The answer stays the same.
+    Requests at the same moment can pass four. A link whose email fails is deleted (`deleteLink`), so it does not count.
     Every counted link must work for the owner: a reset link always opens `/admin/reset-password`,
     whatever `redirectTo` the request names, and a sign-in link too long to open is refused.
   - `/verify-password` is in `disabledPaths`: over HTTP it would let a session test passwords.

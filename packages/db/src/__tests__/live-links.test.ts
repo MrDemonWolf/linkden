@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLiveLinks } from "../live-links";
+import { countLiveLinks, deleteLink } from "../live-links";
 import { verification } from "../schema";
 import { createTestDb } from "../testing";
 
@@ -23,5 +23,9 @@ describe("countLiveLinks", () => {
 		expect(await countLiveLinks(db, { resetFor: "u1" })).toBe(1);
 		expect(await countLiveLinks(db, "magic-link")).toBe(1);
 		expect(await countLiveLinks(db, { resetFor: "nobody" })).toBe(0);
+
+		await deleteLink(db, "kX3hashed");
+		expect(await countLiveLinks(db, { resetFor: "u1" })).toBe(0);
+		expect(await countLiveLinks(db, { resetFor: "u2" })).toBe(1);
 	});
 });

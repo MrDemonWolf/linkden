@@ -77,8 +77,9 @@ const settle = () =>
 		for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
 	});
 
-async function open() {
-	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+async function open(client = newClient()) {
 	const view = render(
 		<QueryClientProvider client={client}>
 			<SetupPage />
@@ -164,6 +165,17 @@ afterEach(() => {
 });
 
 describe("where setup opens", () => {
+	it("forgets what an earlier install left in the cache", async () => {
+		mocks.hasUsers.mockResolvedValue({ hasUsers: false });
+		const client = newClient();
+		client.setQueryData(["blocks"], [{ id: "old" }]);
+		await open(client);
+		await title("Create your account");
+		expect(client.getQueryData(["blocks"])).toBeUndefined();
+		// Still in use on this page.
+		expect(client.getQueryData(["setup"])).toBeDefined();
+	});
+
 	it("starts with the account while there is none", async () => {
 		mocks.hasUsers.mockResolvedValue({ hasUsers: false });
 		// Left over from an earlier database.

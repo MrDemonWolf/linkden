@@ -1,5 +1,8 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { packageManager } from "../../../../../package.json";
 import { version } from "../../../../../version.json";
 import { currentRelease, releaseDate } from "../release";
 
@@ -21,3 +24,11 @@ describe("release line", () => {
 		expect(currentRelease().version).toBe(version);
 	});
 });
+
+it.each(["self-hosting/deploy", "getting-started/installation"])(
+	"installs the repository's own Bun version in %s",
+	(page) => {
+		const guide = readFileSync(path.join(__dirname, `../../../content/docs/${page}.mdx`), "utf8");
+		expect(guide).toContain(`bash -s "${packageManager.replace("@", "-v")}"`);
+	},
+);

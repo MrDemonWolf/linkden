@@ -1138,12 +1138,16 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		const covered = "Highlight is on, so these colors aren't used. Turn Highlight off to use them.";
 		const colors = { customBgColor: "#FF0000", customTextColor: "#000000" };
 		withConfig({ ...colors, isHighlighted: true });
-		expect(screen.getByText(covered)).toBeTruthy();
+		const note = screen.getByText(covered);
+		for (const name of ["Button color", "Button color picker", "Text color", "Text color picker"]) {
+			expect(field(name).getAttribute("aria-describedby")).toBe(note.id);
+		}
 		expect(screen.queryByText(/on your button color/)).toBeNull();
 		cleanup();
 		await settle();
 		withConfig({ ...colors, isHighlighted: false });
 		expect(screen.queryByText(covered)).toBeNull();
+		expect(field("Button color").getAttribute("aria-describedby")).toBeNull();
 		expect(screen.getByText(/on your button color/)).toBeTruthy();
 		cleanup();
 		await settle();
@@ -1460,7 +1464,14 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		type("Title", "New title");
 		await chooseImage();
 		save();
-		await waitFor(() => expect(footer()).toContain("The image is still uploading."));
+		const spoken = () => document.querySelector('[data-save-surface] [role="status"] > span');
+		const refusal = "The image is still uploading. Wait for it to finish, then try again.";
+		await waitFor(() => expect(spoken()?.textContent).toBe(refusal));
+		// A second press is answered too: the same words, read out again.
+		const first = spoken();
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+		await waitFor(() => expect(spoken()).not.toBe(first));
+		expect(spoken()?.textContent).toBe(refusal);
 		expect(onSave).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 		await finish();

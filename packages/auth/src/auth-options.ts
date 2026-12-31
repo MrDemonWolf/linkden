@@ -5,7 +5,7 @@
 // (index.ts pulls in cloudflare:workers + a live D1 binding, so it can't be
 // imported there).
 
-import { countLiveLinks } from "@linkden/db/live-links";
+import { countLiveLinks, deleteLink } from "@linkden/db/live-links";
 import { auditLog } from "@linkden/db/schema/audit-log";
 import * as authSchema from "@linkden/db/schema/auth";
 import { type AnySqliteDb, readSettings } from "@linkden/db/settings-read";
@@ -94,8 +94,10 @@ export const MAGIC_LINK_EXPIRES_IN_SECONDS = 10 * 60;
 export const PASSWORD_RESET_EXPIRES_IN_SECONDS = 60 * 60;
 
 /**
- * No further link of a kind is made while this many still work: a stranger who knows the admin's
- * address could fill the mailbox and use up the mail allowance, which contact notices share.
+ * No further link of a kind is made while this many still work, so a stranger who knows the admin's
+ * address can't flood the mailbox. It does not protect the mail allowance, which contact notices
+ * share: up to 96 reset links and 576 sign-in links a day still go out. Counting links that ran out
+ * would, but it could leave the admin without a link that works.
  */
 const MAX_LIVE_LINKS = 4;
 
@@ -137,8 +139,8 @@ export interface AuthOptionsDeps {
 	/** Optional runtime mode; a present non-development value disables dev login. */
 	nodeEnv?: string;
 	/**
-	 * Deliver an auth email. Must not throw when email delivery is not
-	 * configured: password reset and magic link answer the same either way.
+	 * Deliver an auth email. Throws when it is not sent, also when email is not set up: the
+	 * unsent link is then taken back. Password reset and magic link answer the same either way.
 	 */
 	sendEmail: (email: AuthEmail) => Promise<void>;
 	/** Whether auth email can be delivered at all (Resend provider, API key and sender set). */
@@ -188,6 +190,15 @@ async function assertMagicLinkEnabled(db: AnySqliteDb): Promise<void> {
 	}
 }
 
+/** How Better Auth hashes what it stores. A test fails if that ever changes. */
+async function storedHash(text: string): Promise<string> {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+	return btoa(String.fromCharCode(...new Uint8Array(digest)))
+		.replaceAll("+", "-")
+		.replaceAll("/", "_")
+		.replaceAll("=", "");
+}
+
 const withoutValues = (text: string) => text.split("\nparams:")[0];
 
 /**
@@ -209,9 +220,11 @@ function logAuthProblem(level: string, message: unknown, ...details: unknown[]) 
 
 export function createAuthOptions(deps: AuthOptionsDeps) {
 	const { db } = deps;
+	/** Whether the email was sent. */
 	const sendActionEmail = async (to: string, subject: string, content: ActionEmailProps) => {
 		try {
 			await deps.sendEmail({ to, subject, ...(await renderActionEmail(content)) });
+			return true;
 		} catch (error) {
 			// Only the admin's address gets this far, so a failed send must not change the
 			// answer: log it and say what everyone hears. The provider's reason may repeat an
@@ -220,7 +233,22 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 				.replaceAll(content.url, "[link]")
 				.replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+/g, "[address]");
 			console.error(`Auth email "${subject}" not sent: ${reason}`);
+			return false;
 		}
+	};
+	/**
+	 * Mails a counted link. One that was not sent is taken back, or four failed sends would keep
+	 * the owner without a link until they run out. After a timeout the email may still arrive with
+	 * a dead link: the owner can ask again at once.
+	 */
+	const sendCountedLink = async (
+		identifier: string,
+		...email: Parameters<typeof sendActionEmail>
+	) => {
+		if (await sendActionEmail(...email)) return;
+		await deleteLink(db, identifier).catch(() =>
+			console.warn("An unsent link was not removed and counts until it runs out"),
+		);
 	};
 	/**
 	 * Ask before the link is stored, never after: a stored link that was not mailed would count
@@ -240,12 +268,13 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 		// A copy of the database holds no link that works.
 		storeToken: "hashed",
 		expiresIn: MAGIC_LINK_EXPIRES_IN_SECONDS,
-		sendMagicLink: async ({ email, url }, ctx) => {
+		sendMagicLink: async ({ email, url, token }, ctx) => {
 			// Belt and braces: the before-hook already refused a disabled feature
 			// and answered for anyone else.
 			await assertMagicLinkEnabled(db);
 			if (!ctx || !(await isMagicLinkRecipient(ctx, email))) return;
-			const sending = sendActionEmail(email, "Your LinkDen sign-in link", {
+			const identifier = `magic-link:${await storedHash(token)}`;
+			const sending = sendCountedLink(identifier, email, "Your LinkDen sign-in link", {
 				heading: "Sign in to LinkDen",
 				body: `This link works once, for ${lifetime(MAGIC_LINK_EXPIRES_IN_SECONDS)}.`,
 				actionLabel: "Sign in",
@@ -283,10 +312,11 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 			// every existing session, not only future ones.
 			revokeSessionsOnPasswordReset: true,
 			resetPasswordTokenExpiresIn: PASSWORD_RESET_EXPIRES_IN_SECONDS,
-			sendResetPassword: async ({ user, url }) => {
+			sendResetPassword: async ({ user, url, token }) => {
 				// Unconfigured email stays silent here: the endpoint must answer the
 				// same for known and unknown addresses (no account enumeration).
-				await sendActionEmail(user.email, "Reset your LinkDen password", {
+				const identifier = await storedHash(`reset-password:${token}`);
+				await sendCountedLink(identifier, user.email, "Reset your LinkDen password", {
 					heading: "Set a new password",
 					body: `This link works once, for ${lifetime(PASSWORD_RESET_EXPIRES_IN_SECONDS)}. Setting a new password signs you out everywhere.`,
 					actionLabel: "Set a new password",

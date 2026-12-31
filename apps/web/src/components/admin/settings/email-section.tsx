@@ -17,7 +17,7 @@ export function emailErrors(v: { emailApiKey: string; emailFrom: string }): Reco
 	if (v.emailApiKey.length > API_KEY_MAX) {
 		errors.emailApiKey = `Shorten this to ${API_KEY_MAX} characters or fewer.`;
 	} else if (v.emailApiKey && v.emailApiKey !== SECRET_MASK && !/^re_\S+$/.test(v.emailApiKey)) {
-		errors.emailApiKey = "Paste the whole key from Resend. It starts with re_.";
+		errors.emailApiKey = "Paste the whole key from Resend";
 	}
 	const from = v.emailFrom.trim();
 	if (!from) {
@@ -45,7 +45,7 @@ export const isEmailSetUp = (v: EmailFields) =>
 
 /** What a test message needs. These pages don't know whether a form is on the page. */
 export const TEST_NEEDS =
-	"This needs Accept messages on in the Inbox and a contact form on your page.";
+	"This works only while Accept messages is on in the Inbox and your page has a contact form.";
 
 interface EmailSectionProps {
 	state: EmailFields;

@@ -102,7 +102,7 @@ describe("IconPicker", { timeout: 30_000 }, () => {
 		);
 		// A visible label, not only a name and an example.
 		expect(within(screen.getByRole("dialog")).getByText("Search icons").tagName).toBe("LABEL");
-		expect(searchField().getAttribute("placeholder")).toBe("arrow or mail");
+		expect(searchField().getAttribute("placeholder")).toBe("mail");
 	});
 
 	it("shows at most 60 icons in one list", async () => {

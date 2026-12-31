@@ -102,7 +102,7 @@ it("draws the theme switch like the editor's", () => {
 });
 
 it("draws the docs header like the header of the landing page", () => {
-	expect(rule('#nd-subnav a[aria-label="GitHub"]')).toContain("width: 36px;");
+	expect(rule('#nd-subnav a[aria-label^="GitHub"]')).toContain("width: 36px;");
 	expect(rule(".ld-brand")).toContain("font-family: var(--font-montserrat), var(--font-sans);");
 });
 

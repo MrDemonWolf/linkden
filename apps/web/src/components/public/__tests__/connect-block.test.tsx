@@ -179,10 +179,14 @@ describe("ContactForm", () => {
 	it("keeps a pasted text that is too long, says so and sends nothing", () => {
 		form();
 		fillRequired();
-		type("Message (optional)", "a".repeat(3999));
-		expect(screen.queryByText("3999/5000")).toBeNull();
+		// Line breaks at the end are not sent, so they are not counted.
+		type("Message (optional)", `${"a".repeat(3999)}\n`);
+		expect(screen.queryByText("3,999/5,000")).toBeNull();
+		type("Message (optional)", `${"a".repeat(5000)}\n`);
+		expect(screen.getByText("5,000/5,000").parentElement).toHaveStyle({ color: palette.mutedFg });
 		type("Message (optional)", "a".repeat(5001));
-		expect(screen.getByText("5001/5000")).toBeVisible();
+		expect(screen.getByText("5,001/5,000")).toBeVisible();
+		expect(screen.getByText("5,001/5,000").parentElement).toHaveStyle({ color: palette.errorInk });
 		type("First name", "b".repeat(51));
 		for (const label of ["First name", "Last name", "Email", "Message (optional)"])
 			expect(field(label), label).not.toHaveAttribute("maxlength");

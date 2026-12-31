@@ -124,7 +124,7 @@ const DELETED: SaveFailure = {
 	signIn: false,
 };
 const UPLOADING: SaveFailure = {
-	text: "The image is still uploading. Wait for it to finish, then save.",
+	text: "The image is still uploading. Wait for it to finish, then try again.",
 	canRetry: true,
 	signIn: false,
 };
@@ -286,7 +286,7 @@ function BlockEditor({
 	const [failure, setFailure] = useState<Outcome["failure"]>(null);
 	const reportBusyImage = useCallback((isBusy: boolean) => {
 		setIsImageBusy(isBusy);
-		if (!isBusy) setFailure((now) => (now === UPLOADING ? null : now));
+		if (!isBusy) setFailure((now) => (now?.text === UPLOADING.text ? null : now));
 	}, []);
 	const [newest, setNewest] = useState<Outcome["newest"]>(null);
 	const [dropped, setDropped] = useState<Outcome["dropped"]>(null);
@@ -556,7 +556,8 @@ function BlockEditor({
 		setDropped(null);
 		const tidied = tidyBlockValues(current);
 		setValues(tidied);
-		if (isImageBusy) return setFailure(UPLOADING);
+		// A new object each time, so the status line answers a second press too.
+		if (isImageBusy) return setFailure({ ...UPLOADING });
 		if (check(blockErrors(block.type, tidied, from))) void send(tidied, from, add);
 	};
 
@@ -600,7 +601,7 @@ function BlockEditor({
 			const { field, groups, session } = lastPlace;
 			// The upload ended with the field that went away.
 			const outcome =
-				lastPlace.outcome.failure === UPLOADING
+				lastPlace.outcome.failure?.text === UPLOADING.text
 					? { ...lastPlace.outcome, failure: null }
 					: lastPlace.outcome;
 			const values = restoreTimes(lastPlace.values);
@@ -1994,7 +1995,7 @@ function LookFields({ form, hasOutline }: { form: Form; hasOutline: boolean }) {
 				/>
 			)}
 			{isCovered && (
-				<p className="text-helper text-muted-foreground">
+				<p id="edit-look-covered" className="text-helper text-muted-foreground">
 					Highlight is on, so these colors aren't used. Turn Highlight off to use them.
 				</p>
 			)}
@@ -2006,6 +2007,7 @@ function LookFields({ form, hasOutline }: { form: Form; hasOutline: boolean }) {
 					onChange={(color) => form.setConfig({ customBgColor: color || undefined })}
 					error={form.errors["edit-custom-bg"]}
 					onBlur={() => form.leave("edit-custom-bg", "Button color")}
+					describedBy={isCovered ? "edit-look-covered" : undefined}
 				/>
 				<ColorField
 					id="edit-custom-text"
@@ -2014,6 +2016,7 @@ function LookFields({ form, hasOutline }: { form: Form; hasOutline: boolean }) {
 					onChange={(color) => form.setConfig({ customTextColor: color || undefined })}
 					error={form.errors["edit-custom-text"]}
 					onBlur={() => form.leave("edit-custom-text", "Text color")}
+					describedBy={isCovered ? "edit-look-covered" : undefined}
 					contrastChecks={
 						background && !isCovered ? [{ hex: background, label: "your button color" }] : []
 					}

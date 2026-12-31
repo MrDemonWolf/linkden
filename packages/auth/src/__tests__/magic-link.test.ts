@@ -242,6 +242,27 @@ describe("magic link sign-in", () => {
 		}
 	});
 
+	it("takes a link back when its email fails, and keeps the ones that were mailed", async () => {
+		const { db, auth, sent, mailer } = await setupAdmin();
+		await setSetting(db, "magic_link_enabled", "true");
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			await requestLink(auth, EMAIL);
+			const mailed = await db.select().from(verification);
+			mailer.error = new Error("Failed to send email (429)");
+			for (let i = 0; i < 4; i++) {
+				await expect(requestLink(auth, EMAIL)).resolves.toEqual({ status: true });
+			}
+			expect(await db.select().from(verification)).toEqual(mailed);
+
+			mailer.error = undefined;
+			await requestLink(auth, EMAIL);
+			expect(sent).toHaveLength(2);
+		} finally {
+			logged.mockRestore();
+		}
+	});
+
 	it("is off while 2FA is on, including links issued before 2FA was enabled", async () => {
 		const { db, auth, sent } = await setupAdmin();
 		await setSetting(db, "magic_link_enabled", "true");

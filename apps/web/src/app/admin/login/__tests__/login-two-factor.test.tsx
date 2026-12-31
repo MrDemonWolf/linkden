@@ -140,7 +140,7 @@ describe("login with two-factor authentication", () => {
 			await submitPassword();
 
 			const code = await screen.findByLabelText<HTMLInputElement>(APP_CODE);
-			expect(document.activeElement).toBe(code);
+			await waitFor(() => expect(document.activeElement).toBe(code));
 			expect(code.form?.getAttribute("method")).toBe("post");
 			expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Enter your code");
 			expect(auth.openEditor).not.toHaveBeenCalled();

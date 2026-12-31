@@ -230,7 +230,7 @@ describe("ImageUploadField", () => {
 		const main = await screen.findByRole("button", { name: "Uploading…" });
 		expect(status()).toBe("Uploading…");
 		expect(main.getAttribute("aria-busy")).toBe("true");
-		expect(unsavedEditSnapshot().dirty).toBe(true);
+		await waitFor(() => expect(unsavedEditSnapshot().dirty).toBe(true));
 		for (const name of ["Crop Avatar", "Remove Avatar"]) {
 			expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
 		}

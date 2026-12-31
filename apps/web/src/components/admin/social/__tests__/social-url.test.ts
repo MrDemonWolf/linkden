@@ -306,7 +306,7 @@ describe("what is stored", () => {
 		const b = brand("bluesky");
 		for (const input of ["ada", "@ada", "https://bsky.app/profile/ada"]) {
 			expect(addressError(toAddress(input, b.urlTemplate), b), input).toBe(
-				"Enter your full handle, like ada.bsky.social, or your Bluesky link.",
+				"Enter your whole handle, like ada.bsky.social, or your Bluesky link.",
 			);
 		}
 		for (const input of [
@@ -333,7 +333,7 @@ describe("what is stored", () => {
 		}
 		for (const input of ["", "ada", "@ada", "@ada@localhost", "ada@gmail.com", "https://a b.com"]) {
 			expect(addressError(toAddress(input, "{}", "mastodon"), brand("mastodon")), input).toBe(
-				"Enter your full handle, like @ada@mastodon.social, or your Mastodon link.",
+				"Enter your whole handle, like @ada@mastodon.social, or your Mastodon link.",
 			);
 		}
 		expect(addressError(toAddress("a".repeat(2100), X), brand("x"))).toBe(
