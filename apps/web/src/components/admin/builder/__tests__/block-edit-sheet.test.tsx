@@ -116,10 +116,14 @@ beforeEach(() => {
 	Element.prototype.getAnimations ??= () => [];
 });
 afterEach(async () => {
+	const isSaved = onSave.mock.settledResults.some(({ value }) => value?.status === "saved");
+	const closes = onClose.mock.calls.length;
 	cleanup();
 	await settle();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
+	// The sheet calls onClose only after it has slid away, in whichever test runs by then.
+	if (isSaved) expect(closes, "a saved block must close before the test ends").toBe(1);
 });
 
 describe("BlockEditSheet", { timeout: 30_000 }, () => {
@@ -332,6 +336,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 				press("Save changes");
 				await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
 				expect(onSave.mock.lastCall?.[1].changes).toEqual({ title: "Work" });
+				await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
 			} finally {
 				block.scheduledEnd = stored;
 			}

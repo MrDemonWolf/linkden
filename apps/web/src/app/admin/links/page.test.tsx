@@ -1266,6 +1266,8 @@ describe("Page → Blocks", { timeout: 60_000 }, () => {
 			await editorGone();
 			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 			await hasFocus(() => button("Edit Block B"));
+			// The text of the deleted block is kept for 100 ms too.
+			await pause(100);
 		});
 
 		it("keeps two blocks with the same title apart while one is being deleted", async () => {

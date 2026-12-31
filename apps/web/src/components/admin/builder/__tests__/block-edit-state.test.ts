@@ -499,7 +499,14 @@ describe("blockErrors", () => {
 				"A link can't open an email address. Add a Contact form or a Contact card instead.",
 			);
 		}
-		for (const url of ["tel:+15551234567", "+1 (555) 123-4567", "503.555.0142", "01.23.45.67.89"]) {
+		// 079.555.01.23 has four parts like an IP address, but 555 is not a part of one.
+		for (const url of [
+			"tel:+15551234567",
+			"+1 (555) 123-4567",
+			"503.555.0142",
+			"01.23.45.67.89",
+			"079.555.01.23",
+		]) {
 			expect(answer(url)).toBe("A link can't call a number. Add a Contact card instead.");
 		}
 		for (const url of ["exmaple", "12345", "192.168.100.100", "https://"]) {

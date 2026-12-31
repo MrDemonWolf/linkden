@@ -72,6 +72,7 @@ vi.mock("next-themes", () => ({ useTheme: () => theme }));
 
 import { NetworkIcon } from "@/components/admin/social/network-row";
 import { Toaster } from "@/components/ui/sonner";
+import { notify, SAVED_TOAST_ID } from "@/lib/notify";
 import { type SocialLive, SocialTab } from "../social-tab";
 
 const saved = (slug: string, place: number, isActive = true): Row => ({
@@ -173,6 +174,8 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 		server.holdAnswer = null;
 	});
 	afterEach(() => {
+		// Its countdown closes it seconds later, in whichever test runs by then.
+		notify.dismiss(SAVED_TOAST_ID);
 		// Sonner keeps its toasts outside React.
 		toast.dismiss();
 		cleanup();

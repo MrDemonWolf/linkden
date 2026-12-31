@@ -329,11 +329,18 @@ beforeEach(() => {
 	has(block("A"), block("B"), block("C"));
 	for (const mock of Object.values(toast)) mock.mockClear();
 });
-afterEach(() => {
+afterEach(async () => {
 	// Nothing on this page may use the browser's own question.
 	expect(window.confirm).not.toHaveBeenCalled();
+	// A toast counts down for up to 10 seconds and then calls toast.dismiss, in whichever test runs by then.
+	for (const [, options] of [...toast.success.mock.calls, ...toast.info.mock.calls]) {
+		(options as { onDismiss?(): void } | undefined)?.onDismiss?.();
+	}
+	const isEditorOpen = screen.queryAllByLabelText(/^Title/).length > 0;
 	cleanup();
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
 	Reflect.deleteProperty(Element.prototype, "getAnimations");
+	// An open editor keeps its typed text for 100 ms, for the next editor of the same block.
+	if (isEditorOpen) await new Promise((done) => setTimeout(done, 100));
 });

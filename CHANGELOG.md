@@ -804,6 +804,11 @@ The version you run is at the bottom of the editor. This page follows
   the same order on every machine.
 - The coverage floors for the editor's logic files sit about three points under the
   merged report, and `packages/db/src/live-links.ts` is in the coverage scope.
+- Tests no longer run into each other: a save a test left unanswered gave up 30
+  seconds later and read the server mock in whichever test ran by then, and a toast's
+  countdown closed it in a later test. Each such test now ends what it starts, the
+  Wallet, Data and block editor test files fail a test that leaves a save open, and
+  the Blocks and Inbox harnesses end every toast after each test.
 
 #### Security
 

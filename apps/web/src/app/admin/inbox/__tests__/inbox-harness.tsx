@@ -144,6 +144,7 @@ vi.mock("@/components/admin/analytics/admin-time-zone", () => ({
 }));
 
 import { toast as mockedToast } from "sonner";
+import { notify } from "@/lib/notify";
 import InboxPage from "../page";
 
 /** A test file that imports sonner itself could get it before the mock is set. */
@@ -336,6 +337,10 @@ beforeEach(() => {
 	server.publication.mockReturnValue({ mode: "direct", available: false });
 });
 afterEach(() => {
+	// A toast closes itself after 4 or 10 seconds, in whichever test runs by then.
+	for (const shown of [toast.success, toast.info]) {
+		for (const { value } of vi.mocked(shown).mock.results) notify.dismiss(value as string);
+	}
 	cleanup();
 	vi.resetAllMocks();
 	vi.unstubAllGlobals();

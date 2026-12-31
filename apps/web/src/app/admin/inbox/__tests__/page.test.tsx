@@ -344,6 +344,9 @@ describe("Accept messages", () => {
 		expect(accept()).toHaveAccessibleDescription(
 			"Your page doesn't show the contact form while this is off. Messages you already have stay here. Takes effect right away.",
 		);
+		await waitFor(() =>
+			expect(toast.success).toHaveBeenCalledWith("Visitors can't write to you", expect.anything()),
+		);
 	});
 
 	it("names the way to a hidden form while there are messages", async () => {
@@ -1296,6 +1299,9 @@ describe("notices", () => {
 		await screen.findByText(LIMIT_TEXT);
 		fireEvent.click(screen.getByRole("switch"));
 		expect(screen.queryByText(LIMIT_TEXT)).toBeNull();
+		await waitFor(() =>
+			expect(toast.success).toHaveBeenCalledWith("Visitors can't write to you", expect.anything()),
+		);
 	});
 
 	it("names the day in the owner's time zone, and no day until that is known", async () => {

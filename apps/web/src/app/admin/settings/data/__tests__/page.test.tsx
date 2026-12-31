@@ -63,6 +63,7 @@ vi.mock("@/components/admin/settings/linkstack-import-wizard", () => ({
 	LinkStackImportWizard: () => null,
 }));
 
+import { notify } from "@/lib/notify";
 import DataSettingsPage from "../page";
 
 const DIRECT = {
@@ -91,6 +92,7 @@ let client: QueryClient;
 beforeEach(() => {
 	vi.resetAllMocks();
 	createObjectURL.mockReturnValue("blob:backup");
+	toast.success.mockReturnValue("id");
 	api.requestDiscard.mockResolvedValue(true);
 	api.version.mockResolvedValue({ status: "ok", current: "1.0.0", latest: "1.0.0" });
 	api.status.mockResolvedValue(DIRECT);
@@ -105,8 +107,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	const unanswered = client.isMutating();
 	cleanup();
 	client.clear();
+	// The countdown of a toast outlives its page, and would close it in whichever test runs by then.
+	notify.dismiss("id");
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	for (const [key, descriptor] of [
@@ -116,6 +121,8 @@ afterEach(() => {
 		if (descriptor) Object.defineProperty(URL, key, descriptor);
 		else Reflect.deleteProperty(URL, key);
 	}
+	// Clearing the client fails an open download, which then raises a toast after its test.
+	expect(unanswered, "every request must have its answer before the test ends").toBe(0);
 });
 
 const show = () =>
@@ -866,6 +873,8 @@ describe("What a restore sends", () => {
 				),
 			);
 		}
+		await act(async () => answers[2]?.({ skipped: NOTHING_SKIPPED }));
+		await waitFor(() => expect(toast.success).toHaveBeenCalled());
 	});
 
 	it("empties the count when a restore ends", async () => {
@@ -935,19 +944,23 @@ describe("What a restore sends", () => {
 		await waitFor(() => expect(button("Reset LinkDen…")).not.toHaveAttribute("aria-disabled"));
 	});
 
-	/** Another write that never ends. */
-	const startDelete = () =>
-		act(async () => {
+	/** Another write, which runs until the function it answers with is called. */
+	const startDelete = async () => {
+		let end = () => {};
+		const mutationFn = () => new Promise<void>((resolve) => (end = resolve));
+		await act(async () => {
 			void client
 				.getMutationCache()
-				.build(client, { mutationFn: () => new Promise(() => {}), meta: { dataWrite: "delete" } })
+				.build(client, { mutationFn, meta: { dataWrite: "delete" } })
 				.execute(undefined);
 		});
+		return () => act(async () => end());
+	};
 	it("doesn't restore over a delete that started while the question was open", async () => {
 		show();
 		await choose(text({ blocks: [BLOCK] }));
 		const dialog = await question();
-		await startDelete();
+		const endDelete = await startDelete();
 		// The hint under the file button, behind the question.
 		await screen.findByText("Wait until the delete finishes.", { selector: "[id$=-hint]" });
 		await press("Restore backup");
@@ -955,17 +968,19 @@ describe("What a restore sends", () => {
 			"Wait until the delete finishes.",
 		);
 		expect(api.import).not.toHaveBeenCalled();
+		await endDelete();
 	});
 
 	it("doesn't take a file while a delete runs", async () => {
 		show();
-		await startDelete();
+		const endDelete = await startDelete();
 		await screen.findByText("Wait until the delete finishes.", { selector: "[id$=-hint]" });
 		await choose(text({ blocks: [BLOCK] }));
 		expect(button("Restore from a backup…")).toHaveAccessibleDescription(
 			"Wait until the delete finishes.",
 		);
 		expect(screen.queryByRole("alertdialog")).toBeNull();
+		await endDelete();
 	});
 
 	it("locks the import and both deletes until a closed restore has sent its last group", async () => {
@@ -1127,13 +1142,21 @@ it.each([
 	["Delete page content", "DELETE", api.deleteContent],
 	["Reset LinkDen", "RESET", api.reset],
 ])("doesn't start %s while a backup downloads", async (name, word, request) => {
-	api.export.mockReturnValue(new Promise(() => {}));
+	let fail: () => void = () => {};
+	api.export.mockReturnValue(
+		new Promise((_resolve, reject) => {
+			fail = () => reject(new Error("network"));
+		}),
+	);
 	show();
 	await press("Download backup");
 	await press(`${name}…`);
 	fireEvent.change(screen.getByLabelText(`Type ${word} to confirm`), { target: { value: word } });
 	if (word === "RESET") typePassword();
 	await press(name);
+	expect(request).not.toHaveBeenCalled();
+	await act(async () => fail());
+	await screen.findByText("Couldn't download the backup. Try again.");
 	expect(request).not.toHaveBeenCalled();
 });
 

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	pressSave,
 	renderDesignPage,
@@ -32,14 +32,15 @@ vi.mock("@/components/admin/image-upload-field", () => ({
 import { notify } from "@/lib/notify";
 import DesignBrandingPage from "../page";
 
-// The countdown of the last toast would outlive the page of this file.
-afterAll(() => notify.dismiss("id"));
-
 beforeEach(() => {
 	resetServer({});
 	vi.clearAllMocks();
 });
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	// The countdown of a toast outlives its page, and would close it in whichever test runs by then.
+	notify.dismiss("id");
+});
 
 const LONG = "a".repeat(20_001);
 const field = <T extends HTMLElement = HTMLInputElement>(label: string) =>
