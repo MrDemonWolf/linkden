@@ -20,7 +20,7 @@ import {
 	useSearchList,
 } from "fumadocs-ui/components/dialog/search";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { rankResults, searchTerms } from "../lib/search-rank";
 import { shorten } from "../lib/search-short";
 import { basePath } from "../lib/site";
@@ -101,7 +101,15 @@ function useSettled(message: string, search: string): string {
 	return settled;
 }
 
-export default function DocsSearchDialog(props: SharedProps) {
+/** `typed` holds what the reader typed in the loading dialog while this code downloaded. */
+export default function DocsSearchDialog({
+	typed,
+	...props
+}: SharedProps & { typed?: RefObject<string> }) {
+	/** This opening began in the loading dialog, so it goes on without an entrance. */
+	const [handedOver, setHandedOver] = useState(props.open);
+	if (handedOver && !props.open) setHandedOver(false);
+	const still = handedOver ? { animation: "none" } : undefined;
 	const field = useRef<HTMLInputElement>(null);
 	// What had the focus before the dialog. Radix only returns it to a trigger of its own.
 	const opener = useRef<Element | null>(null);
@@ -135,6 +143,10 @@ export default function DocsSearchDialog(props: SharedProps) {
 		},
 		[attempt],
 	);
+	// Read now and not in the render: the loading field takes letters until this is on the screen.
+	useLayoutEffect(() => {
+		if (typed) setSearch(typed.current);
+	}, [typed, setSearch]);
 	const term = search.trim();
 	const found = useMemo(
 		() =>
@@ -166,11 +178,17 @@ export default function DocsSearchDialog(props: SharedProps) {
 				if ("url" in item) leave(item.url);
 			}}
 		>
-			<SearchDialogOverlay />
+			<SearchDialogOverlay style={still} />
 			<SearchDialogContent
 				className="ld-search"
-				onOpenAutoFocus={() => {
+				style={still}
+				onOpenAutoFocus={(event) => {
 					opener.current = document.activeElement;
+					if (!handedOver) return;
+					// Radix selects the text, and the next letter would replace it.
+					event.preventDefault();
+					field.current?.focus();
+					field.current?.setSelectionRange(search.length, search.length);
 				}}
 				onCloseAutoFocus={(event) => {
 					event.preventDefault();

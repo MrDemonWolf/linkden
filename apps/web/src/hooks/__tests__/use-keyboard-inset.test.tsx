@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StickySaveBar } from "@/components/admin/sticky-save-bar";
 import { useKeyboardInset } from "../use-keyboard-inset";
@@ -268,6 +268,58 @@ describe("the focused field", () => {
 		act(() => screen.getByLabelText("One").focus());
 		await see(500);
 		expect(scrollIntoView).toHaveBeenCalledOnce();
+	});
+});
+
+describe("Tab to a text field", () => {
+	const at = (top: number, height: number) => (element: HTMLElement | null) => {
+		if (!element) return;
+		element.getBoundingClientRect = () => ({ top, height, bottom: top + height }) as DOMRect;
+	};
+	const reach = (top: number, height: number, key: object = { key: "Tab" }) => {
+		render(
+			<Page>
+				<textarea aria-label="Text" ref={at(top, height)} />
+				<div data-save-surface="" ref={at(700, 64)} />
+			</Page>,
+		);
+		const field = screen.getByLabelText("Text");
+		act(() => field.focus());
+		// Focus alone may come from a mouse press.
+		expect(scrollIntoView).not.toHaveBeenCalled();
+		fireEvent.keyUp(field, key);
+		return field;
+	};
+
+	it("brings it out from behind the save bar", () => {
+		const field = reach(690, 44);
+		expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+		expect(scrollIntoView.mock.contexts[0]).toBe(field);
+	});
+
+	it("leaves a dialog's field alone: the page's bar is under the dialog", () => {
+		render(
+			<Page>
+				<div role="dialog">
+					<textarea aria-label="Text" ref={at(690, 44)} />
+				</div>
+				<div data-save-surface="" ref={at(700, 64)} />
+			</Page>,
+		);
+		const field = screen.getByLabelText("Text");
+		act(() => field.focus());
+		fireEvent.keyUp(field, { key: "Tab" });
+		expect(scrollIntoView).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["a field above the bar", 600, 44, undefined],
+		["a field taller than the window", 100, 900, undefined],
+		["another key", 690, 44, { key: "a" }],
+		["a change of browser tab", 690, 44, { key: "Tab", ctrlKey: true }],
+	])("leaves %s alone", (_name, top, height, key) => {
+		reach(top, height, key);
+		expect(scrollIntoView).not.toHaveBeenCalled();
 	});
 });
 

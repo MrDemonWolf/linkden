@@ -241,7 +241,7 @@ import { Input } from "@/components/ui/input";
 <Screenshot
   light={selectOpenLight}
   dark={selectOpenDark}
-  alt="The Service select opened: None has a check mark, Cloudflare Turnstile is highlighted with a blue tint and outline, Google reCAPTCHA v2 and hCaptcha are plain."
+  alt="The Service select opened: None has a check mark, Cloudflare Turnstile is highlighted with a blue tint and outline, Google reCAPTCHA v2 (checkbox) and hCaptcha are plain."
   caption="Settings → Spam protection, Service. The selected item carries a check; the highlighted item uses bg-accent and focus-ring-inset."
 />
 
@@ -278,14 +278,14 @@ Both come from `packages/ui` and render Base UI spans, so their disabled state i
     dark={checkboxCheckedDark}
     alt="A checked checkbox with a contrasting check on a blue fill (white in light mode, navy in dark), labeled Keep me signed in."
     caption="Checked: primary fill and border, primary-foreground check."
-    maxWidth={200}
+    maxWidth={167}
   />
   <Screenshot
     light={checkboxUncheckedLight}
     dark={checkboxUncheckedDark}
     alt="An unchecked checkbox with a slate blue outline, labeled Keep me signed in."
     caption="Unchecked: the whole control is its input-border outline."
-    maxWidth={200}
+    maxWidth={167}
   />
 </ScreenshotGrid>
 
@@ -293,7 +293,7 @@ Both come from `packages/ui` and render Base UI spans, so their disabled state i
   light={loginSecurityLight}
   dark={loginSecurityDark}
   alt="The Sign-in and security card: Email and Password rows with their Change buttons, a Two-factor sign-in row that says Off beside a Turn on button, and an Email sign-in links switch that can't be used yet."
-  caption="Settings → Account. Email sign-in links is a disabled Switch until email is set up. Two-factor sign-in is a button, because it opens a dialog."
+  caption="Settings → Account. Until email is set up, the Change button for the email address and the Email sign-in links Switch are disabled. Two-factor sign-in is a button, because it opens a dialog."
 />
 
 | | `Checkbox` | `Switch` |
@@ -495,7 +495,7 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
   dark={walletTabsDark}
   alt="Five tabs labeled Details, Images, When to show, Colors and Background; Details is underlined."
   caption="Settings → Wallet pass. Base UI Tabs with the same look as SubTabs. In a narrow column the strip scrolls and its edge fades while more tabs follow."
-  maxWidth={460}
+  maxWidth={670}
 />
 
 - `SubTabs` are navigation between routes, not an ARIA tab widget. Use `Tabs` (`components/ui/tabs.tsx`) only for panels within one page, as the Wallet editor does; Base UI then supplies roving focus and arrow keys.
@@ -512,20 +512,22 @@ import { FieldGroup } from "@/components/admin/settings/field-group";
     light={sidebarLight}
     dark={sidebarDark}
     alt="The navy sidebar: the LinkDen logo and name, then Page as the current item, Design, Inbox with a badge of 2, and Settings, with the account button at the bottom."
-    caption="From 1280px. Page is current: an accent fill, a Sky Blue bar and icon, and semibold text. Inbox shows its unread count."
+    caption="From 1280px. Page is current: an accent fill, a Sky Blue bar and icon, and semibold text. The pointer is on Design, which shows the hover fill. Inbox shows its unread count."
+    maxWidth={225}
   />
   <Screenshot
     light={sidebarCollapsedLight}
     dark={sidebarCollapsedDark}
     alt="The 80px rail: the logo, then four items with the icon above its label, Page as the current one and a small badge beside the Inbox icon, with the account picture at the bottom."
-    caption="The 80px rail, from 768px to 1279px or folded above that. Each item keeps its label under the icon."
-    maxWidth={140}
+    caption="The 80px rail, from 768px to 1279px or folded above that. Each item keeps its label under the icon. The pointer is on Inbox, which shows the hover fill."
+    maxWidth={81}
   />
   <Screenshot
     light={accountMenuLight}
     dark={accountMenuDark}
     alt="An account menu opened upward from the sidebar footer, showing Rowan Ellis and rowan@example.com, Account settings, an Editor theme choice of Light, Dark and Match device, and Sign out."
     caption="The account menu: identity, Account settings, the editor's own theme, then Sign out."
+    maxWidth={274}
   />
 </ScreenshotGrid>
 
@@ -552,7 +554,7 @@ The bottom tab bar is `fixed`, `bg-card` with a top border, and pads for the saf
 
 ## StickySaveBar and publication status
 
-Settings forms share one save bar per page. The block editor has the same words and buttons in its footer (`SaveStatus`). The publishing status in the top bar reflects any unsaved form. The full flow is in [Save, discard and publishing status](/docs/design-system/patterns#save-discard-and-publishing-status).
+Settings forms share one save bar per page. The block editor has the same buttons in its footer (`SaveStatus`), with a line that says what a save will do. The publishing status in the top bar reflects any unsaved form. The full flow is in [Save, discard and publishing status](/docs/design-system/patterns#save-discard-and-publishing-status).
 
 <Screenshot
   light={saveBarLight}
@@ -595,14 +597,14 @@ Settings forms share one save bar per page. The block editor has the same words 
 | Saving | Saving… and, after 8 seconds, Still saving. You can keep editing. |
 | Failed | The reason in `text-destructive`, with Discard and Try again |
 
-The bar is `sticky`, 8px above the tab bar below `md` and 16px from the bottom from `md`. It uses `border-border` on `bg-card` with `shadow-overlay` and `rounded-lg`. In a window with too little room for the form beside it, the bar goes back into the page after the last field. It reports its height and position in `--save-bar-height` and `--save-bar-reach` (`useToastClearance`), so toasts sit 8px above it and a focused field is never under it. From `md`, a bar that ends left of the toasts, as beside a page preview, leaves them in their usual corner.
+The bar is `sticky`, 8px above the tab bar below `md` and 16px from the bottom from `md`. It uses `border-border` (`border-input-border` in dark mode) on `bg-card` with `shadow-overlay` and `rounded-lg`. In a window with too little room for the form beside it, the bar goes back into the page after the last field. It reports its height and position in `--save-bar-height` and `--save-bar-reach` (`useToastClearance`), so toasts sit 8px above it and a focused field is never under it. From `md`, a bar that ends left of the toasts, as beside a page preview, leaves them in their usual corner.
 
 <Screenshot
   light={pillMenuLight}
   dark={pillMenuDark}
   alt="The popover under the publishing status, titled Publishing not set up: a description of what is missing with a link to the hosting guide, a See drafts link, Check status and a disabled Publish button."
   caption="StatePill opened where publishing isn't set up. The title is the state itself. See drafts links to /admin/links?filter=drafts."
-  maxWidth={420}
+  maxWidth={337}
 />
 
 `StatePill` (`components/admin/state-pill.tsx`) is an outline sm, `rounded-full` Popover trigger with an icon and a word for the state. Where a save is live at once there is nothing to publish, so it shows only "Unsaved changes", as text without a button. Changes are read out by a status line. `publicationView` in `lib/publication-state.ts` picks the first matching label, top to bottom:
@@ -647,12 +649,14 @@ The screenshot stack has no publication target, so the next four captures rewrit
     dark={pillPublishedMenuDark}
     alt="The popover titled Published: a line that the page is up to date, then Live version with a version ID in mono and a View page link, See drafts, Check status and a disabled Publish button."
     caption="Published and unchanged: the popover names the live version and links to it. Publish stays disabled."
+    maxWidth={337}
   />
   <Screenshot
     light={pillFailedMenuLight}
     dark={pillFailedMenuDark}
     alt="The popover titled Publishing failed: what went wrong and what to do, the live version with its ID, See drafts, Check status and an enabled Publish button."
     caption="Failed with an earlier version still live: that version stays up and Publish is available again."
+    maxWidth={337}
   />
 </ScreenshotGrid>
 
@@ -662,21 +666,19 @@ The screenshot stack has no publication target, so the next four captures rewrit
 
 `Badge` (`components/ui/badge.tsx`) renders a `span` with `rounded-full text-caption`, at least 20px tall, with an optional 12px `icon`. The fill is always subtle, so a badge never looks like a button. Set the color with `tone`. Do not badge what a switch beside it already shows.
 
-<ScreenshotGrid>
-  <Screenshot
-    light={badgeWalletLight}
-    dark={badgeWalletDark}
-    alt="The Apple Wallet pass card with an amber Not set up badge in its heading, then the Allow downloads switch, off."
-    caption="Settings → Wallet pass. A warning badge, “Not set up”, while signing items are missing."
-  />
-  <Screenshot
-    light={inboxDetailLight}
-    dark={inboxDetailDark}
-    alt="An Inbox message from Sam Okafor: initials and name, then Reply, Mark as unread and a red-tinted Delete, the message, and the contact details below it."
-    caption="An open message. Read and unread have no badge here: the list shows them with a dot and heavier text."
-    maxWidth={440}
-  />
-</ScreenshotGrid>
+<Screenshot
+  light={badgeWalletLight}
+  dark={badgeWalletDark}
+  alt="The Apple Wallet pass card with an amber Not set up badge in its heading, the steps to set it up, then the Allow downloads switch, off."
+  caption="Settings → Wallet pass. A warning badge, “Not set up”, while signing items are missing."
+/>
+
+<Screenshot
+  light={inboxDetailLight}
+  dark={inboxDetailDark}
+  alt="An Inbox message from Sam Okafor: initials and name, then Reply, Mark as unread and a red-tinted Delete, the message, and an Other details list below it."
+  caption="An open message. Read and unread have no badge here: the list shows them with a dot and heavier text."
+/>
 
 | Tone | Classes |
 | --- | --- |
@@ -696,13 +698,13 @@ Overlays are Base UI primitives, so they keep focus inside, close on Escape and 
   <Screenshot
     light={confirmDialogLight}
     dark={confirmDialogDark}
-    alt="A dialog that asks whether to delete a block and says what goes with it, with Cancel and a red Delete button."
+    alt="A dialog that asks whether to delete a block and says what happens, with Cancel and a red Delete button."
     caption="ConfirmDialog for deleting a block. Cancel has the first focus, so Enter never destroys anything."
   />
   <Screenshot
     light={dangerDialogLight}
     dark={dangerDialogDark}
-    alt="A Reset LinkDen? dialog with a list of what is deleted and lines on what stays for a while, a Download a backup first button, a field labeled Type RESET to confirm holding RES, Cancel, and a muted reset button."
+    alt="A Reset LinkDen? dialog with a list of what is deleted and lines on what stays for a while, a Download a backup first button, a field labeled Type RESET to confirm holding RES, a Current password field, Cancel, and a muted reset button."
     caption="DangerConfirmDialog on Settings → Data. The action stays disabled until the typed word matches RESET."
   />
 </ScreenshotGrid>
@@ -712,7 +714,7 @@ Overlays are Base UI primitives, so they keep focus inside, close on Escape and 
   dark={addNetworkDark}
   alt="A dialog that adds a social network, with a close button, one field with a red border and its error underneath, and Cancel and a filled Add button."
   caption="A regular Dialog (Page → Social links → Add a social link). The Add button stays pressable, and pressing it with a wrong value shows the error in place."
-  maxWidth={520}
+  maxWidth={498}
 />
 
 | Component | Props | Behavior |
@@ -749,16 +751,16 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
   <Screenshot
     light={toastErrorLight}
     dark={toastErrorDark}
-    alt="A toast on a plain surface with a red octagon icon, one sentence that says what failed, and a dismiss button."
+    alt="A toast on a plain surface with a red octagon icon, a short text that says what failed and what to do, and a dismiss button."
     caption="An error toast. The surface is neutral and only the icon has the status color. It stays until it is dismissed."
-    maxWidth={420}
+    maxWidth={374}
   />
   <Screenshot
     light={queryErrorLight}
     dark={queryErrorDark}
     alt="A red alert icon, a line that says what couldn't be loaded, and an outline Try again button."
     caption="LoadError stands in the place of content that didn't load."
-    maxWidth={220}
+    maxWidth={370}
   />
 </ScreenshotGrid>
 
@@ -774,6 +776,7 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
   dark={skeletonDark}
   alt="Pale blue shapes in the place of a list: a square and two short bars in each row."
   caption="SkeletonRows while a list loads. The shapes pulse unless reduced motion is on."
+  maxWidth={426}
 />
 
 <Screenshot
@@ -781,7 +784,7 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
   dark={toastSuccessDark}
   alt="A toast on a plain surface with a green check icon that says a change was saved."
   caption="A success toast after a real save in Settings → Email. A new one takes the place of the last."
-  maxWidth={420}
+  maxWidth={390}
 />
 
 | Component | Need | Contract |
@@ -803,7 +806,7 @@ Where each state appears across the admin is covered in [Empty, loading, and err
 <Screenshot
   light={footerLight}
   dark={footerDark}
-  alt="The admin footer: Powered by LinkDen with an arrow, Version 0.5.0 and a gray Development badge."
+  alt="The admin footer: Powered by LinkDen with an arrow, Version 0.5.0 and a neutral Development badge."
   caption="AdminFooter: the branding link, the version and the development-only badge."
 />
 

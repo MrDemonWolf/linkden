@@ -252,9 +252,13 @@ function PassSide({
 	/**
 	 * The organization and the third row (role, email), stacked business-card style. The signed
 	 * pass has no name on it while the setting is empty: only notifications then say LinkDen.
+	 * On the pass it is the logo text: as typed, in the color of the values.
 	 */
 	const organization = organizationName?.trim() && (
-		<p className={`${microLabel} mb-1 wrap-anywhere`} style={{ color: label }}>
+		<p
+			className="mb-1 text-[12px] font-semibold tracking-tight wrap-anywhere"
+			style={{ color: fg }}
+		>
 			{organizationName}
 		</p>
 	);

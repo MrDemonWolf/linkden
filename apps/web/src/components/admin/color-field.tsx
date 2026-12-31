@@ -149,7 +149,7 @@ export function ColorField({
 							className={cn(
 								"ms-1 size-7 shrink-0 cursor-pointer appearance-none rounded-sm bg-transparent focus-ring pointer-coarse:-ms-px pointer-coarse:size-11 pointer-coarse:p-1.5 [&::-moz-color-swatch]:rounded-sm [&::-moz-color-swatch]:border [&::-moz-color-swatch]:border-solid [&::-moz-color-swatch]:border-input-border [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-input-border",
 								!swatch &&
-									"[&::-moz-color-swatch]:border-dashed [&::-moz-color-swatch]:bg-transparent! [&::-webkit-color-swatch]:border-dashed [&::-webkit-color-swatch]:bg-transparent!",
+									"[&::-moz-color-swatch]:border-dashed [&::-moz-color-swatch]:bg-transparent! [&::-moz-color-swatch]:bg-none! [&::-webkit-color-swatch]:border-dashed [&::-webkit-color-swatch]:bg-transparent!",
 							)}
 						/>
 						<InputGroupInput

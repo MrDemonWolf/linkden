@@ -121,7 +121,11 @@ export const ConnectionListItem = memo(function ConnectionListItem({
 					) : (
 						<span
 							aria-hidden="true"
-							className="flex size-8 items-center justify-center overflow-hidden rounded-full bg-muted text-caption whitespace-nowrap text-muted-foreground"
+							className={cn(
+								"flex size-8 items-center justify-center overflow-hidden rounded-full text-caption whitespace-nowrap text-muted-foreground",
+								// On the accent fill the muted circle can't be seen.
+								isSelected ? "bg-card" : "bg-muted",
+							)}
 						>
 							{initials(connection.name)}
 						</span>

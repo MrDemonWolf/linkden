@@ -107,6 +107,11 @@ async function topBarBottom(page: Page): Promise<number> {
 	);
 }
 
+/** While a dialog or popover is open, keep cut pieces of the page out of its crop's edges. */
+async function hidePageBehindDialog(page: Page): Promise<void> {
+	await page.addStyleTag({ content: "body:has([role=dialog]) main { visibility: hidden }" });
+}
+
 /** Viewport clip around several on-screen elements, padded, kept below the top bar. */
 async function clipAround(
 	page: Page,
@@ -213,7 +218,8 @@ async function pills(ctx: CaptureContext): Promise<void> {
 			const page = await open(ctx, { device: "element", scheme, signedIn: true });
 			await readOnly(page);
 			await overrideTrpc(page, { "publication.status": (data) => fakeStatus(data, state) });
-			await ctx.goto(page, "/admin/links");
+			// A page without a preview column: nothing of it stands beside the popover.
+			await ctx.goto(page, "/admin/settings/integrations");
 			const trigger = page.getByRole("button", { name: `Publishing: ${label}` });
 			await trigger.waitFor();
 			// Closed first: an open trigger (aria-expanded) takes the outline
@@ -225,6 +231,7 @@ async function pills(ctx: CaptureContext): Promise<void> {
 				description: `StatePill reading ${label} beside Share and View page; publication.status rewritten in the capture browser (no publication target on the stack), ${scheme}`,
 				clip: await clipAround(page, [trigger, viewPage(page)], 12, false),
 			});
+			await hidePageBehindDialog(page);
 			await trigger.click();
 			const popover = publishingDialog(page);
 			await popover.waitFor();
@@ -233,7 +240,7 @@ async function pills(ctx: CaptureContext): Promise<void> {
 			await ctx.shot(page, {
 				name: `state-pill-${state}-menu-${scheme}`,
 				description: `StatePill popover titled ${label}: what it means, the live version, See drafts, Check status and Publish; publication.status rewritten in the capture browser, ${scheme}`,
-				clip: await clipAround(page, [trigger, popover], 16, false),
+				clip: await clipAround(page, [trigger, popover], 7, false),
 			});
 		}
 	}
@@ -302,11 +309,14 @@ async function feature(ctx: CaptureContext): Promise<void> {
 		await rows[1]?.evaluate((el) => el.scrollIntoView({ block: "center" }));
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 300 });
+		// Room at the sides only: above and below stand the edges of other rows.
+		const sides = 16;
+		const clip = await clipAround(page, rows, sides);
 		await ctx.shot(page, {
 			name: "block-row-feature-hidden-light",
 			description:
 				"Block rows with contact cards and messages turned off: the chips Messages are off (a link to the Inbox) and Contact cards are off (a link to Branding)",
-			clip: await clipAround(page, rows),
+			clip: { ...clip, y: clip.y + sides, height: clip.height - 2 * sides },
 		});
 	} finally {
 		await writeSettings(api, {
@@ -429,6 +439,7 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 		await more.waitFor();
 		const list = page.getByRole("region", { name: "Message list" });
 		const status = list.getByText(/^Showing 50 of \d+$/);
+		await status.waitFor();
 		await more.evaluate((el) => el.scrollIntoView({ block: "center" }));
 		const items = list.locator("li:has([data-message])");
 		const count = await items.count();
@@ -436,11 +447,12 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 		await ctx.prepare(page, { settleMs: 300 });
 		await ctx.shot(page, {
 			name: "inbox-load-older-light",
-			description: `Inbox list footer with ${original.length + extra.length} messages: the last rows, Load older messages and Showing 50 of n`,
+			description: `Inbox list footer with ${original.length + extra.length} messages: the last rows, Load older messages, Showing 50 of n and when messages are deleted`,
 			clip: await fromTopOf(
 				page,
 				items.nth(count - 2),
-				await clipAround(page, [items.nth(count - 2), items.nth(count - 1), more, status]),
+				// The card ends the crop: under the status stands the note on deletion.
+				await clipAround(page, [list.locator('[data-slot="card"]')]),
 			),
 		});
 	} finally {
@@ -682,6 +694,7 @@ async function twoFactor(ctx: CaptureContext): Promise<void> {
 				secret = value;
 			});
 			await ctx.goto(page, "/admin/settings");
+			await hidePageBehindDialog(page);
 			await page.getByRole("button", { name: "Turn on two-factor sign-in" }).click();
 			const dialog = page.getByRole("dialog", { name: "Turn on two-factor sign-in" });
 			await dialog.getByLabel("Current password", { exact: true }).fill(SEED_ACCOUNT.password);

@@ -1,38 +1,71 @@
 "use client";
 
+import { buttonVariants } from "fumadocs-ui/components/ui/button";
 import type { SharedProps } from "fumadocs-ui/contexts/search";
-import { Component, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { Search } from "lucide-react";
+import {
+	Component,
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+} from "react";
 
 /**
- * Shown while the search code downloads, after 150ms so a fast connection never sees it. It closes
- * before the real dialog takes the focus, which puts the focus back on the opener first.
+ * Shown while the search code downloads, with the look and place of the real dialog. Its field takes
+ * the first letters, and `typed` hands them over. It closes before the real dialog takes the focus,
+ * which puts the focus back on the opener first.
  */
-export function SearchLoading({ open, onOpenChange }: SharedProps) {
+export function SearchLoading({
+	open,
+	onOpenChange,
+	typed,
+}: SharedProps & { typed: RefObject<string> }) {
 	const dialog = useRef<HTMLDialogElement>(null);
+	const field = useRef<HTMLInputElement>(null);
 	useLayoutEffect(() => {
 		const element = dialog.current;
 		if (!open || !element) return;
-		const timer = setTimeout(() => element.showModal(), 150);
-		return () => {
-			clearTimeout(timer);
-			if (element.open) element.close();
-		};
+		element.showModal();
+		// The words of an earlier opening are selected, as in the real dialog.
+		field.current?.select();
+		return () => element.close();
 	}, [open]);
 	return (
 		<dialog
 			ref={dialog}
-			className="ld-search-message ld-search-unavailable"
+			className="ld-search fixed top-4 left-1/2 w-[calc(100%-1rem)] max-w-screen-sm -translate-x-1/2 rounded-xl border bg-fd-popover text-fd-popover-foreground open:animate-fd-dialog-in backdrop:bg-fd-overlay backdrop:backdrop-blur-xs open:backdrop:animate-fd-fade-in"
 			aria-labelledby="ld-search-loading"
-			aria-busy="true"
 			onClose={(event) => {
 				// Not when the real dialog has just taken its place.
 				if (event.currentTarget.isConnected && !event.currentTarget.open) onOpenChange(false);
 			}}
 		>
-			<p id="ld-search-loading">Loading search…</p>
-			<button type="button" onClick={() => dialog.current?.close()}>
-				Close
-			</button>
+			<div className="ld-search-row flex items-center border-b">
+				<Search aria-hidden="true" className="size-5 text-fd-muted-foreground" />
+				<input
+					ref={field}
+					aria-label="Search the docs"
+					placeholder="Search the docs"
+					autoComplete="off"
+					enterKeyHint="search"
+					className="w-0 flex-1 bg-transparent placeholder:text-fd-muted-foreground"
+					onChange={(event) => {
+						typed.current = event.target.value;
+					}}
+				/>
+				<button
+					type="button"
+					className={buttonVariants({ color: "outline", size: "sm" })}
+					onClick={() => dialog.current?.close()}
+				>
+					Close
+				</button>
+			</div>
+			<p id="ld-search-loading" className="ld-search-message">
+				Loading search…
+			</p>
 		</dialog>
 	);
 }
@@ -42,14 +75,23 @@ function Unavailable({ open, onOpenChange }: SharedProps) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	useEffect(() => {
 		const element = dialog.current;
-		if (open) element?.showModal();
+		if (open) {
+			element?.showModal();
+			// Not on "Reload page": a reader who is still typing would press it with Space.
+			element?.focus();
+		}
 		return () => element?.close();
 	}, [open]);
 	return (
 		<dialog
 			ref={dialog}
+			tabIndex={-1}
 			className="ld-search-message ld-search-unavailable"
 			aria-labelledby="ld-search-unavailable"
+			onKeyDown={(event) => {
+				// On the box itself Space would scroll the page behind it.
+				if (event.key === " " && event.target === event.currentTarget) event.preventDefault();
+			}}
 			onClose={(event) => {
 				// In development React opens this twice, and the first close arrives after the second opening.
 				if (event.currentTarget.isConnected && !event.currentTarget.open) onOpenChange(false);

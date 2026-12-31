@@ -401,13 +401,14 @@ describe("how the kit draws its states", () => {
 				name,
 			).toBe(true);
 		}
-		for (const [utility, offset] of [
-			["focus-ring", "2px"],
-			["focus-ring-inset", "-2px"],
+		for (const [utility, selector, offset] of [
+			// Safari does not count a focused date field as :focus-visible.
+			["focus-ring", '&:focus-visible, &\\[type\\^="date"\\]:focus', "2px"],
+			["focus-ring-inset", "&:focus-visible", "-2px"],
 		]) {
 			expect(css).toMatch(
 				new RegExp(
-					`@utility ${utility} \\{\\s*&:focus-visible \\{\\s*outline-style: solid;\\s*outline-width: 2px;\\s*outline-offset: ${offset};\\s*\\}`,
+					`@utility ${utility} \\{\\s*${selector} \\{\\s*outline-style: solid;\\s*outline-width: 2px;\\s*outline-offset: ${offset};\\s*\\}`,
 				),
 			);
 		}

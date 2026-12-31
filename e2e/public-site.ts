@@ -52,7 +52,7 @@ export async function servePage(
 	context: BrowserContext,
 	page: Page,
 	folder: string,
-	{ textScale = 100 } = {},
+	{ textScale = 100, javaScriptEnabled = true } = {},
 ): Promise<PublicSite> {
 	const held = new Map<string, Promise<void>>();
 	const blocked = new Set<string>();
@@ -80,8 +80,10 @@ export async function servePage(
 			return answer;
 		},
 		async goto() {
-			await page.goto(`${ORIGIN}/`);
-			await page.evaluate(() => document.fonts.ready);
+			// Firefox's load event can wait for the very script that is held back.
+			await page.goto(`${ORIGIN}/`, { waitUntil: held.size ? "domcontentloaded" : "load" });
+			// Without JavaScript, Firefox never answers an evaluate that waits.
+			if (javaScriptEnabled) await page.evaluate(() => document.fonts.ready);
 		},
 	};
 	page.on("pageerror", (error) => site.errors.push(error.message));

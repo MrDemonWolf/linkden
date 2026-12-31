@@ -149,8 +149,8 @@ export function InboxEmpty({
 							rel="noopener noreferrer"
 							className={cn(buttonVariants({ variant: primary ? "default" : "outline" }))}
 						>
-							View page
 							<ArrowUpRight aria-hidden="true" />
+							View page
 							<span className="sr-only"> (opens in new tab)</span>
 						</a>
 					</EmptyContent>

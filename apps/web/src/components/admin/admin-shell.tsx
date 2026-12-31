@@ -222,7 +222,8 @@ function HeaderAccount({ account, onSignOut }: { account: Account; onSignOut: ()
 			<TooltipHint content={label} side="bottom">
 				<DropdownMenuTrigger
 					aria-label={label}
-					render={<Button variant="ghost" size="icon" className={HEADER_ICON} />}
+					// The picture, not the touch target around it, ends with the cards below.
+					render={<Button variant="ghost" size="icon" className={cn(HEADER_ICON, "-me-[6px]")} />}
 				>
 					<OwnerAvatar
 						src={account.photo}
@@ -296,7 +297,13 @@ function AdminSidebar({
 	onSignOut: () => void;
 }) {
 	return (
-		<Sidebar collapsible="icon" className="z-20 border-sidebar-border">
+		// A landmark, so the site name and the account menu are inside one too, not only the links.
+		<Sidebar
+			role="complementary"
+			aria-label="Sidebar"
+			collapsible="icon"
+			className="z-20 border-sidebar-border"
+		>
 			<SidebarHeader className="h-16 shrink-0 justify-center border-b border-sidebar-border px-4 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0 max-xl:items-center max-xl:px-0">
 				<div className="flex min-w-0 items-center gap-2">
 					{account && logoUrl ? (

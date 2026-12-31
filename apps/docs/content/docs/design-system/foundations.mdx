@@ -57,8 +57,8 @@ The den is navy, and blue light marks what is live, selected or ready to press. 
 <Screenshot
 	light={tokenMapLight}
 	dark={tokenMapDark}
-	alt="The Blocks section with fuchsia labels that name the tokens: the sidebar (--sidebar), its current item (--sidebar-accent), the Inbox count (--sidebar-primary), the top bar and block rows (--card), the page ground (--background), the fill of a switch that is on (--accent) and a row's second line (--muted-foreground). One blue Add block button sits at the top right."
-	caption="Page → Blocks at 1440px with token labels. The bright blue appears on one button, on small marks and on what is selected."
+	alt="The Blocks section with fuchsia labels that name the tokens: the sidebar (--sidebar), its current item (--sidebar-accent), the Inbox count (--sidebar-primary), the top bar and block rows (--card), the page ground (--background), the fill of a switch that is on (--accent) and a row's second line (--muted-foreground). One blue Add block button sits above the list, at the left."
+	caption="Page → Blocks at 1440px with token labels. The strong blue appears on one button, on small marks and on what is selected."
 />
 
 <TokenTable
@@ -330,7 +330,7 @@ Icons are Lucide outline icons with their own 2px stroke. Only the small check m
 	<Screenshot
 		light={controlSizesDesktop}
 		alt="The Search result card at 1440 pixels with a mouse: dashed outlines show a 36px Title input and an 81px Description textarea."
-		caption="Mouse from 768px: 36px fields, 32px compact buttons, 14px field text."
+		caption="Mouse from 768px: 36px fields, 14px field text."
 	/>
 	<Screenshot
 		light={controlSizesMobile}
@@ -377,9 +377,9 @@ Details that matter:
 <Screenshot
 	light={focusButtonLight}
 	dark={focusButtonDark}
-	alt="The right edge of the Sign-in and security card: the first Change button shows a blue focus outline, and the button and switches below it do not."
+	alt="The right edge of the Sign-in and security card: the Change button shows a blue focus outline, and the Turn on button and the switch below it do not."
 	caption="A button with focus has the same outline."
-	maxWidth={360}
+	maxWidth={348}
 />
 
 | Utility | Look | Use |
@@ -387,7 +387,7 @@ Details that matter:
 | `focus-ring` | A solid 2px outline, 2px outside the control | Every control |
 | `focus-ring-inset` | The same outline, 2px inside | Only in scrolling strips, joined rows and full-width rows, which would clip the other one |
 
-Focus is always `:focus-visible` and always a browser outline, not a shadow, so it survives the forced colors of Windows high contrast. The color comes from the base layer: `--ring` in the editor (`#0D4D8C` light, `#90DDFC` dark, and Frost in the navy sidebar in both modes) and the page's own text color on the public page. An invalid field keeps its red border and shows the focus outline around it. Never fade the outline: at half strength it falls below 3:1 on light surfaces.
+Focus is always `:focus-visible` and always a browser outline, not a shadow, so it survives the forced colors of Windows high contrast. Date fields alone also take plain `:focus`, because Safari does not count a focused date field as `:focus-visible`. The color comes from the base layer: `--ring` in the editor (`#0D4D8C` light, `#90DDFC` dark, and Frost in the navy sidebar in both modes) and the page's own text color on the public page. An invalid field keeps its red border and shows the focus outline around it. Never fade the outline: at half strength it falls below 3:1 on light surfaces.
 
 ## Shape
 
@@ -399,8 +399,8 @@ The admin is a dense tool with tighter corners; the public page is softer. Both 
 
 <Screenshot
 	light={radiusAdmin}
-	alt="Cards on the Sharing page with radius labels: a card is rounded-xl at 16px, the Title input rounded-md at 8px, and the choices for the share image have their own labels."
-	caption="Editor scale on Design → Sharing: 16px cards, 8px fields and buttons."
+	alt="Cards on the Sharing page with radius labels: a card is rounded-xl at 16px, the Title input rounded-md at 8px, the Template choice of the share image type rounded-sm at 6px, and a template tile rounded-md at 8px."
+	caption="Editor scale on Design → Sharing: 16px cards, 8px fields and choice tiles, 6px segments."
 />
 
 | Editor utility | Pixels | Use |
@@ -414,7 +414,7 @@ The admin is a dense tool with tighter corners; the public page is softer. Both 
 <Screenshot
 	light={radiusPublic}
 	alt="The public page with radius labels: the profile card is rounded-3xl at 32px, social icons are circles, the title label on a featured picture is rounded-md at 12px, and the featured, highlighted and plain link cards are rounded-2xl at 28px."
-	caption="Public scale: 32px profile card, 28px link cards and media (the default link radius), 12px buttons and fields, and circular social icons."
+	caption="Public scale: 32px profile card, 28px link cards and media (the default link radius), a 12px title label on a featured picture, and circular social icons. Form fields and buttons are 12px too."
 />
 
 Rules:
@@ -463,7 +463,7 @@ Here is the same page in six presets, as the Design preview renders it. Each cap
 	<Screenshot
 		light={presetSunsetLight}
 		dark={presetSunsetDark}
-		alt="Sunset preset in the preview: a warm cream ground, orange descriptions and a burnt orange highlighted link in light; an orange highlighted link in dark."
+		alt="Sunset preset in the preview: a warm cream ground, rust descriptions and a burnt orange highlighted link in light; an orange highlighted link in dark."
 		caption="Sunset"
 	/>
 	<Screenshot

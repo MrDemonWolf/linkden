@@ -118,8 +118,11 @@ describe("opening a message", () => {
 		expect(circles).toHaveLength(2);
 		for (const circle of circles) {
 			expect(circle).toHaveAttribute("aria-hidden", "true");
-			expect(circle).toHaveClass("bg-muted", "text-muted-foreground");
+			expect(circle).toHaveClass("text-muted-foreground");
 		}
+		// The muted circle can't be seen on the accent fill of the open row.
+		expect(circles.find((circle) => circle.closest("li"))).toHaveClass("bg-card");
+		expect(circles.find((circle) => circle.closest("article"))).toHaveClass("bg-muted");
 		// It makes room for the name by the width it has in rem, whichever way the text got larger.
 		const open = circles.find((circle) => circle.closest("article"));
 		expect(open).toHaveClass("@max-[14rem]:hidden");

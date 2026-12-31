@@ -400,7 +400,16 @@ export async function trpcMutation<T>(
 // ─── Page preparation ────────────────────────────────────────────────────────
 
 /** Hides development-only chrome: the Next.js dev indicator and the TanStack Query devtools button. */
-const STABILIZE_CSS = "nextjs-portal,.tsqd-parent-container{display:none!important}";
+const STABILIZE_CSS =
+	"nextjs-portal,.tsqd-parent-container{display:none!important}" +
+	// The editor footer's Development badge: a deployed site doesn't have it.
+	"html:not([data-ds-dev-badge]) footer [data-slot=badge]{display:none!important}";
+
+/** Keeps the footer's Development badge, for the pictures whose words name it. */
+export const showDevBadge = (page: Page): Promise<void> =>
+	page.evaluate(() => {
+		document.documentElement.setAttribute("data-ds-dev-badge", "");
+	});
 
 export interface PrepareOptions {
 	/** Keep the focused element focused (default: blur it, so no focus ring or caret). */

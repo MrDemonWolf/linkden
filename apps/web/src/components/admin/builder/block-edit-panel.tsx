@@ -22,7 +22,7 @@ import {
 import { flushSync } from "react-dom";
 import { type SaveFailure, saveFailure } from "@/components/admin/settings/mutation-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, FOCUS_ON_RELEASE } from "@/components/ui/button";
 import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
 import { useBusyLock } from "@/components/ui/dialog";
 import { fieldControl } from "@/components/ui/field-control";
@@ -896,6 +896,7 @@ function BlockEditor({
 					<Button
 						variant="outline"
 						size="sm"
+						{...FOCUS_ON_RELEASE}
 						onClick={() => {
 							form.set({ scheduledStart: "", scheduledEnd: "" });
 							// This button goes away with the times.
@@ -1295,7 +1296,7 @@ const CARD_STYLES = [
 		value: "classic",
 		title: "Button",
 		media: (
-			<span className="flex h-12 items-center bg-surface-2 px-2">
+			<span className="flex h-12 items-center bg-surface-2 px-2 group-data-checked/tile:bg-card">
 				<span className={cn(BAR, "mx-auto h-1.5 w-1/2")} />
 			</span>
 		),
@@ -1304,7 +1305,7 @@ const CARD_STYLES = [
 		value: "thumbnail",
 		title: "Thumbnail",
 		media: (
-			<span className="flex h-12 items-center gap-2 bg-surface-2 px-2">
+			<span className="flex h-12 items-center gap-2 bg-surface-2 px-2 group-data-checked/tile:bg-card">
 				<span className={cn(BAR, "size-7 shrink-0")} />
 				<span className={cn(BAR, "h-1.5 w-1/2")} />
 			</span>
@@ -1314,7 +1315,7 @@ const CARD_STYLES = [
 		value: "featured",
 		title: "Featured image",
 		media: (
-			<span className="flex h-12 flex-col justify-between bg-surface-2 p-1.5">
+			<span className="flex h-12 flex-col justify-between bg-surface-2 p-1.5 group-data-checked/tile:bg-card">
 				<span className={cn(BAR, "h-6")} />
 				<span className={cn(BAR, "h-1.5 w-1/2")} />
 			</span>

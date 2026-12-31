@@ -37,7 +37,10 @@ vi.mock("fumadocs-ui/provider/next", async () => {
 vi.mock("../search", async () => {
 	search.loaded += 1;
 	await search.code;
-	return { default: ({ open }: { open: boolean }) => (open ? <p>Search is open</p> : null) };
+	return {
+		default: ({ open, typed }: { open: boolean; typed: { current: string } }) =>
+			open ? <p>Search is open with {typed.current}</p> : null,
+	};
 });
 
 window.matchMedia ??= vi.fn().mockReturnValue({
@@ -64,7 +67,7 @@ it("says which page of the list is open", () => {
 	expect(["Open page", "Other page"].map(current)).toEqual(["page", null]);
 });
 
-it("downloads search only when somebody opens it, and says so when that takes long", async () => {
+it("downloads search only when somebody opens it, and takes letters until it is there", async () => {
 	HTMLDialogElement.prototype.showModal = function () {
 		this.open = true;
 	};
@@ -80,8 +83,12 @@ it("downloads search only when somebody opens it, and says so when that takes lo
 
 	fireEvent.keyDown(window, { key: "k", ctrlKey: true });
 	expect(await screen.findByRole("dialog", { name: "Loading search…" })).toBeTruthy();
+	const field = screen.getByRole("textbox", { name: "Search the docs" });
+	// The browser focuses the first control of a dialog, and Space on a button would close it.
+	expect(screen.getByRole("dialog").querySelector("input, button")).toBe(field);
+	fireEvent.change(field, { target: { value: "add block" } });
 	search.arrive();
-	expect(await screen.findByText("Search is open")).toBeTruthy();
+	expect(await screen.findByText("Search is open with add block")).toBeTruthy();
 	expect(screen.queryByRole("dialog")).toBeNull();
 	expect(search.loaded).toBe(1);
 });

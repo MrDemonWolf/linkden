@@ -182,7 +182,7 @@ describe("ImageUploadField", () => {
 		Object.defineProperty(big, "size", { value: 51 * 1024 * 1024 });
 		fireEvent.drop(field(), { dataTransfer: { files: [big] } });
 		expect(document.getElementById(errorId)?.textContent).toBe(
-			"That image is over 50 MB. Choose a smaller one.",
+			"That image is over 50\u00a0MB. Choose a smaller one.",
 		);
 
 		fireEvent.drop(field(), { dataTransfer: { files: [png()] } });
@@ -430,11 +430,13 @@ describe("ImageUploadField", () => {
 
 		const { unmount } = render(<Harness />);
 		crop();
-		expect(screen.getByRole("button", { name: "Opening…" }).getAttribute("aria-busy")).toBe("true");
+		expect(screen.getByRole("button", { name: "Crop Avatar" }).getAttribute("aria-busy")).toBe(
+			"true",
+		);
 		const remove = screen.getByRole<HTMLButtonElement>("button", { name: "Remove Avatar" });
 		expect(remove.disabled).toBe(false);
 		fireEvent.click(remove);
-		expect(screen.queryByRole("button", { name: "Opening…" })).toBeNull();
+		expect(screen.queryByRole("button", { busy: true })).toBeNull();
 		await arrive();
 		expect(screen.queryByRole("button", { name: "confirm crop" })).toBeNull();
 		unmount();
@@ -447,7 +449,7 @@ describe("ImageUploadField", () => {
 		const made = vi.mocked(URL.createObjectURL).mock.calls.length;
 		await arrive();
 		expect(URL.createObjectURL).toHaveBeenCalledTimes(made);
-		expect(screen.queryByRole("button", { name: "Opening…" })).toBeNull();
+		expect(screen.queryByRole("button", { busy: true })).toBeNull();
 		second.unmount();
 
 		const third = render(<Harness />);

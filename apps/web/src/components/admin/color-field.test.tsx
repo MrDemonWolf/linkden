@@ -76,6 +76,8 @@ describe("the value", () => {
 		const EMPTY = "[&::-webkit-color-swatch]:bg-transparent!";
 		const { unmount } = render(<Field value="" />);
 		expect(swatch().classList).toContain(EMPTY);
+		// Firefox paints the color as a picture.
+		expect(swatch().classList).toContain("[&::-moz-color-swatch]:bg-none!");
 		fireEvent.change(hex(), { target: { value: "#112233" } });
 		expect(swatch().classList).not.toContain(EMPTY);
 		unmount();

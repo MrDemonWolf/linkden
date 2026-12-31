@@ -1079,7 +1079,7 @@ html:not(.dark) .shiki span[style*="--shiki-light:#E36209" i] {
   padding: 0.5rem 1.25rem;
   border-radius: 0.5rem;
   font-size: 0.875rem;
-  line-height: calc(1.25 / 0.875);
+  line-height: 1.4286;
 }
 
 @media (min-height: 800px) {
@@ -1634,12 +1634,18 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 .ld-stage img {
-  scale: 1.085;
+  scale: 1.06;
 }
 
 .ld-stage-pass {
   width: min(100%, 23rem);
   border: 0;
+  /* The pass has rounder corners than the frame, and the capture's ground showed in them. */
+  border-radius: 1.25rem;
+}
+
+.ld-stage-pass img {
+  scale: 1.085;
 }
 
 .ld-band {

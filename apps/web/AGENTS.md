@@ -93,6 +93,16 @@ A check that something is gone must be able to fail: make sure its query finds t
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Firefox and Safari
+
+Chrome hides these. Run a UI change with `PW_ENGINE=webkit` and `PW_ENGINE=firefox` too (see the root guidance); `e2e/engine-styles.spec.ts` and `e2e/engine-focus.spec.ts` hold the faults found so far.
+
+- **Date fields:** React never owns the value of a date field (`components/admin/wallet/date-time-input.tsx`). It would also write the attribute, and on that Firefox drops the other parts of a half-typed date. An empty one carries `data-empty`, which gives the browser's stand-in the placeholder color.
+- **Focus after a dialog:** Safari focuses neither a pressed button nor a pressed link. A dialog opened by a plain `<button>` or by code gives focus back to whatever had it, so focus what was pressed first, as `social-tab.tsx` and the click guard in `hooks/use-unsaved-changes.ts` do. A Base UI trigger needs nothing.
+- **A button under a field:** leaving a field can show its error and move what is under it, so the click misses. Spread `FOCUS_ON_RELEASE` (`components/ui/button.tsx`) on such a button.
+- **Focus ring:** Tailwind's reset sets `outline: auto` on `::-moz-focusring`, which takes the text color. The base layer's `:focus-visible` rule in `index.css` puts `--ring` back and must stay before `.ld-page *`. Safari does not count a focused date field as `:focus-visible`, so `focus-ring` also matches its `:focus`.
+- **Tab in Safari** stops at fields only unless the person turned on full keyboard access; specs use `pressTab` from `e2e/page-checks.ts`. Safari also ignores `scroll-margin` on Tab: `hooks/use-keyboard-inset.ts` scrolls a field out from under the save bar on keyup.
+
 ## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

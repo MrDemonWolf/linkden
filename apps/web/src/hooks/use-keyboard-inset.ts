@@ -193,12 +193,25 @@ function start(viewport: VisualViewport): () => void {
 		clearTimeout(blurTimer);
 		blurTimer = setTimeout(measure, BLUR_DELAY_MS);
 	};
+	/** Safari ignores scroll-margin on Tab. On keyup, not focusin: nothing may move under a mouse press. */
+	const onKeyUp = (event: KeyboardEvent) => {
+		// Ctrl+Tab comes from another browser tab. With the keyboard open, showField has done it.
+		if (event.key !== "Tab" || event.ctrlKey || root.hasAttribute("data-keyboard")) return;
+		const field = document.activeElement;
+		const bar = saveSurface();
+		// A dialog's field is never under the page's bar: the dialog lies over it.
+		if (!isTextField(field) || !bar || bar.closest(DIALOG) !== field.closest(DIALOG)) return;
+		const { bottom, height } = field.getBoundingClientRect();
+		if (bottom <= bar.getBoundingClientRect().top || height > window.innerHeight) return;
+		field.scrollIntoView?.({ block: "nearest" });
+	};
 
 	viewport.addEventListener("resize", measure);
 	viewport.addEventListener("scroll", measure);
 	window.addEventListener("resize", measure);
 	document.addEventListener("focusin", onFocusIn);
 	document.addEventListener("focusout", onFocusOut);
+	document.addEventListener("keyup", onKeyUp);
 	measure();
 
 	return () => {
@@ -207,6 +220,7 @@ function start(viewport: VisualViewport): () => void {
 		window.removeEventListener("resize", measure);
 		document.removeEventListener("focusin", onFocusIn);
 		document.removeEventListener("focusout", onFocusOut);
+		document.removeEventListener("keyup", onKeyUp);
 		clearTimeout(blurTimer);
 		cancelAnimationFrame(frame);
 		watchSurfaces(false);

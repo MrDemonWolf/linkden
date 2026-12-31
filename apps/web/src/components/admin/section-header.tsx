@@ -47,7 +47,7 @@ export function SectionHeader({
 						</p>
 					)}
 				</div>
-				{action && <div className="shrink-0">{action}</div>}
+				{action && <div className="flex min-h-6 shrink-0 items-center">{action}</div>}
 			</div>
 		</CardHeader>
 	);

@@ -27,10 +27,12 @@ import {
 	signIn,
 } from "../lib";
 import {
+	fitEditorPage,
 	hideDevLogin,
 	overrideTrpc,
 	publishingDialog,
 	publishingStatus,
+	scrollClearOfBar,
 	withPublishingStatus,
 } from "./_shared";
 
@@ -133,7 +135,8 @@ async function shotRail(
 	const x = Math.max(0, Math.floor(box.x - pad));
 	const y = Math.max(Math.ceil(await topBarBottom(page)), Math.floor(box.y - pad));
 	const right = Math.min(viewport.width, Math.ceil(box.x + box.width + pad));
-	const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + pad));
+	// 7px: the line of the page footer is 8px below the column.
+	const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + 7));
 	await ctx.shot(page, { name, description, clip: { x, y, width: right - x, height: bottom - y } });
 }
 
@@ -220,7 +223,7 @@ async function shell(ctx: CaptureContext): Promise<void> {
 		await ctx.shot(page.locator("header.sticky").first(), {
 			name: "top-bar-light",
 			description:
-				"64px top bar on Design → Sharing: sidebar trigger, breadcrumb Design › Sharing, Share your page, View page",
+				"64px top bar on Design → Sharing: breadcrumb Design › Sharing, Share, View page",
 			padding: 0,
 		});
 		await ctx.goto(page, "/admin/design/branding");
@@ -274,6 +277,7 @@ async function preview(ctx: CaptureContext): Promise<void> {
 		await page.getByRole("button", { name: "Hide preview" }).click();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 400 });
+		await fitEditorPage(page);
 		await ctx.shot(page, {
 			name: "preview-rail-collapsed-light",
 			description: "Profile with the preview rail collapsed to its 40px Show preview button",
@@ -287,6 +291,12 @@ async function preview(ctx: CaptureContext): Promise<void> {
 		await page.getByRole("radio", { name: "Sharing" }).waitFor();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 1500 });
+		// The stack's own address is localhost; an owner sees their domain in both cards.
+		await rail(page)
+			.locator('p[dir="ltr"]')
+			.evaluateAll((lines) => {
+				for (const line of lines) line.textContent = "example.com";
+			});
 		await shotRail(
 			ctx,
 			page,
@@ -340,17 +350,23 @@ async function save(ctx: CaptureContext): Promise<void> {
 		await page.getByRole("radio", { name: preset, exact: true }).click();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 500 });
+		// With the whole page in view the bar rests under the last card, not over one.
+		await fitEditorPage(page);
 		await ctx.shot(page.locator("[data-save-surface]"), {
 			name: "save-bar-light",
 			description: "StickySaveBar: message, Discard and Save changes",
 		});
+		await page.setViewportSize({ width: 1440, height: 900 });
 		await ctx.shot(pill, {
 			name: "state-pill-unsaved-light",
 			description: "StatePill reading Unsaved changes while any form is dirty",
-			padding: 12,
+			padding: 6,
 		});
 		// Discard returns the form to its saved baseline, so the popover shows the publishing state.
 		await page.getByRole("button", { name: "Discard", exact: true }).click();
+		// A page without a preview, in a window so wide that the popover stands beside the column.
+		await page.setViewportSize({ width: 1600, height: 900 });
+		await ctx.goto(page, "/admin/settings/integrations");
 		await pill.click();
 		await parkPointer(page);
 		await ctx.prepare(page, { keepFocus: true, settleMs: 600 });
@@ -358,6 +374,7 @@ async function save(ctx: CaptureContext): Promise<void> {
 			name: "state-pill-popover-light",
 			description:
 				"StatePill popover titled with the publishing state (Publishing not set up), with the reason, See drafts, Check status and Publish",
+			padding: 6,
 		});
 	}
 
@@ -367,6 +384,11 @@ async function save(ctx: CaptureContext): Promise<void> {
 		await ctx.goto(page, "/admin/design");
 		await chooseLayout(page, "Stacked");
 		await ctx.prepare(page, { settleMs: 400 });
+		await scrollClearOfBar(
+			page,
+			page.locator("[data-save-surface]"),
+			page.getByRole("navigation", { name: "Main navigation" }),
+		);
 		await ctx.shot(page, {
 			name: "save-bar-mobile-light",
 			description:
@@ -497,6 +519,7 @@ async function settings(ctx: CaptureContext): Promise<void> {
 		await ctx.goto(page, "/admin/settings/email");
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 400 });
+		await fitEditorPage(page);
 		await ctx.shot(page, {
 			name: `settings-form-${scheme}`,
 			description: `Settings → Email at 1440px: section tabs, form cards, no preview rail (${scheme})`,
@@ -511,11 +534,16 @@ async function settings(ctx: CaptureContext): Promise<void> {
 			description: "Settings → Email on a phone: section tabs above the form",
 		});
 	}
-	// Invalid edit: email delivery without an API key or sender. Save disables.
+	// Invalid edit: email delivery without an API key or sender. A form with an error sends nothing.
 	{
 		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
+		// Tall enough for the bar to rest below the card.
+		await page.setViewportSize({ width: 1440, height: 1300 });
 		await ctx.goto(page, "/admin/settings/email");
 		await page.getByRole("radio", { name: "Email only" }).click();
+		const bar = page.locator("[data-save-surface]");
+		await bar.getByRole("button", { name: "Save changes" }).click();
+		await bar.getByText("1 field needs fixing").filter({ visible: true }).first().waitFor();
 		await parkPointer(page);
 		await ctx.prepare(page, { settleMs: 400 });
 		const card = page.locator('[data-slot="card"]').filter({
@@ -524,9 +552,9 @@ async function settings(ctx: CaptureContext): Promise<void> {
 		await shotUnion(
 			ctx,
 			page,
-			[card, page.locator("[data-save-surface]")],
+			[card, bar],
 			"settings-invalid-light",
-			"Settings → Email with Email only and no key: field error and save bar message",
+			"Settings → Email with Email only and no key: field error and a save bar that says 1 field needs fixing",
 		);
 	}
 }
@@ -564,7 +592,7 @@ async function inbox(ctx: CaptureContext): Promise<void> {
 		await ctx.shot(page, {
 			name: "inbox-select-mode-light",
 			description:
-				"Inbox select mode: bulk bar with a Select all shown checkbox, count, Mark as read, Delete and Done",
+				"Inbox select mode: bulk bar with a Select all shown checkbox, count, Mark as read, Mark as unread, Delete and Done",
 		});
 	}
 	{
@@ -597,6 +625,7 @@ async function empty(ctx: CaptureContext): Promise<void> {
 		await ctx.goto(page, "/admin/links");
 		await page.getByText("Add your first link", { exact: true }).waitFor();
 		await previewReady(page);
+		await fitEditorPage(page);
 		await parkPointer(page);
 		await ctx.shot(page, {
 			name: `links-empty-${scheme}`,
@@ -761,13 +790,14 @@ async function setup(ctx: CaptureContext): Promise<void> {
 		bio: "Product designer and illustrator. I make calm interfaces, field guides and the occasional zine.",
 		themePreset: "default",
 	};
-	for (const scheme of SCHEMES) {
-		const page = await openWizard(ctx, { device: "element", scheme });
+	{
+		// Light only, as the steps after it: the guide shows the flow in one scheme.
+		const page = await openWizard(ctx, { device: "element", scheme: "light" });
 		await shotWizard(
 			ctx,
 			page,
-			`setup-account-${scheme}`,
-			`Setup step 1 of 3: the Create your account card with the theme control under it (${scheme})`,
+			"setup-account-light",
+			"Setup step 1 of 3: the Create your account card with the theme control under it (light)",
 		);
 	}
 	{
@@ -780,7 +810,7 @@ async function setup(ctx: CaptureContext): Promise<void> {
 		);
 	}
 	{
-		const page = await openWizard(ctx, { device: "element", scheme: "light" }, 3, profile);
+		const page = await openWizard(ctx, { device: "element", scheme: "light" }, 3);
 		await previewReady(page);
 		await shotWizard(
 			ctx,
@@ -795,7 +825,7 @@ async function setup(ctx: CaptureContext): Promise<void> {
 			ctx,
 			page,
 			"setup-launch-light",
-			"Setup, the finish screen: the page's address, Copy link and the ways on, without the step line",
+			"Setup, the finish screen: the page's address, View page and Add more links, without the step line",
 		);
 	}
 	{
@@ -889,16 +919,28 @@ async function publicLayouts(ctx: CaptureContext): Promise<void> {
 
 async function wallet(ctx: CaptureContext): Promise<void> {
 	for (const scheme of SCHEMES) {
-		const page = await open(ctx, { device: "desktop", scheme, signedIn: true });
+		const page = await open(ctx, {
+			device: "desktop",
+			scheme,
+			signedIn: true,
+			// Ends between two groups of pass fields.
+			viewport: { width: 1440, height: 930 },
+		});
 		await ctx.goto(page, "/admin/settings/wallet");
 		await rail(page)
 			.getByRole("group", { name: "Wallet pass preview" })
 			.waitFor({ timeout: 30_000 });
 		await ctx.prepare(page, { settleMs: 800 });
+		// After prepare, so late content can't move it.
+		await page
+			.locator('[data-slot="card"]')
+			.filter({ has: page.getByRole("heading", { name: "Pass design", exact: true }) })
+			.evaluate((el) => el.scrollIntoView({ block: "start" }));
+		await page.waitForTimeout(300);
 		await parkPointer(page);
 		await ctx.shot(page, {
 			name: `wallet-settings-${scheme}`,
-			description: `Settings → Wallet pass: pass editor beside the 425px wide preview rail (${scheme})`,
+			description: `Settings → Wallet pass, scrolled to Pass design: pass editor beside the 425px wide preview rail (${scheme})`,
 		});
 	}
 	{

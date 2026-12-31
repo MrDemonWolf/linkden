@@ -18,6 +18,25 @@ const apiPort = apiUrl.port || (apiUrl.protocol === "https:" ? "443" : "80");
 // biome-ignore lint/suspicious/noUndeclaredEnvVars: Playwright runtime override, not a cached turbo task
 const NEXT_COMMAND = process.env.PW_BUILT === "1" ? "start" : "dev";
 
+// PW_ENGINE=webkit or firefox runs the same projects in Safari's or Firefox's engine, on this
+// machine only: CI runs Chromium. Firefox has no phone profile.
+const PROJECTS = {
+	// Both projects run on Chromium, so one browser is enough for them.
+	// e2e/public-page.spec.ts starts WebKit and Firefox itself.
+	chromium: [
+		{ name: "desktop", use: { ...devices["Desktop Chrome"] } },
+		{ name: "mobile", use: { ...devices["Pixel 7"] } },
+	],
+	webkit: [
+		{ name: "desktop", use: { ...devices["Desktop Safari"] } },
+		{ name: "mobile", use: { ...devices["iPhone 17 Pro"] } },
+	],
+	firefox: [{ name: "desktop", use: { ...devices["Desktop Firefox"] } }],
+};
+// biome-ignore lint/suspicious/noUndeclaredEnvVars: Playwright runtime override, not a cached turbo task
+const ENGINE = (process.env.PW_ENGINE ?? "chromium") as keyof typeof PROJECTS;
+if (!PROJECTS[ENGINE]) throw new Error(`PW_ENGINE is chromium, webkit or firefox, not ${ENGINE}`);
+
 export default defineConfig({
 	testDir: "./e2e",
 	outputDir: "./e2e/.results",
@@ -33,12 +52,7 @@ export default defineConfig({
 		trace: "on-first-retry",
 		screenshot: "only-on-failure",
 	},
-	projects: [
-		// Both projects run on Chromium, so one browser is enough for them. The iPhone
-		// profiles would need WebKit. e2e/public-page.spec.ts starts WebKit and Firefox itself.
-		{ name: "desktop", use: { ...devices["Desktop Chrome"] } },
-		{ name: "mobile", use: { ...devices["Pixel 7"] } },
-	],
+	projects: PROJECTS[ENGINE],
 	webServer: [
 		{
 			command: `bun run --cwd apps/server wrangler dev --ip 127.0.0.1 --port ${apiPort}`,

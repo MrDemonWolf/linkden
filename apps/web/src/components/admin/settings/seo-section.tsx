@@ -152,7 +152,12 @@ function TemplateDrawing({ template, primaryColor }: { template: string; primary
 		),
 	};
 	return (
-		<svg viewBox="0 0 1200 630" className="block h-auto w-full" aria-hidden="true">
+		<svg
+			viewBox="0 0 1200 630"
+			// The fill closes a hairline gap that rounding leaves between drawing and border.
+			className="block h-auto w-full rounded-sm border border-border bg-border"
+			aria-hidden="true"
+		>
 			<rect width={1200} height={630} fill={colors.ground} />
 			{drawings[params.template]}
 		</svg>

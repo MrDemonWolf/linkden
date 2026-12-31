@@ -33,6 +33,11 @@ it("explains a search that could not be downloaded, instead of losing the page",
 		}),
 	).toBeTruthy();
 	expect(screen.getByRole("button", { name: "Reload page" })).toBeTruthy();
+	// Space, from a reader who is still typing, must not reload the page.
+	expect(document.activeElement).toBe(screen.getByRole("dialog"));
+	// It must not scroll the page behind the box either. A button keeps its Space.
+	expect(fireEvent.keyDown(screen.getByRole("dialog"), { key: " " })).toBe(false);
+	expect(fireEvent.keyDown(screen.getByRole("button", { name: "Close" }), { key: " " })).toBe(true);
 	fireEvent.click(screen.getByRole("button", { name: "Close" }));
 	expect(onOpenChange).toHaveBeenCalledWith(false);
 });

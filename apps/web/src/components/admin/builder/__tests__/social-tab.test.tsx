@@ -477,6 +477,17 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 			expect(server.requests[0]?.changes[0]?.url).toBe("https://fosstodon.org/@ada");
 		});
 
+		it("gives focus back to the Add button, which Safari doesn't focus on a press", async () => {
+			await open();
+			// Moves no focus, like a mouse press in Safari.
+			press(/^Add Mastodon/);
+			fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+			await waitFor(() => {
+				expect(screen.queryByRole("dialog")).toBeNull();
+				expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Add Mastodon/ }));
+			});
+		});
+
 		it("keeps the instructions for WhatsApp, also with an error or an address", async () => {
 			await open();
 			press(/^Add WhatsApp/);

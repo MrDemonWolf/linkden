@@ -725,7 +725,7 @@ function Fields({ form }: { form: ContactFormState }) {
 						aria-disabled={pending || undefined}
 						checked={values.consent}
 						onChange={(e) => update("consent", e.target.checked)}
-						className="mt-0.5 h-4 w-4 shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2"
+						className="mt-1 h-4 w-4 shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2"
 						style={{
 							accentColor: palette.primary,
 							outlineColor: palette.fieldFocus,

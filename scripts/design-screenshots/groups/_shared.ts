@@ -74,12 +74,68 @@ export const blockRow = (page: Page, name: string): Locator =>
 
 /**
  * Hide the development sign-in, which a deployed site doesn't have. A style, because
- * the button comes after the page, and again after the code step.
+ * the button comes after the page, and again after the code step. Its wrapper goes too
+ * when it holds nothing else, or its gap stays under Sign in.
  */
 export async function hideDevLogin(page: Page): Promise<void> {
-	await page.addStyleTag({ content: "main button.border-dashed { display: none !important }" });
+	await page.addStyleTag({
+		content:
+			"main button.border-dashed, main div:has(> button.border-dashed:only-child) { display: none !important }",
+	});
 }
 
 /** "View page" in the top bar: a link that looks like a button. */
 export const viewPage = (page: Page): Locator =>
 	page.locator("header").getByRole("link", { name: "View page" });
+
+/**
+ * Scroll on until nothing of the form is cut by the save bar: no line of text, button or
+ * field crosses the bar's top edge, the gap under the bar (down to the tab bar, or to the
+ * window's bottom edge without one) or the line 24px above the bar, where a crop may start.
+ */
+export async function scrollClearOfBar(
+	page: Page,
+	bar: Locator,
+	tabBar: Locator | null,
+): Promise<void> {
+	const tabBox = tabBar && (await tabBar.boundingBox());
+	if (tabBar && !tabBox) throw new Error("scrollClearOfBar: the tab bar is not visible");
+	const nudge = await bar.evaluate((el, tabTop) => {
+		const edge = el.getBoundingClientRect();
+		const spans: [number, number][] = [];
+		const add = (rect: DOMRect) => {
+			if (rect.width <= 4 || rect.height <= 4) return;
+			if (rect.right <= edge.left || rect.left >= edge.right) return;
+			spans.push([rect.top, rect.bottom]);
+		};
+		const form = el.closest("main") ?? document.body;
+		const walker = document.createTreeWalker(form, NodeFilter.SHOW_TEXT);
+		const range = document.createRange();
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			if (!node.textContent?.trim() || el.contains(node)) continue;
+			range.selectNodeContents(node);
+			for (const rect of range.getClientRects()) add(rect);
+		}
+		for (const control of form.querySelectorAll('[role="switch"], button, input, textarea')) {
+			if (!el.contains(control)) add(control.getBoundingClientRect());
+		}
+		const zones = [
+			[edge.top - 24, edge.top - 24],
+			// 4px, so that no line stands right on the bar's edge.
+			[edge.top - 4, edge.top],
+			[edge.bottom, tabTop ?? window.innerHeight],
+		] as const;
+		const room = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+		for (let dy = 0; dy <= Math.min(200, room); dy++) {
+			if (
+				spans.every(([top, bottom]) =>
+					zones.every(([from, to]) => top - dy >= to || bottom - dy <= from),
+				)
+			)
+				return dy;
+		}
+		return null;
+	}, tabBox?.y ?? null);
+	if (nudge === null) console.warn("    scrollClearOfBar: something stays cut by the save bar");
+	else await page.evaluate((dy) => window.scrollBy(0, dy), nudge);
+}

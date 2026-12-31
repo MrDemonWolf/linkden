@@ -14,13 +14,17 @@ type InputProps = Omit<React.ComponentProps<"input">, "size"> & {
  * `spellCheck` off for emails, addresses and codes.
  */
 function Input({ className, size = "default", ...props }: InputProps) {
+	const isDate = props.type === "date" || props.type === "datetime-local";
 	return (
 		<InputPrimitive
 			data-slot="input"
+			data-empty={(isDate && props.value === "") || undefined}
 			className={cn(
 				fieldControl,
 				// Not `read-only:`, which also matches a disabled field.
 				"[&[readonly]]:bg-muted",
+				// An empty date shows the browser's stand-in, in Safari today's date, as a placeholder.
+				"data-empty:not-focus:text-muted-foreground",
 				size === "lg" ? "h-11" : "h-(--control-height)",
 				className,
 			)}

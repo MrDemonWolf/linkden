@@ -2,657 +2,625 @@
 	{
 		"group": "components",
 		"name": "account-menu-dark",
-		"width": 560,
-		"height": 584,
-		"bytes": 10658,
+		"width": 544,
+		"height": 744,
+		"bytes": 15846,
 		"description": "Account DropdownMenu opened from the sidebar footer: identity header and account actions, dark"
 	},
 	{
 		"group": "components",
 		"name": "account-menu-light",
-		"width": 560,
-		"height": 584,
-		"bytes": 11134,
+		"width": 544,
+		"height": 744,
+		"bytes": 16434,
 		"description": "Account DropdownMenu opened from the sidebar footer: identity header and account actions, light"
 	},
 	{
 		"group": "components",
 		"name": "admin-footer-dark",
 		"width": 2432,
-		"height": 142,
-		"bytes": 4366,
-		"description": "AdminFooter: Powered by LinkDen, version, Development tag and the ThemeToggle segmented control, dark"
+		"height": 90,
+		"bytes": 4428,
+		"description": "AdminFooter: Powered by LinkDen, version and Development tag, dark"
 	},
 	{
 		"group": "components",
 		"name": "admin-footer-light",
 		"width": 2432,
-		"height": 142,
-		"bytes": 4644,
-		"description": "AdminFooter: Powered by LinkDen, version, Development tag and the ThemeToggle segmented control, light"
+		"height": 90,
+		"bytes": 4562,
+		"description": "AdminFooter: Powered by LinkDen, version and Development tag, light"
 	},
 	{
 		"group": "components",
 		"name": "badge-wallet-dark",
-		"width": 1422,
-		"height": 96,
-		"bytes": 6682,
-		"description": "Outline Badge with warning text (\"Setup required\") beside a section heading, plus an off Switch, dark"
+		"width": 1438,
+		"height": 812,
+		"bytes": 56706,
+		"description": "Warning Badge (\"Not set up\") in the header of the Apple Wallet pass card, dark"
 	},
 	{
 		"group": "components",
 		"name": "badge-wallet-light",
-		"width": 1422,
-		"height": 96,
-		"bytes": 6550,
-		"description": "Outline Badge with warning text (\"Setup required\") beside a section heading, plus an off Switch, light"
+		"width": 1438,
+		"height": 812,
+		"bytes": 67916,
+		"description": "Warning Badge (\"Not set up\") in the header of the Apple Wallet pass card, light"
 	},
 	{
 		"group": "components",
 		"name": "bottom-tab-bar-dark-mobile",
 		"width": 780,
 		"height": 114,
-		"bytes": 2946,
-		"description": "Bottom tab bar below lg: Profile active, Inbox with unread badge, More, dark"
+		"bytes": 4612,
+		"description": "Bottom tab bar below 768px: Page active, Design, Inbox and Settings, dark"
 	},
 	{
 		"group": "components",
 		"name": "bottom-tab-bar-light-mobile",
 		"width": 780,
 		"height": 114,
-		"bytes": 3234,
-		"description": "Bottom tab bar below lg: Profile active, Inbox with unread badge, More, light"
-	},
-	{
-		"group": "components",
-		"name": "bottom-tab-more-dark-mobile",
-		"width": 780,
-		"height": 424,
-		"bytes": 12592,
-		"description": "More menu above the tab bar: Design (the current section, semibold with a primary icon) and Settings, dark"
-	},
-	{
-		"group": "components",
-		"name": "bottom-tab-more-light-mobile",
-		"width": 780,
-		"height": 424,
-		"bytes": 13290,
-		"description": "More menu above the tab bar: Design (the current section, semibold with a primary icon) and Settings, light"
+		"bytes": 5560,
+		"description": "Bottom tab bar below 768px: Page active, Design, Inbox and Settings, light"
 	},
 	{
 		"group": "components",
 		"name": "button-link-dark",
 		"width": 904,
-		"height": 664,
-		"bytes": 16348,
-		"description": "Login \"Reset from the server\" status card ending in a full-width link-variant Button (\"Back to sign in\"), dark"
+		"height": 804,
+		"bytes": 25528,
+		"description": "Login \"Email isn't set up\" status card ending in a full-width link-variant Button (\"Back to sign-in\"), dark"
 	},
 	{
 		"group": "components",
 		"name": "button-link-light",
 		"width": 904,
-		"height": 664,
-		"bytes": 17114,
-		"description": "Login \"Reset from the server\" status card ending in a full-width link-variant Button (\"Back to sign in\"), light"
+		"height": 804,
+		"bytes": 27954,
+		"description": "Login \"Email isn't set up\" status card ending in a full-width link-variant Button (\"Back to sign-in\"), light"
 	},
 	{
 		"group": "components",
 		"name": "checkbox-checked-dark",
-		"width": 326,
-		"height": 80,
-		"bytes": 2114,
+		"width": 330,
+		"height": 84,
+		"bytes": 2330,
 		"description": "Checkbox checked: primary fill with primary-foreground check (\"Keep me signed in\" on the login page), dark"
 	},
 	{
 		"group": "components",
 		"name": "checkbox-checked-light",
-		"width": 326,
-		"height": 80,
-		"bytes": 2222,
+		"width": 330,
+		"height": 84,
+		"bytes": 2444,
 		"description": "Checkbox checked: primary fill with primary-foreground check (\"Keep me signed in\" on the login page), light"
 	},
 	{
 		"group": "components",
 		"name": "checkbox-unchecked-dark",
-		"width": 326,
-		"height": 80,
-		"bytes": 1890,
+		"width": 330,
+		"height": 84,
+		"bytes": 2162,
 		"description": "Checkbox unchecked: 3:1 input-border boundary (\"Keep me signed in\" on the login page), dark"
 	},
 	{
 		"group": "components",
 		"name": "checkbox-unchecked-light",
-		"width": 326,
-		"height": 80,
-		"bytes": 1968,
+		"width": 330,
+		"height": 84,
+		"bytes": 2270,
 		"description": "Checkbox unchecked: 3:1 input-border boundary (\"Keep me signed in\" on the login page), light"
 	},
 	{
 		"group": "components",
 		"name": "color-field-pass-dark",
 		"width": 712,
-		"height": 218,
-		"bytes": 5660,
-		"description": "ColorField with a passing contrast guard (ratio vs background, passes AA), dark"
+		"height": 280,
+		"bytes": 9840,
+		"description": "ColorField with a color that is easy to see on a background of one's own, dark"
 	},
 	{
 		"group": "components",
 		"name": "color-field-pass-light",
 		"width": 712,
-		"height": 218,
-		"bytes": 5654,
-		"description": "ColorField with a passing contrast guard (ratio vs background, passes AA), light"
+		"height": 280,
+		"bytes": 11334,
+		"description": "ColorField with a color that is easy to see on a background of one's own, light"
 	},
 	{
 		"group": "components",
 		"name": "color-field-states-dark",
-		"width": 1424,
-		"height": 464,
-		"bytes": 18692,
-		"description": "ColorField grid: Primary fails AA with the Fix chip, Accent shows the invalid-hex error, Secondary/Background empty with preset placeholders, dark"
+		"width": 1524,
+		"height": 1340,
+		"bytes": 66156,
+		"description": "Colors card: Primary is hard to see on one background, with a line about what the page changes, Accent shows the invalid-hex error, Secondary and Background are empty, dark"
 	},
 	{
 		"group": "components",
 		"name": "color-field-states-light",
-		"width": 1424,
-		"height": 464,
-		"bytes": 19200,
-		"description": "ColorField grid: Primary fails AA with the Fix chip, Accent shows the invalid-hex error, Secondary/Background empty with preset placeholders, light"
+		"width": 1524,
+		"height": 1340,
+		"bytes": 76502,
+		"description": "Colors card: Primary is hard to see on one background, with a line about what the page changes, Accent shows the invalid-hex error, Secondary and Background are empty, light"
 	},
 	{
 		"group": "components",
 		"name": "confirm-dialog-dark",
-		"width": 864,
-		"height": 396,
-		"bytes": 10992,
-		"description": "ConfirmDialog for deleting a block: title, description, Cancel first (initial focus), destructive Delete, dark"
+		"width": 992,
+		"height": 444,
+		"bytes": 14362,
+		"description": "ConfirmDialog for deleting a block: title, description, Cancel first (initial focus), destructive Delete block, dark"
 	},
 	{
 		"group": "components",
 		"name": "confirm-dialog-light",
-		"width": 864,
-		"height": 396,
-		"bytes": 11592,
-		"description": "ConfirmDialog for deleting a block: title, description, Cancel first (initial focus), destructive Delete, light"
+		"width": 992,
+		"height": 444,
+		"bytes": 16290,
+		"description": "ConfirmDialog for deleting a block: title, description, Cancel first (initial focus), destructive Delete block, light"
 	},
 	{
 		"group": "components",
 		"name": "danger-confirm-dialog-dark",
-		"width": 864,
-		"height": 912,
-		"bytes": 42896,
+		"width": 992,
+		"height": 1820,
+		"bytes": 85924,
 		"description": "DangerConfirmDialog: type-to-confirm input with a partial word, destructive action still disabled, dark"
 	},
 	{
 		"group": "components",
 		"name": "danger-confirm-dialog-light",
-		"width": 864,
-		"height": 912,
-		"bytes": 45100,
+		"width": 992,
+		"height": 1820,
+		"bytes": 102464,
 		"description": "DangerConfirmDialog: type-to-confirm input with a partial word, destructive action still disabled, light"
 	},
 	{
 		"group": "components",
 		"name": "danger-zone-dark",
-		"width": 1888,
-		"height": 444,
-		"bytes": 21056,
-		"description": "Settings → Data danger zone: outline sm \"Delete…\" and destructive sm \"Reset…\" buttons on the destructive-tinted card, dark"
+		"width": 1584,
+		"height": 514,
+		"bytes": 27704,
+		"description": "Settings → Data, Delete section with Delete page content… and Reset LinkDen…, dark"
 	},
 	{
 		"group": "components",
 		"name": "danger-zone-light",
-		"width": 1888,
-		"height": 444,
-		"bytes": 20804,
-		"description": "Settings → Data danger zone: outline sm \"Delete…\" and destructive sm \"Reset…\" buttons on the destructive-tinted card, light"
+		"width": 1584,
+		"height": 514,
+		"bytes": 31742,
+		"description": "Settings → Data, Delete section with Delete page content… and Reset LinkDen…, light"
 	},
 	{
 		"group": "components",
 		"name": "dialog-add-network-dark",
 		"width": 992,
-		"height": 600,
-		"bytes": 16314,
-		"description": "Dialog (Social → Add Behance): title with brand tile, description, Input in its invalid state with the inline error, ghost Cancel and disabled default \"Add Network\", dark"
+		"height": 652,
+		"bytes": 19334,
+		"description": "Dialog (Social links → Add Behance): title with brand icon, description, Input in its invalid state with the inline error, Cancel and Add Behance, dark"
 	},
 	{
 		"group": "components",
 		"name": "dialog-add-network-light",
 		"width": 992,
-		"height": 600,
-		"bytes": 17526,
-		"description": "Dialog (Social → Add Behance): title with brand tile, description, Input in its invalid state with the inline error, ghost Cancel and disabled default \"Add Network\", light"
+		"height": 652,
+		"bytes": 21070,
+		"description": "Dialog (Social links → Add Behance): title with brand icon, description, Input in its invalid state with the inline error, Cancel and Add Behance, light"
 	},
 	{
 		"group": "components",
 		"name": "email-provider-card-dark",
-		"width": 1888,
-		"height": 552,
-		"bytes": 18822,
-		"description": "Settings → Email: SectionCard with FieldGroup columns={2}, SecretInput (API Key) and Input (From Address), dark"
+		"width": 1584,
+		"height": 854,
+		"bytes": 37898,
+		"description": "Settings → Email: SectionCard with a SettingList of SecretInput (Resend API key) and Input (From address), dark"
 	},
 	{
 		"group": "components",
 		"name": "email-provider-card-light",
-		"width": 1888,
-		"height": 552,
-		"bytes": 19564,
-		"description": "Settings → Email: SectionCard with FieldGroup columns={2}, SecretInput (API Key) and Input (From Address), light"
+		"width": 1584,
+		"height": 854,
+		"bytes": 43800,
+		"description": "Settings → Email: SectionCard with a SettingList of SecretInput (Resend API key) and Input (From address), light"
 	},
 	{
 		"group": "components",
 		"name": "empty-state-dark",
 		"width": 2304,
-		"height": 500,
-		"bytes": 8860,
-		"description": "EmptyState in the Inbox (\"No messages yet\"): Card, tinted icon disc, title and description, dark"
+		"height": 628,
+		"bytes": 11128,
+		"description": "EmptyState in the Inbox (\"No messages yet\"): Card, tinted rounded icon tile, title, description and View page button, dark"
 	},
 	{
 		"group": "components",
 		"name": "empty-state-light",
 		"width": 2304,
-		"height": 500,
-		"bytes": 9144,
-		"description": "EmptyState in the Inbox (\"No messages yet\"): Card, tinted icon disc, title and description, light"
+		"height": 628,
+		"bytes": 11992,
+		"description": "EmptyState in the Inbox (\"No messages yet\"): Card, tinted rounded icon tile, title, description and View page button, light"
 	},
 	{
 		"group": "components",
 		"name": "field-error-save-bar-dark",
-		"width": 1888,
-		"height": 1192,
-		"bytes": 46716,
-		"description": "Invalid From Address: destructive border and FieldError, StickySaveBar in error mode with Save disabled, dark"
+		"width": 1616,
+		"height": 2218,
+		"bytes": 88814,
+		"description": "Invalid From address after a try to save: destructive border, the error under the field, and a save bar that says 1 field needs fixing, dark"
 	},
 	{
 		"group": "components",
 		"name": "field-error-save-bar-light",
-		"width": 1888,
-		"height": 1192,
-		"bytes": 49442,
-		"description": "Invalid From Address: destructive border and FieldError, StickySaveBar in error mode with Save disabled, light"
+		"width": 1616,
+		"height": 2218,
+		"bytes": 99730,
+		"description": "Invalid From address after a try to save: destructive border, the error under the field, and a save bar that says 1 field needs fixing, light"
 	},
 	{
 		"group": "components",
 		"name": "image-crop-dialog-dark",
-		"width": 1600,
-		"height": 1260,
-		"bytes": 27158,
-		"description": "ImageCropDialog for an avatar at its 768px sm:max-w-3xl width: square crop area, zoom slider, rotate, 1 : 1 label, Cancel (ghost) and Crop & upload, dark"
+		"width": 1408,
+		"height": 1228,
+		"bytes": 26956,
+		"description": "ImageCropDialog for an avatar at its 672px sm:max-w-2xl width: square crop area, move buttons, rotate, zoom slider, Cancel and Use this crop, dark"
 	},
 	{
 		"group": "components",
 		"name": "image-crop-dialog-light",
-		"width": 1600,
-		"height": 1260,
-		"bytes": 28368,
-		"description": "ImageCropDialog for an avatar at its 768px sm:max-w-3xl width: square crop area, zoom slider, rotate, 1 : 1 label, Cancel (ghost) and Crop & upload, light"
+		"width": 1408,
+		"height": 1228,
+		"bytes": 41680,
+		"description": "ImageCropDialog for an avatar at its 672px sm:max-w-2xl width: square crop area, move buttons, rotate, zoom slider, Cancel and Use this crop, light"
 	},
 	{
 		"group": "components",
 		"name": "image-upload-banner-dark",
 		"width": 1408,
-		"height": 402,
-		"bytes": 12758,
-		"description": "Banner ImageUploadField with an uploaded image in a dashed input-border frame and its Replace/Re-crop/Remove actions, dark"
+		"height": 520,
+		"bytes": 17004,
+		"description": "Banner ImageUploadField with an uploaded image in its frame and the Replace, Crop and Remove buttons, dark"
 	},
 	{
 		"group": "components",
 		"name": "image-upload-banner-light",
 		"width": 1408,
-		"height": 402,
-		"bytes": 13312,
-		"description": "Banner ImageUploadField with an uploaded image in a dashed input-border frame and its Replace/Re-crop/Remove actions, light"
+		"height": 520,
+		"bytes": 19172,
+		"description": "Banner ImageUploadField with an uploaded image in its frame and the Replace, Crop and Remove buttons, light"
 	},
 	{
 		"group": "components",
 		"name": "image-upload-empty-dark",
-		"width": 1424,
-		"height": 398,
-		"bytes": 11760,
-		"description": "Empty ImageUploadField dropzones inside fieldsets: logo and favicon (both aspectRatio \"logo\", rounded square), dark"
+		"width": 1524,
+		"height": 856,
+		"bytes": 35710,
+		"description": "Site name and logo with Logo and Browser tab icon upload controls, dark"
 	},
 	{
 		"group": "components",
 		"name": "image-upload-empty-light",
-		"width": 1424,
-		"height": 398,
-		"bytes": 12282,
-		"description": "Empty ImageUploadField dropzones inside fieldsets: logo and favicon (both aspectRatio \"logo\", rounded square), light"
+		"width": 1524,
+		"height": 856,
+		"bytes": 42958,
+		"description": "Site name and logo with Logo and Browser tab icon upload controls, light"
 	},
 	{
 		"group": "components",
 		"name": "inbox-detail-dark",
-		"width": 864,
-		"height": 840,
-		"bytes": 30420,
-		"description": "Inbox message detail: secondary \"Read\" Badge, message body, Reply and destructive Delete actions, dark"
+		"width": 1456,
+		"height": 880,
+		"bytes": 39726,
+		"description": "Inbox message detail: sender, Reply, Mark as unread and destructive Delete, then the message, dark"
 	},
 	{
 		"group": "components",
 		"name": "inbox-detail-light",
-		"width": 864,
-		"height": 840,
-		"bytes": 31374,
-		"description": "Inbox message detail: secondary \"Read\" Badge, message body, Reply and destructive Delete actions, light"
+		"width": 1456,
+		"height": 880,
+		"bytes": 44098,
+		"description": "Inbox message detail: sender, Reply, Mark as unread and destructive Delete, then the message, light"
 	},
 	{
 		"group": "components",
 		"name": "input-focus-dark",
-		"width": 1424,
-		"height": 236,
-		"bytes": 5160,
-		"description": "Display Name Input with keyboard focus: 2px ring with offset, dark"
+		"width": 1392,
+		"height": 212,
+		"bytes": 9414,
+		"description": "Name Input with keyboard focus: 2px ring with offset, dark"
 	},
 	{
 		"group": "components",
 		"name": "input-focus-light",
-		"width": 1424,
-		"height": 236,
-		"bytes": 5250,
-		"description": "Display Name Input with keyboard focus: 2px ring with offset, light"
+		"width": 1392,
+		"height": 212,
+		"bytes": 10556,
+		"description": "Name Input with keyboard focus: 2px ring with offset, light"
 	},
 	{
 		"group": "components",
 		"name": "login-security-card-dark",
-		"width": 1888,
-		"height": 708,
-		"bytes": 27950,
-		"description": "Settings → Account: Switch off and disabled, secondary Badge, outline Change buttons, dark"
+		"width": 1584,
+		"height": 850,
+		"bytes": 28282,
+		"description": "Settings → Account: Sign-in and security with Change buttons, dark"
 	},
 	{
 		"group": "components",
 		"name": "login-security-card-light",
-		"width": 1888,
-		"height": 708,
-		"bytes": 28828,
-		"description": "Settings → Account: Switch off and disabled, secondary Badge, outline Change buttons, light"
+		"width": 1584,
+		"height": 850,
+		"bytes": 32172,
+		"description": "Settings → Account: Sign-in and security with Change buttons, light"
 	},
 	{
 		"group": "components",
 		"name": "page-header-inbox-dark",
 		"width": 2304,
-		"height": 134,
-		"bytes": 9752,
-		"description": "Inbox PageHeader with actions: instant-save Switch (on), filter buttons, Select and Mark All Read, dark"
+		"height": 184,
+		"bytes": 11428,
+		"description": "Inbox DestinationHeader: title, description and one action, the Accept messages switch that saves at once, dark"
 	},
 	{
 		"group": "components",
 		"name": "page-header-inbox-light",
 		"width": 2304,
-		"height": 134,
-		"bytes": 9896,
-		"description": "Inbox PageHeader with actions: instant-save Switch (on), filter buttons, Select and Mark All Read, light"
+		"height": 184,
+		"bytes": 12028,
+		"description": "Inbox DestinationHeader: title, description and one action, the Accept messages switch that saves at once, light"
 	},
 	{
 		"group": "components",
 		"name": "page-header-links-dark",
-		"width": 1508,
-		"height": 374,
-		"bytes": 8922,
-		"description": "PageHeader h1, SubTabs (Blocks active), block filter ToggleGroup and the outline \"Apply 1 new\" button, dark"
+		"width": 1524,
+		"height": 508,
+		"bytes": 22428,
+		"description": "Page → Blocks header: the h1 with its description, the section tabs with Blocks current, and under them Add block beside the filters, dark"
 	},
 	{
 		"group": "components",
 		"name": "page-header-links-light",
-		"width": 1508,
-		"height": 374,
-		"bytes": 8774,
-		"description": "PageHeader h1, SubTabs (Blocks active), block filter ToggleGroup and the outline \"Apply 1 new\" button, light"
+		"width": 1524,
+		"height": 508,
+		"bytes": 24254,
+		"description": "Page → Blocks header: the h1 with its description, the section tabs with Blocks current, and under them Add block beside the filters, light"
 	},
 	{
 		"group": "components",
 		"name": "profile-card-dark",
-		"width": 1508,
-		"height": 1066,
-		"bytes": 22596,
-		"description": "Profile page → Profile card: SectionHeader, round ImageUploadField with Replace/Re-crop/Remove, Input and Textarea with CharCount, dark"
+		"width": 1524,
+		"height": 1130,
+		"bytes": 39888,
+		"description": "Page → Profile card: SectionHeader, round ImageUploadField with Replace/Crop/Remove, Input and Textarea with their hints, dark"
 	},
 	{
 		"group": "components",
 		"name": "profile-card-light",
-		"width": 1508,
-		"height": 1066,
-		"bytes": 24010,
-		"description": "Profile page → Profile card: SectionHeader, round ImageUploadField with Replace/Re-crop/Remove, Input and Textarea with CharCount, light"
+		"width": 1524,
+		"height": 1130,
+		"bytes": 46612,
+		"description": "Page → Profile card: SectionHeader, round ImageUploadField with Replace/Crop/Remove, Input and Textarea with their hints, light"
 	},
 	{
 		"group": "components",
 		"name": "query-error-dark",
-		"width": 360,
-		"height": 296,
-		"bytes": 3394,
-		"description": "QueryError after the settings read failed: destructive icon, message and outline Retry, dark"
+		"width": 740,
+		"height": 328,
+		"bytes": 7096,
+		"description": "LoadError after the settings read failed: destructive icon, message and Try again, dark"
 	},
 	{
 		"group": "components",
 		"name": "query-error-light",
-		"width": 360,
-		"height": 296,
-		"bytes": 3418,
-		"description": "QueryError after the settings read failed: destructive icon, message and outline Retry, light"
+		"width": 740,
+		"height": 328,
+		"bytes": 7306,
+		"description": "LoadError after the settings read failed: destructive icon, message and Try again, light"
 	},
 	{
 		"group": "components",
 		"name": "section-label-dark",
-		"width": 1508,
-		"height": 468,
-		"bytes": 19120,
-		"description": "SectionCard header (16px muted icon, title, description) with a SectionLabel (\"Meta Tags\") and a field, dark"
+		"width": 1524,
+		"height": 410,
+		"bytes": 19838,
+		"description": "SectionCard header (16px muted icon, title, description) with the Title field, dark"
 	},
 	{
 		"group": "components",
 		"name": "section-label-light",
-		"width": 1508,
-		"height": 468,
-		"bytes": 19686,
-		"description": "SectionCard header (16px muted icon, title, description) with a SectionLabel (\"Meta Tags\") and a field, light"
+		"width": 1524,
+		"height": 410,
+		"bytes": 22902,
+		"description": "SectionCard header (16px muted icon, title, description) with the Title field, light"
 	},
 	{
 		"group": "components",
 		"name": "section-rule-public-dark",
-		"width": 1568,
+		"width": 1584,
 		"height": 102,
-		"bytes": 2680,
+		"bytes": 2686,
 		"description": "Public SectionRule: signal dash, h2 and hairline rule (\"Latest work\" header block), dark"
 	},
 	{
 		"group": "components",
 		"name": "section-rule-public-light",
-		"width": 1568,
+		"width": 1584,
 		"height": 102,
-		"bytes": 2524,
+		"bytes": 2528,
 		"description": "Public SectionRule: signal dash, h2 and hairline rule (\"Latest work\" header block), light"
 	},
 	{
 		"group": "components",
 		"name": "select-open-dark",
-		"width": 1834,
-		"height": 310,
-		"bytes": 7218,
-		"description": "Select open: selected item check, highlighted option with primary tint and inset ring, dark"
+		"width": 1584,
+		"height": 716,
+		"bytes": 22946,
+		"description": "Settings → Spam protection, the Service select opened: a check on the saved item, the next item highlighted, dark"
 	},
 	{
 		"group": "components",
 		"name": "select-open-light",
-		"width": 1834,
-		"height": 310,
-		"bytes": 7464,
-		"description": "Select open: selected item check, highlighted option with primary tint and inset ring, light"
-	},
-	{
-		"group": "components",
-		"name": "settings-nav-dark",
-		"width": 400,
-		"height": 520,
-		"bytes": 4160,
-		"description": "Settings section nav at 1440px (content area at least 760px wide): Next Links styled as ghost lg buttons (buttonVariants), active item with primary/10 fill, dark"
-	},
-	{
-		"group": "components",
-		"name": "settings-nav-light",
-		"width": 400,
-		"height": 520,
-		"bytes": 4016,
-		"description": "Settings section nav at 1440px (content area at least 760px wide): Next Links styled as ghost lg buttons (buttonVariants), active item with primary/10 fill, light"
+		"width": 1584,
+		"height": 716,
+		"bytes": 24700,
+		"description": "Settings → Spam protection, the Service select opened: a check on the saved item, the next item highlighted, light"
 	},
 	{
 		"group": "components",
 		"name": "sidebar-collapsed-dark",
-		"width": 196,
-		"height": 568,
-		"bytes": 4638,
-		"description": "Collapsed icon rail: active item, badge hidden, label shown as a Tooltip on hover, dark"
+		"width": 158,
+		"height": 1120,
+		"bytes": 7560,
+		"description": "Collapsed icon rail: active Page and hovered Inbox with labels, dark"
 	},
 	{
 		"group": "components",
 		"name": "sidebar-collapsed-light",
-		"width": 196,
-		"height": 568,
-		"bytes": 4690,
-		"description": "Collapsed icon rail: active item, badge hidden, label shown as a Tooltip on hover, light"
+		"width": 158,
+		"height": 1120,
+		"bytes": 7540,
+		"description": "Collapsed icon rail: active Page and hovered Inbox with labels, light"
 	},
 	{
 		"group": "components",
 		"name": "sidebar-dark",
 		"width": 446,
-		"height": 696,
-		"bytes": 9826,
-		"description": "Sidebar: brand row, Create/Manage group labels, active Profile page, hovered Design, Inbox unread badge, dark"
+		"height": 1120,
+		"bytes": 11964,
+		"description": "Sidebar: brand row, active Page, hovered Design, Inbox unread badge, account button, dark"
 	},
 	{
 		"group": "components",
 		"name": "sidebar-light",
 		"width": 446,
-		"height": 696,
-		"bytes": 10330,
-		"description": "Sidebar: brand row, Create/Manage group labels, active Profile page, hovered Design, Inbox unread badge, light"
+		"height": 1120,
+		"bytes": 12094,
+		"description": "Sidebar: brand row, active Page, hovered Design, Inbox unread badge, account button, light"
 	},
 	{
 		"group": "components",
 		"name": "skeleton-rows-dark",
-		"width": 2304,
-		"height": 560,
-		"bytes": 4308,
-		"description": "SkeletonRows (count 4, h-14) while the Inbox list loads: role=\"status\", aria-busy, dark"
+		"width": 848,
+		"height": 820,
+		"bytes": 4302,
+		"description": "SkeletonRows (6 rows in a framed panel) while the Inbox list loads: aria-busy, dark"
 	},
 	{
 		"group": "components",
 		"name": "skeleton-rows-light",
-		"width": 2304,
-		"height": 560,
-		"bytes": 2766,
-		"description": "SkeletonRows (count 4, h-14) while the Inbox list loads: role=\"status\", aria-busy, light"
+		"width": 848,
+		"height": 820,
+		"bytes": 5532,
+		"description": "SkeletonRows (6 rows in a framed panel) while the Inbox list loads: aria-busy, light"
 	},
 	{
 		"group": "components",
 		"name": "state-pill-menu-dark",
-		"width": 706,
-		"height": 634,
-		"bytes": 21290,
-		"description": "StatePill popover: Publish changes title, the static-publishing-not-set-up explanation, Review block drafts link, Refresh status (ghost) and disabled Publish, dark"
+		"width": 670,
+		"height": 508,
+		"bytes": 18708,
+		"description": "StatePill popover: the publishing state as its title, the reason, See drafts link, Check status (outline) and disabled Publish, dark"
 	},
 	{
 		"group": "components",
 		"name": "state-pill-menu-light",
-		"width": 706,
-		"height": 634,
-		"bytes": 22804,
-		"description": "StatePill popover: Publish changes title, the static-publishing-not-set-up explanation, Review block drafts link, Refresh status (ghost) and disabled Publish, light"
+		"width": 670,
+		"height": 508,
+		"bytes": 22116,
+		"description": "StatePill popover: the publishing state as its title, the reason, See drafts link, Check status (outline) and disabled Publish, light"
 	},
 	{
 		"group": "components",
 		"name": "state-pill-unsaved-dark",
-		"width": 508,
-		"height": 114,
-		"bytes": 3820,
-		"description": "Publication pill reading \"Unsaved\" with the warning outline while any form is dirty, dark"
+		"width": 848,
+		"height": 112,
+		"bytes": 7144,
+		"description": "Publishing status reading \"Unsaved changes\" while any form is dirty, dark"
 	},
 	{
 		"group": "components",
 		"name": "state-pill-unsaved-light",
-		"width": 508,
-		"height": 114,
-		"bytes": 3804,
-		"description": "Publication pill reading \"Unsaved\" with the warning outline while any form is dirty, light"
+		"width": 848,
+		"height": 112,
+		"bytes": 7336,
+		"description": "Publishing status reading \"Unsaved changes\" while any form is dirty, light"
 	},
 	{
 		"group": "components",
 		"name": "sticky-save-bar-dark",
-		"width": 1888,
-		"height": 182,
-		"bytes": 7080,
+		"width": 1584,
+		"height": 180,
+		"bytes": 6238,
 		"description": "StickySaveBar while a form is dirty: message, ghost Discard, default Save changes, dark"
 	},
 	{
 		"group": "components",
 		"name": "sticky-save-bar-dark-mobile",
 		"width": 780,
-		"height": 372,
-		"bytes": 9762,
-		"description": "StickySaveBar on a phone: stacked message and actions, resting 8px above the 56px bottom tab bar, dark"
+		"height": 300,
+		"bytes": 11016,
+		"description": "StickySaveBar on a phone: message, Discard and Save on one line, resting 8px above the 56px bottom tab bar, dark"
 	},
 	{
 		"group": "components",
 		"name": "sticky-save-bar-light",
-		"width": 1888,
-		"height": 182,
-		"bytes": 7398,
+		"width": 1584,
+		"height": 180,
+		"bytes": 6340,
 		"description": "StickySaveBar while a form is dirty: message, ghost Discard, default Save changes, light"
 	},
 	{
 		"group": "components",
 		"name": "sticky-save-bar-light-mobile",
 		"width": 780,
-		"height": 372,
-		"bytes": 10356,
-		"description": "StickySaveBar on a phone: stacked message and actions, resting 8px above the 56px bottom tab bar, light"
+		"height": 300,
+		"bytes": 12142,
+		"description": "StickySaveBar on a phone: message, Discard and Save on one line, resting 8px above the 56px bottom tab bar, light"
 	},
 	{
 		"group": "components",
 		"name": "toast-error-dark",
 		"width": 744,
-		"height": 140,
-		"bytes": 4340,
-		"description": "Sonner error toast (richColors) after choosing a non-image file, dark"
+		"height": 184,
+		"bytes": 7270,
+		"description": "Error toast after a copy the browser refused: red octagon icon, a short text and a dismiss button, dark"
 	},
 	{
 		"group": "components",
 		"name": "toast-error-light",
 		"width": 744,
-		"height": 140,
-		"bytes": 4540,
-		"description": "Sonner error toast (richColors) after choosing a non-image file, light"
+		"height": 184,
+		"bytes": 7402,
+		"description": "Error toast after a copy the browser refused: red octagon icon, a short text and a dismiss button, light"
 	},
 	{
 		"group": "components",
 		"name": "top-bar-actions-dark",
-		"width": 574,
-		"height": 114,
-		"bytes": 3850,
-		"description": "Top-bar actions: publication pill (outline xs, rounded-full), Share (ghost icon), View live (outline sm), dark"
+		"width": 892,
+		"height": 112,
+		"bytes": 6254,
+		"description": "Top-bar actions: publication pill (publishing status), Share your page, View page (outline sm), dark"
 	},
 	{
 		"group": "components",
 		"name": "top-bar-actions-light",
-		"width": 574,
-		"height": 114,
-		"bytes": 4000,
-		"description": "Top-bar actions: publication pill (outline xs, rounded-full), Share (ghost icon), View live (outline sm), light"
+		"width": 892,
+		"height": 112,
+		"bytes": 7248,
+		"description": "Top-bar actions: publication pill (publishing status), Share your page, View page (outline sm), light"
 	},
 	{
 		"group": "components",
 		"name": "wallet-tabs-dark",
 		"width": 1338,
 		"height": 128,
-		"bytes": 5524,
-		"description": "Tabs from @linkden/ui styled like SubTabs: icon + label, 2px foreground underline on the active tab, dark"
+		"bytes": 4546,
+		"description": "Tabs from @linkden/ui styled like SubTabs: labels only, 2px primary underline on the active tab, dark"
 	},
 	{
 		"group": "components",
 		"name": "wallet-tabs-light",
 		"width": 1338,
 		"height": 128,
-		"bytes": 5742,
-		"description": "Tabs from @linkden/ui styled like SubTabs: icon + label, 2px foreground underline on the active tab, light"
+		"bytes": 5264,
+		"description": "Tabs from @linkden/ui styled like SubTabs: labels only, 2px primary underline on the active tab, light"
 	}
 ]

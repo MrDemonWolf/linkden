@@ -86,7 +86,7 @@ export function ContactFormPlaceholder(props: ContactFormProps) {
 			</Box>
 			<div className="invisible">
 				<AgreementRow
-					box={<span className="mt-0.5 h-4 w-4 shrink-0" />}
+					box={<span className="mt-1 h-4 w-4 shrink-0" />}
 					policy={privacyNotice && <span className={policyLinkClasses}>Privacy Policy</span>}
 				/>
 			</div>

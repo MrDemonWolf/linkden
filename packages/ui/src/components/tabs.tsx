@@ -29,7 +29,8 @@ const TabsList = React.forwardRef<
 			// active tab into view on mount by its offsetLeft, which is measured from
 			// the nearest positioned ancestor; without this a scrolling strip measures
 			// from a far-off ancestor and opens scrolled to its end.
-			"relative flex min-w-0 gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]",
+			// The line is a background, so the current tab covers it. Firefox loses a 1px inset shadow at 125% zoom.
+			"relative flex min-w-0 gap-1 overflow-x-auto [background:linear-gradient(var(--border),var(--border))_bottom/100%_1px_no-repeat] [scrollbar-width:none] forced-colors:border-b",
 			className,
 		)}
 		{...props}

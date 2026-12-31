@@ -32,6 +32,10 @@ export async function devLogin(
 	const login = await page.request.post("/api/auth/dev-login", { headers: { origin }, data: {} });
 	expect(login.status()).toBe(200);
 	if (writes) return;
+	// In Safari's engine, requests pass a built app's service worker without reaching page.route.
+	await page.context().addInitScript(() => {
+		navigator.serviceWorker.register = () => new Promise(() => {});
+	});
 	await page.route(/\/(trpc|api)\//, (route) =>
 		["GET", "HEAD", "OPTIONS"].includes(route.request().method())
 			? route.fallback()

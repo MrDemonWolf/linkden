@@ -122,6 +122,8 @@ and update stale documentation in the same change.
   `PW_BASE_URL` must match `BETTER_AUTH_URL` and `CORS_ORIGIN`; see `docs/dev-tunnel-testing.md`.
   `e2e/public-page.spec.ts` needs no stack: `e2e/public-page.build.ts` builds its pages with the
   real public components, and the test serves them from the disk.
+  `PW_ENGINE=webkit` or `firefox` runs the suite in Safari's or Firefox's engine (default
+  `chromium`; Firefox has the desktop project only).
   `.github/workflows/e2e.yml` runs the suite on a throwaway stack for every pull request, then
   builds the web app and runs the smoke and sign-in specs again with `PW_BUILT=1` (`next start`,
   which sends the production security policy), in the desktop project only: both projects in a

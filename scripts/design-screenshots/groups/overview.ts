@@ -9,7 +9,7 @@
 // with one of the prefixes (handy while retaking a single image).
 
 import type { Page } from "@playwright/test";
-import { type CaptureContext, env, type Scheme } from "../lib";
+import { type CaptureContext, env, type Scheme, showDevBadge } from "../lib";
 import { fitEditorPage, withPublishingStatus } from "./_shared";
 
 const SCHEMES: readonly Scheme[] = ["light", "dark"];
@@ -194,6 +194,8 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 
 			// 1b. The same screen with numbered regions for the anatomy table.
 			if (wanted(`admin-anatomy-${scheme}`)) {
+				// Region 11's row in the table names the badge.
+				await showDevBadge(editor);
 				await annotate(editor, ADMIN_MARKERS);
 				await ctx.shot(editor, {
 					name: `admin-anatomy-${scheme}`,
@@ -232,6 +234,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 			if (wanted(`surface-preview-${scheme}`)) {
 				await previewReady(adminCrop);
 				await ctx.shot(adminCrop.locator('aside[aria-label="Preview"]'), {
+					padding: 7, // The footer's border starts 8px below the column.
 					name: `surface-preview-${scheme}`,
 					description: `Preview column: the Preview heading with the light and dark control and Hide preview, a status line and the page that can't be used, ${scheme} mode`,
 				});
@@ -265,6 +268,8 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		if (anyWanted(`public-split-${scheme}`, `public-anatomy-${scheme}`)) {
 			const publicDesktop = await ctx.page({ device: "desktop", scheme });
 			await ctx.goto(publicDesktop, "/");
+			// The fifth link ends below 900px.
+			await publicDesktop.setViewportSize({ width: 1440, height: 940 });
 			if (wanted(`public-split-${scheme}`)) {
 				await ctx.shot(publicDesktop, {
 					name: `public-split-${scheme}`,

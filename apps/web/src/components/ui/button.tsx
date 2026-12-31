@@ -10,7 +10,8 @@ const CLEAR_WHEN_DISABLED =
 
 const buttonVariants = cva(
 	[
-		"group/button inline-flex shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-md border border-transparent text-ui leading-[calc(1.25/0.875)] font-medium whitespace-nowrap select-none md:text-[length:var(--control-font-size)]",
+		// 1.4286 and not calc(1.25/0.875): that comes out just under 20px, and Chromium then sets the label 1px high.
+		"group/button inline-flex shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-md border border-transparent text-ui leading-[1.4286] font-medium whitespace-nowrap select-none md:text-[length:var(--control-font-size)]",
 		"transition-[background-color,border-color,color,translate] duration-fast focus-ring active:not-aria-[haspopup]:not-disabled:not-aria-disabled:translate-y-px",
 		// Off, not washed out: full opacity and readable text. A loading button is
 		// `aria-disabled` and busy, so it keeps its own colours.

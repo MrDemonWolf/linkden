@@ -2,16 +2,17 @@
 import type { SharedProps } from "fumadocs-ui/contexts/search";
 import { RootProvider } from "fumadocs-ui/provider/next";
 import Link from "next/link";
-import { type ComponentProps, lazy, type ReactNode, Suspense } from "react";
+import { type ComponentProps, lazy, type ReactNode, Suspense, useRef } from "react";
 import { SearchBoundary, SearchLoading } from "./search-unavailable";
 
 const LazySearch = lazy(() => import("./search"));
 
 function SearchDialog(props: SharedProps) {
+	const typed = useRef("");
 	return (
 		<SearchBoundary {...props}>
-			<Suspense fallback={<SearchLoading {...props} />}>
-				<LazySearch {...props} />
+			<Suspense fallback={<SearchLoading {...props} typed={typed} />}>
+				<LazySearch {...props} typed={typed} />
 			</Suspense>
 		</SearchBoundary>
 	);

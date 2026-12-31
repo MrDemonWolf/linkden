@@ -302,9 +302,10 @@
 
 /* Focus: one outline, drawn by the browser. It survives forced colours, which
    a ring (a shadow) does not. The colour comes from the base layer: --ring in
-   the app, the page's own text colour inside `.ld-page`. */
+   the app, the page's own text colour inside `.ld-page`. Safari does not count
+   a focused date field as :focus-visible. */
 @utility focus-ring {
-  &:focus-visible {
+  &:focus-visible, &[type^="date"]:focus {
     outline-style: solid;
     outline-width: 2px;
     outline-offset: 2px;
@@ -545,6 +546,10 @@
 @layer base {
   * {
     @apply border-border outline-ring;
+  }
+  /* Firefox: Tailwind's reset puts the text color back on what has focus. */
+  :focus-visible {
+    @apply outline-ring;
   }
   /* The public page keeps its own theme whatever class <html> carries, so --ring
      can miss its surface. Its text color always reads there. */

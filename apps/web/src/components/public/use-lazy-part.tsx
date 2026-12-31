@@ -39,7 +39,9 @@ interface LazyState<P> {
  * A part that downloads when it is needed (SPEC 5.13). `preload` only fetches;
  * `press` also opens it, and moving on before it arrives calls the opening
  * off. A failed load is asked for again on the next press: React.lazy would
- * remember the failure for good.
+ * remember the failure for good. Safari's engine still remembers one case, seen
+ * on the static page: a file that arrived while a file it imports did not.
+ * Then only a reload of the page helps.
  */
 export function useLazyPart<P>(
 	load: () => Promise<{ default: ComponentType<P> }>,

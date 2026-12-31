@@ -7,7 +7,7 @@ import {
 	type Page,
 } from "@playwright/test";
 import { gzipSize, LATE_MARKERS } from "../scripts/public-page-js";
-import { sideways } from "./page-checks";
+import { pressTab, sideways, tabTo, twoFrames } from "./page-checks";
 import { buildPages, type PublicSite, servePage } from "./public-site";
 
 // The public page in a real browser: what it asks for, focus in the parts that
@@ -41,7 +41,10 @@ const test = base.extend<{
 			});
 			open.push(() => context.close());
 			const page = await context.newPage();
-			const site = await servePage(context, page, path.join(built, name), { textScale });
+			const site = await servePage(context, page, path.join(built, name), {
+				textScale,
+				javaScriptEnabled: options.javaScriptEnabled,
+			});
 			await before?.(site, page);
 			await site.goto();
 			return { page, site };
@@ -226,7 +229,7 @@ test.describe("light and dark", () => {
 
 	for (const engine of ["webkit", "firefox"] as const)
 		test(`${engine} fades between the two`, async ({ playwright, isMobile }) => {
-			test.skip(isMobile, "Phone emulation is Chromium's own");
+			test.skip(isMobile, "Starts its own desktop browser");
 			const other = await playwright[engine].launch().catch(() => null);
 			// CI installs both, so there a browser that does not start is a failure.
 			if (process.env.CI) expect(other, `${engine} did not start`).not.toBeNull();
@@ -292,7 +295,7 @@ test.describe("Share", () => {
 			// The closing menu may take focus back a moment later.
 			await page.waitForTimeout(500);
 			await expect(close).toBeFocused();
-			await page.keyboard.press("Tab");
+			await pressTab(page);
 			await expect(close).toBeFocused();
 			await page.keyboard.press("Escape");
 			await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -315,7 +318,7 @@ test.describe("Share", () => {
 		await expect(dialog).toBeVisible();
 		await page.waitForTimeout(500);
 		await expect(dialog.getByRole("textbox", { name: "Link" })).toBeFocused();
-		await page.keyboard.press("Tab");
+		await pressTab(page);
 		await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
 	});
 
@@ -327,7 +330,7 @@ test.describe("Share", () => {
 			const release = site.hold(MENU);
 			await share(page).press("Enter");
 			await expect(share(page)).toHaveAttribute("aria-busy", "true");
-			await page.keyboard.press(key);
+			await (key === "Tab" ? pressTab(page) : page.keyboard.press(key));
 			await expect(share(page)).not.toHaveAttribute("aria-busy", "true");
 			const focused = await page.evaluateHandle(() => document.activeElement);
 			await toLoad(site, MENU);
@@ -389,7 +392,10 @@ test.describe("the contact form", () => {
 
 			answer = site.holdSend();
 			await expect(page.locator("[data-spam-check]")).toBeVisible();
-			await send.press("Enter");
+			// Real keys: Firefox draws no ring after a press that focused the button by script.
+			await form.getByRole("checkbox").focus();
+			await tabTo(page, send);
+			await page.keyboard.press("Enter");
 			await expect(send).toHaveAttribute("aria-busy", "true");
 			answer(200);
 			const thanks = page
@@ -427,7 +433,10 @@ test.describe("the contact form", () => {
 	});
 
 	for (const name of ["form-address", "form-written", "form-none", "form-hebrew"])
-		test(`${name}: the link below does not move when the form arrives`, async ({ visit }) => {
+		test(`${name}: the link below does not move when the form arrives`, async ({
+			visit,
+			browserName,
+		}) => {
 			for (const textScale of [100, 200])
 				for (const width of [360, 390, 1000]) {
 					const where = `${width}px, text at ${textScale}%`;
@@ -445,6 +454,8 @@ test.describe("the contact form", () => {
 					release();
 					const form = page.getByRole("group", { name: "Write to me" });
 					await expect(form.getByLabel("First name")).toBeVisible();
+					// Firefox draws the label of the list 8px short for one frame, with text at 200%.
+					if (browserName === "firefox") await twoFrames(page);
 					const after = await topOf(linkEleven(page));
 					expect(Math.abs(after - before), where).toBeLessThanOrEqual(1);
 					// The spam check loads on the first use, into room that is already there.
@@ -455,7 +466,10 @@ test.describe("the contact form", () => {
 				}
 		});
 
-	test("the page barely shifts, on a first visit and on a second", async ({ visit }) => {
+	test("the page barely shifts, on a first visit and on a second", async ({
+		visit,
+		browserName,
+	}) => {
 		const { page, site } = await visit("form-address", {
 			before: (_, page) =>
 				page.addInitScript(() => {
@@ -467,6 +481,10 @@ test.describe("the contact form", () => {
 					}).observe({ type: "layout-shift", buffered: true });
 				}),
 		});
+		const isReported = await page.evaluate(() =>
+			PerformanceObserver.supportedEntryTypes.includes("layout-shift"),
+		);
+		test.skip(!isReported, `${browserName} doesn't report layout shift`);
 		for (const visitNumber of [1, 2]) {
 			await expect(page.getByLabel("First name")).toBeVisible();
 			await page.waitForTimeout(300);
@@ -481,17 +499,21 @@ test.describe("the contact form", () => {
 	for (const moveOn of [false, true])
 		test(`a form that didn't load can be tried again, ${moveOn ? "and leaves focus alone" : "and takes focus"}`, async ({
 			visit,
+			browserName,
 		}) => {
+			// Lost here: a file the form's own file imports. Safari's engine asks for that one again only
+			// after a reload, so there it is the form's own file, which a lost connection takes first.
+			const lost = browserName === "webkit" ? "as useContactForm" : FORM;
 			let unblock = () => {};
 			let release = () => {};
 			const { page, site } = await visit("form-address", {
 				viewport: { width: 390, height: 844 },
 				before: (site) => {
-					unblock = site.block(FORM);
-					release = site.hold(FORM);
+					unblock = site.block(lost);
+					release = site.hold(lost);
 				},
 			});
-			await toLoad(site, FORM);
+			await toLoad(site, lost);
 			const before = await topOf(linkEleven(page));
 			release();
 			const said = page.getByRole("status").filter({ hasText: "Couldn't load the form." });
@@ -506,9 +528,9 @@ test.describe("the contact form", () => {
 			expect(Math.abs((await topOf(linkEleven(page))) - before)).toBeLessThanOrEqual(1);
 
 			unblock();
-			release = site.hold(FORM);
+			release = site.hold(lost);
 			await again.press("Enter");
-			if (moveOn) await page.keyboard.press("Tab");
+			if (moveOn) await pressTab(page);
 			const focused = await page.evaluateHandle(() => document.activeElement);
 			release();
 			await expect(page.getByLabel("First name")).toBeVisible();
@@ -535,9 +557,9 @@ test.describe("the privacy banner and embeds", () => {
 	test("the banner is the next stop after the skip link", async ({ visit }) => {
 		const { page } = await visit("everything");
 		await expect(banner(page)).toBeVisible();
-		await page.keyboard.press("Tab");
+		await pressTab(page);
 		await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
-		await page.keyboard.press("Tab");
+		await pressTab(page);
 		await expect(banner(page).locator(":focus")).toHaveCount(1);
 	});
 
@@ -562,11 +584,8 @@ test.describe("the privacy banner and embeds", () => {
 				.locator(":is(.ld-page, #ld-consent) :is(a[href], button, input, select, textarea):visible")
 				.count();
 			for (let i = 0; i < stops; i++) {
-				await page.keyboard.press("Tab");
-				// The page moves a frame after the browser has.
-				await page.evaluate(
-					() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-				);
+				await pressTab(page);
+				await twoFrames(page);
 				const covered = await page.evaluate(() => {
 					const target = document.activeElement as HTMLElement;
 					if (!target.closest(".ld-page")) return null;

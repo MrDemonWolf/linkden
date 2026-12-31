@@ -31,7 +31,7 @@ function PresetHalf({ colors }: { colors: Record<string, string> }) {
 
 function PresetPicture({ preset }: { preset: ThemePreset }) {
 	return (
-		<span className="flex">
+		<span className="flex overflow-hidden rounded-sm border border-border">
 			<PresetHalf colors={preset.cssVars.light} />
 			<PresetHalf colors={preset.cssVars.dark} />
 		</span>

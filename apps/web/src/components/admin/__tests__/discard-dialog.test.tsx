@@ -135,6 +135,16 @@ describe("DiscardDialogHost", () => {
 		main.remove();
 	});
 
+	it("gives focus back to the pressed link, which Safari doesn't focus", async () => {
+		render(<Page />);
+		const link = screen.getByText("Design");
+		// Moves no focus, like a mouse press in Safari.
+		fireEvent.click(link);
+		await waitFor(() => expect(document.activeElement).toBe(button("Keep editing")));
+		fireEvent.keyDown(button("Keep editing"), { key: "Escape" });
+		await waitFor(() => expect(document.activeElement).toBe(link));
+	});
+
 	it("follows a held link once", async () => {
 		render(<Page />);
 		const link = screen.getByText("Design");

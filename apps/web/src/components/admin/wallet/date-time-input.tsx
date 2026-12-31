@@ -1,6 +1,6 @@
 "use client";
 
-import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
+import { type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Input, type InputProps } from "@/components/ui/input";
 
 /** Stands for a date with a part missing. It is no date, so the form's check must refuse it. */
@@ -24,10 +24,15 @@ export function DateTimeInput({
 }) {
 	const input = useRef<HTMLInputElement>(null);
 	useImperativeHandle(ref, () => input.current as HTMLInputElement);
-	useEffect(() => {
-		// Cleared from outside, such as by Discard. The browser's value was "" already, so without
-		// this it keeps the parts that were typed on screen.
-		if (value === "" && input.current?.validity.badInput) input.current.value = "";
+	// React never writes the value itself: it would also write the attribute, and on that Firefox
+	// drops the other parts of a half-typed date.
+	const [first] = useState(value === UNFINISHED_DATE ? "" : value);
+	useLayoutEffect(() => {
+		const field = input.current;
+		if (!field || value === UNFINISHED_DATE) return;
+		// A half-typed date reads "" already, and Safari ignores "" on top of "".
+		if (value === "" && field.validity.badInput) field.value = "2000-01-01T00:00";
+		if (field.value !== value) field.value = value;
 	}, [value]);
 	const read = ({ currentTarget }: { currentTarget: HTMLInputElement }) => {
 		const next = currentTarget.validity.badInput ? UNFINISHED_DATE : currentTarget.value;
@@ -38,7 +43,8 @@ export function DateTimeInput({
 			{...props}
 			ref={input}
 			type="datetime-local"
-			value={value === UNFINISHED_DATE ? "" : value}
+			defaultValue={first}
+			data-empty={value === "" || undefined}
 			onChange={read}
 			// From "" to a first part, and back, the browser sends no change event.
 			onKeyUp={read}

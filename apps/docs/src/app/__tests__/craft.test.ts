@@ -21,7 +21,9 @@ it("draws no glow around the doorways", () => {
 it("frames each picture once, with one corner", () => {
 	expect(css + read("../(home)/page.tsx")).not.toContain("ld-card");
 	expect(rule(".ld-stage")).toContain("border-radius: 12px;");
-	expect(rule(".ld-stage-pass")).not.toContain("border-radius");
+	// The pass has no frame: its stage takes the pass's own, rounder corner.
+	expect(rule(".ld-stage-pass")).toContain("border: 0;");
+	expect(rule(".ld-stage-pass")).toContain("border-radius: 1.25rem;");
 	// As wide as the text above it, from the same edge.
 	expect(rule(".ld-shot-phone")).toContain("width: min(100%, 25rem);");
 	expect(rule(".ld-shot-phone")).not.toContain("margin-inline");
@@ -90,7 +92,7 @@ it("grows the 404 buttons with the text", () => {
 	const action = rule(".ld-404 .ld-action");
 	expect(action).toContain("min-height: 2.75rem;");
 	expect(action).toContain("border-radius: 0.5rem;");
-	expect(action).toContain("line-height: calc(1.25 / 0.875);");
+	expect(action).toContain("line-height: 1.4286;");
 });
 
 it("draws the theme switch like the editor's", () => {
@@ -135,6 +137,16 @@ it("shows the whole description on the previous and next cards", () => {
 	const card = rule(".ld-docs #nd-page > main + div p");
 	expect(card).toContain("white-space: normal;");
 	expect(card).toContain("overflow-wrap: anywhere;");
+});
+
+it("names the breadcrumb and the previous and next links as navigation", () => {
+	const page = read("../docs/[[...slug]]/page.tsx");
+	for (const [part, label] of [
+		["breadcrumb", "Breadcrumb"],
+		["footer", "Previous and next page"],
+	]) {
+		expect(page).toContain(`${part}={{ role: "navigation", "aria-label": "${label}" }}`);
+	}
 });
 
 it("gives links in sentences 24px with a mouse and 44px on touch", () => {

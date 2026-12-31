@@ -45,7 +45,6 @@ import previewNoVisibleLight from "./images/patterns/preview-no-visible-blocks-l
 import inboxEmptyLight from "./images/patterns/inbox-empty-light.webp";
 import queryErrorLight from "./images/patterns/settings-query-error-light.webp";
 import setupAccountLight from "./images/patterns/setup-account-light.webp";
-import setupAccountDark from "./images/patterns/setup-account-dark.webp";
 import setupProfileLight from "./images/patterns/setup-profile-light.webp";
 import setupThemeLight from "./images/patterns/setup-theme-light.webp";
 import setupLaunchLight from "./images/patterns/setup-launch-light.webp";
@@ -85,7 +84,7 @@ import loginBackupCodeDark from "./images/stateful/login-backup-code-dark.webp";
 
 This page shows how the [components](/docs/design-system/components) combine into screens and flows. The [overview](/docs/design-system) names each region of the editor and the public page. Here you see how those regions behave when something is edited, saved, previewed, emptied or signed into.
 
-Every capture is the running app with the sample profile Rowan Ellis: computers at 1440 × 900, phones at 390 × 844. A few states can't exist on the sample stack without changing saved data: an empty block list, an empty Inbox, a failed request, first-run setup and the two-factor step. For those, the capture script rewrites one response inside its own browser, so the real components draw the state and the database stays as it was. The later setup steps also answer the request that creates the account there, so no user is created. The captions say when this was done.
+Every capture is the running app with the sample profile Rowan Ellis: computers at 1440 × 900, phones at 390 × 844. A few states can't exist on the sample stack without changing saved data or how it publishes: an empty block list, an empty Inbox, a failed request, first-run setup, the two-factor step and the publishing status. For those, the capture script rewrites one response inside its own browser, so the real components draw the state and the database stays as it was. The later setup steps also answer the request that creates the account there, so no user is created. The captions say when this was done.
 
 ## Editor page structure
 
@@ -113,8 +112,8 @@ A "Skip to main content" link is the first thing Tab reaches. Scroll margins in 
 
 <Screenshot
   light={topBarLight}
-  alt="The top bar on Design, Sharing: a sidebar button, the breadcrumb Design then Sharing, and on the right Share and an outline View page button."
-  caption="The top bar at 2x on Design → Sharing. The breadcrumb links back to the destination. The current section is plain text."
+  alt="The top bar on Design, Sharing: the breadcrumb Design then Sharing, and on the right Share and an outline View page button."
+  caption="The top bar at 2x on Design → Sharing, in a 1100px window, where the sidebar is always the rail and has no button. The breadcrumb links back to the destination. The current section is plain text."
 />
 
 From left to right:
@@ -133,7 +132,7 @@ From left to right:
 
 <Screenshot
   light={pageHeaderSubtabsLight}
-  alt="The Branding heading with its one-line description above a tab strip with Theme, Banner, Branding and Sharing. Branding is current, with a 2px underline over the strip's line."
+  alt="The Branding heading, its description and a line saying that the page updates as soon as you save, above a tab strip with Theme, Banner, Branding and Sharing. Branding is current, with a 2px underline over the strip's line."
   caption="DestinationHeader on Design → Branding: the section's own name is the heading, with the destination's tabs under it."
   maxWidth={480}
 />
@@ -154,7 +153,7 @@ export default function LinksLayout({ children }: { children: React.ReactNode })
 ```
 
 - `NAV_ITEMS` (`components/admin/nav-list.tsx`) holds every destination with its sections, their addresses and their descriptions. The first section is the destination's own address. The sidebar, the tab bar, the breadcrumb, the header, the tabs and the browser's page titles all read it, so a name is written once.
-- `DestinationHeader` draws the section's name as the `h1`, its description, the page's actions, and `SubTabs` when the destination has more than one section.
+- `DestinationHeader` draws the section's name as the `h1`, its description, the page's actions, a line that says when visitors see a change (only on sections that change the page), and `SubTabs` when the destination has more than one section.
 - `PageShell` adds the space between a page's parts and nothing else. It has no entrance animation.
 - `SubTabs` are links in one row that never wraps. Each link is at least 44px high, or 40px from `md` with a fine pointer, and a long label can wrap inside its link. When the links don't all fit, the row scrolls, with a fade and an arrow at the side that has more. The current tab has `aria-current="page"`.
 
@@ -203,20 +202,20 @@ usePreviewSlot({ overrides: { profile: { name, bio } } });
   <Screenshot
     light={previewRailLight}
     dark={previewRailDark}
-    alt="The preview column: the heading Preview with light and dark buttons and a Hide preview button, a status line, and a framed viewport showing the public page, with one line of help under it."
+    alt="The preview column: the heading Preview with light and dark buttons and a Hide preview button, a status line, and a framed viewport showing the public page, with a short help text under it."
     caption="The preview column on Page → Profile. Its controls keep the editor's normal size. Only the page inside the frame is scaled."
   />
   <Screenshot
     light={previewRailSocialLight}
     dark={previewRailSocialDark}
-    alt="The preview column on Design, Sharing, with a Sharing and Page switch in its header and the card other apps show for a shared link, with its title and description."
-    caption="Design → Sharing registers a second view. The switch in the header, named Preview shows, goes between Sharing and Page."
+    alt="The preview column on Design, Sharing, with a Sharing and Page switch in its header, then In search results with the page's address, title and description, and When shared with the card other apps show for a shared link."
+    caption="Design → Sharing registers a second view. The switch in the header, named Preview shows, goes between Sharing and Page. Captured with the address replaced in the capture browser only."
   />
 </ScreenshotGrid>
 
 <Screenshot
   light={previewRailCollapsedLight}
-  alt="Page, Profile with the preview hidden: a small square button with one panel icon at the top right, and the Your profile form at its 760px limit."
+  alt="Page, Profile with the preview hidden: a small square button with one panel icon to the right of the heading, and the Your profile form at its 760px limit."
   caption="The preview hidden. The square button at the right brings it back. The choice is kept in this browser."
 />
 
@@ -241,7 +240,7 @@ A status line above the frame says what the preview contains when that differs f
 | Example links. They go when you add your own. | No block is saved yet |
 | What visitors see | Nothing differs, and a save is live at once |
 
-Under the frame one line sets the expectation: "Your page as it looks on a phone. Links, forms and embeds work there, not here."
+Under the frame a short text sets the expectation: "Your page as it looks on a phone. Links, forms and embeds work there, not here."
 
 `PagePreview` draws the real `PublicPage` inside `PublicPagePreview`, which turns off the parts that only work on the live page. Do not write block markup again for the preview. Blocks come from `blocks.list`, so drafts appear before they are on the page. Everything else comes from `public.getPage`. The feature switches of the live page apply here too: a contact form is left out while messages are off, and a contact card while contact cards are off. If a request fails, `LoadError` ("Couldn't load the preview") takes the place of the frame.
 
@@ -252,7 +251,7 @@ Under the frame one line sets the expectation: "Your page as it looks on a phone
 <Screenshot
   light={previewSheetLight}
   dark={previewSheetDark}
-  alt="A full-height sheet on a phone: one header row with Preview, the light and dark buttons and Close, then the scaled public page and a line of help with a View page link."
+  alt="A full-height sheet on a phone: one header row with Preview, the light and dark buttons and Close, then the scaled public page and a short help text with a View page link."
   caption="Below 1024px the Show preview button in the top bar opens the same preview in a full-height sheet."
   maxWidth={390}
 />
@@ -267,7 +266,7 @@ With static publishing set up, saving and publishing are separate steps. A save 
   light={unsavedLight}
   dark={unsavedDark}
   alt="Design, Theme after choosing Forest: the Forest tile is selected, the preview is drawn in green, the top bar says Unsaved changes, and a bar at the foot of the work column says Unsaved changes, with Discard and Save changes."
-  caption="One unsaved edit. The preview already shows the change, and the save bar stays at the foot of the work column."
+  caption="One unsaved edit. The preview already shows the change, and the save bar stays at the foot of the work column. Captured with a publishing status added in the capture browser only."
 />
 
 1. **Edit.** `useSettingsForm` compares the form with what is saved. While they differ, `useUnsavedChanges(true)` adds one to a shared counter.
@@ -297,7 +296,7 @@ if (form.isError) {
 
 <Screenshot
   light={settingsInvalidLight}
-  alt="Settings, Email with Only email me chosen for new messages, an error under the field that stops the save, and the save bar naming the problem beside Discard and Save changes."
+  alt="Settings, Email with Email only chosen for new messages, an error under the field that stops the save, and the save bar saying that 1 field needs fixing, beside Discard and Save changes."
   caption="An edit that can't be saved on Settings → Email. The field says what is wrong, the bar says it too, and Save changes stays available."
 />
 
@@ -315,13 +314,13 @@ if (form.isError) {
     light={pillUnsavedLight}
     alt="The status in the top bar reading Unsaved changes, with an icon."
     caption="While any form has unsaved changes."
-    maxWidth={202}
+    maxWidth={196}
   />
   <Screenshot
     light={pillPopoverLight}
-    alt="A popover with the publishing state as its title, one sentence that explains it, a See drafts link, and Check status and Publish buttons."
-    caption="The popover behind the pill. Its title is the state itself."
-    maxWidth={353}
+    alt="A popover titled Publishing not set up, a short explanation with a link to the hosting guide, a See drafts link, and Check status and Publish buttons."
+    caption="The popover behind the pill. Its title is the state itself. Both pictures were captured with a publishing status added in the capture browser only."
+    maxWidth={332}
   />
 </ScreenshotGrid>
 
@@ -341,7 +340,7 @@ The limit is set in rem, so with larger text in the browser the sheet is kept fo
 <Screenshot
   light={editorXlLight}
   dark={editorXlDark}
-  alt="Page, Blocks at 1440px with a link open: Back to blocks, the heading Edit link with the block's name, a card with the title and address fields and closed groups for link options, look, schedule and advanced settings, a footer with Discard and Save changes, and the preview beside it with the open block outlined."
+  alt="Page, Blocks at 1440px with a link open: Back to blocks, the heading Edit link with the block's name, a card with the Title, Address and Description fields and the Card style choice, a footer with Discard and Save changes, and the preview beside it with the open block outlined."
   caption="At 1440px the editor takes the place of the list, and the preview stays beside it with the open block outlined."
 />
 
@@ -353,7 +352,7 @@ The limit is set in rem, so with larger text in the browser the sheet is kept fo
   />
   <Screenshot
     light={editorMobileLight}
-    alt="A phone with a tall sheet over the block list: one header row with Edit link, a Preview button and Close, then the fields and the groups, and the save footer at the bottom."
+    alt="A phone with a tall sheet over the block list: one header row with Edit link, a Preview button and Close, then the fields from Title to Icon, and the save footer at the bottom."
     caption="Below 1024px the editor is a sheet with one header row."
   />
 </ScreenshotGrid>
@@ -361,7 +360,7 @@ The limit is set in rem, so with larger text in the browser the sheet is kept fo
 - The page mounts one editor at a time, so an input's ID never appears twice.
 - The preview shows what you type as you type it, also for a draft or a hidden block. Its status line then says that only the preview has it.
 - `CollapsibleSection` groups what most blocks can do without: Link options, Look, Schedule and Advanced. A closed group says its current setting in its own header, so nothing has to be opened to be read. A group opens by itself when a save finds an error in it.
-- The footer has the same words and buttons as the save bar. It stays at the foot of the window, and goes into the page when the window is too short for it.
+- The footer has the buttons of the save bar, and a line that says what a save will do. Discard shows only after an edit, and a draft adds "Save and add to page". The footer stays at the foot of the window, and goes into the page when the window is too short for it.
 - "Delete block" is the last thing in the editor, in the destructive text color.
 - `BlockConflictDialog` asks what to keep when the block was changed somewhere else meanwhile.
 - Errors follow the rule of every form: after a field is left, or all at once on a save.
@@ -376,8 +375,8 @@ The limit is set in rem, so with larger text in the browser the sheet is kept fo
 
 <Screenshot
   light={filtersHiddenLight}
-  alt="The block list with the Hidden filter chosen and one row with a muted title and its switch off."
-  caption="Hidden rows have a muted title and their switch off. Nothing else fades, because the row can still be edited."
+  alt="The block list with the Hidden filter chosen and one row with a muted title, the word Hidden before its address, and its switch off."
+  caption="Hidden rows have a muted title, the word Hidden on their second line, and their switch off. Nothing else fades, because the row can still be edited."
 />
 
 - The filters are All, Drafts, Hidden and Scheduled. A filter shows only while it has something to show, with its count. Reordering is off while a filter or a search is on, and a note says so.
@@ -395,7 +394,7 @@ The limit is set in rem, so with larger text in the browser the sheet is kept fo
 
 <Screenshot
   light={addBlockLight}
-  alt="Add a block, opened under the Add block button: a field for pasting a link first, then the block types in groups, each with an icon and a short description."
+  alt="The Add a block card: a field for pasting a link first, then the block types in groups, each with an icon and a short description."
   caption="Add block opens the picker: a card under the button from 1024px, a bottom sheet below. Pasting an address is the quickest way in."
 />
 
@@ -446,13 +445,14 @@ A new block opens in its editor at once, as a draft.
 
 <Screenshot
   light={inboxLoadOlderLight}
-  alt="The end of the message list: two older messages with a date, then a Load older messages button and the line Showing 50 of 56."
+  alt="The end of the message list: two older messages with a date, then a Load older messages button, the line Showing 50 of 56 and a note that messages are deleted after 365 days, with a link to download a backup."
   caption="The end of a long list. Captured with 52 extra sample messages imported, then removed."
+  maxWidth={434}
 />
 
 <Screenshot
   light={inboxSelectLight}
-  alt="The Inbox while selecting: a bar with Select all shown, the number selected, Mark as read, Delete and Done, and a checkbox in the place of every sender circle, with two checked."
+  alt="The Inbox while selecting: a bar with Select all shown, the number selected, Mark as read, Mark as unread, Delete and Done, and a checkbox in the place of every sender circle, with two checked."
   caption="Selecting. The checkbox takes the place of the sender circle, so nothing in a row moves. Escape ends it, and Delete asks first."
 />
 
@@ -531,10 +531,9 @@ Do not use a scene inside the editor or in an empty state.
 
 <Screenshot
   light={setupAccountLight}
-  dark={setupAccountDark}
   alt="Setup, step 1 of 3: one card with the wolf mark, a step line, Create your account, one sentence saying it is the only account, and the Name, Email and Password fields. The theme control is under the card."
   caption="Step 1 in its 420px card. Captured with hasUsers answered as false in the capture browser, because the sample stack already has an account."
-  maxWidth={512}
+  maxWidth={454}
 />
 
 <ScreenshotGrid>
@@ -554,7 +553,7 @@ Do not use a scene inside the editor or in an empty state.
   light={setupLaunchLight}
   alt="The finish screen: Your page is ready, a sentence with the page's address, and buttons that lead to the page and the editor."
   caption="The finish screen says what is true of the page now, and what to do next."
-  maxWidth={512}
+  maxWidth={454}
 />
 
 | Step | Heading | What it saves |
@@ -621,7 +620,7 @@ Do not use a scene inside the editor or in an empty state.
 
 Two-factor sign-in is a row in the "Sign-in and security" card on Settings → Account. "Turn on" opens a dialog with three steps. Two-factor is on only after the first code from the app is right, so a setup that stops halfway can't lock the owner out.
 
-These captures ran the real flow on the disposable screenshot stack, and two-factor was turned off again afterwards. The key and the backup codes in them are placeholders, put into the answer inside the capture browser.
+These captures ran the real flow on the disposable screenshot stack, and two-factor was turned off again afterwards. The QR code and the key in them are placeholders, put into the answer inside the capture browser.
 
 <ScreenshotGrid>
   <Screenshot
@@ -715,14 +714,14 @@ Settings → Wallet pass registers `WalletPassPreview` with `size: "wide"`. It s
 <Screenshot
   light={walletLight}
   dark={walletDark}
-  alt="Settings, Wallet pass at 1440px: the setup status and the Allow downloads switch, the Pass design card with the tabs Details, Images, When to show, Colors and Background, and beside them the pass in its own colors."
+  alt="Settings, Wallet pass at 1440px, scrolled to the Pass design card with the tabs Details, Images, When to show, Colors and Background, and beside it the pass in its own colors."
   caption="The pass design beside the wide preview column. While the signing keys are missing, their card comes first."
 />
 
 <ScreenshotGrid>
   <Screenshot
     light={walletCard}
-    alt="The front of the pass: a small logo, the organization, the owner's name with a thumbnail, a row of fields and a QR code on a white tile."
+    alt="The front of the pass: a small tile with the letter E, a field at the top right, the organization, the owner's name with a thumbnail, a row of fields and a QR code on a white tile."
     caption="The pass at 2x: system fonts, the saved pass colors and a QR code."
   />
   <Screenshot

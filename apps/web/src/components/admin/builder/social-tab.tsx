@@ -263,7 +263,9 @@ export function SocialTab({
 											<li key={brand.slug} className="min-w-0">
 												<button
 													type="button"
-													onClick={() => {
+													onClick={(event) => {
+														// Safari doesn't focus a pressed button, and focus comes back to it on close.
+														event.currentTarget.focus({ preventScroll: true });
 														added.current = null;
 														setDialog({ brand, isOpen: true });
 													}}

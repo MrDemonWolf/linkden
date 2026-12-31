@@ -3,72 +3,72 @@
 		"group": "overview",
 		"name": "admin-anatomy-dark",
 		"width": 1440,
-		"height": 929,
-		"bytes": 80868,
+		"height": 930,
+		"bytes": 104156,
 		"description": "Admin editor with numbered regions: sidebar header, navigation, account footer, breadcrumb, top-bar actions, PageHeader, SubTabs, card, preview rail, page viewport, footer, dark mode"
 	},
 	{
 		"group": "overview",
 		"name": "admin-anatomy-light",
 		"width": 1440,
-		"height": 929,
-		"bytes": 89006,
+		"height": 930,
+		"bytes": 112150,
 		"description": "Admin editor with numbered regions: sidebar header, navigation, account footer, breadcrumb, top-bar actions, PageHeader, SubTabs, card, preview rail, page viewport, footer, light mode"
 	},
 	{
 		"group": "overview",
 		"name": "admin-editor-dark",
 		"width": 1440,
-		"height": 929,
-		"bytes": 36176,
+		"height": 930,
+		"bytes": 51176,
 		"description": "Profile page (Profile sub-tab) in the admin shell with the preview rail and footer, dark mode"
 	},
 	{
 		"group": "overview",
 		"name": "admin-editor-light",
 		"width": 1440,
-		"height": 929,
-		"bytes": 37794,
+		"height": 930,
+		"bytes": 54168,
 		"description": "Profile page (Profile sub-tab) in the admin shell with the preview rail and footer, light mode"
 	},
 	{
 		"group": "overview",
 		"name": "public-anatomy-dark",
 		"width": 1440,
-		"height": 900,
-		"bytes": 80716,
+		"height": 940,
+		"bytes": 80448,
 		"description": "Public profile at 1440px with numbered regions: page toolbar, profile card, banner, name, bio, social icons, section header and five link styles, dark mode"
 	},
 	{
 		"group": "overview",
 		"name": "public-anatomy-light",
 		"width": 1440,
-		"height": 900,
-		"bytes": 87014,
+		"height": 940,
+		"bytes": 87620,
 		"description": "Public profile at 1440px with numbered regions: page toolbar, profile card, banner, name, bio, social icons, section header and five link styles, light mode"
 	},
 	{
 		"group": "overview",
 		"name": "public-footer-dark",
 		"width": 1120,
-		"height": 248,
-		"bytes": 4770,
-		"description": "Public page footer: Privacy and Cookie settings links above the Powered by LinkDen branding line, dark mode"
+		"height": 200,
+		"bytes": 5114,
+		"description": "Public page footer: Privacy Policy and Cookie settings links above the Powered by LinkDen branding line, dark mode"
 	},
 	{
 		"group": "overview",
 		"name": "public-footer-light",
 		"width": 1120,
-		"height": 248,
-		"bytes": 4704,
-		"description": "Public page footer: Privacy and Cookie settings links above the Powered by LinkDen branding line, light mode"
+		"height": 200,
+		"bytes": 5044,
+		"description": "Public page footer: Privacy Policy and Cookie settings links above the Powered by LinkDen branding line, light mode"
 	},
 	{
 		"group": "overview",
 		"name": "public-profile-mobile-dark",
 		"width": 780,
 		"height": 1688,
-		"bytes": 39184,
+		"bytes": 39398,
 		"description": "Public profile on a 390px phone: profile card above the block list, dark mode"
 	},
 	{
@@ -76,87 +76,87 @@
 		"name": "public-profile-mobile-light",
 		"width": 780,
 		"height": 1688,
-		"bytes": 41748,
+		"bytes": 41616,
 		"description": "Public profile on a 390px phone: profile card above the block list, light mode"
 	},
 	{
 		"group": "overview",
 		"name": "public-split-dark",
 		"width": 1440,
-		"height": 900,
-		"bytes": 36258,
+		"height": 940,
+		"bytes": 36114,
 		"description": "Public profile, split layout at 1440px: sticky profile card left, block list right, dark mode"
 	},
 	{
 		"group": "overview",
 		"name": "public-split-light",
 		"width": 1440,
-		"height": 900,
-		"bytes": 37700,
+		"height": 940,
+		"bytes": 37062,
 		"description": "Public profile, split layout at 1440px: sticky profile card left, block list right, light mode"
 	},
 	{
 		"group": "overview",
 		"name": "scope-admin-dark",
-		"width": 1508,
-		"height": 1066,
-		"bytes": 22596,
-		"description": "Admin scope: the Profile Info form card with a muted heading icon, avatar actions, Display Name and Bio, dark mode"
+		"width": 1524,
+		"height": 1130,
+		"bytes": 39888,
+		"description": "Admin scope: the Your profile card with the photo and its buttons, Name and Bio, dark mode"
 	},
 	{
 		"group": "overview",
 		"name": "scope-admin-light",
-		"width": 1508,
-		"height": 1066,
-		"bytes": 24010,
-		"description": "Admin scope: the Profile Info form card with a muted heading icon, avatar actions, Display Name and Bio, light mode"
+		"width": 1524,
+		"height": 1130,
+		"bytes": 46612,
+		"description": "Admin scope: the Your profile card with the photo and its buttons, Name and Bio, light mode"
 	},
 	{
 		"group": "overview",
 		"name": "scope-public-dark",
-		"width": 1560,
-		"height": 954,
-		"bytes": 26570,
-		"description": "Public scope: the inline Connect form block with pill fields, consent checkbox and theme-colored Connect button, dark mode"
+		"width": 1576,
+		"height": 1048,
+		"bytes": 25928,
+		"description": "Public scope: the inline contact form with 12px field corners, consent checkbox and theme-colored Send message button, dark mode"
 	},
 	{
 		"group": "overview",
 		"name": "scope-public-light",
-		"width": 1560,
-		"height": 954,
-		"bytes": 26172,
-		"description": "Public scope: the inline Connect form block with pill fields, consent checkbox and theme-colored Connect button, light mode"
+		"width": 1576,
+		"height": 1048,
+		"bytes": 25350,
+		"description": "Public scope: the inline contact form with 12px field corners, consent checkbox and theme-colored Send message button, light mode"
 	},
 	{
 		"group": "overview",
 		"name": "surface-preview-dark",
-		"width": 844,
-		"height": 1524,
-		"bytes": 30230,
-		"description": "Preview rail: admin toolbar (selected color mode tinted blue) and status line above the inert public page, dark mode"
+		"width": 808,
+		"height": 1788,
+		"bytes": 48618,
+		"description": "Preview column: the Preview heading with the light and dark control and Hide preview, a status line and the page that can't be used, dark mode"
 	},
 	{
 		"group": "overview",
 		"name": "surface-preview-light",
-		"width": 844,
-		"height": 1524,
-		"bytes": 31864,
-		"description": "Preview rail: admin toolbar (selected color mode tinted blue) and status line above the inert public page, light mode"
+		"width": 808,
+		"height": 1788,
+		"bytes": 52060,
+		"description": "Preview column: the Preview heading with the light and dark control and Hide preview, a status line and the page that can't be used, light mode"
 	},
 	{
 		"group": "overview",
 		"name": "surface-wallet-dark",
 		"width": 914,
-		"height": 1016,
-		"bytes": 23668,
-		"description": "Settings → Wallet preview rail showing the pass card, dark mode"
+		"height": 832,
+		"bytes": 23662,
+		"description": "Settings → Wallet pass: the preview column with the pass card, dark mode"
 	},
 	{
 		"group": "overview",
 		"name": "surface-wallet-light",
 		"width": 914,
-		"height": 1016,
-		"bytes": 24310,
-		"description": "Settings → Wallet preview rail showing the pass card, light mode"
+		"height": 832,
+		"bytes": 24140,
+		"description": "Settings → Wallet pass: the preview column with the pass card, light mode"
 	}
 ]

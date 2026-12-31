@@ -336,6 +336,42 @@ The version you run is at the bottom of the editor. This page follows
   showed 123456 as an example, which looked like a code that was already typed.
   The step says that the code has 6 digits.
 - The Wallet pass preview has larger labels.
+- In the design guide, no picture is shown larger than it was taken, three
+  pictures side by side become two on a tablet so their captions stay readable,
+  and the rows of a picture grid are spaced apart. On the landing page the
+  Wallet pass has clean corners in dark mode.
+- Small faults found by looking at every picture of the design guide are fixed.
+  Replace, Crop and Remove under a photo are evenly spaced, and a lone Upload
+  button is centred. The arrow at the end of a link on your page is easier to
+  see on every theme, and the title label of a picture link has a thin edge, so
+  it stands out on a dark page. The contact form's checkbox sits on the middle
+  of its first line. In the folded sidebar the Inbox count no longer touches its
+  icon, and the open message in the Inbox list keeps its circle of initials. On
+  a phone the account picture ends where the cards end. "View page" buttons have
+  their arrow before the words everywhere. The selected Card style keeps its
+  frame, and white theme and share image samples have a thin edge. The
+  organization on the Wallet pass preview is drawn as on the pass, not as a
+  label. Button labels sit in the middle of their button in Chrome, where they
+  stood 1px high. The current Wallet tab's line covers the line under the tabs.
+- The editor's sidebar is a named region for screen readers, so the site name
+  and the account menu are inside one.
+- In the documentation, search keeps what you type while it loads. The first
+  letters were lost, and Space could close it. The breadcrumb and the links to
+  the previous and next page are named regions for screen readers.
+- In Firefox, erasing one part of a saved date or time no longer empties the
+  whole field: a block's schedule and the Wallet's date could be saved without
+  their date. In Safari, "Clear" now also clears a date that is only half typed.
+  One press on "Clear schedule" or on the "Advanced" heading is enough while a
+  half-typed date shows its error.
+- In Firefox, the focus ring on filled buttons such as "Sign in" and "Save
+  changes" can be seen: it had the color of the button's text. An empty color
+  field shows the dashed empty box, not a white square. In Safari, a date field
+  shows its focus ring.
+- In Safari, a field you reach with Tab is no longer left behind the save bar,
+  and focus goes back to the button you pressed after the "Add" dialog on Social
+  links and after "Leave without saving?". An empty date field reads as empty:
+  Safari shows today's date as a stand-in, which looked like a chosen date in
+  dark mode. It now has the placeholder color in every browser.
 
 #### Security and dependencies
 
@@ -823,6 +859,44 @@ The version you run is at the bottom of the editor. This page follows
   No fault of the app was behind any of them. The browser tests' API stand-in
   (`e2e/editor-api.ts`) records a write that it refuses, so a test that expects
   no write sees it.
+- The design guide's pictures were taken again, and each was compared with its
+  alt text, caption and manifest line: 77 texts corrected, 10 pictures that no
+  page used removed, and the capture scripts changed where a frame cut a line of
+  text or showed a neighbour's edge. `scrollClearOfBar` in
+  `scripts/design-screenshots/groups/_shared.ts` scrolls on until no line is cut
+  by the save bar. The captures hide the editor footer's Development badge
+  (`STABILIZE_CSS`; `showDevBadge` keeps it for the two pictures whose words
+  name it), take the split public page at 1440×940 so its fifth link is whole,
+  and take setup's first step in light only, as the other steps.
+- Docs `Screenshot` caps each picture at the width it was taken, and keeps
+  240px for the caption under a narrower one. `ScreenshotGrid` has a 24px row
+  gap, and three columns only where each keeps 13rem. `.ld-stage-pass` takes
+  the pass's own 20px corner.
+- `Button` has `leading-[1.4286]` in place of `calc(1.25/0.875)`: that came out
+  just under 20px and Chromium then set the label 1px high. The docs 404 buttons
+  follow. `TabsList` draws its line as a background, with a border in forced
+  colors.
+- `PW_ENGINE=webkit` or `firefox` runs the browser suite in Safari's or
+  Firefox's engine (`playwright.config.ts`; Firefox has the desktop project
+  only). The specs no longer assume Chromium: `pressTab` sends Option+Tab in
+  WebKit, the tests that need the browser's own text size or layout-shift
+  entries skip with a reason elsewhere, `devLogin` keeps the service worker
+  from registering so faked answers are used, and visits that hold a script
+  back wait for `domcontentloaded`. New `e2e/engine-styles.spec.ts` and two
+  date cases in `e2e/block-editor.spec.ts` hold the engine faults fixed here.
+- `DateTimeInput` no longer lets React write the field's value: React also
+  writes the attribute, and on that Firefox drops the other parts of a
+  half-typed date. A layout effect writes only a value that comes from outside.
+  `CollapsibleSection`'s heading and "Clear schedule" use `FOCUS_ON_RELEASE`.
+- `index.css` has `:focus-visible { @apply outline-ring; }` after the `*` rule:
+  Tailwind's `::-moz-focusring` reset set `outline: auto` and so took the text
+  color in Firefox. The `focus-ring` utility also matches a date field on
+  `:focus`, which is all Safari's engine gives it.
+- `use-keyboard-inset.ts` scrolls a text field that Tab left under the save bar
+  into view on keyup: Safari's engine ignores `scroll-margin` on Tab. The Add
+  button on Social links and the unsaved-changes click guard focus what was
+  pressed, because Safari does not focus a pressed button or link. `Input`
+  marks an empty date field with `data-empty`. New `e2e/engine-focus.spec.ts`.
 
 #### Security
 

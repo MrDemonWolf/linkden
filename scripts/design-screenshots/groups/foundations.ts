@@ -265,7 +265,10 @@ async function annotate(page: Page, marks: Mark[], tagSize = 13): Promise<string
 					: rect;
 			if (spec.outline) {
 				const outline = document.createElement("div");
-				const radius = Math.min(12, rect.height / 2);
+				const radius = Math.min(
+					(Number.parseFloat(style.borderTopLeftRadius) || 0) + 3,
+					rect.height / 2 + 3,
+				);
 				outline.style.cssText = `position:fixed;left:${rect.left - 3}px;top:${rect.top - 3}px;width:${rect.width + 6}px;height:${rect.height + 6}px;border:1.5px dashed ${ACCENT};border-radius:${radius}px`;
 				layer.append(outline);
 			}
@@ -335,13 +338,13 @@ async function annotate(page: Page, marks: Mark[], tagSize = 13): Promise<string
 				const path = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
 				path.setAttribute(
 					"points",
-					`${spec.elbowX},${top} ${spec.elbowX},${ty} ${text.left - 3},${ty}`,
+					`${spec.elbowX},${top} ${spec.elbowX},${ty} ${text.left - 6},${ty}`,
 				);
 				path.setAttribute("fill", "none");
 				path.setAttribute("stroke", ACCENT);
 				path.setAttribute("stroke-width", "1.5");
 				const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-				dot.setAttribute("cx", String(text.left - 3));
+				dot.setAttribute("cx", String(text.left - 6));
 				dot.setAttribute("cy", String(ty));
 				dot.setAttribute("r", "3");
 				dot.setAttribute("fill", ACCENT);
@@ -365,7 +368,7 @@ async function annotate(page: Page, marks: Mark[], tagSize = 13): Promise<string
 				const cx = left + w / 2;
 				const cy = top + h / 2;
 				const tx = Math.min(Math.max(cx, text.left + 2), text.right - 2);
-				const ty = Math.min(Math.max(cy, text.top + 2), text.bottom - 2);
+				const ty = Math.min(Math.max(cy, text.top - 2), text.bottom - 2);
 				const sx = Math.min(Math.max(tx, left), left + w);
 				const sy = Math.min(Math.max(ty, top), top + h);
 				const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
@@ -539,7 +542,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		const input = card.getByRole("textbox", { name: "Title" });
 		const helper = card.getByText("Shown in the browser tab", { exact: false });
 		const cardBox = await boxOf(card);
-		const clip = await regionClip(page, [heading, helper], 20, {
+		const clip = await regionClip(page, [heading, card], 20, {
 			left: cardBox.x - 20,
 			right: cardBox.x + cardBox.width + 20,
 		});
@@ -549,7 +552,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 			{ target: cardDescription, kind: "font", place: "text-right" },
 			{ target: label, kind: "font", place: "text-right" },
 			{ target: input, kind: "font", place: "inside-r" },
-			{ target: helper, kind: "font", place: "text-right" },
+			{ target: helper, kind: "font", place: "below-r", prefix: "hint " },
 		]);
 		log(name, labels);
 		await ctx.shot(page, {
@@ -596,7 +599,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 					kind: "font",
 					place: "at",
 					at: { x: heroBox.x + 14, y: below + 18 },
-					elbowX: heroBox.x + 20,
+					elbowX: heroBox.x + 16,
 					prefix: "bio ",
 				},
 				{
@@ -609,7 +612,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				},
 				{ target: header, kind: "font", place: "text-right", dx: 60 },
 				// Its one line leaves no room at the right.
-				{ target: featuredDesc, kind: "font", place: "above", leader: true },
+				{ target: featuredDesc, kind: "font", place: "above", dy: -4, leader: true },
 				{ target: portfolioTitle, kind: "font", place: "text-right" },
 				{ target: kitDesc, kind: "font", place: "text-right" },
 			],
@@ -687,7 +690,13 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 	// Light only: corner radii do not change with the colour scheme.
 	if (wanted("radius-admin-light")) {
 		const name = "radius-admin-light";
-		const page = await ctx.page({ device: "element", scheme: "light", signedIn: true });
+		// Tall enough that the crop starts below the sticky top bar.
+		const page = await ctx.page({
+			device: "element",
+			scheme: "light",
+			signedIn: true,
+			viewport: { width: 1440, height: 1000 },
+		});
 		await ctx.goto(page, "/admin/design/seo");
 		const card = searchCard(page);
 		const title = card.getByRole("textbox", { name: "Title" });
@@ -712,7 +721,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 				radii: ADMIN_RADII,
 				outline: true,
 				place: "inside-tl",
-				prefix: "template tile ",
+				prefix: "tile ",
 			},
 		]);
 		log(name, labels);
@@ -862,7 +871,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 		if (!focusVisible) console.warn(`    ${name}: button is not :focus-visible`);
 		await ctx.shot(page, {
 			name,
-			description: `Settings → Account (${scheme}): the first outline Change Button with keyboard focus (a solid 2px --ring outline, 2px outside the button) above an unfocused one and the Switches`,
+			description: `Settings → Account (${scheme}): the password's Change Button with keyboard focus (a solid 2px --ring outline, 2px outside the button) above the unfocused Turn on Button and a disabled Switch`,
 			clip,
 		});
 	}

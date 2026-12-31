@@ -171,7 +171,7 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 					</span>
 					{/* A long title grows down, not up over the picture. */}
 					<span
-						className="relative -mt-8 -mb-3 ms-3 flex min-h-11 w-fit max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-md px-4 py-2 text-body font-semibold shadow-card @max-[18rem]:flex-col @max-[18rem]:items-start @max-[18rem]:gap-1 print:mt-2 print:mb-0"
+						className="relative -mt-8 -mb-3 ms-3 flex min-h-11 w-fit max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-md border border-(--ld-card-edge) px-[15px] py-2 text-body font-semibold shadow-card @max-[18rem]:flex-col @max-[18rem]:items-start @max-[18rem]:gap-1 print:mt-2 print:mb-0"
 						style={{ backgroundColor: surface, color: ink }}
 					>
 						{iconOrEmoji}
@@ -212,7 +212,7 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 			{emoji}
 		</span>
 	) : (
-		<ArrowIcon className="h-5 w-5 opacity-40 transition-[opacity,translate] duration-[220ms] ease-out group-hover:translate-x-0.5 group-hover:opacity-80 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
+		<ArrowIcon className="h-5 w-5 opacity-70 transition-[opacity,translate] duration-[220ms] ease-out group-hover:translate-x-0.5 group-hover:opacity-100 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
 	);
 
 	const side = classFor(NARROW_SIDE, textAlign) ?? "";

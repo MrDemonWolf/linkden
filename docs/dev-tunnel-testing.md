@@ -112,7 +112,8 @@ PW_BASE_URL=https://<host>.trycloudflare.com bun run test:e2e
 
 `PW_API_URL` (default `http://127.0.0.1:3000`) is the API origin the smoke test
 calls directly for `public.getPage`; override it when the API is not on local
-port 3000.
+port 3000. `PW_ENGINE=webkit` or `PW_ENGINE=firefox` runs the suite in Safari's or
+Firefox's engine instead of Chromium; Firefox has the desktop project only.
 
 Without a tunnel (plain localhost env), `bun run test:e2e` works as-is and
 will boot the dev servers itself if they're not already running.

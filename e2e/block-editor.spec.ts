@@ -292,3 +292,73 @@ test("a half-typed end time is never saved as none", async ({ page, baseURL, isM
 	]);
 	await page.unrouteAll({ behavior: "wait" });
 });
+
+test("a part of a saved end time can be erased and typed again", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
+	test.skip(isMobile, "A phone picks the time in its own dialog");
+	await devLogin(page, baseURL);
+	await page.setViewportSize(WIDE);
+	const { writes } = await openBlocks(page, [
+		{ ...shop, scheduledEnd: "2099-03-04T10:30:00.000Z" },
+	]);
+	await page.getByRole("button", { name: "Edit Shop" }).click();
+	await page.getByRole("button", { name: "Schedule" }).click();
+	const ends = page.getByLabel(/^Ends?\b/);
+	const rest = (await ends.inputValue()).slice("2099-03".length);
+	await ends.focus();
+	await page.keyboard.press("Backspace");
+	await save(page).click();
+	await expect(ends).toBeFocused();
+	await expect(ends).toHaveAttribute("aria-invalid", "true");
+	expect(writes).toEqual([]);
+
+	// Only the month is typed: the day, the year and the time are still in the field.
+	await page.keyboard.press("0");
+	await page.keyboard.press("5");
+	await expect(ends).toHaveValue(`2099-05${rest}`);
+	await save(page).click();
+	await expect(page.getByRole("button", { name: "Edit Shop" })).toBeVisible();
+	const scheduledEnd = new Date(`2099-05${rest}`).toISOString();
+	expect(writes).toMatchObject([{ procedure: "blocks.update", input: { scheduledEnd } }]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("one press on Clear schedule empties a half-typed time", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
+	test.skip(isMobile, "A phone picks the time in its own dialog");
+	await devLogin(page, baseURL);
+	await page.setViewportSize(WIDE);
+	const { writes } = await openBlocks(page, [
+		{ ...shop, scheduledEnd: "2099-03-04T10:30:00.000Z" },
+	]);
+	await page.getByRole("button", { name: "Edit Shop" }).click();
+	await page.getByRole("button", { name: "Schedule" }).click();
+	const starts = page.getByLabel(/^Starts?\b/);
+	const ends = page.getByLabel(/^Ends?\b/);
+	// Only the browser knows of the typed part: the value is "" with it and without it.
+	const isHalfTyped = () =>
+		starts.evaluate((field) => (field as HTMLInputElement).validity.badInput);
+	await starts.focus();
+	await page.keyboard.press("5");
+	expect(await isHalfTyped()).toBe(true);
+
+	await page.getByRole("button", { name: "Clear schedule" }).click();
+	await expect(starts).toBeFocused();
+	await expect(ends).toHaveValue("");
+	expect(await isHalfTyped()).toBe(false);
+	await title(page).focus();
+	expect(await isHalfTyped()).toBe(false);
+	await expect(starts).not.toHaveAttribute("aria-invalid", "true");
+
+	await save(page).click();
+	await expect(page.getByRole("button", { name: "Edit Shop" })).toBeVisible();
+	expect(writes).toMatchObject([{ procedure: "blocks.update", input: { scheduledEnd: null } }]);
+	expect(writes[0]?.input).not.toHaveProperty("scheduledStart");
+	await page.unrouteAll({ behavior: "wait" });
+});

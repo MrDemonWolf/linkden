@@ -327,7 +327,7 @@ describe("PublicPage colors", () => {
 		// Both are drawings: the Close cross and a link's arrow.
 		expect(fades).toEqual([
 			"contact-dialog.tsx hover:opacity-70",
-			"link-block.tsx group-hover:opacity-80",
+			"link-block.tsx group-hover:opacity-100",
 		]);
 	});
 

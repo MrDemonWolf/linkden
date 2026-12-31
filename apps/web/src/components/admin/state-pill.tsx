@@ -312,7 +312,10 @@ export function StatePill({ className }: { className?: string }) {
 						<Link
 							href="/admin/links?filter=drafts"
 							onClick={() => setOpen(false)}
-							className={cn(buttonVariants({ variant: "link", size: "sm" }), "self-start px-0")}
+							className={cn(
+								buttonVariants({ variant: "link", size: "sm" }),
+								"-ms-px self-start px-0",
+							)}
 						>
 							See drafts
 						</Link>
@@ -417,7 +420,7 @@ function Details({
 							href={`${lastGood.publicOrigin}/`}
 							target="_blank"
 							rel="noopener noreferrer"
-							className={cn(buttonVariants({ variant: "link", size: "sm" }), "px-0")}
+							className={cn(buttonVariants({ variant: "link", size: "sm" }), "-ms-px px-0")}
 						>
 							View page
 							<ArrowUpRight aria-hidden="true" />

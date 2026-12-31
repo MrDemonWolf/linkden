@@ -167,6 +167,10 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 - Names are kebab-case with `-light`/`-dark` and `-mobile` suffixes.
 - Never add a design-system route to the product app; capture components where the app
   renders them.
+- The editor footer's Development badge is hidden, because a deployed site has none. Call
+  `showDevBadge(page)` before a picture whose words name it.
+- In the article, give a `phone` or `element` picture `maxWidth` of half its pixel width
+  plus 2 (the frame's border), so it is never shown larger than it was taken.
 
 ## 4. Landing page theme images
 

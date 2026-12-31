@@ -1,4 +1,24 @@
-import type { Page } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+/** The engine the page runs in: chromium, webkit or firefox. */
+const engineOf = (page: Page) => page.context().browser()?.browserType().name();
+
+/** Moves focus to the next link, button or field. In Safari's engine, Tab alone stops at fields only. */
+export const pressTab = (page: Page) =>
+	page.keyboard.press(engineOf(page) === "webkit" ? "Alt+Tab" : "Tab");
+
+/** Waits for two frames: the page moves a frame after the browser has. */
+export const twoFrames = (page: Page) =>
+	page.evaluate(
+		() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+	);
+
+/** Tabs on until the element has focus. */
+export async function tabTo(page: Page, target: Locator) {
+	const isThere = () => target.evaluate((element) => element === document.activeElement);
+	for (let i = 0; i < 10 && !(await isThere()); i++) await pressTab(page);
+	await expect(target).toBeFocused();
+}
 
 /** How far the page scrolls sideways, in pixels. */
 export const sideways = (page: Page) =>
@@ -9,8 +29,10 @@ export const TEXT_SPACING =
 	"*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}";
 /** Text at 200% set on the page, which media queries don't follow. */
 export const LARGE_TEXT = "html{font-size:200%!important}";
-/** Text at 200% set in the browser, which media queries in rem do follow. */
+/** Text at 200% set in the browser, which media queries in rem do follow. Skips the test outside Chromium. */
 export async function setBrowserTextSize(page: Page, standard = 32) {
+	const engine = engineOf(page);
+	test.skip(engine !== "chromium", `Playwright can't set the browser's text size in ${engine}`);
 	const browser = await page.context().newCDPSession(page);
 	await browser.send("Page.setFontSizes", { fontSizes: { standard } });
 }

@@ -178,6 +178,8 @@ function installGuards() {
 		if (isLeaving) return;
 		e.preventDefault();
 		e.stopImmediatePropagation();
+		// Safari doesn't focus a pressed link, and focus comes back to it from the question.
+		a.focus({ preventScroll: true });
 		// The same page with another query, such as "See drafts": only the block editor closes.
 		void requestDiscard(a.pathname === pathname ? "block" : "page").then((leave) => {
 			if (leave) follow(a);

@@ -773,6 +773,21 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		);
 	});
 
+	it("keeps focus in the field while Clear schedule is pressed, so no error moves the button", () => {
+		open(TIMES);
+		fireEvent.click(group(/^Schedule/));
+		erase("Ends");
+		field("Ends").focus();
+		const clear = screen.getByRole("button", { name: "Clear schedule" });
+		// False: the press does not move focus.
+		expect(fireEvent.mouseDown(clear)).toBe(false);
+		fireEvent.mouseUp(clear);
+		fireEvent.click(clear);
+		expect(field("Starts").value).toBe("");
+		expect(field("Ends").value).toBe("");
+		expect(document.activeElement).toBe(field("Starts"));
+	});
+
 	it("brings the stored time back with Undo in the place of an unfinished one", async () => {
 		const { block, onSave } = open(TIMES);
 		fireEvent.click(group(/^Schedule/));

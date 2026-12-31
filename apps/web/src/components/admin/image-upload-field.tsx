@@ -28,11 +28,11 @@ async function imageSize(file: File) {
 const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
 /** For the chosen file. Only the crop is uploaded, and the crop dialog holds that to the server's limit. */
 const MAX_ORIGINAL_BYTES = 50 * 1024 * 1024;
-const LIMITS = "PNG, JPG, GIF or WebP, up to 50 MB.";
+const LIMITS = "PNG, JPG, GIF or WebP, up to 50\u00a0MB.";
 
 const FAILED = "Couldn't upload the image. Try again.";
 const NOT_AN_IMAGE = "That isn't an image. Choose a PNG, JPG, GIF or WebP file.";
-const TOO_LARGE = "That image is over 50 MB. Choose a smaller one.";
+const TOO_LARGE = "That image is over 50\u00a0MB. Choose a smaller one.";
 const NOT_FOUND = "Couldn't open the image to crop it. Upload it again.";
 const MISSING = "This image didn't load. Try again, or choose Replace to use another one.";
 
@@ -368,7 +368,9 @@ export function ImageUploadField({
 							{/* No room for one line: icons and words start at the same edge, also inside the space kept for "Uploading…". */}
 							<div
 								className={cn(
-									"flex min-w-0 flex-wrap items-center gap-2 @max-[30rem]/upload:[&_button]:justify-start @max-[30rem]/upload:[&_button_span]:justify-start",
+									"flex min-w-0 flex-wrap items-center gap-2",
+									isSet &&
+										"@max-[30rem]/upload:[&_button]:justify-start @max-[30rem]/upload:[&_button_span]:justify-start",
 									!isBanner && "@max-[30rem]/upload:flex-col @max-[30rem]/upload:items-start",
 								)}
 							>
@@ -433,8 +435,7 @@ export function ImageUploadField({
 												size="sm"
 												disabled={uploading}
 												loading={isReading}
-												loadingText="Opening…"
-												aria-label={isReading ? "Opening…" : `Crop ${name}`}
+												aria-label={`Crop ${name}`}
 												onClick={() => void handleRecrop()}
 											>
 												<Crop aria-hidden="true" />

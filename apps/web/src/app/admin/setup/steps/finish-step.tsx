@@ -76,8 +76,8 @@ export function FinishStep() {
 		if (kind === "view") {
 			return (
 				<a key="view" href={address} target="_blank" rel="noopener" className={look}>
-					View page
 					<ArrowUpRight aria-hidden="true" />
+					View page
 					<span className="sr-only"> (opens in new tab)</span>
 				</a>
 			);

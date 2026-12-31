@@ -25,6 +25,18 @@ it("keeps its own state, with closed content inert", () => {
 	expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(true);
 });
 
+it("leaves focus where it is while the mouse is down, so a field's error cannot move it away", () => {
+	render(
+		<CollapsibleSection label="Schedule">
+			<input />
+		</CollapsibleSection>,
+	);
+	// False: the press does not move focus.
+	expect(fireEvent.mouseDown(header())).toBe(false);
+	fireEvent.mouseUp(header());
+	expect(document.activeElement).toBe(header());
+});
+
 it("has the summary inside its button", () => {
 	render(
 		<CollapsibleSection label="Schedule" summary="Starts Jan 5" defaultOpen>

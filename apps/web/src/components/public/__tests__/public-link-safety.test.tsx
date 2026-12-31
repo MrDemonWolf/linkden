@@ -87,8 +87,8 @@ describe("stored public link safety", () => {
 		}).parentElement!;
 		// In the flow, so it grows down and goes under the picture on paper.
 		expect(pill).not.toHaveClass("absolute");
-		expect(pill).toHaveClass("print:mt-2", "rounded-md", "ms-3", "px-4");
-		// The caption starts under the title's words.
+		expect(pill).toHaveClass("print:mt-2", "rounded-md", "ms-3", "border", "px-[15px]");
+		// The caption starts under the title's words: 1px border + 15px = px-4.
 		expect(document.querySelector(".mt-5")).toHaveClass("mx-3", "px-4");
 		expect(document.querySelector('[class*="line-clamp"]')).toBeNull();
 	});

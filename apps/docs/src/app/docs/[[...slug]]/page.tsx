@@ -22,7 +22,9 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
 		<DocsPage
 			toc={page.data.toc}
 			full={page.data.full}
+			breadcrumb={{ role: "navigation", "aria-label": "Breadcrumb" }}
 			tableOfContentPopover={{ component: <DocsToc /> }}
+			footer={{ role: "navigation", "aria-label": "Previous and next page" }}
 		>
 			<BreadcrumbJsonLd trail={trail} />
 			<main id="main-content" tabIndex={-1} className="flex min-w-0 flex-col gap-4">

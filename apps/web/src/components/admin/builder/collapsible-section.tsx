@@ -2,6 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
+import { FOCUS_ON_RELEASE } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface CollapsibleSectionBaseProps {
@@ -48,6 +49,8 @@ export function CollapsibleSection({
 		<div className="border-t border-border">
 			<button
 				type="button"
+				// A half-typed date above shows its error when focus leaves, which moves this heading.
+				{...FOCUS_ON_RELEASE}
 				onClick={() => {
 					setOwnOpen(!isOpen);
 					onOpenChange?.(!isOpen);

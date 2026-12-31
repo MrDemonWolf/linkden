@@ -78,7 +78,7 @@ export function ThemePresetsSection({
 								media={
 									<span
 										// The colors are the picture, so forced colors must not replace them.
-										className="flex h-20 forced-color-adjust-none"
+										className="flex h-20 rounded-sm border border-border forced-color-adjust-none"
 										style={{
 											background: `linear-gradient(90deg, ${light["--ld-background"]} 50%, ${dark["--ld-background"]} 50%)`,
 										}}

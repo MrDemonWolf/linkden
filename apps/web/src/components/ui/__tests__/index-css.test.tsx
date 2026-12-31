@@ -92,6 +92,21 @@ describe("index.css hooks", () => {
 		);
 	});
 
+	it("the focus color wins over Tailwind's Firefox reset, and the public page's own over both", async () => {
+		const built = await compiled();
+		const at = (rule: RegExp) => {
+			const found = [...built.matchAll(rule)];
+			expect(found, String(rule)).toHaveLength(1);
+			return found[0]?.index ?? -1;
+		};
+		// The same specificity in the same layer, so the order decides.
+		const reset = at(/:-moz-focusring[^{]*\{\s*outline: ?auto/g);
+		const ring = at(/[};]\s*:focus-visible ?\{\s*outline-color: ?var\(--ring\)/g);
+		const page = at(/\.ld-page \* ?\{\s*outline-color: ?var\(--ld-foreground\)/g);
+		expect(ring).toBeGreaterThan(reset);
+		expect(page).toBeGreaterThan(ring);
+	}, 60_000);
+
 	it("a focused control scrolls clear of the header, save bar and toasts", () => {
 		const selector =
 			'.admin-scope :is(a[href], input, textarea, select, button, summary, [tabindex="0"], [role="textbox"], [role="switch"], [role="checkbox"], [role="radio"]):not(.public-scope *) {';

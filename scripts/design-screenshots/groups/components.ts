@@ -16,11 +16,19 @@
 // COMPONENTS_ONLY=buttons,fields,… limits a run to some sections (see SECTIONS).
 
 import type { Locator, Page } from "@playwright/test";
-import { type CaptureContext, type ContextOptions, env, openPage, type Scheme } from "../lib";
+import {
+	type CaptureContext,
+	type ContextOptions,
+	env,
+	openPage,
+	type Scheme,
+	showDevBadge,
+} from "../lib";
 import {
 	overrideTrpc,
 	publishingDialog,
 	publishingStatus,
+	scrollClearOfBar,
 	viewPage,
 	withPublishingStatus,
 } from "./_shared";
@@ -133,7 +141,7 @@ async function fields(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const profile = await admin(ctx, scheme, "/admin/links/profile");
 	await ctx.shot(card(profile, "Your profile"), {
 		name: `profile-card-${scheme}`,
-		description: `Page → Profile card: SectionHeader, round ImageUploadField with Replace/Crop/Remove, Input and Textarea with CharCount, ${scheme}`,
+		description: `Page → Profile card: SectionHeader, round ImageUploadField with Replace/Crop/Remove, Input and Textarea with their hints, ${scheme}`,
 	});
 	const name = profile.getByRole("textbox", { name: "Name", exact: true });
 	await name.focus();
@@ -141,13 +149,14 @@ async function fields(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await ctx.shot(name.locator("xpath=.."), {
 		name: `input-focus-${scheme}`,
 		description: `Name Input with keyboard focus: 2px ring with offset, ${scheme}`,
+		padding: 8, // The next line of text starts 8px below the field.
 	});
 
 	// Email: SectionCard + FieldGroup columns={2} + SecretInput + Input, at rest.
 	const email = await admin(ctx, scheme, "/admin/settings/email");
 	await ctx.shot(card(email, "Sending email"), {
 		name: `email-provider-card-${scheme}`,
-		description: `Settings → Email: SectionCard with FieldGroup columns={2}, SecretInput (Resend API key) and Input (From address), ${scheme}`,
+		description: `Settings → Email: SectionCard with a SettingList of SecretInput (Resend API key) and Input (From address), ${scheme}`,
 	});
 
 	// Invalid value: aria-invalid border + field error. The save bar counts wrong fields
@@ -161,10 +170,10 @@ async function fields(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await bar.getByText("1 field needs fixing").filter({ visible: true }).first().waitFor();
 	await ctx.prepare(email);
 	await parkMouse(email);
-	await ctx.shot(email.locator("main"), {
+	await ctx.shot(email, {
 		name: `field-error-save-bar-${scheme}`,
 		description: `Invalid From address after a try to save: destructive border, the error under the field, and a save bar that says 1 field needs fixing, ${scheme}`,
-		padding: 0,
+		clip: await unionClip(email, [email.locator("main header").first(), bar], 24),
 	});
 
 	// An open Select, with one item highlighted.
@@ -177,8 +186,8 @@ async function fields(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await ctx.prepare(spam, { keepFocus: true, settleMs: 150 });
 	await ctx.shot(spam, {
 		name: `select-open-${scheme}`,
-		description: `Settings → Integrations, the Service select opened: a check on the saved item, the next item highlighted, ${scheme}`,
-		clip: await unionClip(spam, [spam.getByText("Service", { exact: true }).first(), select, list]),
+		description: `Settings → Spam protection, the Service select opened: a check on the saved item, the next item highlighted, ${scheme}`,
+		clip: await unionClip(spam, [card(spam, "Contact form check"), list]),
 	});
 
 	// Account: Switch off / disabled, secondary Badge, outline buttons.
@@ -268,7 +277,7 @@ async function color(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(page);
 	await ctx.shot(page.locator('[data-slot="card"]').filter({ has: primary }), {
 		name: `color-field-states-${scheme}`,
-		description: `Colors card: Primary is hard to read on one background and shows the ratio, Accent shows the invalid-hex error, Secondary and Background are empty, ${scheme}`,
+		description: `Colors card: Primary is hard to see on one background, with a line about what the page changes, Accent shows the invalid-hex error, Secondary and Background are empty, ${scheme}`,
 	});
 }
 
@@ -305,12 +314,14 @@ async function uploads(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(profile);
 	await ctx.shot(dialog, {
 		name: `image-crop-dialog-${scheme}`,
-		description: `ImageCropDialog for an avatar at its 768px sm:max-w-3xl width: square crop area, zoom slider, rotate, Cancel and Use this crop, ${scheme}`,
+		description: `ImageCropDialog for an avatar at its 672px sm:max-w-2xl width: square crop area, move buttons, rotate, zoom slider, Cancel and Use this crop, ${scheme}`,
 	});
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await dialog.waitFor({ state: "hidden" });
 
 	// An error toast that needs no server: this browser refuses to write to the clipboard.
+	// On a page whose lower right corner, where the toast stands, is empty.
+	await ctx.goto(profile, "/admin/settings/email");
 	await profile.evaluate(() => {
 		Object.defineProperty(navigator, "clipboard", {
 			value: { writeText: () => Promise.reject(new Error("refused")) },
@@ -324,7 +335,7 @@ async function uploads(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(profile);
 	await ctx.shot(toast, {
 		name: `toast-error-${scheme}`,
-		description: `Error toast after a copy the browser refused: red octagon icon, one sentence and a dismiss button, ${scheme}`,
+		description: `Error toast after a copy the browser refused: red octagon icon, a short text and a dismiss button, ${scheme}`,
 		padding: 8,
 	});
 }
@@ -405,20 +416,6 @@ async function nav(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 		clip: await unionClip(page, [header, footer], 0),
 	});
 
-	// account menu (dropdown) from the sidebar footer.
-	const accountButton = footer.getByRole("button", { name: /account menu$/ });
-	await accountButton.click();
-	const menu = page.getByRole("menu");
-	await menu.waitFor();
-	await ctx.prepare(page, { keepFocus: true, settleMs: 150 });
-	await parkMouse(page);
-	await ctx.shot(page, {
-		name: `account-menu-${scheme}`,
-		description: `Account DropdownMenu opened from the sidebar footer: identity header and account actions, ${scheme}`,
-		clip: await unionClip(page, [accountButton, menu]),
-	});
-	await page.keyboard.press("Escape");
-
 	// Collapsed icon rail (a per-browser UI preference, not saved data).
 	await page.getByRole("button", { name: "Collapse sidebar" }).first().click();
 	await page.waitForTimeout(400);
@@ -429,6 +426,25 @@ async function nav(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 		name: `sidebar-collapsed-${scheme}`,
 		description: `Collapsed icon rail: active Page and hovered Inbox with labels, ${scheme}`,
 		clip: await unionClip(page, [header, footer], 0),
+	});
+
+	// account menu (dropdown) from the sidebar footer. The menu is wider than the sidebar, so
+	// a strip of the page shows beside it: at this height only the side of one tall card.
+	const sharing = await admin(ctx, scheme, "/admin/design/seo");
+	await sharing.setViewportSize({ width: 1440, height: 1100 });
+	const accountButton = sharing
+		.locator('[data-sidebar="footer"]')
+		.first()
+		.getByRole("button", { name: /account menu$/ });
+	await accountButton.click();
+	const menu = sharing.getByRole("menu");
+	await menu.waitFor();
+	await ctx.prepare(sharing, { keepFocus: true, settleMs: 150 });
+	await parkMouse(sharing);
+	await ctx.shot(sharing, {
+		name: `account-menu-${scheme}`,
+		description: `Account DropdownMenu opened from the sidebar footer: identity header and account actions, ${scheme}`,
+		clip: await unionClip(sharing, [accountButton, menu], 8),
 	});
 }
 
@@ -460,45 +476,7 @@ async function mobile(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const tabBox = await tabBar.boundingBox();
 	if (!anchorBox || !barBox || !tabBox) throw new Error("save bar anchor not visible");
 	await branding.evaluate((dy) => window.scrollBy(0, dy), anchorBox.y - (barBox.y - 17));
-	// A line of text cut by the picture's top edge, the bar's top edge or the 8px gap
-	// under the bar looks broken. Scroll on until no line of the form crosses one.
-	const nudge = await saveBar.evaluate(
-		(bar, edges) => {
-			const lines: [number, number][] = [];
-			const walker = document.createTreeWalker(bar.closest("main") ?? document.body, 4);
-			const range = document.createRange();
-			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-				if (!node.textContent?.trim() || bar.contains(node)) continue;
-				range.selectNodeContents(node);
-				for (const rect of range.getClientRects()) {
-					if (rect.width > 4 && rect.height > 4) lines.push([rect.top, rect.bottom]);
-				}
-			}
-			// 1px: a line box is about that much taller than its ink at each end.
-			const cut = (top: number, bottom: number, from: number, to: number) =>
-				top + 1 < to && bottom - 1 > from;
-			for (let dy = 0; dy <= 80; dy++) {
-				const tidy = lines.every(([top, bottom]) => {
-					const t = top - dy;
-					const b = bottom - dy;
-					return (
-						!cut(t, b, edges.clipTop, edges.clipTop) &&
-						!cut(t, b, edges.barTop, edges.barTop) &&
-						!cut(t, b, edges.barBottom, edges.tabTop)
-					);
-				});
-				if (tidy) return dy;
-			}
-			return 0;
-		},
-		{
-			clipTop: Math.max(0, barBox.y - 24),
-			barTop: barBox.y,
-			barBottom: barBox.y + barBox.height,
-			tabTop: tabBox.y,
-		},
-	);
-	await branding.evaluate((dy) => window.scrollBy(0, dy), nudge);
+	await scrollClearOfBar(branding, saveBar, tabBar);
 	await ctx.prepare(branding);
 	await ctx.shot(branding, {
 		name: `sticky-save-bar-${scheme}-mobile`,
@@ -540,7 +518,8 @@ async function save(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 async function pill(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const page = await open(ctx, { device: "element", scheme, signedIn: true });
 	await withPublishingStatus(page);
-	await ctx.goto(page, "/admin/links");
+	// A page without a preview column: nothing of it stands beside the popover.
+	await ctx.goto(page, "/admin/settings/integrations");
 	const trigger = publishingStatus(page);
 	await trigger.click();
 	const popover = publishingDialog(page);
@@ -550,7 +529,7 @@ async function pill(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await ctx.shot(page, {
 		name: `state-pill-menu-${scheme}`,
 		description: `StatePill popover: the publishing state as its title, the reason, See drafts link, Check status (outline) and disabled Publish, ${scheme}`,
-		clip: await unionClip(page, [trigger, popover]),
+		clip: await unionClip(page, [trigger, popover], 7),
 	});
 	await page.keyboard.press("Escape");
 }
@@ -569,7 +548,7 @@ async function badges(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const tabs = wallet.getByRole("tablist").first();
 	await ctx.shot(tabs, {
 		name: `wallet-tabs-${scheme}`,
-		description: `Tabs from @linkden/ui styled like SubTabs: icon + label, 2px foreground underline on the active tab, ${scheme}`,
+		description: `Tabs from @linkden/ui styled like SubTabs: labels only, 2px primary underline on the active tab, ${scheme}`,
 		padding: 12,
 	});
 
@@ -584,6 +563,7 @@ async function badges(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await ctx.shot(card(inbox, "Sam Okafor"), {
 		name: `inbox-detail-${scheme}`,
 		description: `Inbox message detail: sender, Reply, Mark as unread and destructive Delete, then the message, ${scheme}`,
+		padding: 12, // 16 would include the bottom edge of the control above.
 	});
 }
 
@@ -606,12 +586,15 @@ async function dialogs(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await confirm.waitFor({ state: "hidden" });
 
 	const data = await admin(ctx, scheme, "/admin/settings/data");
+	// Taller than the dialog: a full-page picture would cut a fixed dialog at the wrong place.
+	await data.setViewportSize({ width: 1440, height: 1200 });
 	await data.getByRole("button", { name: "Reset LinkDen…" }).click();
 	const danger = data.getByRole("alertdialog");
 	await danger.waitFor();
-	await danger.getByRole("textbox").fill("RES");
+	// The dialog also asks for the password, so the word's field is found by its label.
+	await danger.getByLabel(/^Type \S+ to confirm$/).fill("RES");
 	await ctx.prepare(data, { keepFocus: true, settleMs: 200 });
-	await parkMouse(data);
+	await data.mouse.move(5, 5);
 	await ctx.shot(danger, {
 		name: `danger-confirm-dialog-${scheme}`,
 		description: `DangerConfirmDialog: type-to-confirm input with a partial word, destructive action still disabled, ${scheme}`,
@@ -645,6 +628,7 @@ async function feedback(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 
 	const links = await admin(ctx, scheme, "/admin/links/social");
 	await parkMouse(links);
+	await showDevBadge(links);
 	await ctx.shot(links.locator("footer").last(), {
 		name: `admin-footer-${scheme}`,
 		description: `AdminFooter: Powered by LinkDen, version and Development tag, ${scheme}`,
@@ -667,7 +651,7 @@ async function extras(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(social);
 	await ctx.shot(dialog, {
 		name: `dialog-add-network-${scheme}`,
-		description: `Dialog (Social links → Add Behance): title with brand tile, description, Input in its invalid state with the inline error, Cancel and Add Behance, ${scheme}`,
+		description: `Dialog (Social links → Add Behance): title with brand icon, description, Input in its invalid state with the inline error, Cancel and Add Behance, ${scheme}`,
 		padding: 24,
 	});
 	await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -686,7 +670,7 @@ async function extras(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(empty);
 	await ctx.shot(emptyCard, {
 		name: `empty-state-${scheme}`,
-		description: `EmptyState in the Inbox ("No messages yet"): Card, tinted icon disc, title and description, ${scheme}`,
+		description: `EmptyState in the Inbox ("No messages yet"): Card, tinted rounded icon tile, title, description and View page button, ${scheme}`,
 	});
 
 	// SkeletonRows: the Inbox while its list read is still in flight.
@@ -709,7 +693,8 @@ async function extras(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await parkMouse(loading);
 	await ctx.shot(skeleton, {
 		name: `skeleton-rows-${scheme}`,
-		description: `SkeletonRows (count 4, h-14) while the Inbox list loads: role="status", aria-busy, ${scheme}`,
+		description: `SkeletonRows (6 rows in a framed panel) while the Inbox list loads: aria-busy, ${scheme}`,
+		padding: 12, // 16 would include the bottom edge of the filters above.
 	});
 	release();
 

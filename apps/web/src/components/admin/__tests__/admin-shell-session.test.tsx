@@ -645,6 +645,18 @@ describe("the frame", () => {
 });
 
 describe("sidebar", () => {
+	it("is a landmark that holds the site name and the account menu", async () => {
+		mockSession([SIGNED_IN]);
+		renderShell();
+		const sidebar = await screen.findByRole("complementary", { name: "Sidebar" });
+		expect(sidebar).toContainElement(
+			document.querySelector<HTMLElement>('[data-slot="sidebar-header"]'),
+		);
+		await waitFor(() =>
+			expect(accountButtons().some((button) => sidebar.contains(button))).toBe(true),
+		);
+	});
+
 	it("keeps the site name for screen readers when folded", async () => {
 		// biome-ignore lint/suspicious/noDocumentCookie: seeding the persisted state
 		document.cookie = "sidebar_state=false; path=/";

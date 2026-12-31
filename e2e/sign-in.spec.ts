@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { devLogin, screenSize } from "./dev-login";
+import { pressTab } from "./page-checks";
+
+// In Safari's engine, requests pass a built app's service worker without reaching page.route.
+test.use({ serviceWorkers: "block" });
+
+/** At the limit for session checks, the editor tries again for up to 11 seconds. */
+const signedIn = expect.configure({ timeout: 15_000 });
 
 test("signing in goes to the first problem, then to the page that was asked for", async ({
 	page,
@@ -56,7 +63,7 @@ test("signing in goes to the first problem, then to the page that was asked for"
 	await password.fill("the right one");
 	await password.press("Enter");
 	await expect(page).toHaveURL(/\/admin\/settings\/data$/);
-	await expect(page.getByRole("heading", { level: 1, name: "Data" })).toBeVisible();
+	await signedIn(page.getByRole("heading", { level: 1, name: "Data" })).toBeVisible();
 	expect(sent.map(({ password }) => password)).toEqual(["a wrong one", "the right one"]);
 	await page.unrouteAll({ behavior: "wait" });
 });
@@ -68,7 +75,7 @@ test("an address with no page says so and leads back", async ({ page, isMobile }
 	await expect(page.getByRole("heading", { level: 1 })).toContainText("Page not found");
 	const home = page.getByRole("link", { name: "Go to the home page" });
 	await expect(home).toHaveAttribute("href", "/");
-	await page.keyboard.press("Tab");
+	await pressTab(page);
 	await expect(home).toBeFocused();
 	expect(
 		await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
@@ -79,7 +86,7 @@ test("an editor address with no page keeps the navigation", async ({ page, baseU
 	await devLogin(page, baseURL);
 	await page.setViewportSize(screenSize(isMobile));
 	await page.goto("/admin/no-such-page");
-	await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+	await signedIn(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
 	await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 	await page.getByRole("link", { name: "Go to your blocks" }).click();
 	await expect(page).toHaveURL(/\/admin\/links$/);
