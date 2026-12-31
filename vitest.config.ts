@@ -154,7 +154,10 @@ export default defineConfig({
 				},
 				"packages/db/src/retention.ts": { statements: 90, branches: 90, functions: 90, lines: 90 },
 				"apps/public/publish.ts": { statements: 88, branches: 85, functions: 87, lines: 90 },
-				"apps/public/recover.ts": { statements: 87, branches: 84, functions: 95, lines: 85 },
+				// CI judges the merged report of four shards. Only one shard runs this file, and the
+				// merge then reads it lower than one run does (functions 80% against 100%). Set a
+				// floor from the merged numbers: `vitest run --coverage --merge-reports=<blobs>`.
+				"apps/public/recover.ts": { statements: 84, branches: 84, functions: 75, lines: 84 },
 				"apps/public/cloudflare.ts": { statements: 94, branches: 92, functions: 95, lines: 94 },
 				"packages/infra/split-alias-guard.ts": {
 					statements: 95,
