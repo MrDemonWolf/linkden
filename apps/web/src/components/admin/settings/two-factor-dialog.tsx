@@ -45,7 +45,7 @@ const TITLES: Record<TwoFactorMode, string> = {
 const DESCRIPTIONS: Record<Step | "off" | "renew" | "renewed", string> = {
 	password:
 		"Step 1 of 3. After your password, you'll type a code from an authenticator app. Backup codes work too. Email sign-in links don't work while it's on. Devices that are already signed in stay signed in. To sign them out, change your password.",
-	key: "Step 2 of 3. Add LinkDen to your authenticator app, then enter the code it shows.",
+	key: "Step 2 of 3. Add LinkDen to your authenticator app, then enter the 6-digit code it shows.",
 	codes:
 		"Step 3 of 3. Two-factor sign-in is on. Save these codes in case you lose your phone. Each one works once, and LinkDen won't show them again.",
 	off: "Enter your current password. After this, you sign in without a code.",

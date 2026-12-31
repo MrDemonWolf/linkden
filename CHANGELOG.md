@@ -334,6 +334,7 @@ The version you run is at the bottom of the editor. This page follows
   starts.
 - The code field in the two-factor setup is empty, like the one at sign-in. It
   showed 123456 as an example, which looked like a code that was already typed.
+  The step says that the code has 6 digits.
 - The Wallet pass preview has larger labels.
 
 #### Security and dependencies

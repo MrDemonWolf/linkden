@@ -117,7 +117,8 @@ describe("Turning two-factor sign-in on", () => {
 
 		const code = await screen.findByLabelText("Code from the app");
 		const second = screen.getByRole("dialog", { name: "Turn on two-factor sign-in" });
-		expect(second).toHaveAccessibleDescription(/^Step 2 of 3\./);
+		// The field shows no example, so the step says how long the code is.
+		expect(second).toHaveAccessibleDescription(/^Step 2 of 3\..* 6-digit code/);
 		expect(code).toHaveAttribute("name", "code");
 		expect(code).toHaveAttribute("autocomplete", "one-time-code");
 		expect(code).toHaveAttribute("inputmode", "numeric");
