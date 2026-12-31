@@ -602,9 +602,9 @@ export function notALinkText(typed: string): string | null {
 	if (/^mailto:/i.test(text) || /^[^\s@/:?#]+@[^\s@/:?#]+\.[^\s@/:?#]+$/.test(text)) {
 		return "A link can't open an email address. Add a Contact form or a Contact card instead.";
 	}
-	// Dots count too, as in 503.555.0142, but not in the four parts of an IP address (each up to 255).
-	const isIpAddress =
-		/^\d{1,3}(\.\d{1,3}){3}$/.test(text) && text.split(".").every((part) => Number(part) <= 255);
+	// Dots count too, as in 503.555.0142. Four dotted groups are read as an IP address, a mistyped
+	// one too (256.10.0.1), unless a group has a 0 before another digit, as in 079.555.01.23.
+	const isIpAddress = /^\d{1,3}(\.\d{1,3}){3}$/.test(text) && !/(^|\.)0\d/.test(text);
 	if (
 		/^tel:/i.test(text) ||
 		(/^\+?[\d\s().-]+$/.test(text) && !isIpAddress && text.replace(/\D/g, "").length >= 7)

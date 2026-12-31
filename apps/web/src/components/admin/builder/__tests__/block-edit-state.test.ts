@@ -499,17 +499,28 @@ describe("blockErrors", () => {
 				"A link can't open an email address. Add a Contact form or a Contact card instead.",
 			);
 		}
-		// 079.555.01.23 has four parts like an IP address, but 555 is not a part of one.
+		// Four parts like an IP address, but a part of one does not start with 0.
 		for (const url of [
 			"tel:+15551234567",
 			"+1 (555) 123-4567",
 			"503.555.0142",
 			"01.23.45.67.89",
 			"079.555.01.23",
+			"079.123.45.67",
 		]) {
 			expect(answer(url)).toBe("A link can't call a number. Add a Contact card instead.");
 		}
-		for (const url of ["exmaple", "12345", "192.168.100.100", "https://"]) {
+		// A mistyped IP address is no phone number.
+		for (const url of [
+			"exmaple",
+			"12345",
+			"192.168.100.100",
+			"255.255.255.0",
+			"256.10.0.1",
+			"10.0.0.256",
+			"999.999.999.999",
+			"https://",
+		]) {
 			expect(answer(url)).toBe("Enter a web address, like https://example.com");
 		}
 		expect(answer("https://user@example.com")).toBe("Take out the part before the @ in this link.");
