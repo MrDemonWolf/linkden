@@ -330,7 +330,6 @@ function Steps({
 						inputMode="numeric"
 						autoComplete="one-time-code"
 						spellCheck={false}
-						placeholder="123456"
 						className="font-mono"
 						// Opening the keyboard would cover the key.
 						autoFocus={!isTouch()}
