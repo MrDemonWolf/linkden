@@ -15,7 +15,16 @@ const InRegion = createContext(false);
  * because screen readers may ignore everything inside that. The skeleton takes
  * its space at once and shows after 150ms, so nothing jumps.
  */
-export function LoadingRegion({ label, children }: { label: string; children: React.ReactNode }) {
+export function LoadingRegion({
+	label,
+	page,
+	children,
+}: {
+	label: string;
+	/** Stands for a whole page on its first load: `AdminFooter` hides meanwhile. */
+	page?: boolean;
+	children: React.ReactNode;
+}) {
 	const [isShown, setIsShown] = useState(false);
 	useEffect(() => {
 		const timer = setTimeout(() => setIsShown(true), DELAY_MS);
@@ -26,7 +35,12 @@ export function LoadingRegion({ label, children }: { label: string; children: Re
 			<span role="status" className="sr-only">
 				{isShown ? label : ""}
 			</span>
-			<div aria-busy="true" aria-hidden="true" className={cn(!isShown && "invisible")}>
+			<div
+				aria-busy="true"
+				aria-hidden="true"
+				data-page-loading={page ? "" : undefined}
+				className={cn(!isShown && "invisible")}
+			>
 				<InRegion value={true}>{children}</InRegion>
 			</div>
 		</>

@@ -231,6 +231,7 @@ import { Input } from "@/components/ui/input";
 - Parts of a field stand 8px apart: label, control, error, hint. `layout="row"` puts the label beside the control once the field is 720px wide. `layout="switch"` keeps the text on the left and the control on the right.
 - `SettingList` holds rows of settings: a line between them, 16px above and below it, and no border around a row.
 - `FormField` sets `aria-describedby` and `aria-invalid`. A field without it must do both itself, and set `aria-invalid` only while the value is invalid.
+- An error message ends with a full stop: "Enter your email." One that ends with an example address or email address has none, such as "Enter a web address, like https://example.com", so the full stop is not read as part of the example.
 - Validate with the shared schemas in `@linkden/validators` (`fieldError`, `schemaErrors` and `configErrors` in `lib/validate.ts`). Descriptions and limits must match the values the API accepts.
 - Hand-rolled fields use `border-input-border`, never `border-input` (`--input` is a fill only).
 

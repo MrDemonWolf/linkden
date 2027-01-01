@@ -215,7 +215,7 @@ describe("times", () => {
 
 	it("refuses a year with five digits", () => {
 		expect(blockErrors("link", { ...values, scheduledEnd: "12026-01-01T00:00" })).toEqual({
-			"edit-end": "Enter a year with four digits",
+			"edit-end": "Enter a year with four digits.",
 		});
 	});
 
@@ -223,7 +223,7 @@ describe("times", () => {
 		const saved = { ...block, scheduledEnd: new Date("2026-10-01T12:00:00Z") };
 		const edited = { ...blockValues(saved), scheduledEnd: UNFINISHED_DATE };
 		expect(blockErrors("link", edited, saved)).toEqual({
-			"edit-end": "Enter the whole date and time, or clear it",
+			"edit-end": "Enter the whole date and time, or clear it.",
 		});
 		const { changes } = changedBlockFields(saved, blockColumns(edited, saved));
 		expect(changes.scheduledEnd).not.toBeNull();
@@ -236,7 +236,7 @@ describe("times", () => {
 	it("refuses an unfinished birthday on a contact card", () => {
 		const config = JSON.stringify({ fullName: "Alex Kim", birthday: UNFINISHED_DATE });
 		expect(blockErrors("vcard", { ...values, title: "Card", config })).toEqual({
-			"vc-birthday": "Enter the whole date, or clear it",
+			"vc-birthday": "Enter the whole date, or clear it.",
 		});
 	});
 
@@ -248,7 +248,7 @@ describe("times", () => {
 		});
 		for (const birthday of ["12345-05-12", "0090-05-12"]) {
 			expect(blockErrors("vcard", card(birthday))).toEqual({
-				"vc-birthday": "Enter a year with four digits",
+				"vc-birthday": "Enter a year with four digits.",
 			});
 		}
 		// The stored one stays as it is.
@@ -273,7 +273,7 @@ describe("times", () => {
 	it("refuses the last evening of 9999, which is the year 10000 in UTC", () => {
 		const late = "9999-12-31T23:30";
 		expect(blockErrors("link", { ...values, scheduledEnd: late })).toEqual({
-			"edit-end": "Choose an earlier time",
+			"edit-end": "Choose an earlier time.",
 		});
 		expect(blockErrors("link", { ...values, scheduledEnd: "9999-12-31T17:59" })).toEqual({});
 		const scheduledEnd = new Date(late).toISOString();
@@ -283,7 +283,7 @@ describe("times", () => {
 	it("refuses an end equal to the start", () => {
 		const time = "2026-09-01T10:00";
 		expect(blockErrors("link", { ...values, scheduledStart: time, scheduledEnd: time })).toEqual({
-			"edit-end": "Choose an end time after the start time",
+			"edit-end": "Choose an end time after the start time.",
 		});
 	});
 });
@@ -565,7 +565,7 @@ describe("blockErrors", () => {
 
 	it("asks for the service of a new embed address", () => {
 		const embedUrl = "https://youtube.com/watch?v=dQw4w9WgXcQ";
-		const chosen = { "edit-embed-type": "Choose a service for this link" };
+		const chosen = { "edit-embed-type": "Choose a service for this link." };
 		expect(blockErrors("embed", { ...values, embedUrl })).toEqual(chosen);
 		expect(blockErrors("embed", { ...values, embedUrl, embedType: "youtube" })).toEqual({});
 		// Taken away from a stored block it is asked for again.
@@ -608,7 +608,7 @@ describe("blockErrors", () => {
 			/^This needs to be a JSON object/,
 		);
 		expect(blockErrors("link", { ...values, config: '{"shadow":"huge"}' })["edit-config"]).toBe(
-			"shadow: Check this value",
+			"shadow: Check this value.",
 		);
 		// Its fields are not shown with "Form on the page".
 		const inline = { displayMode: "inline", customBgColor: "blue" };

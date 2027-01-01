@@ -180,7 +180,7 @@ export function MessageList(props: MessageListProps) {
 	});
 
 	let status = "";
-	if (olderFailed) status = "Couldn't load older messages";
+	if (olderFailed) status = "Couldn't load older messages.";
 	else if (!hasOlder) status = `Showing all ${rows.length} message${rows.length === 1 ? "" : "s"}`;
 	else if (total === undefined) status = `Showing the newest ${rows.length}`;
 	else status = `Showing ${rows.length} of ${Math.max(total, rows.length)}`;

@@ -300,7 +300,7 @@ describe("step 1: account", () => {
 	it("names each empty field and goes to the first", async () => {
 		await open();
 		await press("Create account");
-		for (const text of ["Enter your name", "Enter your email", "Enter a password"]) {
+		for (const text of ["Enter your name.", "Enter your email.", "Enter a password."]) {
 			expect(screen.getByText(text)).toBeTruthy();
 		}
 		expect(document.activeElement).toBe(field("Name"));
@@ -450,7 +450,7 @@ describe("step 2: your page", () => {
 
 	it.each([
 		["Link title", "My shop", "Web address", "Enter a web address, like https://example.com"],
-		["Web address", "example.com", "Link title", "Enter a title"],
+		["Web address", "example.com", "Link title", "Enter a title."],
 	])("with only %s, the other one is wrong", async (filled, value, empty, text) => {
 		await openPageStep();
 		type(filled, value);

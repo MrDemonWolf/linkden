@@ -121,9 +121,9 @@ describe("dayError", () => {
 		expect(dayError("1990-05-12", "")).toBeNull();
 		expect(dayError("", "1990-05-12")).toBeNull();
 		expect(dayError(undefined, undefined)).toBeNull();
-		expect(dayError(UNFINISHED_DATE, UNFINISHED_DATE)).toBe("Enter the whole date, or clear it");
+		expect(dayError(UNFINISHED_DATE, UNFINISHED_DATE)).toBe("Enter the whole date, or clear it.");
 		for (const day of ["0090-05-12", "12345-05-12", "0000-01-01"]) {
-			expect(dayError(day, "")).toBe("Enter a year with four digits");
+			expect(dayError(day, "")).toBe("Enter a year with four digits.");
 			expect(dayError(day, day)).toBeNull();
 		}
 		// Not from the date field: the schema has the word on it.

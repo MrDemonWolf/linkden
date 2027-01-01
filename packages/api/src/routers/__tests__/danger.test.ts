@@ -126,7 +126,7 @@ describe("danger zone", () => {
 			"the password is wrong",
 			"INVALID_PASSWORD",
 			"BAD_REQUEST",
-			"That isn't your current password",
+			"That isn't your current password.",
 		],
 		["the session is gone", "UNAUTHORIZED", "UNAUTHORIZED", "Authentication required"],
 	] as const)

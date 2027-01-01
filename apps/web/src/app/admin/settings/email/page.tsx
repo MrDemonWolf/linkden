@@ -32,7 +32,7 @@ export default function EmailSettingsPage() {
 				isRetrying={isRetrying}
 			/>
 		) : (
-			<LoadingRegion label="Loading email settings…">
+			<LoadingRegion page label="Loading email settings…">
 				<SettingsSkeleton />
 			</LoadingRegion>
 		);

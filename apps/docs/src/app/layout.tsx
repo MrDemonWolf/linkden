@@ -19,6 +19,9 @@ const mono = JetBrains_Mono({
 	variable: "--font-geist-mono",
 	display: "swap",
 	preload: false,
+	// Its stand-in is drawn from Arial, so code in a sentence changed width when the font came.
+	// Without it the next font in `--font-mono` shows first: Menlo, nearly as wide.
+	adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {

@@ -314,7 +314,7 @@ describe("older messages", () => {
 		const more = quickButton("Load older messages");
 		more.focus();
 		fireEvent.click(more);
-		const status = await screen.findByText("Couldn't load older messages");
+		const status = await screen.findByText("Couldn't load older messages.");
 		expect(status).toHaveAttribute("role", "status");
 		expect(status).toHaveClass("gap-2");
 		expect(status.querySelector("svg")).toHaveClass("size-3.5");

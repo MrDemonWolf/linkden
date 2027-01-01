@@ -14,7 +14,7 @@ describe("editor validateEmbedUrl", () => {
 
 	it("asks for https on a custom embed, as the server does", () => {
 		expect(validateEmbedUrl("custom", "http://example.com/widget")).toBe(
-			"Use an https:// address for a custom embed",
+			"Use an https:// address for a custom embed.",
 		);
 		expect(validateEmbedUrl("custom", "https://example.com/widget")).toBeNull();
 	});

@@ -293,7 +293,7 @@ describe("a right-to-left page", () => {
 		expect(within(dialog).getByLabelText("Email")).toHaveAttribute("dir", "ltr");
 		fireEvent.click(within(dialog).getByRole("button", { name: "Send message" }));
 		await waitFor(() =>
-			expect(within(dialog).getByText("Enter your email")).toHaveAttribute("dir", "ltr"),
+			expect(within(dialog).getByText("Enter your email.")).toHaveAttribute("dir", "ltr"),
 		);
 	});
 });

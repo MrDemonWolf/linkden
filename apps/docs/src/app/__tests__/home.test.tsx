@@ -105,6 +105,11 @@ describe("landing page", () => {
 		]) {
 			expect(screen.getByRole("link", { name })).toBeTruthy();
 		}
+		expect(
+			screen
+				.getByRole("link", { name: "Moving from another service? Bring your links" })
+				.getAttribute("href"),
+		).toBe("/docs/guide/export-import#move-from-linktree");
 		render(<Footer />);
 		expect(screen.getByRole("link", { name: "Add blocks" }).getAttribute("href")).toBe(
 			"/docs/guide/blocks",

@@ -88,23 +88,23 @@ export function validateContactForm(
 		`Shorten this to ${max.toLocaleString("en-US")} characters or fewer.`;
 
 	const firstName = values.firstName.trim();
-	if (!firstName) errs.firstName = "Enter your first name";
+	if (!firstName) errs.firstName = "Enter your first name.";
 	else if (firstName.length > CONTACT_LIMITS.firstName)
 		errs.firstName = tooLong(CONTACT_LIMITS.firstName);
 
 	const lastName = values.lastName.trim();
-	if (!lastName) errs.lastName = "Enter your last name";
+	if (!lastName) errs.lastName = "Enter your last name.";
 	else if (lastName.length > CONTACT_LIMITS.lastName)
 		errs.lastName = tooLong(CONTACT_LIMITS.lastName);
 
 	const email = values.email.trim();
-	if (!email) errs.email = "Enter your email";
+	if (!email) errs.email = "Enter your email.";
 	else if (email.length > CONTACT_LIMITS.email) errs.email = tooLong(CONTACT_LIMITS.email);
 	else if (!isValidEmail(email)) errs.email = "Enter an email address, like name@example.com";
 
 	if (opts.askWhereMet) {
 		const whereMet = values.whereMet.trim();
-		if (!whereMet) errs.whereMet = "Choose where we met";
+		if (!whereMet) errs.whereMet = "Choose where we met.";
 		else if (whereMet.length > CONTACT_LIMITS.whereMet)
 			errs.whereMet = tooLong(CONTACT_LIMITS.whereMet);
 	}
@@ -112,8 +112,8 @@ export function validateContactForm(
 	// Trimmed, as it is sent.
 	if (values.message.trim().length > CONTACT_LIMITS.message)
 		errs.message = tooLong(CONTACT_LIMITS.message);
-	if (!values.consent) errs.consent = "Check the box so your message can be sent";
-	if (opts.captchaRequired && !opts.captchaToken) errs.captcha = "Complete the spam check";
+	if (!values.consent) errs.consent = "Check the box so your message can be sent.";
+	if (opts.captchaRequired && !opts.captchaToken) errs.captcha = "Complete the spam check.";
 	return errs;
 }
 

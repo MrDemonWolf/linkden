@@ -38,8 +38,8 @@ const MODES = {
 		/** "123 456" and "123-456" both work. */
 		clean: (typed: string) => typed.replace(/\D/g, ""),
 		check: (code: string) => {
-			if (!code) return "Enter the code from your app";
-			return code.length === 6 ? undefined : "Enter all 6 digits of the code";
+			if (!code) return "Enter the code from your app.";
+			return code.length === 6 ? undefined : "Enter all 6 digits of the code.";
 		},
 	},
 	backup: {
@@ -48,7 +48,7 @@ const MODES = {
 		other: "Use your app instead",
 		wrong: "INVALID_BACKUP_CODE",
 		clean: (typed: string) => typed.trim(),
-		check: (code: string) => (code ? undefined : "Enter a backup code"),
+		check: (code: string) => (code ? undefined : "Enter a backup code."),
 	},
 } as const;
 

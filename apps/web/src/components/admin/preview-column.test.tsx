@@ -93,6 +93,29 @@ describe("PreviewColumn", () => {
 		expect(await screen.findByText(/page in rail, light/)).toBeTruthy();
 	});
 
+	it("lets the buttons go under the title together, so large text never breaks it", () => {
+		mount({});
+		const title = screen.getByRole("heading", { level: 2, name: "Preview" });
+		const buttons = screen.getByRole("button", { name: "Hide preview" }).parentElement;
+		expect(buttons).toContainElement(
+			screen.getByRole("radiogroup", { name: "Preview color mode" }),
+		);
+		expect(buttons).not.toContainElement(title);
+		expect(buttons?.parentElement).toBe(title.parentElement);
+		expect(title.parentElement).toHaveClass("flex-wrap");
+		// At its full width the title doesn't fit beside them, which is what makes them wrap.
+		expect(title).not.toHaveClass("flex-1");
+	});
+
+	it("scrolls what is under the title when it is taller than the column, so no words are cut", () => {
+		mount({});
+		// The wrapped row takes height from the page preview under it, which the column would clip.
+		expect(screen.getByRole("heading", { level: 2 }).parentElement?.nextElementSibling).toHaveClass(
+			"overflow-y-auto",
+			"min-h-0",
+		);
+	});
+
 	it("hides and shows, and keeps the focus on the button that does it", async () => {
 		mount({});
 		fireEvent.click(screen.getByRole("button", { name: "Hide preview" }));

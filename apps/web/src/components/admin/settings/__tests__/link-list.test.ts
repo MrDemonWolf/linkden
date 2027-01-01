@@ -6,6 +6,7 @@ import {
 	linksOnPage,
 	readLinks,
 	rowsAsText,
+	sameAddressKey,
 	titleProblem,
 } from "../link-list";
 
@@ -113,6 +114,16 @@ describe("readLinks", () => {
 			{ title: "Press", url: "https://example.com/a" },
 			{ title: "News", url: "https://example.com/b" },
 			{ title: "Shop", url: "https://example.com/c" },
+		]);
+	});
+
+	it("takes one comma off an address at the end of its line", () => {
+		const url = "https://example.com/news";
+		expect(readLinks(`News ${url},\nBlog\n${url},\n${url},\nPress ${url},,`)).toEqual([
+			{ title: "News", url },
+			{ title: "Blog", url },
+			{ title: "", url },
+			{ title: "Press", url: `${url},` },
 		]);
 	});
 
@@ -242,6 +253,14 @@ describe("the list of links on the page", () => {
 			saved.map((url) => new URL(url).href),
 		);
 	});
+});
+
+it.each([linksAsText, rowsAsText])("writes a comma at the end of an address encoded", (write) => {
+	const url = "https://example.com/a,b";
+	const list = ["Shop", "", "See https://example.com"].map((title) => ({ title, url: `${url},` }));
+	expect(readLinks(write(list))).toEqual(list.map(({ title }) => ({ title, url: `${url}%2C` })));
+	expect(sameAddressKey(`${url}%2C`)).toBe(sameAddressKey(`${url},`));
+	expect(sameAddressKey(`${url}%2C`)).not.toBe(sameAddressKey(url));
 });
 
 describe("rowsAsText", () => {

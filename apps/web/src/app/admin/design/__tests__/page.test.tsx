@@ -423,6 +423,62 @@ it("shows no error on Custom again after a theme was picked in between", async (
 	expect(server.calls).toEqual([]);
 });
 
+it("brings a wrong color back with its error on Undo, also after Custom was picked again", async () => {
+	await openCustom();
+	const undo = () => fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+	const expectError = () => {
+		expect(color("Main color").value).toBe("zz");
+		expect(color("Main color").getAttribute("aria-invalid")).toBe("true");
+	};
+	type(color("Main color"), "zz");
+	pressSave();
+	await waitFor(() => expect(document.activeElement).toBe(color("Main color")));
+	fireEvent.click(theme("Forest"));
+	undo();
+	expectError();
+
+	fireEvent.click(theme("Forest"));
+	fireEvent.click(theme("Custom"));
+	expect(color("Main color").getAttribute("aria-invalid")).toBeNull();
+	undo();
+	expectError();
+	expect(server.calls).toEqual([]);
+});
+
+it("says which color is wrong when Undo brings it back", async () => {
+	await openCustom();
+	type(color("Secondary"), "zz");
+	fireEvent.click(theme("Forest"));
+	const said = /^Secondary: Enter a color code/;
+	await waitFor(() => expect(screen.queryByText(said)).toBeNull());
+	fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+	expect(await screen.findByText(said)).toBeTruthy();
+});
+
+it("leaves a good color alone on Undo, so typing in it shows no error before the field is left", async () => {
+	resetServer({ custom_primary: "#123456" });
+	await open();
+	fireEvent.click(theme("Forest"));
+	fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+	expect(color("Main color").value).toBe("#123456");
+	type(color("Main color"), "#12345", { leave: false });
+	expect(color("Main color").getAttribute("aria-invalid")).toBeNull();
+	fireEvent.blur(color("Main color"));
+	expect(color("Main color").getAttribute("aria-invalid")).toBe("true");
+});
+
+it("starts every color neutral on Custom, so the first typed character shows no error", async () => {
+	await openCustom();
+	type(color("Secondary"), "zz");
+	pressSave();
+	await waitFor(() => expect(document.activeElement).toBe(color("Secondary")));
+	expect(color("Secondary").getAttribute("aria-invalid")).toBe("true");
+	fireEvent.click(theme("Forest"));
+	fireEvent.click(theme("Custom"));
+	type(color("Secondary"), "1", { leave: false });
+	expect(color("Secondary").getAttribute("aria-invalid")).toBeNull();
+});
+
 it("also refuses when the saved colors are emptied by hand", async () => {
 	resetServer({ theme_preset: "ocean-blue", custom_accent: "#00FF00" });
 	await open();

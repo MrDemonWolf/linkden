@@ -272,7 +272,7 @@ function ChoicesStep({
 	const profile = wanted.profile && hasProfile;
 	const theme = wanted.theme && themeLabel !== null;
 	const isNothing = !links && !profile && !theme;
-	const error = hasTried && isNothing ? "Choose at least one thing to bring over" : null;
+	const error = hasTried && isNothing ? "Choose at least one thing to bring over." : null;
 
 	const run = async (event: React.FormEvent) => {
 		event.preventDefault();

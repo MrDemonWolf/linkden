@@ -50,7 +50,7 @@ beforeEach(async () => {
 const row = async (id: string) => (await db.select().from(block)).find((b) => b.id === id);
 
 describe("blocks.update with base", () => {
-	const CHANGED = { code: "CONFLICT", message: "This block changed since you opened it" };
+	const CHANGED = { code: "CONFLICT", message: "This block changed since you opened it." };
 
 	it("writes while the changed fields still hold their old values", async () => {
 		await db.insert(block).values(draft("a", { title: "Old" }));
@@ -188,7 +188,7 @@ describe("blocks.update with base", () => {
 	);
 
 	it("says when the block is gone, with a base, without one and for the switch", async () => {
-		const gone = { code: "NOT_FOUND", message: "This block no longer exists" };
+		const gone = { code: "NOT_FOUND", message: "This block no longer exists." };
 		await expect(caller.blocks.update({ id: "x", title: "New" })).rejects.toMatchObject(gone);
 		await expect(
 			caller.blocks.update({ id: "x", title: "New", base: { title: "Old" } }),

@@ -161,7 +161,7 @@ export default function SpamProtectionPage() {
 				isRetrying={isRetrying}
 			/>
 		) : (
-			<LoadingRegion label="Loading spam protection…">
+			<LoadingRegion page label="Loading spam protection…">
 				<SettingsSkeleton cards={1} />
 			</LoadingRegion>
 		);

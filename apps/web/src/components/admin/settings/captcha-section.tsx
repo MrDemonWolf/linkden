@@ -58,10 +58,10 @@ function keyError(value: string, empty: string, max: number): string | undefined
 export function captchaErrors(v: CaptchaState): Record<string, string> {
 	if (!usesCaptcha(v)) return {};
 	const errors: Record<string, string> = {};
-	const site = keyError(v.captchaSiteKey, "Enter the site key", SITE_KEY_MAX);
+	const site = keyError(v.captchaSiteKey, "Enter the site key.", SITE_KEY_MAX);
 	if (site) errors.captchaSiteKey = site;
 	// A saved secret comes back masked, which counts as filled.
-	const secret = keyError(v.captchaSecretKey, "Enter the secret key", SECRET_KEY_MAX);
+	const secret = keyError(v.captchaSecretKey, "Enter the secret key.", SECRET_KEY_MAX);
 	if (secret) errors.captchaSecretKey = secret;
 	return errors;
 }

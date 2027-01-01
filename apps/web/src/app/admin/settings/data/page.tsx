@@ -247,7 +247,7 @@ function DeleteContent() {
 }
 
 /** The API's words for a wrong password. */
-const WRONG_PASSWORD = "That isn't your current password";
+const WRONG_PASSWORD = "That isn't your current password.";
 
 function ResetLinkDen() {
 	const router = useRouter();

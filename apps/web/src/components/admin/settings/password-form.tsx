@@ -40,7 +40,7 @@ export const NO_ANSWER: AccountFailure = { text: SERVER_UNREACHABLE, signIn: fal
 export function accountFailure(error: AuthError, fallback: string): AccountFailure {
 	const { code } = error;
 	if (code === "INVALID_PASSWORD") {
-		return { code, text: "That isn't your current password", signIn: false };
+		return { code, text: "That isn't your current password.", signIn: false };
 	}
 	// With a live session only a wrong code answers 401.
 	if (error.status === 401 && code !== "INVALID_CODE") {
@@ -92,13 +92,13 @@ export function PasswordForm({ onClose }: { onClose: () => void }) {
 	useUnsavedChanges(next !== "" || repeated !== "", isSaving);
 
 	const wrong: Record<string, string | undefined> = {
-		password: current ? undefined : "Enter your current password",
-		"new-password": newPasswordError(next, "Enter a new password"),
+		password: current ? undefined : "Enter your current password.",
+		"new-password": newPasswordError(next, "Enter a new password."),
 		"confirm-password": !repeated
-			? "Enter the new password again"
+			? "Enter the new password again."
 			: repeated === next
 				? undefined
-				: "The two new passwords don't match",
+				: "The two new passwords don't match.",
 	};
 	const form = useAuthErrors(
 		{ ...wrong, ...(refused && { [refused.name]: refused.text }) },
@@ -137,7 +137,7 @@ export function PasswordForm({ onClose }: { onClose: () => void }) {
 			);
 			const name = FIELD_OF_CODE[failed.code ?? ""];
 			if (isGone.current) {
-				notify.error(name ? `Couldn't change your password. ${failed.text}.` : failed.text);
+				notify.error(name ? `Couldn't change your password. ${failed.text}` : failed.text);
 			} else if (name) {
 				setRefused({ name, text: failed.text });
 				form.check({ [name]: failed.text });

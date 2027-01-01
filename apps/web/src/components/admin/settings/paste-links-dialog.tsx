@@ -42,6 +42,8 @@ const MAX_TEXT = MAX_BLOCKS * (LINKSTACK_LIMITS.title + Number(httpUrlSchema.max
 
 interface Row extends ListedLink {
 	id: number;
+	/** Read from a list that looks shifted. Ends when the title is typed or an import leaves it out. */
+	isShifted: boolean;
 }
 
 const isUsable = ({ title, url }: ListedLink) => !titleProblem(title) && !addressProblem(url);
@@ -51,8 +53,10 @@ const isTouch = () => window.matchMedia?.("(pointer: coarse)").matches ?? false;
 
 const leftOut = (n: number) =>
 	n === 1 ? " 1 was left out." : ` ${n.toLocaleString("en-US")} were left out.`;
-const leftOutText = (n: number) =>
-	`${leftOut(n)} To fix ${n === 1 ? "it" : "them"}, open Paste your links again before you leave this page.`;
+const leftOutText = (n: number, hasButton = false) => {
+	const it = n === 1 ? "it" : "them";
+	return `${leftOut(n)} ${hasButton ? `Fix ${it} now, or` : `To fix ${it},`} open Paste your links again before you leave this page.`;
+};
 
 /** Text with a web address in it, also where `readLinks` can't read one. */
 const HAS_ADDRESS = /https?:\/\//i;
@@ -93,7 +97,11 @@ export function readRows(text: string): Row[] | string {
 	if (others > MAX_BLOCKS) {
 		return `This text has ${others.toLocaleString("en-US")} lines that LinkDen can't use as links. Remove them and try again.`;
 	}
-	return links.map((link, id) => ({ ...link, id }));
+	/** How a list with each address above its title is read: each title goes to the next address. */
+	const isShifted =
+		links.length > 1 &&
+		links.every(({ title, url }, n) => !title === (n === 0) && !url === (n === links.length - 1));
+	return links.map((link, id) => ({ ...link, id, isShifted }));
 }
 
 interface PasteLinksDialogProps {
@@ -191,12 +199,17 @@ export function PasteLinksDialog({ open, onOpenChange, onImportComplete }: Paste
 						) : step === "check" ? (
 							`Nothing changes until you choose Import. ${WHEN_SEEN[mode ?? "unknown"]}`
 						) : (
-							`${count(added ?? 0)} added below the blocks you had.${canPublish ? " Publish to update your page." : ""}${rows ? leftOutText(rows.length) : ""}`
+							`${count(added ?? 0)} added below the blocks you had.${canPublish ? " Publish to update your page." : ""}${rows ? leftOutText(rows.length, true) : ""}`
 						)}
 					</DialogDescription>
 				</DialogHeader>
 				{step === "done" ? (
 					<DialogFooter>
+						{rows && (
+							<Button variant="outline" onClick={() => setAdded(null)}>
+								Fix what was left out
+							</Button>
+						)}
 						<Button onClick={() => onOpenChange(false)}>Done</Button>
 					</DialogFooter>
 				) : rows ? (
@@ -223,7 +236,10 @@ export function PasteLinksDialog({ open, onOpenChange, onImportComplete }: Paste
 						onAdded={(links) => {
 							onImportComplete();
 							setFailure(null);
-							const left = rows.filter((row) => !isUsable(row));
+							// Their list is imported by now, so the advice to paste it again is over.
+							const left = rows
+								.filter((row) => !isUsable(row))
+								.map((row) => ({ ...row, isShifted: false }));
 							setText(rowsAsText(left));
 							setRows(left.length > 0 ? left : null);
 							setWritten(null);
@@ -324,7 +340,7 @@ function PasteStep({
 			<p role="status" className={isEmptied ? "text-helper" : "sr-only"}>
 				{isDrawn &&
 					isEmptied &&
-					"No links left to add. Your text is still here, and Check links brings the list back."}
+					"No links left to add. What you removed last is still here. To bring it back, select Check links."}
 			</p>
 			<DialogFooter>
 				<Button type="submit">Check links</Button>
@@ -391,12 +407,7 @@ function CheckStep({
 	const isAgain = (row: Row) => keys.indexOf(sameAddressKey(row.url)) < usable.indexOf(row);
 	const had = rows.filter(isHad).length;
 	const unusable = rows.length - usable.length;
-	/** How a list with each address above its title is read: each title goes to the next address. */
-	const isShifted =
-		rows.length > 1 &&
-		rows.every(
-			({ title, url }, n) => !title.trim() === (n === 0) && !url.trim() === (n === rows.length - 1),
-		);
+	const isShifted = rows.some((row) => row.isShifted);
 	const showFirstLeftOut = () =>
 		list.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 
@@ -439,7 +450,7 @@ function CheckStep({
 		// Not a form: Enter in a field would import, and the links show at once.
 		<div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<p ref={summary} tabIndex={-1} className="rounded-sm text-ui focus-ring">
+				<p id="paste-summary" ref={summary} tabIndex={-1} className="rounded-sm text-ui focus-ring">
 					<span className="font-medium">{count(usable.length)} to add.</span>
 					{unusable > 0 &&
 						` ${count(unusable)} can't be used and ${unusable === 1 ? "is" : "are"} left out.`}
@@ -478,11 +489,11 @@ function CheckStep({
 				)}
 			</div>
 			{isShifted && (
-				<Alert variant="warning">
+				<Alert id="paste-shifted" variant="warning">
 					<TriangleAlert aria-hidden="true" />
 					<AlertDescription>
-						The titles may stand one row too low. If your text has each address above its title, go
-						back and put the title first.
+						The titles may stand one row too low. If you copied each address above its title, go
+						back and paste the list again with each title first.
 					</AlertDescription>
 				</Alert>
 			)}
@@ -498,7 +509,7 @@ function CheckStep({
 						note={
 							isHad(row)
 								? "You already have a block with this address. Importing adds another."
-								: isAgain(row) && "This address is in the list twice. Importing adds both."
+								: isAgain(row) && "This address is also higher in the list. Importing adds another."
 						}
 						isBusy={isBusy}
 						onChange={(typed) =>
@@ -521,7 +532,12 @@ function CheckStep({
 				<Button variant="outline" disabled={isBusy} onClick={onBack}>
 					Back to the text
 				</Button>
-				<Button loading={isBusy} loadingText="Importing…" onClick={() => void run()}>
+				<Button
+					loading={isBusy}
+					loadingText="Importing…"
+					aria-describedby={isShifted ? "paste-summary paste-shifted" : "paste-summary"}
+					onClick={() => void run()}
+				>
 					{usable.length > 0 ? `Import ${count(usable.length)}` : "Import"}
 				</Button>
 			</DialogFooter>
@@ -541,7 +557,7 @@ function LinkRow({
 	number: number;
 	note: string | false;
 	isBusy: boolean;
-	onChange: (change: Partial<ListedLink>) => void;
+	onChange: (change: Partial<Row>) => void;
 	onRemove: () => void;
 }) {
 	return (
@@ -563,7 +579,7 @@ function LinkRow({
 								placeholder="Untitled link"
 								readOnly={isBusy}
 								value={title}
-								onChange={(event) => onChange({ title: event.target.value })}
+								onChange={(event) => onChange({ title: event.target.value, isShifted: false })}
 							/>
 						)}
 					</FormField>

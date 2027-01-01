@@ -89,8 +89,8 @@ describe("reset password", () => {
 	});
 
 	it.each([
-		["", "Enter a new password"],
-		["short", "Use at least 8 characters"],
+		["", "Enter a new password."],
+		["short", "Use at least 8 characters."],
 	])("says what is wrong with %j under the field", async (password, text) => {
 		open("?token=abc");
 		await save(password);
@@ -182,7 +182,7 @@ describe("reset password", () => {
 		fireEvent.change(field(), { target: { value: "a new password" } });
 		field().focus();
 		await act(async () => void fireEvent.submit(field().form as HTMLFormElement));
-		expect(screen.getByRole("status").textContent).toBe("Use at least 8 characters");
+		expect(screen.getByRole("status").textContent).toBe("Use at least 8 characters.");
 	});
 
 	it("keeps the password and marks no field when the server fails", async () => {

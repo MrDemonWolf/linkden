@@ -39,7 +39,7 @@ describe("authErrorMessage", () => {
 		// Arrives as a 429, where "wait a minute" would be wrong.
 		["ACCOUNT_TEMPORARILY_LOCKED", 429, "Too many wrong codes. Wait an hour, then sign in again."],
 		["INVALID_TWO_FACTOR_COOKIE", 401, "That sign-in attempt expired. Sign in again."],
-		["PASSWORD_TOO_SHORT", 400, "Use at least 8 characters"],
+		["PASSWORD_TOO_SHORT", 400, "Use at least 8 characters."],
 		["PASSWORD_TOO_LONG", 400, "Shorten this to 128 characters or fewer."],
 	])("has its own sentence for %s", (code, status, text) => {
 		expect(authErrorMessage({ code, status, message: LIBRARY }, "Fallback")).toBe(text);
@@ -65,8 +65,8 @@ describe("authErrorMessage", () => {
 });
 
 it("checks a new password against the server's limits", () => {
-	expect(newPasswordError("", "Enter a password")).toBe("Enter a password");
-	expect(newPasswordError("1234567", "")).toBe("Use at least 8 characters");
+	expect(newPasswordError("", "Enter a password.")).toBe("Enter a password.");
+	expect(newPasswordError("1234567", "")).toBe("Use at least 8 characters.");
 	expect(newPasswordError("12345678", "")).toBeUndefined();
 	expect(newPasswordError("a".repeat(129), "")).toMatch(/^Shorten this/);
 });
@@ -256,8 +256,8 @@ describe("AuthFormStatus", () => {
 		expect(screen.getByRole("status").textContent).toBe("");
 		rerender(<AuthFormStatus errorCount={2} blurError={null} isBusy={false} />);
 		expect(screen.getByRole("status").textContent).toBe("2 fields need fixing");
-		rerender(<AuthFormStatus errorCount={2} blurError="Email: Enter your email" isBusy={false} />);
-		expect(screen.getByRole("status").textContent).toBe("Email: Enter your email");
+		rerender(<AuthFormStatus errorCount={2} blurError="Email: Enter your email." isBusy={false} />);
+		expect(screen.getByRole("status").textContent).toBe("Email: Enter your email.");
 	});
 
 	it("takes a field's error away when it is fixed", () => {
@@ -270,8 +270,8 @@ describe("AuthFormStatus", () => {
 			/>
 		);
 		const said = () => screen.getByRole("status").textContent;
-		const { rerender } = render(line("Email: Enter your email"));
-		expect(said()).toBe("Email: Enter your email");
+		const { rerender } = render(line("Email: Enter your email."));
+		expect(said()).toBe("Email: Enter your email.");
 		rerender(line(null));
 		expect(said()).toBe("");
 		rerender(line("A"));

@@ -638,7 +638,7 @@ describe("SigningKeysSection", () => {
 		save();
 		await waitFor(() =>
 			expect(teamId).toHaveAccessibleDescription(
-				/ Enter the 10 letters and numbers of your Team ID$/,
+				/ Enter the 10 letters and numbers of your Team ID\.$/,
 			),
 		);
 		fireEvent.change(teamId, { target: { value: " newteam123 " } });

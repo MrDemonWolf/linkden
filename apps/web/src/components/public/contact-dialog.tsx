@@ -42,8 +42,7 @@ export default function ContactDialog({
 				<Dialog.Portal container={pagePortal()}>
 					<Dialog.Backdrop
 						data-ld-print="hide"
-						className="fixed inset-0 z-50 duration-200 data-[open]:animate-in data-[open]:fade-in-0"
-						style={{ backgroundColor: "rgba(0,0,0,0.4)", backdropFilter: "blur(4px)" }}
+						className="fixed inset-0 z-50 bg-scrim duration-200 data-[open]:animate-in data-[open]:fade-in-0"
 					/>
 					{/* transition-none: `duration` alone would slide the box after the keyboard, and the
 					    field in use is scrolled into view before that ends. */}
@@ -52,7 +51,7 @@ export default function ContactDialog({
 						initialFocus={initialFocus}
 						finalFocus={openerRef}
 						data-ld-print="hide"
-						className={`ld-connect-dialog fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl p-[min(1rem,5vw)] [--ld-form-side:min(1rem,5vw)] shadow-2xl focus-ring-inset transition-none duration-200 data-[open]:animate-in data-[open]:fade-in-0 data-[open]:zoom-in-95 [html[data-keyboard]_&]:top-[calc((100dvh-var(--keyboard-inset,0px))/2)] [html[data-keyboard]_&]:max-h-[calc(100dvh-var(--keyboard-inset,0px)-2rem)] ${form.captcha.required ? "w-[max(calc(100%-min(2rem,10vw)),min(100%,300px))]" : "w-[calc(100%-min(2rem,10vw))]"}`}
+						className={`ld-connect-dialog fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl p-[min(1rem,5vw)] [--ld-form-side:min(1rem,5vw)] shadow-2xl forced-colors:border focus-ring-inset transition-none duration-200 data-[open]:animate-in data-[open]:fade-in-0 data-[open]:zoom-in-95 [html[data-keyboard]_&]:top-[calc((100dvh-var(--keyboard-inset,0px))/2)] [html[data-keyboard]_&]:max-h-[calc(100dvh-var(--keyboard-inset,0px)-2rem)] ${form.captcha.required ? "w-[max(calc(100%-min(2rem,10vw)),min(100%,300px))]" : "w-[calc(100%-min(2rem,10vw))]"}`}
 						style={{
 							backgroundColor: palette.card,
 							color: palette.cardFg,
@@ -65,8 +64,13 @@ export default function ContactDialog({
 							</Dialog.Title>
 							<Dialog.Close
 								lang="en"
-								className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2"
-								style={{ outlineColor: palette.fieldFocus }}
+								className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors hover:opacity-70 focus-ring-inset"
+								style={{
+									outlineColor: palette.fieldFocus,
+									// The cross ends on the edge the fields end on, as in the page's other dialogs.
+									// Never nearer than 0.25rem to the dialog's edge: the round corner grows with the text and would cut the ring.
+									marginInlineEnd: "calc(-1 * min(0.75rem, var(--ld-form-side) - 0.25rem))",
+								}}
 								aria-label="Close"
 							>
 								<svg

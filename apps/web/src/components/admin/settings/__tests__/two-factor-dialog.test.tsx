@@ -77,7 +77,7 @@ const toSaveStep = async () => {
 	await press("Turn on");
 	await screen.findByRole("dialog", { name: "Save your backup codes" });
 };
-const CHECK_FIRST = "Check the box after you save your codes";
+const CHECK_FIRST = "Check the box after you save your codes.";
 const expectAsked = async () => {
 	const box = screen.getByRole("checkbox", { name: "I saved these codes" });
 	expect(box).toHaveAccessibleDescription(CHECK_FIRST);
@@ -164,7 +164,7 @@ describe("Turning two-factor sign-in on", () => {
 		await press("Continue");
 		const field = screen.getByLabelText("Current password");
 		await waitFor(() =>
-			expect(field).toHaveAccessibleDescription("That isn't your current password"),
+			expect(field).toHaveAccessibleDescription("That isn't your current password."),
 		);
 		await waitFor(() => expect(field).toHaveFocus());
 		expect(document.body.textContent).not.toContain("RAW LIBRARY TEXT");
@@ -196,7 +196,7 @@ describe("Turning two-factor sign-in on", () => {
 		await press("Turn on");
 		expect(auth.verifyTotp).not.toHaveBeenCalled();
 		expect(screen.getByLabelText("Code from the app")).toHaveAccessibleDescription(
-			"Enter the 6-digit code",
+			"Enter the 6-digit code.",
 		);
 	});
 
@@ -301,7 +301,7 @@ describe("New backup codes", () => {
 		await ask();
 		await waitFor(() =>
 			expect(screen.getByLabelText("Current password")).toHaveAccessibleDescription(
-				"That isn't your current password",
+				"That isn't your current password.",
 			),
 		);
 	});
@@ -336,6 +336,22 @@ describe("Backup codes step", () => {
 		expect(code.parentElement).toHaveClass("p-[10px]");
 		expect(header()).toHaveClass("pe-0");
 		expect(header()).not.toHaveClass("pe-10");
+	});
+
+	it("says that the codes are copied under both buttons, in a line that is always there", async () => {
+		vi.stubGlobal(
+			"navigator",
+			Object.assign(Object.create(navigator), { clipboard: { writeText: async () => {} } }),
+		);
+		await toSaveStep();
+		const buttons = screen.getByRole("button", { name: "Copy codes" }).parentElement;
+		expect(buttons).toContainElement(screen.getByRole("button", { name: "Download codes" }));
+		const line = buttons?.nextElementSibling;
+		expect(line).toHaveClass("min-h-5");
+		expect(line).toBeEmptyDOMElement();
+		await press("Copy codes");
+		expect(screen.getByText("Codes copied")).toBe(line);
+		expect(line).toHaveAttribute("role", "status");
 	});
 
 	it("downloads every code in a text file", async () => {

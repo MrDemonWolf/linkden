@@ -264,11 +264,11 @@ describe("loadCaptchaApi / CaptchaWidget", () => {
 				provider="hcaptcha"
 				siteKey="k"
 				onToken={vi.fn()}
-				error="Complete the spam check"
+				error="Complete the spam check."
 			/>,
 		);
 		expect(group()).toHaveAttribute("aria-describedby", "cap-error");
-		expect(document.getElementById("cap-error")?.textContent).toBe("Complete the spam check");
+		expect(document.getElementById("cap-error")?.textContent).toBe("Complete the spam check.");
 	});
 
 	it("renders the provider widget with the public site key and relays its token", async () => {

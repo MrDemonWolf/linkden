@@ -216,7 +216,7 @@ describe("supported Settings controls", () => {
 			fireEvent.change(key, { target: { value } });
 			fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 			await waitFor(() =>
-				expect(key).toHaveAccessibleDescription(/ Paste the whole key from Resend$/),
+				expect(key).toHaveAccessibleDescription(/ Paste the whole key from Resend\.$/),
 			);
 			expect(api.updateBulk).not.toHaveBeenCalled();
 		}
@@ -343,9 +343,9 @@ describe("supported Settings controls", () => {
 
 			fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 			await waitFor(() => expect(isInvalid("Site key")).toBe(true));
-			expect(screen.getByLabelText("Site key")).toHaveAccessibleDescription("Enter the site key");
+			expect(screen.getByLabelText("Site key")).toHaveAccessibleDescription("Enter the site key.");
 			expect(screen.getByLabelText("Secret key")).toHaveAccessibleDescription(
-				"Enter the secret key",
+				"Enter the secret key.",
 			);
 			expect(screen.getByRole("button", { name: "2 fields need fixing" })).toBeTruthy();
 

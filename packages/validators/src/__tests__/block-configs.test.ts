@@ -357,7 +357,7 @@ describe("createBlockSchema", () => {
 		if (!result.success)
 			expect(result.error.issues[0]).toMatchObject({
 				path: ["scheduledEnd"],
-				message: "Choose an end time after the start time",
+				message: "Choose an end time after the start time.",
 			});
 	});
 
@@ -785,7 +785,7 @@ describe("embed URL must match its provider (create/update)", () => {
 		});
 		expect(res.error?.issues[0]).toMatchObject({
 			path: ["embedUrl"],
-			message: "Use an https:// address for a custom embed",
+			message: "Use an https:// address for a custom embed.",
 		});
 	});
 

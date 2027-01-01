@@ -229,6 +229,16 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 		);
 	});
 
+	it("mutes the name of a network that is off, and never what is in its field", async () => {
+		await open();
+		const muted = "[&_[data-slot=label]]:text-muted-foreground";
+		const row = () => screen.getByText("Instagram", { selector: "label" }).closest(".grid");
+		expect(row()).not.toHaveClass(muted);
+		fireEvent.click(toggle("Instagram"));
+		expect(row()).toHaveClass(muted);
+		expect(field("Instagram")).toHaveClass("text-foreground");
+	});
+
 	it("sends every kind of edit in one request, only on Save", async () => {
 		await open();
 		type(field("X"), "grace");

@@ -165,7 +165,7 @@ describe("login with two-factor authentication", () => {
 		renderLogin();
 		await submitPassword();
 		await verify(APP_CODE, "1234");
-		expect(screen.getByText("Enter all 6 digits of the code")).toBeTruthy();
+		expect(screen.getByText("Enter all 6 digits of the code.")).toBeTruthy();
 		expect(auth.verifyTotp).not.toHaveBeenCalled();
 	});
 

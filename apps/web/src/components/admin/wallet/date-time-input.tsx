@@ -9,11 +9,11 @@ export const UNFINISHED_DATE = "unfinished";
 
 /** Null for a day that can be saved, and for the stored one: it stays as it is. */
 export function dayError(day: unknown, saved: unknown): string | null {
-	if (day === UNFINISHED_DATE) return "Enter the whole date, or clear it";
+	if (day === UNFINISHED_DATE) return "Enter the whole date, or clear it.";
 	if (typeof day !== "string" || day === saved) return null;
 	// The browser takes years of up to six digits, and of fewer than four.
 	const year = /^(\d+)-\d\d-\d\d$/.exec(day)?.[1];
-	return year && !/^[1-9]\d{3}$/.test(year) ? "Enter a year with four digits" : null;
+	return year && !/^[1-9]\d{3}$/.test(year) ? "Enter a year with four digits." : null;
 }
 
 /**

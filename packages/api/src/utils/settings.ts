@@ -84,7 +84,7 @@ export async function assertMagicLinkAllowed(
 	if (admin?.twoFactorEnabled) {
 		throw new TRPCError({
 			code: "BAD_REQUEST",
-			message: "Sign-in links can't be used while two-factor sign-in is on",
+			message: "Sign-in links can't be used while two-factor sign-in is on.",
 		});
 	}
 }

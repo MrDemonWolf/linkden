@@ -1449,7 +1449,7 @@ it("loads the rest by itself when every loaded message is deleted after an older
 		return list(input);
 	});
 	fireEvent.click(quickButton("Load older messages"));
-	await screen.findByText("Couldn't load older messages");
+	await screen.findByText("Couldn't load older messages.");
 	await startSelecting();
 	fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown" }));
 	fireEvent.click(quickButton("Delete"));

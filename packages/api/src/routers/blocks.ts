@@ -76,7 +76,7 @@ function jsonParameters(texts: string[]): string[] {
 }
 
 const blockGone = () =>
-	new TRPCError({ code: "NOT_FOUND", message: "This block no longer exists" });
+	new TRPCError({ code: "NOT_FOUND", message: "This block no longer exists." });
 
 /** The row by id, and with `base` only while each of those columns still holds its old value. */
 function unchangedBlock(id: string, base: UpdateBlockBase | undefined) {
@@ -97,7 +97,7 @@ function unchangedBlock(id: string, base: UpdateBlockBase | undefined) {
 async function refuseUpdate(id: string): Promise<never> {
 	const [row] = await db.select({ id: block.id }).from(block).where(eq(block.id, id));
 	if (!row) throw blockGone();
-	throw new TRPCError({ code: "CONFLICT", message: "This block changed since you opened it" });
+	throw new TRPCError({ code: "CONFLICT", message: "This block changed since you opened it." });
 }
 
 /** Refuses an address that breaks the one rule for a block's address, unless `base` holds it. */

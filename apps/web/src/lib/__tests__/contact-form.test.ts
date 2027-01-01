@@ -79,16 +79,16 @@ describe("validateContactForm", () => {
 			OPTS,
 		);
 		expect(errs).toEqual({
-			firstName: "Enter your first name",
-			lastName: "Enter your last name",
+			firstName: "Enter your first name.",
+			lastName: "Enter your last name.",
 			email: "Enter an email address, like name@example.com",
-			consent: "Check the box so your message can be sent",
+			consent: "Check the box so your message can be sent.",
 		});
 		const tooLong = `${"a".repeat(CONTACT_LIMITS.email)}@example.com`;
 		expect(validateContactForm({ ...VALID, email: tooLong }, OPTS).email).toBe(
 			"Shorten this to 254 characters or fewer.",
 		);
-		expect(validateContactForm({ ...VALID, email: " " }, OPTS).email).toBe("Enter your email");
+		expect(validateContactForm({ ...VALID, email: " " }, OPTS).email).toBe("Enter your email.");
 		// Spaces at the ends are not sent, so they don't count.
 		const message = "a".repeat(CONTACT_LIMITS.message);
 		expect(

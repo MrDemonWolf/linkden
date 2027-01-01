@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import "@testing-library/jest-dom/vitest";
 import { DEFAULT_RETENTION, NIGHTLY_COPY_DAYS } from "@linkden/validators/retention";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -1544,7 +1546,13 @@ describe("Reset LinkDen", () => {
 	});
 
 	it("keeps Reset LinkDen off until the password is typed, and marks a wrong one", async () => {
-		const wrong = "That isn't your current password";
+		// The page knows it by its text, so it is read where the API writes it.
+		const source = readFileSync(
+			resolve(process.cwd(), "packages/api/src/routers/danger.ts"),
+			"utf8",
+		);
+		const wrong = /BAD_REQUEST", message: "([^"]+)"/.exec(source)?.[1] ?? "";
+		expect(wrong).toBe("That isn't your current password.");
 		api.reset.mockRejectedValue({ message: wrong, data: { httpStatus: 400 } });
 		show();
 		const dialog = await openReset();

@@ -583,7 +583,7 @@ describe("POST /api/upload", () => {
 		for (const type of ["application/json", "text/plain", "multipart/form-data-x"]) {
 			const res = await send(type, "{}");
 			expect(res.status, type).toBe(415);
-			expect(await res.json()).toEqual({ error: "Send the image as multipart/form-data" });
+			expect(await res.json()).toEqual({ error: "Send the image as multipart/form-data." });
 		}
 		for (const type of ["multipart/form-data", "multipart/form-data; boundary=nowhere"]) {
 			const res = await send(type, "not a form");
@@ -952,6 +952,10 @@ describe("misconfigured BETTER_AUTH_SECRET", () => {
 		]) {
 			expect((await call(path)).status, path).toBe(503);
 		}
+		// The sign-in page puts this one in brackets inside a sentence, so it has no full stop.
+		expect(await (await call("/api/auth/get-session")).json()).toEqual({
+			error: "Service unavailable: authentication is misconfigured",
+		});
 		const upload = await call("/api/upload", { method: "POST", headers: { origin: ORIGIN } });
 		expect(upload.status).toBe(503);
 		expect(await upload.json()).toEqual({

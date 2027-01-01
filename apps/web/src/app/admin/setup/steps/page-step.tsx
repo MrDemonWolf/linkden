@@ -57,7 +57,7 @@ function linkErrors(title: string, url: string) {
 		url,
 	});
 	return {
-		linkTitle: title ? titleError : "Enter a title",
+		linkTitle: title ? titleError : "Enter a title.",
 		linkUrl: url ? urlError : "Enter a web address, like https://example.com",
 	};
 }

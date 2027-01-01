@@ -208,7 +208,7 @@ function PageDialog({
 				lang="en"
 				container={pagePortal()}
 				finalFocus={openerRef}
-				className="max-w-[min(20rem,calc(100%-32px))] rounded-2xl sm:max-w-xs [&_[data-slot=dialog-close]]:outline-current [&_[data-slot=dialog-close]]:hover:text-current"
+				className="max-w-[min(20rem,calc(100%-32px))] rounded-2xl sm:max-w-xs [&_[data-slot=dialog-close]]:outline-current [&_[data-slot=dialog-close]]:hover:text-current [&_[data-slot=dialog-close]]:focus-visible:-outline-offset-2"
 				style={surface}
 			>
 				<DialogTitle

@@ -316,7 +316,7 @@ function Steps({
 				label="Code from the app"
 				fieldCodes={["INVALID_CODE", "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE"]}
 				check={(value) =>
-					value.replace(/\D/g, "").length === 6 ? undefined : "Enter the 6-digit code"
+					value.replace(/\D/g, "").length === 6 ? undefined : "Enter the 6-digit code."
 				}
 				submitLabel="Turn on"
 				pendingLabel="Checking…"
@@ -345,7 +345,7 @@ function Steps({
 			name="password"
 			label="Current password"
 			fieldCodes={["INVALID_PASSWORD"]}
-			check={(value) => (value ? undefined : "Enter your current password")}
+			check={(value) => (value ? undefined : "Enter your current password.")}
 			submitLabel={mode === "off" ? "Turn off" : "Continue"}
 			pendingLabel={mode === "off" ? "Turning off…" : "Checking…"}
 			send={confirmPassword}
@@ -563,17 +563,20 @@ function SetupKey({ uri }: { uri: string }) {
 /** A small button's label wraps before the button is wider than the dialog. */
 const WRAPS = "h-auto min-h-(--control-height-compact) max-w-full py-1 whitespace-normal";
 
-/** Says the result beside the button: a toast would be behind the dialog. */
+/** Says the result in a line kept free under the buttons: a toast would be behind the dialog. */
 function CopyButton({
 	text,
 	label,
 	done,
 	failed,
+	children,
 }: {
 	text: string;
 	label: string;
 	done: string;
 	failed: string;
+	/** A second button beside it. */
+	children?: React.ReactNode;
 }) {
 	const [result, setResult] = useState("");
 	const copy = async () => {
@@ -586,14 +589,17 @@ function CopyButton({
 		}
 	};
 	return (
-		<div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-			<Button variant="outline" size="sm" className={WRAPS} onClick={() => void copy()}>
-				<Copy aria-hidden="true" />
-				{label}
-			</Button>
-			<span role="status" className="text-helper text-muted-foreground">
+		<div className="min-w-0 space-y-1">
+			<div className="flex flex-wrap items-start gap-2">
+				<Button variant="outline" size="sm" className={WRAPS} onClick={() => void copy()}>
+					<Copy aria-hidden="true" />
+					{label}
+				</Button>
+				{children}
+			</div>
+			<p role="status" className="min-h-5 text-helper text-muted-foreground">
 				{result}
-			</span>
+			</p>
 		</div>
 	);
 }
@@ -617,7 +623,7 @@ function CodesStep({
 	const [isSaved, setIsSaved] = useState(false);
 	const root = useRef<HTMLFormElement>(null);
 	const form = useVisibleErrors(
-		{ saved: isSaved ? undefined : "Check the box after you save your codes" },
+		{ saved: isSaved ? undefined : "Check the box after you save your codes." },
 		{ root },
 	);
 	useBackToClose(isOpen, () => {
@@ -644,18 +650,17 @@ function CodesStep({
 					</li>
 				))}
 			</ul>
-			<div className="flex flex-wrap items-start gap-2">
-				<CopyButton
-					text={codes.join("\n")}
-					label="Copy codes"
-					done="Codes copied"
-					failed="Couldn't copy. Select the codes and copy them yourself."
-				/>
+			<CopyButton
+				text={codes.join("\n")}
+				label="Copy codes"
+				done="Codes copied"
+				failed="Couldn't copy. Select the codes and copy them yourself."
+			>
 				<Button variant="outline" size="sm" className={WRAPS} onClick={() => downloadCodes(codes)}>
 					<Download aria-hidden="true" />
 					Download codes
 				</Button>
-			</div>
+			</CopyButton>
 			<p className="text-helper text-muted-foreground">
 				If you lose these codes, choose Get new codes under Settings, Account. If you lose your
 				phone too, you can only get back in with a command in your LinkDen folder.{" "}

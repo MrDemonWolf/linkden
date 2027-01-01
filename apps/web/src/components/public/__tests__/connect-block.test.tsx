@@ -266,6 +266,20 @@ describe("ContactForm", () => {
 		}
 	});
 
+	it("hides each placeholder with opacity, which forced colors leave alone", () => {
+		const { container } = form();
+		const fields = [...container.querySelectorAll<HTMLInputElement>("input, textarea")].filter(
+			(el) => el.placeholder,
+		);
+		expect(fields.map((el) => el.placeholder)).toContain("Message (optional)");
+		expect(fields.length).toBeGreaterThan(3);
+		for (const el of fields) {
+			expect(el).toHaveClass("placeholder:opacity-0");
+			// Forced colors repaint a transparent color, and the word showed under its label.
+			expect(el).not.toHaveClass("placeholder-transparent");
+		}
+	});
+
 	it("reserves the message label's space as border, which scrolled text can't enter", () => {
 		form();
 		const { classList, style } = field("Message (optional)");
@@ -302,7 +316,7 @@ describe("ContactForm errors", () => {
 		expect(screen.getByRole("alert").textContent).toBe("");
 		expect(screen.getByRole("status").textContent).toBe("4 fields need fixing");
 		expect(field("First name")).toHaveFocus();
-		expect(errorOf(field("First name"))).toBe("Enter your first name");
+		expect(errorOf(field("First name"))).toBe("Enter your first name.");
 		// Outside the box the floating label is centered on.
 		const last = field("Last name");
 		const error = document.getElementById(last.getAttribute("aria-describedby")!);
@@ -371,7 +385,7 @@ describe("ContactForm errors", () => {
 		const other = field("Where we met");
 		expect(other).toHaveFocus();
 		expect(other).toHaveAttribute("aria-invalid", "true");
-		expect(errorOf(other)).toBe("Enter where we met");
+		expect(errorOf(other)).toBe("Enter where we met.");
 		expect(select).not.toHaveAttribute("aria-invalid");
 		expect(select).not.toHaveAttribute("aria-describedby");
 		expect(submitFn).not.toHaveBeenCalled();
@@ -645,7 +659,7 @@ describe("ContactForm spam check", () => {
 		fillRequired();
 		send();
 		expect(widget()).toHaveFocus();
-		expect(widget()?.textContent).toBe("Complete the spam check");
+		expect(widget()?.textContent).toBe("Complete the spam check.");
 		expect(submitFn).not.toHaveBeenCalled();
 		fireEvent.click(widget()!);
 		send();

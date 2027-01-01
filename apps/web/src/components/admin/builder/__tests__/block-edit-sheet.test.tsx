@@ -144,14 +144,16 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		expect(footer.hasAttribute("data-save-surface")).toBe(true);
 		// The kit's `html[data-keyboard-tight] [data-save-surface]` rule un-pins it.
 		expect(footer.className).toMatch(/\bsticky bottom-0\b/);
-		// What the browser scrolls to stops 8px from the header and the footer.
+		// What the browser scrolls to stops 8px from the header, with room for an error over the footer.
 		expect(form().className).toContain("**:scroll-mt-[8px]");
-		expect(form().className).toContain("**:scroll-mb-[calc(var(--save-bar-height,64px)+8px");
+		expect(form().className).toContain(
+			"**:scroll-mb-[calc(var(--save-bar-height,64px)+min(5rem,10dvh)",
+		);
 	});
 
 	it("focuses the first field, and on touch the title", async () => {
 		render(page());
-		await waitFor(() => expect(document.activeElement).toBe(field("Title")));
+		await waitFor(() => expect(document.activeElement).toBe(field("Title (optional)")));
 		cleanup();
 		await settle();
 		isTouch = true;
@@ -163,8 +165,8 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 
 	it("swaps the fields for the preview and back without losing them", async () => {
 		render(page());
-		const title = field("Title");
-		type("Title", "Work");
+		const title = field("Title (optional)");
+		type("Title (optional)", "Work");
 		form().scrollTop = 120;
 		fireEvent.scroll(form());
 		expect(screen.queryByText("preview of a")).toBeNull();
@@ -181,7 +183,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		expect(document.querySelector("[data-save-surface]")).toBe(form().lastElementChild);
 		press("Edit");
 		expect(screen.getByRole("heading", { name: "Edit link" })).toBeTruthy();
-		expect(field("Title")).toBe(title);
+		expect(field("Title (optional)")).toBe(title);
 		expect(title.closest("[hidden]")).toBeNull();
 		expect(title.value).toBe("Work");
 		expect(form().scrollTop).toBe(120);
@@ -199,9 +201,9 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 			screen.getByRole("heading", { name: "Edit link" }).parentElement?.querySelector("p")
 				?.textContent;
 		expect(line()).toBe("Portfolio");
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		expect(line()).toBe("Work");
-		type("Title", "");
+		type("Title (optional)", "");
 		expect(line()).toBeUndefined();
 		expect(screen.getByRole("dialog", { name: "Edit link" })).toBeTruthy();
 	});
@@ -220,7 +222,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 	it("leaves the preview with Back first, then the editor through one question", async () => {
 		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 		render(page());
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		press("Preview");
 		const preview = await screen.findByText("preview of a");
 		await settle();
@@ -232,7 +234,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		act(() => window.history.back());
 		await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
 		await settle();
-		expect(field("Title").value).toBe("Work");
+		expect(field("Title (optional)").value).toBe("Work");
 
 		confirm.mockReturnValue(true);
 		act(() => window.history.back());
@@ -243,7 +245,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 	it("leaves the preview with Escape first", async () => {
 		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 		render(page());
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		press("Preview");
 		const preview = await screen.findByText("preview of a");
 		await settle();
@@ -260,7 +262,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Edit link" }));
 		await settle();
 		expect(confirm).not.toHaveBeenCalled();
-		expect(field("Title").value).toBe("Work");
+		expect(field("Title (optional)").value).toBe("Work");
 
 		pressEscape();
 		await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
@@ -270,12 +272,12 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 
 	it.each([
 		["Close", () => press("Close")],
-		["Escape", () => fireEvent.keyDown(field("Title"), { key: "Escape" })],
+		["Escape", () => fireEvent.keyDown(field("Title (optional)"), { key: "Escape" })],
 	])("asks once before %s drops edits", async (_, leave) => {
 		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 		render(page());
-		await waitFor(() => expect(document.activeElement).toBe(field("Title")));
-		type("Title", "Work");
+		await waitFor(() => expect(document.activeElement).toBe(field("Title (optional)")));
+		type("Title (optional)", "Work");
 		leave();
 		await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
 		await settle(300);
@@ -290,7 +292,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 		render(page());
 		const answer = hold();
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		press("Save changes");
 		press("Close");
 		await settle(300);
@@ -304,7 +306,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 	it("moves focus to Save changes when Undo goes away, and stays in the preview", async () => {
 		render(page());
 		onSave.mockResolvedValueOnce({ status: "conflict", newest: { ...block, title: "Theirs" } });
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		press("Save changes");
 		fireEvent.click(await screen.findByRole("button", { name: "Use the other version" }));
 		press("Preview");
@@ -332,7 +334,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 				await settle();
 				expect(field("Ends").value).toBe("2027-01-03T09:00");
 				fireEvent.blur(field("Ends"));
-				type("Title", "Work");
+				type("Title (optional)", "Work");
 				press("Save changes");
 				await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
 				expect(onSave.mock.lastCall?.[1].changes).toEqual({ title: "Work" });
@@ -383,15 +385,15 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 			const { answer: result, check } = outcomes[name]!;
 			const { rerender } = render(page(isLg));
 			const answer = hold();
-			type("Title", "Work");
+			type("Title (optional)", "Work");
 			press("Save changes");
 			rerender(page(!isLg));
 			expect(screen.getByRole("button", { name: /Saving/ })).toBeTruthy();
 			// A second one is not sent.
-			fireEvent.keyDown(field("Title"), { key: "Enter" });
+			fireEvent.keyDown(field("Title (optional)"), { key: "Enter" });
 			await answer(result);
 			check();
-			expect(field("Title").value).toBe("Work");
+			expect(field("Title (optional)").value).toBe("Work");
 			// What is on screen already goes along as well.
 			rerender(page(isLg));
 			await settle();
@@ -417,7 +419,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 			},
 		});
 		const { rerender } = render(page(isLg));
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		press("Save changes");
 		await settle();
 		await act(async () => {
@@ -427,7 +429,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 			rerender(page(!isLg));
 		});
 		check();
-		expect(field("Title").value).toBe("Work");
+		expect(field("Title (optional)").value).toBe("Work");
 	});
 
 	describe("with the question about leaving open", () => {
@@ -441,7 +443,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 				</>,
 			);
 			const answer = hold();
-			type("Title", "Work");
+			type("Title (optional)", "Work");
 			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 			press("Save changes");
 			act(() => vi.advanceTimersByTime(20_000));
@@ -496,7 +498,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 	])("closes for a success that arrives after crossing 1024px %s", async (_, isLg) => {
 		const { rerender } = render(page(isLg));
 		const answer = hold();
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		press("Save changes");
 		rerender(page(!isLg));
 		await answer({ status: "saved" });
@@ -541,7 +543,7 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		act(() => field("Address").blur());
 		rerender(page());
 		// The first field, as for an editor that just opened.
-		await waitFor(() => expect(document.activeElement).toBe(field("Title")));
+		await waitFor(() => expect(document.activeElement).toBe(field("Title (optional)")));
 	});
 
 	it.each([

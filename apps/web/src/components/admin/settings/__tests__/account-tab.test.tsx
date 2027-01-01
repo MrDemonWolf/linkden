@@ -216,6 +216,17 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			expect(screen.getByLabelText("New email address")).not.toHaveAttribute("aria-invalid");
 		});
 
+		it("says when the new address is the one you sign in with", async () => {
+			renderTab();
+			await openEmailForm();
+			const field = screen.getByLabelText("New email address");
+			type("New email address", "Admin@example.com");
+			fireEvent.blur(field);
+			await waitFor(() =>
+				expect(field).toHaveAccessibleDescription(/You already sign in with this address\.$/),
+			);
+		});
+
 		it("won't open the form until the settings answer", async () => {
 			let fail = (_: Error) => {};
 			api.getAll.mockReturnValue(new Promise((_, reject) => (fail = reject)));
@@ -323,13 +334,13 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			await press("Change password", form("Change password"));
 			expect(auth.changePassword).not.toHaveBeenCalled();
 			expect(screen.getByLabelText("Current password")).toHaveAccessibleDescription(
-				"Enter your current password",
+				"Enter your current password.",
 			);
 			expect(screen.getByLabelText("New password")).toHaveAccessibleDescription(
-				/Use at least 8 characters$/,
+				/Use at least 8 characters\.$/,
 			);
 			expect(screen.getByLabelText("Confirm new password")).toHaveAccessibleDescription(
-				"The two new passwords don't match",
+				"The two new passwords don't match.",
 			);
 			await waitFor(() => expect(screen.getByLabelText("Current password")).toHaveFocus());
 			expect(within(form("Change password")).getByRole("status")).toHaveTextContent(
@@ -358,7 +369,7 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			await press("Change password", form("Change password"));
 			const field = screen.getByLabelText("Current password");
 			await waitFor(() =>
-				expect(field).toHaveAccessibleDescription("That isn't your current password"),
+				expect(field).toHaveAccessibleDescription("That isn't your current password."),
 			);
 			await waitFor(() => expect(field).toHaveFocus());
 			expect(document.body.textContent).not.toContain("RAW LIBRARY TEXT");
@@ -833,6 +844,17 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 				],
 				"INVALID_PASSWORD",
 				"Couldn't change your password. That isn't your current password.",
+			],
+			[
+				"Change password",
+				auth.changePassword,
+				[
+					["Current password", "current-password"],
+					["New password", "next-password"],
+					["Confirm new password", "next-password"],
+				],
+				"PASSWORD_TOO_LONG",
+				"Couldn't change your password. Shorten this to 128 characters or fewer.",
 			],
 			[
 				"Change email",

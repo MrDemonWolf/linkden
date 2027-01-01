@@ -13,7 +13,8 @@ async function openBlocks(page: Page, blocks: Partial<TestBlock>[]) {
 const WIDE = { width: 1280, height: 900 };
 const NARROW = { width: 800, height: 900 };
 const shop = { id: "shop", title: "Shop", url: "https://example.com/shop" };
-const title = (page: Page) => page.getByRole("textbox", { name: "Title", exact: true });
+// A link's title is optional, a heading's is not.
+const title = (page: Page) => page.getByRole("textbox", { name: /^Title( \(optional\))?$/ });
 /** "Save changes" in both sizes: phones see "Save". */
 const save = (page: Page) => page.getByRole("button", { name: "Save changes" });
 const question = (page: Page) => page.getByRole("alertdialog");
@@ -284,7 +285,7 @@ test("a half-typed end time is never saved as none", async ({ page, baseURL, isM
 	await save(page).click();
 	await expect(ends).toBeFocused();
 	await expect(ends).toHaveAttribute("aria-invalid", "true");
-	await expect(page.getByText("Enter the whole date and time, or clear it").first()).toBeVisible();
+	await expect(page.getByText("Enter the whole date and time, or clear it.").first()).toBeVisible();
 	expect(writes).toEqual([]);
 
 	await page.getByRole("button", { name: "Clear schedule" }).click();
@@ -293,6 +294,48 @@ test("a half-typed end time is never saved as none", async ({ page, baseURL, isM
 	expect(writes).toMatchObject([
 		{ procedure: "blocks.update", input: { title: "New shop", scheduledEnd: null } },
 	]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("in the sheet a date's error shows above the footer once the field is left", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
+	test.skip(isMobile, "A phone picks the time in its own dialog");
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(true));
+	await openBlocks(page, [shop]);
+	await page.getByRole("button", { name: "Edit Shop" }).click();
+	await page.getByRole("button", { name: "Schedule" }).click();
+	const ends = page.getByLabel(/^Ends?\b/);
+	for (const how of ["mouse", "keyboard"]) {
+		// The field stands just above the footer, with no room under it.
+		await ends.evaluate((field) => {
+			const body = field.closest("[data-block-editor]")!;
+			const footer = body.querySelector("[data-save-surface]")!;
+			body.scrollTop +=
+				field.getBoundingClientRect().bottom - footer.getBoundingClientRect().top + 10;
+		});
+		// `click()` would scroll the field first.
+		const box = (await ends.boundingBox())!;
+		await (how === "mouse" ? page.mouse.click(box.x + 20, box.y + 20) : ends.focus());
+		// Not through the field, which would focus it again.
+		await page.keyboard.type("05");
+		await ends.blur();
+		const error = page.getByText("Enter the whole date and time, or clear it.").first();
+		await expect(error, how).toBeVisible();
+		await expect
+			.poll(() =>
+				error.evaluate(
+					(text) =>
+						document.querySelector("[role=dialog] [data-save-surface]")!.getBoundingClientRect()
+							.top - text.getBoundingClientRect().bottom,
+				),
+			)
+			.toBeGreaterThanOrEqual(0);
+		await page.getByRole("button", { name: "Clear schedule" }).click();
+	}
 	await page.unrouteAll({ behavior: "wait" });
 });
 
@@ -389,7 +432,7 @@ test("a half-typed birthday is never saved as none, and its other parts stay", a
 	await save(page).click();
 	await expect(birthday).toBeFocused();
 	await expect(birthday).toHaveAttribute("aria-invalid", "true");
-	await expect(page.getByText("Enter the whole date, or clear it").first()).toBeVisible();
+	await expect(page.getByText("Enter the whole date, or clear it.").first()).toBeVisible();
 	expect(writes).toEqual([]);
 
 	// Only the month is typed: the day and the year are still in the field.

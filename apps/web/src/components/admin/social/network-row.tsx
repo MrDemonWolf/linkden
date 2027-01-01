@@ -148,6 +148,7 @@ export function NetworkRow({
 					// The field's label, control and error are placed on this grid.
 					"*:data-[slot=form-field]:contents [&_[data-slot=label]]:col-span-full [&_[data-slot=label]]:col-start-2 [&_[data-slot=label]]:wrap-anywhere @min-[31.25rem]/social-row:[&_[data-slot=label]]:col-span-1 @min-[31.25rem]/social-row:[&_[data-slot=label]]:col-start-2",
 					"[&_[data-slot=field-error]]:col-span-full [&_[data-slot=field-error]]:row-start-3 [&_[data-slot=field-error]]:mt-2 @min-[31.25rem]/social-row:[&_[data-slot=field-error]]:col-start-3 @min-[31.25rem]/social-row:[&_[data-slot=field-error]]:row-start-2",
+					!isActive && "[&_[data-slot=label]]:text-muted-foreground",
 				)}
 			>
 				<NetworkIcon brand={brand} isOn={isActive} />

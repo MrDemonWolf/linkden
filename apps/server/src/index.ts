@@ -535,7 +535,7 @@ app.post("/api/upload", async (c) => {
 	}
 
 	if (c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase() !== "multipart/form-data")
-		return c.json({ error: "Send the image as multipart/form-data" }, 415);
+		return c.json({ error: "Send the image as multipart/form-data." }, 415);
 
 	// Reject oversized uploads before buffering the whole multipart body.
 	const contentLength = validateUploadContentLength(c.req.header("content-length"));

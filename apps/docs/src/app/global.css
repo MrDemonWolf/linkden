@@ -4,7 +4,7 @@
 
 @theme inline {
   --font-sans: var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-mono: var(--font-geist-mono), Menlo, "DejaVu Sans Mono", "Liberation Mono", "Courier New", ui-monospace, monospace;
 }
 
 /* Palette. The first four are brand colors. The roles below them equal the editor's tokens in

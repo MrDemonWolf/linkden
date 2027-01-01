@@ -11,7 +11,7 @@ type Name = keyof typeof LABELS;
 
 function validate(name: Name, value: string) {
 	if (value.trim() === "") return `Enter ${LABELS[name]}`;
-	return value.includes("bad") ? "Check this value" : undefined;
+	return value.includes("bad") ? "Check this value." : undefined;
 }
 
 let form: ReturnType<typeof useVisibleErrors>;
@@ -86,7 +86,7 @@ describe("when an error shows", () => {
 		expect(isInvalid("title")).toBe(false);
 		fireEvent.blur(input("title"));
 		expect(isInvalid("title")).toBe(true);
-		expect(status()).toBe("Title: Check this value");
+		expect(status()).toBe("Title: Check this value.");
 	});
 
 	it("then follows each key", () => {
@@ -155,6 +155,15 @@ describe("when an error shows", () => {
 		expect(isInvalid("url")).toBe(true);
 		press("Save");
 		expect(isInvalid("title")).toBe(true);
+	});
+
+	it("forgets on forget that a field was left with a wrong value", () => {
+		render(<Form />);
+		type("title", "bad");
+		fireEvent.blur(input("title"));
+		expect(isInvalid("title")).toBe(true);
+		act(() => form.forget("title"));
+		expect(isInvalid("title")).toBe(false);
 	});
 
 	it("forgets everything on clear", () => {

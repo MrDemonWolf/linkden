@@ -26,7 +26,8 @@ export function PrivacyDialog({ open, onClose, text, openerRef }: PrivacyDialogP
 				textLang={lang}
 				container={pagePortal()}
 				finalFocus={openerRef}
-				className="rounded-2xl"
+				// Close takes the page's own color, and its ring stays inside the wide public corner.
+				className="rounded-2xl [&_[data-slot=dialog-close]]:outline-current [&_[data-slot=dialog-close]]:focus-visible:-outline-offset-2"
 				style={{
 					backgroundColor: palette.card,
 					color: palette.cardFg,

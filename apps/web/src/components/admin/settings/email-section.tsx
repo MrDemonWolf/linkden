@@ -17,7 +17,7 @@ export function emailErrors(v: { emailApiKey: string; emailFrom: string }): Reco
 	if (v.emailApiKey.length > API_KEY_MAX) {
 		errors.emailApiKey = `Shorten this to ${API_KEY_MAX} characters or fewer.`;
 	} else if (v.emailApiKey && v.emailApiKey !== SECRET_MASK && !/^re_\S+$/.test(v.emailApiKey)) {
-		errors.emailApiKey = "Paste the whole key from Resend";
+		errors.emailApiKey = "Paste the whole key from Resend.";
 	}
 	const from = v.emailFrom.trim();
 	if (!from) {

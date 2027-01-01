@@ -80,7 +80,7 @@ test("a link from paste to the page, and everything after", async ({ page, baseU
 			if (!(await paste.isVisible())) await add.click();
 			await paste.fill(address);
 			await paste.press("Enter");
-			await page.getByRole("textbox", { name: "Title", exact: true }).fill(title);
+			await page.getByRole("textbox", { name: "Title (optional)", exact: true }).fill(title);
 			await save.click();
 			await expect(row(title).edit).toBeVisible();
 			// A draft is not on the page, and the message about it has the next step.

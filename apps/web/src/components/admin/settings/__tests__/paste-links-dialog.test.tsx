@@ -160,7 +160,7 @@ describe("paste import", () => {
 		await act(async () => answer({ linksImported: 2 }));
 		const done = await screen.findByRole("dialog", { name: "Import complete" });
 		expect(done).toHaveAccessibleDescription(
-			"2 links added below the blocks you had. Publish to update your page. 2 were left out. To fix them, open Paste your links again before you leave this page.",
+			"2 links added below the blocks you had. Publish to update your page. 2 were left out. Fix them now, or open Paste your links again before you leave this page.",
 		);
 		expect(complete).toHaveBeenCalledOnce();
 		expect(toast.success).not.toHaveBeenCalled();
@@ -190,7 +190,7 @@ describe("paste import", () => {
 		await screen.findByRole("dialog", { name: "Paste your links" });
 		expect(field()).toHaveValue("https://example.org");
 		const words =
-			"No links left to add. Your text is still here, and Check links brings the list back.";
+			"No links left to add. What you removed last is still here. To bring it back, select Check links.";
 		expect(screen.getByRole("status")).toHaveTextContent(words);
 		await press("Check links");
 		expect(row(1).getByRole("textbox", { name: "Title" })).toHaveValue("https://example.org");
@@ -203,6 +203,17 @@ describe("paste import", () => {
 		expect(screen.getByRole("status")).toHaveTextContent(words);
 		type(field(), "https://example.net");
 		expect(screen.getByRole("status")).toBeEmptyDOMElement();
+	});
+
+	it("keeps only the link removed last when they are removed one by one", async () => {
+		await start("Shop https://example.com/shop\nBlog https://example.com/blog");
+		await press("Remove Shop");
+		await press("Remove Blog");
+		expect(field()).toHaveValue("Blog\nhttps://example.com/blog");
+		expect(screen.getByRole("status")).toHaveTextContent(/What you removed last is still here\./);
+		await press("Check links");
+		expect(screen.getAllByRole("group")).toHaveLength(1);
+		expect(address(1)).toHaveValue("https://example.com/blog");
 	});
 
 	it("doesn't speak of text that is gone when the last row was blank", async () => {
@@ -230,21 +241,32 @@ describe("paste import", () => {
 		expect(records.filter(({ target }) => target === status)).toHaveLength(1);
 	});
 
-	it("says when an address is in the list twice, and adds both", async () => {
+	it("says when an address is also higher in the list, and adds each", async () => {
 		api.blocks.mockResolvedValue([{ type: "link", url: "https://example.com/had" }]);
 		await start(
-			"Shop https://example.com\nStore https://EXAMPLE.com/\nOld https://example.com/had\nOld https://example.com/had",
+			"Shop https://example.com\nStore https://EXAMPLE.com/\nThird https://example.com\nOld https://example.com/had\nOld https://example.com/had",
 		);
 		await waitFor(() =>
-			expect(address(4)).toHaveAccessibleDescription(/^You already have a block/),
+			expect(address(5)).toHaveAccessibleDescription(/^You already have a block/),
 		);
-		expect(address(4)).not.toHaveAccessibleDescription(/twice/);
+		expect(address(5)).not.toHaveAccessibleDescription(/higher in the list/);
 		expect(address(1)).not.toHaveAccessibleDescription();
-		expect(address(2)).toHaveAccessibleDescription(
-			"This address is in the list twice. Importing adds both.",
-		);
-		expect(address(2)).not.toHaveAttribute("aria-invalid");
-		expect(button("Import 4 links")).toBeEnabled();
+		for (const n of [2, 3]) {
+			expect(address(n)).toHaveAccessibleDescription(
+				"This address is also higher in the list. Importing adds another.",
+			);
+			expect(address(n)).not.toHaveAttribute("aria-invalid");
+		}
+		await press("Import 5 links");
+		expect(api.send).toHaveBeenCalledWith({
+			links: [
+				{ title: "Shop", url: "https://example.com" },
+				{ title: "Store", url: "https://EXAMPLE.com/" },
+				{ title: "Third", url: "https://example.com" },
+				{ title: "Old", url: "https://example.com/had" },
+				{ title: "Old", url: "https://example.com/had" },
+			],
+		});
 	});
 
 	it.each([
@@ -261,6 +283,57 @@ describe("paste import", () => {
 			expect(screen.queryAllByText(/^The titles may stand one row too low\./)).toHaveLength(shown);
 		},
 	);
+
+	const SHIFTED = "https://a.example\nShop\nhttps://b.example\nBlog";
+	const warnings = () => screen.queryAllByText(/^The titles may stand one row too low\./);
+
+	it("keeps the warning about the titles until the text is read anew without that fault", async () => {
+		await start(SHIFTED);
+		await press("Remove Blog");
+		expect(warnings()).toHaveLength(1);
+		await press("Back to the text");
+		await press("Check links");
+		expect(warnings()).toHaveLength(1);
+		await press("Remove https://a.example");
+		// The text in the field has each title first by now, so the words speak of what was copied.
+		expect(warnings()[0]).toHaveTextContent(
+			/If you copied each address above its title, go back and paste the list again with each title first\.$/,
+		);
+		await press("Back to the text");
+		type(field(), "Shop\nhttps://a.example\nBlog\nhttps://b.example");
+		await press("Check links");
+		expect(warnings()).toHaveLength(0);
+	});
+
+	it("ends the warning once the title of every row left was typed by hand", async () => {
+		await start(SHIFTED);
+		await press("Remove Blog");
+		type(address(2), "https://c.example");
+		type(row(1).getByRole("textbox", { name: "Title" }), "Shop");
+		expect(warnings()).toHaveLength(1);
+		type(row(2).getByRole("textbox", { name: "Title" }), "Blog");
+		expect(warnings()).toHaveLength(0);
+	});
+
+	it("ends the warning for what an import left out", async () => {
+		await start(SHIFTED);
+		expect(warnings()).toHaveLength(1);
+		await press("Import 2 links");
+		await press("Fix what was left out");
+		expect(row(1).getByRole("textbox", { name: "Title" })).toHaveValue("Blog");
+		expect(warnings()).toHaveLength(0);
+	});
+
+	it("describes Import with the counts, and with the warning while there is one", async () => {
+		await start(SHIFTED);
+		expect(button("Import 2 links")).toHaveAccessibleDescription(
+			/^2 links to add\. 1 link can't be used and is left out\. The titles may stand one row too low\./,
+		);
+		await press("Back to the text");
+		type(field(), "Shop https://a.example");
+		await press("Check links");
+		expect(button("Import 1 link")).toHaveAccessibleDescription("1 link to add.");
+	});
 
 	it("doesn't warn about the titles over one blank row", async () => {
 		await start("https://example.com/shop");
@@ -350,7 +423,9 @@ describe("paste import", () => {
 		const title = `https://example.com ${"b".repeat(180)}`;
 		const list = Array.from({ length: 500 }, () => ({ title, url }));
 		expect([title.length, url.length]).toEqual([200, 2048]);
-		expect(readRows(linksAsText(list))).toEqual(list.map((link, id) => ({ ...link, id })));
+		expect(readRows(linksAsText(list))).toEqual(
+			list.map((link, id) => ({ ...link, id, isShifted: false })),
+		);
 	});
 
 	it("sends nothing after an edit that goes over what a page can hold", async () => {
@@ -398,6 +473,7 @@ describe("paste import", () => {
 		).toHaveAccessibleDescription(
 			"1 link added below the blocks you had. Publish to update your page.",
 		);
+		expect(screen.queryByRole("button", { name: "Fix what was left out" })).toBeNull();
 		await press("Done");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await press("Paste your links…");
@@ -477,10 +553,13 @@ describe("paste import", () => {
 	});
 
 	it.each([
-		["Music", "1 was left out. To fix it, open Paste your links again before you leave this page."],
+		[
+			"Music",
+			"1 was left out. Fix it now, or open Paste your links again before you leave this page.",
+		],
 		[
 			"Music\nArt",
-			"2 were left out. To fix them, open Paste your links again before you leave this page.",
+			"2 were left out. Fix them now, or open Paste your links again before you leave this page.",
 		],
 	])("keeps what an import left out: %j", async (others, words) => {
 		await start(`Shop https://example.com/shop\n${others}`);
@@ -490,7 +569,11 @@ describe("paste import", () => {
 		).toHaveAccessibleDescription(
 			`1 link added below the blocks you had. Publish to update your page. ${words}`,
 		);
-		await press("Done");
+		await press("Fix what was left out");
+		expect(screen.getByRole("heading", { name: "Check your links" })).toHaveFocus();
+		expect(row(1).getByRole("textbox", { name: "Title" })).toHaveValue("Music");
+		await press("Close");
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await press("Paste your links…");
 		await screen.findByRole("dialog", { name: "Check your links" });
 		expect(screen.getAllByRole("group")).toHaveLength(others.split("\n").length);

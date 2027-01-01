@@ -105,7 +105,7 @@ function keysErrors(form: KeysForm, saved: SavedIds): Record<string, string> {
 	}
 	const teamId = form.teamId.trim().toUpperCase();
 	if (teamId && form.teamId !== saved?.teamId && !/^[A-Z0-9]{10}$/.test(teamId)) {
-		errors.teamId = "Enter the 10 letters and numbers of your Team ID";
+		errors.teamId = "Enter the 10 letters and numbers of your Team ID.";
 	}
 	const passTypeId = form.passTypeId.trim();
 	if (passTypeId && form.passTypeId !== saved?.passTypeId) {

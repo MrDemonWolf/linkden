@@ -343,6 +343,8 @@ function FloatingField({
 
 	const controlProps = {
 		id,
+		// Only tells an empty field from a filled one. Hidden with opacity: forced colors repaint a
+		// transparent color, and the word then showed under its label.
 		placeholder: label,
 		required,
 		readOnly,
@@ -370,7 +372,7 @@ function FloatingField({
 								}
 								rows={3}
 								onChange={(e) => onChange(e.target.value)}
-								className={`${fieldClasses} ${messageClasses} resize-none placeholder-transparent`}
+								className={`${fieldClasses} ${messageClasses} resize-none placeholder:opacity-0`}
 							/>
 							{/* The visible outline: the field's own top border is its label strip, unless the label is above. */}
 							<div
@@ -389,7 +391,7 @@ function FloatingField({
 							spellCheck={type === "email" ? false : undefined}
 							style={{ ...fieldStyle, ...(error && invalidStyle) }}
 							onChange={(e) => onChange(e.target.value)}
-							className={`${fieldClasses} pt-5 placeholder-transparent @max-[11rem]/field:pt-2`}
+							className={`${fieldClasses} pt-5 placeholder:opacity-0 @max-[11rem]/field:pt-2`}
 						/>
 					)}
 					<label
@@ -490,7 +492,7 @@ function WhereMetSelect({ form }: { form: ContactFormState }) {
 					readOnly={form.pending}
 					value={values.whereMet}
 					onChange={(value) => update("whereMet", value)}
-					error={otherError && !values.whereMet.trim() ? "Enter where we met" : otherError}
+					error={otherError && !values.whereMet.trim() ? "Enter where we met." : otherError}
 				/>
 			)}
 		</div>

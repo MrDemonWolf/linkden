@@ -1,5 +1,12 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	button,
+	type Message,
+	renderInbox,
+	row,
+	server,
+} from "@/app/admin/inbox/__tests__/inbox-harness";
 import { Button } from "@/components/ui/button";
 import { AdminFooter } from "../admin-footer";
 import { LoadingRegion } from "../skeleton-rows";
@@ -10,6 +17,14 @@ afterEach(() => {
 	cleanup();
 	vi.unstubAllEnvs();
 });
+
+/** Whether the footer's own rule hides it, which jsdom has no stylesheet for. */
+const isFooterHidden = () => {
+	const footer = screen.getByRole("contentinfo");
+	const [, selector = ""] = footer.className.match(/(?:^|\s)in-\[(\S+)\]:invisible/) ?? [];
+	expect(selector).not.toBe("");
+	return footer.closest(selector) !== null;
+};
 
 describe("admin footer", () => {
 	it("keeps branding accessible and opens the project link safely", () => {
@@ -45,26 +60,56 @@ describe("admin footer", () => {
 		expect(footer.closest(selector)).toBeNull();
 	});
 
-	it("is hidden while a page loads, so arriving content never pushes it down in view", () => {
-		const page = (isLoading: boolean) => (
+	it.each([
+		[
+			"hidden while a whole page loads",
+			true,
+			<LoadingRegion key="page" page label="Loading…">
+				rows
+			</LoadingRegion>,
+		],
+		[
+			"visible while a part of a page loads",
+			false,
+			<LoadingRegion key="part" label="Loading…">
+				rows
+			</LoadingRegion>,
+		],
+		[
+			"visible beside a busy button",
+			false,
+			<Button key="button" loading>
+				Save
+			</Button>,
+		],
+	])("is %s", (_, isHidden, busy) => {
+		render(
 			<>
-				{isLoading ? (
-					<LoadingRegion label="Loading…">rows</LoadingRegion>
-				) : (
-					<Button loading>Save changes</Button>
-				)}
+				{busy}
 				<AdminFooter brandingEnabled />
-			</>
+			</>,
 		);
-		const { rerender } = render(page(true));
-		const footer = screen.getByRole("contentinfo");
-		const [, selector = ""] = footer.className.match(/(?:^|\s)in-\[(\S+)\]:invisible/) ?? [];
-		expect(selector).not.toBe("");
-		expect(footer.closest(selector)).toBe(document.body);
-		// A busy button is no loading page.
-		rerender(page(false));
-		expect(screen.getByRole("button", { busy: true })).not.toBeNull();
-		expect(footer.closest(selector)).toBeNull();
+		expect(document.querySelector("[aria-busy=true]")).not.toBeNull();
+		expect(isFooterHidden()).toBe(isHidden);
+	});
+
+	it("is hidden on the Inbox's first load only, not when a filter loads the list", async () => {
+		const list = () => document.querySelector("[aria-busy=true][aria-hidden=true]");
+		let answer = (_rows: Message[]) => {};
+		server.list.mockImplementation(() => new Promise<Message[]>((done) => (answer = done)));
+		render(<AdminFooter brandingEnabled />);
+		renderInbox();
+		await waitFor(() => expect(server.list).toHaveBeenCalledOnce());
+		expect(list()).not.toBeNull();
+		expect(isFooterHidden()).toBe(true);
+
+		await act(async () => answer(server.messages));
+		await row("Sam");
+		expect(isFooterHidden()).toBe(false);
+
+		fireEvent.click(button(/^Read$/));
+		await waitFor(() => expect(list()).not.toBeNull());
+		expect(isFooterHidden()).toBe(false);
 	});
 
 	it("shows the version alone when branding is off, and no theme switch", () => {

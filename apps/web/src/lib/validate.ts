@@ -2,9 +2,9 @@ import { type BlockType, blockConfigSchemaFor, httpUrlSchema } from "@linkden/va
 import { WEB_ADDRESS_TEXT, webAddressProblem } from "@linkden/validators/primitives";
 import type { z } from "zod";
 
-/** A fallback. A field with a label passes its own words, such as "Enter a title". */
-const EMPTY = "Fill this in";
-const CHECK = "Check this value";
+/** A fallback. A field with a label passes its own words, such as "Enter a title." */
+const EMPTY = "Fill this in.";
+const CHECK = "Check this value.";
 
 /**
  * Rewrite zod's default issue text into something a non-developer can act on.
@@ -22,7 +22,7 @@ export function friendlyMessage(message: string): string {
 	if (tooLong)
 		return `Shorten this to ${Number(tooLong[1]).toLocaleString("en-US")} characters or fewer.`;
 	const tooShort = message.match(/^Too small: expected string to have >=(\d+) characters/);
-	if (tooShort) return tooShort[1] === "1" ? EMPTY : `Use at least ${tooShort[1]} characters`;
+	if (tooShort) return tooShort[1] === "1" ? EMPTY : `Use at least ${tooShort[1]} characters.`;
 	if (/received undefined$/.test(message)) return EMPTY;
 	// Zod's own words for everything else.
 	if (/^(?:Invalid|Too big|Too small|Unrecognized)\b/.test(message)) return CHECK;

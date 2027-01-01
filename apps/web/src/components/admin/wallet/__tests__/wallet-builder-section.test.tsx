@@ -130,7 +130,7 @@ describe("WalletBuilderSection", () => {
 		expect(api.updateConfig).not.toHaveBeenCalled();
 		expect(tab("When to show")).toHaveAttribute("aria-selected", "true");
 		await waitFor(() => expect(document.activeElement).toBe(longitude));
-		expect(longitude).toHaveAccessibleDescription(/ Enter a longitude from -180 to 180$/);
+		expect(longitude).toHaveAccessibleDescription(/ Enter a longitude from -180 to 180\.$/);
 		expect(tab("Colors has errors")).toBeTruthy();
 
 		type(longitude, "-122.4");
@@ -345,17 +345,17 @@ describe("WalletBuilderSection", () => {
 			const add = await screen.findByRole("button", { name: "Add a place", hidden: true });
 			fireEvent.click(add);
 			fireEvent.blur(screen.getByLabelText("Latitude"));
-			expect(screen.queryByText("Enter a latitude")).toBeNull();
+			expect(screen.queryByText("Enter a latitude.")).toBeNull();
 			type(screen.getByLabelText("Latitude"), "200");
-			expect(screen.getByText("Enter a latitude from -90 to 90")).toBeTruthy();
+			expect(screen.getByText("Enter a latitude from -90 to 90.")).toBeTruthy();
 			type(screen.getByLabelText("Latitude"), "");
 			await save();
-			expect(screen.getByText("Enter a latitude")).toBeTruthy();
+			expect(screen.getByText("Enter a latitude.")).toBeTruthy();
 			fireEvent.click(screen.getByRole("button", { name: "Remove place 1" }));
 			expect(document.activeElement).toBe(add);
 			fireEvent.click(add);
 			expect(document.activeElement).toBe(screen.getByLabelText("Latitude"));
-			expect(screen.queryByText("Enter a latitude")).toBeNull();
+			expect(screen.queryByText("Enter a latitude.")).toBeNull();
 		});
 
 		it("stops at ten places", async () => {
@@ -387,7 +387,7 @@ describe("WalletBuilderSection", () => {
 			leave(input, true);
 			await save();
 			expect(input).toHaveAttribute("aria-invalid", "true");
-			expect(input).toHaveAccessibleDescription(/Enter the whole date and time, or clear it$/);
+			expect(input).toHaveAccessibleDescription(/Enter the whole date and time, or clear it\.$/);
 			await waitFor(() => expect(document.activeElement).toBe(input));
 			expect(api.updateConfig).not.toHaveBeenCalled();
 

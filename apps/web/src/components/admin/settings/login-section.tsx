@@ -253,7 +253,7 @@ function EmailForm({
 	useUnsavedChanges(email !== "", isSending);
 	const isSame = email.trim().toLowerCase() === currentEmail?.toLowerCase();
 	const form = useVisibleErrors(
-		{ email: isSame ? "You already sign in with this address" : emailError(email) },
+		{ email: isSame ? "You already sign in with this address." : emailError(email) },
 		{ root, empty: email.trim() ? [] : ["email"] },
 	);
 

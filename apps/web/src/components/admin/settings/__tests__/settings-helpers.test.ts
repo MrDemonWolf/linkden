@@ -57,8 +57,8 @@ describe("captchaErrors", () => {
 		expect(
 			captchaErrors({ captchaProvider: "hcaptcha", captchaSiteKey: " ", captchaSecretKey: "" }),
 		).toEqual({
-			captchaSiteKey: "Enter the site key",
-			captchaSecretKey: "Enter the secret key",
+			captchaSiteKey: "Enter the site key.",
+			captchaSecretKey: "Enter the secret key.",
 		});
 	});
 

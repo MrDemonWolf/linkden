@@ -98,7 +98,7 @@ test("the block editor", async ({ page, baseURL, isMobile }) => {
 	await page.goto("/admin/links");
 	await page.getByRole("button", { name: "Edit Shop" }).click();
 	const press = () => saveButton(page).click();
-	const title = page.getByRole("textbox", { name: "Title", exact: true });
+	const title = page.getByRole("textbox", { name: "Title (optional)", exact: true });
 	await survives(page, title, "Typed before the end", press);
 	expect(blocks.rows()[0]?.title).toBe("Shop");
 	await press();

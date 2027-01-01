@@ -596,16 +596,16 @@ export const TITLE_LAST: ReadonlySet<string> = new Set([
 /** Null for a time that can be saved, and for the stored one: it stays as it is. */
 function timeError(local: string, saved: Date | string | null | undefined): string | null {
 	if (!local || local === localTime(saved)) return null;
-	if (local === UNFINISHED_DATE) return "Enter the whole date and time, or clear it";
+	if (local === UNFINISHED_DATE) return "Enter the whole date and time, or clear it.";
 	const date = new Date(local);
 	const year = date.getFullYear();
 	// Also when it is no date at all: the browser takes years of up to six digits.
-	if (!(year >= 1000 && year <= 9999)) return "Enter a year with four digits";
+	if (!(year >= 1000 && year <= 9999)) return "Enter a year with four digits.";
 	if (localTime(date) !== local.slice(0, 16)) {
 		return "The clocks skip this time that day. Choose another time.";
 	}
 	// The last evening of 9999 is already the year 10000 in UTC, which can't be stored.
-	return date.getUTCFullYear() > 9999 ? "Choose an earlier time" : null;
+	return date.getUTCFullYear() > 9999 ? "Choose an earlier time." : null;
 }
 
 /** Names the block for what a link can't open; null for anything else. */
@@ -667,7 +667,7 @@ export function blockErrors(
 		// Without a service the page would frame the address as it is, and most sites refuse that.
 		const isStored = !saved?.embedType && !!saved?.embedUrl && saved.embedUrl === values.embedUrl;
 		if (values.embedUrl && !values.embedType && !isStored) {
-			add("edit-embed-type", "Choose a service for this link");
+			add("edit-embed-type", "Choose a service for this link.");
 		}
 		add("edit-embed-url", embedError());
 		addTitle();
@@ -686,7 +686,7 @@ export function blockErrors(
 	add("edit-end", timeError(values.scheduledEnd, saved?.scheduledEnd));
 	const { scheduledStart, scheduledEnd } = blockColumns(values, saved);
 	if (scheduledStart && scheduledEnd && scheduledStart >= scheduledEnd) {
-		add("edit-end", "Choose an end time after the start time");
+		add("edit-end", "Choose an end time after the start time.");
 	}
 
 	if (!config) {

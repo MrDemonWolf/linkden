@@ -18,14 +18,14 @@ const SLOTS = {
 		label: "Icon",
 		hint: "Square, for the Lock Screen and notifications. It isn't in the preview. Without one, your logo is used.",
 		purpose: "wallet_icon",
-		aspectRatio: "square",
+		aspectRatio: "logo",
 		previewFit: "contain",
 	},
 	thumbnailUrl: {
 		label: "Thumbnail",
 		hint: "Square, beside the main field. Your photo works well.",
 		purpose: "wallet_thumbnail",
-		aspectRatio: "square",
+		aspectRatio: "logo",
 		previewFit: "cover",
 	},
 	stripUrl: {

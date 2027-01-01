@@ -72,7 +72,9 @@ const screens = {
 		await page.goto("/admin/links");
 		await wait(page);
 		await page.getByRole("button", { name: /^Edit (Shop|W{20})/ }).click();
-		await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeVisible();
+		await expect(
+			page.getByRole("textbox", { name: "Title (optional)", exact: true }),
+		).toBeVisible();
 	},
 	Inbox: async (page: Page) => {
 		await page.goto("/admin/inbox");

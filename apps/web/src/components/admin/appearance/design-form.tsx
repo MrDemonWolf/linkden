@@ -34,7 +34,7 @@ export function DesignLoading({
 			isRetrying={isRetrying}
 		/>
 	) : (
-		<LoadingRegion label={`Loading your ${name}…`}>
+		<LoadingRegion page label={`Loading your ${name}…`}>
 			<SettingsSkeleton cards={cards} />
 		</LoadingRegion>
 	);

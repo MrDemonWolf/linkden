@@ -67,7 +67,7 @@ test("a press on the calendar of a date field just above the save bar opens it",
 	await devLogin(page, baseURL);
 	await page.setViewportSize(screenSize(isMobile));
 	const writes = await editBlock(page, "Schedule");
-	await page.getByRole("textbox", { name: "Title", exact: true }).fill("Shop 2");
+	await page.getByRole("textbox", { name: "Title (optional)", exact: true }).fill("Shop 2");
 	await expect(page.locator("[data-save-surface]")).toBeVisible();
 	const starts = page.getByLabel("Starts");
 	/** How far the field ends above the bar. */

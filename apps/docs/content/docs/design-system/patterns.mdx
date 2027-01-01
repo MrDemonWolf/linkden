@@ -222,7 +222,7 @@ usePreviewSlot({ overrides: { profile: { name, bio } } });
 | Preview column | Value |
 | --- | --- |
 | Width | 300px from `lg` and 390px from `xl`. For `size: "wide"`, 320px and 425px |
-| Position | `sticky` under the top bar, as tall as the window allows. In windows under 640px tall it scrolls with the page and the frame is 320px high |
+| Position | `sticky` under the top bar, as tall as the window allows. In windows under 640px tall it scrolls with the page and the frame is 320px high. With large text the frame gives way to the words around it down to 240px, and then the part under the header scrolls, so no words are cut |
 | Header | At least 44px: the heading "Preview" or the two views, the light and dark buttons, and "Hide preview" |
 | Hidden | The collapsed button is 40px square (44px on touch), with one panel icon and a "Show preview" tooltip. The choice is stored as `admin.preview.collapsed`. The width changes over 180ms. What the column holds stays mounted |
 

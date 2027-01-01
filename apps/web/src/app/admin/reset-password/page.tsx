@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { trpc } from "@/utils/trpc";
 
 const LOGIN = "/admin/login";
-const passwordError = (value: string) => newPasswordError(value, "Enter a new password");
+const passwordError = (value: string) => newPasswordError(value, "Enter a new password.");
 
 function BackToSignIn({ disabled = false }: { disabled?: boolean }) {
 	// A link can't be turned off, so a button stands in for it.

@@ -72,7 +72,7 @@ async function requireCurrentPassword(password: string, headers: Headers) {
 		const code = (error as { body?: { code?: string } } | null)?.body?.code;
 		// Not UNAUTHORIZED: the browser would read that as signed out.
 		if (code === "INVALID_PASSWORD")
-			throw new TRPCError({ code: "BAD_REQUEST", message: "That isn't your current password" });
+			throw new TRPCError({ code: "BAD_REQUEST", message: "That isn't your current password." });
 		if (code === "UNAUTHORIZED")
 			throw new TRPCError({ code: "UNAUTHORIZED", message: "Authentication required" });
 		throw error;

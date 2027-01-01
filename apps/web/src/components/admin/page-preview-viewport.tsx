@@ -319,7 +319,8 @@ export function PagePreviewViewport({
 				"relative mx-auto w-full overflow-hidden rounded-xl border border-border bg-background",
 				fill && "flex flex-col",
 				// A basis of 0% would let the page inside decide the height.
-				fill && (place === "sheet" ? "shrink-0 grow basis-[160px]" : "min-h-[320px] flex-1"),
+				// In the rail the frame gives way to the words around it down to 240px: large text needs the room.
+				fill && (place === "sheet" ? "shrink-0 grow basis-[160px]" : "min-h-[240px] flex-1"),
 				// In a short window the rail has no height of its own to fill.
 				place === "rail" &&
 					"[@media(max-height:639.98px)]:h-80 [@media(max-height:639.98px)]:flex-none",

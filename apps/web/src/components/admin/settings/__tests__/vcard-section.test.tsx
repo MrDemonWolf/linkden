@@ -336,7 +336,7 @@ describe("VCardSection", () => {
 		fireEvent.change(birthday, { target: { value: "" } });
 		expect(await save()).toBe(false);
 		expect(api.updateConfig).not.toHaveBeenCalled();
-		expect(await screen.findByText("Enter the whole date, or clear it")).toBeTruthy();
+		expect(await screen.findByText("Enter the whole date, or clear it.")).toBeTruthy();
 		expect(birthday.getAttribute("aria-invalid")).toBe("true");
 
 		// Cleared in full, it is saved as none.
@@ -359,7 +359,7 @@ describe("VCardSection", () => {
 		fireEvent.change(birthday, { target: { value: "0091-05-12" } });
 		expect(await save()).toBe(false);
 		expect(api.updateConfig).not.toHaveBeenCalled();
-		expect(await screen.findByText("Enter a year with four digits")).toBeTruthy();
+		expect(await screen.findByText("Enter a year with four digits.")).toBeTruthy();
 		expect(birthday.getAttribute("aria-invalid")).toBe("true");
 
 		// The stored one is not held against the other fields.
@@ -409,7 +409,7 @@ describe("VCardSection", () => {
 		expect(field("Nickname").value).toBe("Account");
 		expect(form.card?.birthday).toBe("1990-05-12");
 		expect(field("Birthday").value).toBe("1990-05-12");
-		expect(screen.queryByText("Enter the whole date, or clear it")).toBeNull();
+		expect(screen.queryByText("Enter the whole date, or clear it.")).toBeNull();
 	});
 
 	it("sends blanks as nothing and web addresses with https://", async () => {

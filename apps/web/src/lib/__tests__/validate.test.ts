@@ -18,7 +18,7 @@ describe("fallback messages", () => {
 		expect(fieldError(z.string().max(2000), "a".repeat(2001))).toBe(
 			"Shorten this to 2,000 characters or fewer.",
 		);
-		expect(fieldError(z.object({ a: z.string() }), {})).toBe("Fill this in");
+		expect(fieldError(z.object({ a: z.string() }), {})).toBe("Fill this in.");
 		expect(configErrors("link", { customBgColor: "blue" })).toEqual({
 			customBgColor: "Enter a color code, like #0FACED, or pick a color with the square.",
 		});
@@ -26,8 +26,8 @@ describe("fallback messages", () => {
 	});
 
 	it("never shows Zod's own words, and keeps a schema's own sentence", () => {
-		expect(fieldError(z.number().max(3), 9)).toBe("Check this value");
-		expect(fieldError(z.enum(["a"]), "b")).toBe("Check this value");
+		expect(fieldError(z.number().max(3), 9)).toBe("Check this value.");
+		expect(fieldError(z.enum(["a"]), "b")).toBe("Check this value.");
 		const never = z.string().refine(() => false, "Pick a date");
 		expect(fieldError(never, "x")).toBe("Pick a date");
 	});
@@ -107,14 +107,14 @@ describe("schemaErrors", () => {
 			email: z.email(),
 		});
 		expect(schemaErrors(schema, { urls: [{ url: "x" }], email: "bad" })).toEqual({
-			"urls.0.url": "Use at least 5 characters",
+			"urls.0.url": "Use at least 5 characters.",
 			email: "Enter an email address, like name@example.com",
 		});
 	});
 
 	it("returns no errors for valid data and names a root issue", () => {
 		expect(schemaErrors(z.object({ name: z.string() }), { name: "Wolf", extra: true })).toEqual({});
-		expect(schemaErrors(z.string().min(1), "")).toEqual({ "(root)": "Fill this in" });
+		expect(schemaErrors(z.string().min(1), "")).toEqual({ "(root)": "Fill this in." });
 	});
 
 	it("validates block configs with their existing schema", () => {

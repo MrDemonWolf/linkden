@@ -270,7 +270,7 @@ describe("around the picture", () => {
 	});
 
 	it.each([
-		["rail", "min-h-[320px]"],
+		["rail", "min-h-[240px]"],
 		["sheet", "basis-[160px]"],
 	] as const)("keeps the caption and the note whole in the %s", async (place, height) => {
 		mount({}, place);

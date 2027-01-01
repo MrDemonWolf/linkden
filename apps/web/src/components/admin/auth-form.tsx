@@ -43,7 +43,7 @@ const MESSAGES = new Map([
 	// The hour is `accountLockout` in packages/auth/src/auth-options.ts.
 	["ACCOUNT_TEMPORARILY_LOCKED", "Too many wrong codes. Wait an hour, then sign in again."],
 	["INVALID_TWO_FACTOR_COOKIE", "That sign-in attempt expired. Sign in again."],
-	["PASSWORD_TOO_SHORT", "Use at least 8 characters"],
+	["PASSWORD_TOO_SHORT", "Use at least 8 characters."],
 	["PASSWORD_TOO_LONG", "Shorten this to 128 characters or fewer."],
 ]);
 
@@ -68,7 +68,7 @@ export function authErrorMessage(error: AuthError, fallback: string): string {
 
 /** What is wrong with an email address, or undefined. */
 export function emailError(value: string): string | undefined {
-	if (!value.trim()) return "Enter your email";
+	if (!value.trim()) return "Enter your email.";
 	return isValidEmail(value) ? undefined : "Enter an email address, like you@example.com";
 }
 

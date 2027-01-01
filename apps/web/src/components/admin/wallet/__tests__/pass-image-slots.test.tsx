@@ -2,9 +2,9 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 vi.mock("@/components/admin/image-upload-field", () => ({
-	ImageUploadField: ({ label, hint }: { label: string; hint: string }) => (
-		<p>
-			{label}: {hint}
+	ImageUploadField: (props: { label: string; hint: string; aspectRatio: string }) => (
+		<p data-look={props.aspectRatio}>
+			{props.label}: {props.hint}
 		</p>
 	),
 }));
@@ -29,4 +29,17 @@ it.each([
 	const hint = screen.getByText(new RegExp(`^${label}: .* Saved at ${size} pixels\\.$`));
 	// With spaces that don't break, so the size stays on one line.
 	expect(hint.textContent).toContain(size.replaceAll(" ", "\u00a0"));
+});
+
+it("never draws a picture of the pass as a circle, which the square look is", () => {
+	render(
+		<PassImageSlots
+			slots={["iconUrl", "thumbnailUrl"]}
+			values={{ logoUrl: "", iconUrl: "", thumbnailUrl: "", stripUrl: "" }}
+			onChange={vi.fn()}
+		/>,
+	);
+	for (const label of ["Icon", "Thumbnail"]) {
+		expect(screen.getByText(new RegExp(`^${label}: Square`))).toHaveAttribute("data-look", "logo");
+	}
 });

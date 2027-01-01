@@ -57,10 +57,12 @@ export function placeErrors(place: Place): Partial<Record<PlaceField, string>> {
 	const isBlank = (field: PlaceField) => place[field].trim() === "";
 	return {
 		...(wrong.has("latitude") && {
-			latitude: isBlank("latitude") ? "Enter a latitude" : "Enter a latitude from -90 to 90",
+			latitude: isBlank("latitude") ? "Enter a latitude." : "Enter a latitude from -90 to 90.",
 		}),
 		...(wrong.has("longitude") && {
-			longitude: isBlank("longitude") ? "Enter a longitude" : "Enter a longitude from -180 to 180",
+			longitude: isBlank("longitude")
+				? "Enter a longitude."
+				: "Enter a longitude from -180 to 180.",
 		}),
 		...(wrong.has("relevantText") && {
 			relevantText: `Shorten this to ${PLACE_TEXT_MAX} characters or fewer.`,
@@ -102,7 +104,7 @@ export function walletErrors(form: WalletForm): Record<string, string> {
 	// A time the clocks skip, or a half-typed year, would be saved as another one, or as none.
 	const date = form.relevantDate;
 	if (date === UNFINISHED_DATE) {
-		add("relevantDate", "Enter the whole date and time, or clear it");
+		add("relevantDate", "Enter the whole date and time, or clear it.");
 	} else if (date !== "" && isoToLocal(localToIso(date)) !== date.slice(0, 16)) {
 		const year = new Date(date).getFullYear();
 		add(
@@ -110,7 +112,7 @@ export function walletErrors(form: WalletForm): Record<string, string> {
 			// The block editor's two sentences.
 			year >= 1000 && year <= 9999
 				? "The clocks skip this time that day. Choose another time."
-				: "Enter a year with four digits",
+				: "Enter a year with four digits.",
 		);
 	}
 	for (const color of COLORS) {

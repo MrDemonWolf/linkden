@@ -736,6 +736,9 @@ function BlockEditor({
 	const fade = frame?.fades && "duration-fast motion-safe:animate-in motion-safe:fade-in-0";
 
 	const titleHint = () => {
+		if (block.type === "link") {
+			return 'If you leave it blank, visitors see "Visit" and the name of the site, like "Visit example.com".';
+		}
 		if (block.type === "text" || block.type === "divider") return "Only you see this title.";
 		if (block.type === "vcard") {
 			return form.text("buttonText").trim()
@@ -754,7 +757,9 @@ function BlockEditor({
 			value={values.title}
 			onChange={(title) => form.set({ title })}
 			max={200}
-			optional={["image", "embed", "connect", "text", "divider", "vcard"].includes(block.type)}
+			optional={["link", "image", "embed", "connect", "text", "divider", "vcard"].includes(
+				block.type,
+			)}
 			hint={titleHint()}
 		/>
 	);
@@ -984,9 +989,16 @@ function BlockEditor({
 						target.scrollIntoView?.({ block: "nearest" });
 					}
 				}}
+				// A pressed date field has no margin of its own (`index.css` says why), so its frame scrolls after.
+				onClick={({ target }) => {
+					if (isInSheet && target instanceof HTMLInputElement && target.type.startsWith("date")) {
+						target.closest('[data-slot="form-field"]')?.scrollIntoView?.({ block: "nearest" });
+					}
+				}}
+				// The margin under a field is room for its error, which may show only once the field is left.
 				className={
 					isInSheet
-						? "relative flex min-h-24 flex-1 flex-col overflow-y-auto overscroll-contain **:scroll-mt-[8px] **:scroll-mb-[calc(var(--save-bar-height,64px)+8px+var(--toast-room,0rem))]"
+						? "relative flex min-h-24 flex-1 flex-col overflow-y-auto overscroll-contain **:scroll-mt-[8px] **:scroll-mb-[calc(var(--save-bar-height,64px)+min(5rem,10dvh)+var(--toast-room,0rem))] [&_input[type^=date]:active]:scroll-mb-0"
 						: "w-full min-w-0 space-y-4"
 				}
 			>

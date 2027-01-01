@@ -515,6 +515,9 @@ export default function InboxPage() {
 	const isEmptyKnown =
 		isEmpty && (isFiltered || !(settingsQuery.isPending || blocksQuery.isPending));
 	const isLoading = !listFailed && !hasRows && !isEmptyKnown;
+	// A filter press loads the list too, but only the first load stands for the whole page.
+	const [hasLoaded, setHasLoaded] = useState(false);
+	if (!isLoading && !hasLoaded) setHasLoaded(true);
 	const hasToolbar = isFiltered || hasRows || (isLoading && !isEmpty);
 	const hasPane = openId !== null || !(isEmptyKnown || listFailed);
 	const pages = list.data?.pages ?? [];
@@ -664,7 +667,7 @@ export default function InboxPage() {
 								/>
 							</Card>
 						) : isLoading ? (
-							<LoadingRegion label="Loading messages…">
+							<LoadingRegion page={!hasLoaded} label="Loading messages…">
 								<SkeletonRows variant="panel" rows={6} />
 							</LoadingRegion>
 						) : isEmptyKnown ? (

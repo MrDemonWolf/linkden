@@ -34,7 +34,10 @@ function readLine(raw: string): ListedLink | null {
 	const line = oneLine(raw);
 	const words = line.split(" ");
 	const last = words.pop() ?? "";
-	if (ADDRESS.test(last)) return { title: words.join(" ").replace(MARK_AT_END, ""), url: last };
+	if (ADDRESS.test(last)) {
+		// The comma ends the line, as in a list, and is not the address's own.
+		return { title: words.join(" ").replace(MARK_AT_END, ""), url: last.replace(/,$/, "") };
+	}
 	const [first = "", ...rest] = line.split(" ");
 	if (!ADDRESS.test(first)) return null;
 	// "https://…, Shop": the comma stands between the two.
@@ -98,7 +101,8 @@ export function addressProblem(typed: string): string | undefined {
 
 /** One text for two spellings of an address, such as with and without the last slash of a site. */
 export function sameAddressKey(typed: string): string {
-	const url = normalizeUrl(typed);
+	// A last comma is encoded, as `linksAsText` writes it.
+	const url = normalizeUrl(typed).replace(/,$/, "%2C");
 	return URL.canParse(url) ? new URL(url).href : url;
 }
 
@@ -141,12 +145,14 @@ export function linksOnPage(blocks: readonly BlockInput[], now: Date): PageLink[
 
 /**
  * The title, then the address on the next line. `readLinks` reads it back, a title without
- * `INVISIBLE`. In an address those are written encoded: dropped, they would leave another address.
+ * `INVISIBLE`. In an address those and a last comma are written encoded: dropped, they would leave
+ * another address.
  */
 export const linksAsText = (links: ListedLink[]): string =>
 	links
 		.map(({ title, url: saved }) => {
-			const url = saved.replace(INVISIBLE, encodeURIComponent);
+			// shortcut: an address near the 2,048 limit can grow past it here and is refused when read back, upgrade when someone has such an address
+			const url = saved.replace(/,$/, "%2C").replace(INVISIBLE, encodeURIComponent);
 			if (!title) return url;
 			// As `readLinks` will see it: with an address at its start or end it would be a link of its own.
 			return readLine(title.replace(INVISIBLE, ""))

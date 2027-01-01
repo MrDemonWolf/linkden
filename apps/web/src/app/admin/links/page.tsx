@@ -1583,7 +1583,7 @@ function NoList({
 		);
 	}
 	return (
-		<LoadingRegion label="Loading blocks…">
+		<LoadingRegion page label="Loading blocks…">
 			<div className="space-y-4">
 				<Skeleton className="h-(--control-height) w-32" />
 				<SkeletonRows rows={5} variant="panel" />

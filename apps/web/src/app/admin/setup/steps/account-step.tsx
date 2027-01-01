@@ -30,9 +30,9 @@ interface Account {
 }
 
 const accountErrors = ({ name, email, password }: Account) => ({
-	name: name.trim() ? undefined : "Enter your name",
+	name: name.trim() ? undefined : "Enter your name.",
 	email: emailError(email),
-	password: newPasswordError(password, "Enter a password"),
+	password: newPasswordError(password, "Enter a password."),
 });
 
 const FAILED =

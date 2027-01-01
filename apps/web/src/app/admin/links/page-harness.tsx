@@ -278,7 +278,7 @@ export const edit = async (id: string) => {
 	fireEvent.click(behind(`Edit Block ${id}`));
 	await waitFor(() => expect(title().value).toBe(row(id)?.title));
 };
-export const title = () => screen.getByLabelText("Title") as HTMLInputElement;
+export const title = () => screen.getByLabelText("Title (optional)") as HTMLInputElement;
 export const type = (value: string) => fireEvent.change(title(), { target: { value } });
 export const save = () => fireEvent.click(button("Save changes"));
 export const saveAndAdd = () => press(button("Save and add to page"));

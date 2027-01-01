@@ -141,7 +141,7 @@ export const EMBED_URL_PATTERNS: Record<
 export function validateEmbedUrl(type: string, url: string): string | null {
 	if (!url || !type || isValidEmbedUrl(type, url)) return null;
 	if (type === "custom") {
-		return URL.canParse(url) ? "Use an https:// address for a custom embed" : null;
+		return URL.canParse(url) ? "Use an https:// address for a custom embed." : null;
 	}
 	const provider = EMBED_PROVIDER_MAP[type];
 	return provider

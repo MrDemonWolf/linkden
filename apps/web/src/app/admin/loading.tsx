@@ -13,7 +13,7 @@ export default function AdminLoading() {
 	return (
 		<PageShell>
 			<DestinationHeader />
-			<LoadingRegion label="Loading…">
+			<LoadingRegion page label="Loading…">
 				{!hasTitle && (
 					<>
 						<Skeleton className="mb-2 h-8 w-40 max-w-full" />

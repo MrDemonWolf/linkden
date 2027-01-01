@@ -344,7 +344,7 @@ function refineEmbed(val: BlockRefineInput, ctx: z.RefinementCtx) {
 				webAddressProblem(val.embedUrl) === "login"
 					? WEB_ADDRESS_TEXT.login
 					: val.embedType === "custom"
-						? "Use an https:// address for a custom embed"
+						? "Use an https:// address for a custom embed."
 						: `That isn't a ${label} link. Check it, or choose another service.`,
 		});
 	}
@@ -363,7 +363,7 @@ function refineBlock(val: BlockRefineInput, ctx: z.RefinementCtx) {
 		ctx.addIssue({
 			code: "custom",
 			path: ["scheduledEnd"],
-			message: "Choose an end time after the start time",
+			message: "Choose an end time after the start time.",
 		});
 	}
 }

@@ -170,7 +170,7 @@ export default function HomePage() {
 					<div className="ld-shot ld-shot-blocks ld-wide-only">
 						<ThemedImage
 							source={captures.blockEditor}
-							alt="The block list in the LinkDen editor. Each row has a drag handle, an on switch and a delete button. The form for one link is open beside the list."
+							alt="A link open in the LinkDen editor, with fields for its title, address, description and card style. The preview beside it shows the page with that link outlined and the changes not saved yet."
 						/>
 					</div>
 					<div className="ld-shot ld-shot-phone ld-narrow-only">

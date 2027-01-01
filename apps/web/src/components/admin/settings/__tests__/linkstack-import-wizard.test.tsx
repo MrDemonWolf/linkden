@@ -222,7 +222,7 @@ describe("LinkStack import", () => {
 		await press("Import");
 		expect(api.send).not.toHaveBeenCalled();
 		expect(screen.getByRole("group")).toHaveAccessibleDescription(
-			"Choose at least one thing to bring over",
+			"Choose at least one thing to bring over.",
 		);
 		expect(box("Links")).toHaveFocus();
 	});

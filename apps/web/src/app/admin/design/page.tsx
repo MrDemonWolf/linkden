@@ -25,6 +25,7 @@ import { getThemeColors } from "@/lib/theme-colors";
 import { normalizeHex } from "@/lib/validate";
 import {
 	COLOR_FIELDS,
+	COLOR_LABELS,
 	clearCustomColors,
 	hasCustomColors,
 	isCustomTheme,
@@ -149,12 +150,12 @@ export default function DesignThemePage() {
 	// overrides are cleared rather than replaced with the preset's light values.
 	const handleThemeSelect = (name: string) => {
 		if (hasCustomColors(f) || oldTheme) setUndoSteps((steps) => [...steps, themeColors(f)]);
-		// A pick empties the fields, so a refused blank save is no longer what the person sees.
-		form.forget("primaryColor");
 		if (name !== CUSTOM_TILE) {
 			setState((prev) => prev && clearCustomColors(prev, name));
 			return;
 		}
+		// The fields come back empty, so an error from before the pick is not theirs.
+		for (const key of COLOR_FIELDS) form.forget(key);
 		// The fields and the save bar have to be there first.
 		flushSync(() => setState((prev) => prev && startCustom(prev)));
 		showMainColor();
@@ -162,6 +163,9 @@ export default function DesignThemePage() {
 	const undoThemeSelect = () => {
 		setState((prev) => (prev ? { ...prev, ...cleared } : prev));
 		setUndoSteps((steps) => steps.slice(0, -1));
+		// Custom may have forgotten them, and a wrong color must not come back without its error.
+		const wrong = validate({ ...f, ...cleared });
+		for (const key of COLOR_FIELDS) if (wrong[key]) touch(key, COLOR_LABELS[key]);
 	};
 
 	/** What the last pick took away, for the line beside Undo. */

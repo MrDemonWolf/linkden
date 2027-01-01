@@ -2,6 +2,7 @@
 
 import { getContrastRatio, getReadableTextColor } from "@linkden/ui/color-contrast";
 import { Monitor, Moon, Sun, SunMoon } from "lucide-react";
+import { COLOR_LABELS } from "@/app/admin/design/theme-form";
 import { SectionCard, SectionLabel } from "@/components/admin/section-header";
 import { FormField } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -145,19 +146,19 @@ export function CustomColorFields({
 			<FieldGroup columns={2}>
 				<ColorField
 					id="color-primary"
-					label="Main color"
+					label={COLOR_LABELS.primaryColor}
 					hint="Buttons, highlighted links and the check mark."
 					value={primaryColor}
 					presetValue={presetColors?.primary}
 					onChange={onPrimaryChange}
 					error={errors.primaryColor}
-					onBlur={() => touch?.("primaryColor", "Main color")}
+					onBlur={() => touch?.("primaryColor", COLOR_LABELS.primaryColor)}
 					contrastChecks={backgrounds}
 					contrastFor="fill"
 				/>
 				<ColorField
 					id="color-bg"
-					label="Background"
+					label={COLOR_LABELS.bgColor}
 					hint={
 						<>
 							The page behind everything.
@@ -169,29 +170,29 @@ export function CustomColorFields({
 					presetValue={presetColors?.background}
 					onChange={onBgChange}
 					error={errors.bgColor}
-					onBlur={() => touch?.("bgColor", "Background")}
+					onBlur={() => touch?.("bgColor", COLOR_LABELS.bgColor)}
 				/>
 				{/* No contrast check: secondary is a surface tint, never text on the
 				    background. The light themes keep it close to the background by design. */}
 				<ColorField
 					id="color-secondary"
-					label="Secondary"
+					label={COLOR_LABELS.secondaryColor}
 					hint="The far end of the short line under your name."
 					value={secondaryColor}
 					presetValue={presetColors?.secondary}
 					onChange={onSecondaryChange}
 					error={errors.secondaryColor}
-					onBlur={() => touch?.("secondaryColor", "Secondary")}
+					onBlur={() => touch?.("secondaryColor", COLOR_LABELS.secondaryColor)}
 				/>
 				<ColorField
 					id="color-accent"
-					label="Accent"
+					label={COLOR_LABELS.accentColor}
 					hint="The second color in the stripe on links and headings."
 					value={accentColor}
 					presetValue={presetColors?.accent}
 					onChange={onAccentChange}
 					error={errors.accentColor}
-					onBlur={() => touch?.("accentColor", "Accent")}
+					onBlur={() => touch?.("accentColor", COLOR_LABELS.accentColor)}
 				/>
 			</FieldGroup>
 		</div>

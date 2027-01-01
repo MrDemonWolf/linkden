@@ -203,7 +203,7 @@ export function CaptchaWidget({ id, provider, siteKey, onToken, error }: Captcha
 		.join(" ");
 
 	return (
-		// Focus lands here for "Complete the spam check": the service's own frame can't take it.
+		// Focus lands here for "Complete the spam check.": the service's own frame can't take it.
 		// biome-ignore lint/a11y/useSemanticElements: a named box for focus, not a form fieldset
 		<div
 			id={id}

@@ -195,7 +195,7 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 
 	it("sends the edited fields with their old values, then closes", async () => {
 		const { onSave, onClose } = open();
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		save();
 		await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
 		expect(lastRequest(onSave)).toEqual({
@@ -214,12 +214,12 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 	it("stays open with what was typed while the save ran", async () => {
 		const { onSave, onClose, onRebase } = open();
 		const answer = hold(onSave);
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		save();
-		type("Title", "Work 2");
+		type("Title (optional)", "Work 2");
 		await answer({ status: "saved" });
 		expect(onClose).not.toHaveBeenCalled();
-		expect(field("Title").value).toBe("Work 2");
+		expect(field("Title (optional)").value).toBe("Work 2");
 		expect(onRebase.mock.lastCall?.[0].title).toBe("Work");
 		save();
 		await waitFor(() => expect(lastRequest(onSave).base).toEqual({ title: "Work" }));
@@ -228,15 +228,15 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 	it("goes on from the stored row, which the server may have changed", async () => {
 		const { block, onSave, onClose } = open();
 		const answer = hold(onSave);
-		type("Title", "<b>B</b>");
+		type("Title (optional)", "<b>B</b>");
 		save();
 		type("Address", "https://later.example");
 		await answer({ status: "saved", block: { ...block, title: "B" } });
 		expect(onClose).not.toHaveBeenCalled();
-		expect(field("Title").value).toBe("B");
+		expect(field("Title (optional)").value).toBe("B");
 		expect(field("Address").value).toBe("https://later.example");
 		const next = hold(onSave);
-		type("Title", "C");
+		type("Title (optional)", "C");
 		save();
 		expect(lastRequest(onSave).base).toEqual({ title: "B", url: "https://example.com" });
 		// Nothing typed since: another stored title alone keeps nobody here.
@@ -250,11 +250,11 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 			vi.spyOn(window, "confirm").mockReturnValue(true);
 			const { block, onSave, onClose, onRebase } = open();
 			const answer = hold(onSave);
-			type("Title", "Work");
+			type("Title (optional)", "Work");
 			save();
 			act(() => vi.advanceTimersByTime(20_000));
 			await act(async () => {
-				fireEvent.keyDown(field("Title"), { key: "Escape" });
+				fireEvent.keyDown(field("Title (optional)"), { key: "Escape" });
 			});
 			expect(onClose).toHaveBeenCalledOnce();
 			await answer({ status: "conflict", newest: { ...block, title: "Work" } });
@@ -282,13 +282,13 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 	it("takes a copy of savedBlock for the same block, and keeps the text for another version", async () => {
 		const block = makeBlock();
 		const { onSave, show } = mount({ block, savedBlock: block });
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		show({ block, savedBlock: { ...block } });
-		type("Title", "Work 2");
+		type("Title (optional)", "Work 2");
 		show({ block, savedBlock: { ...block } });
-		expect(field("Title").value).toBe("Work 2");
+		expect(field("Title (optional)").value).toBe("Work 2");
 		show({ block, savedBlock: { ...block, title: "Elsewhere" } });
-		expect(field("Title").value).toBe("Work 2");
+		expect(field("Title (optional)").value).toBe("Work 2");
 		save();
 		await waitFor(() => expect(lastRequest(onSave).base).toEqual({ title: "Elsewhere" }));
 	});
@@ -315,9 +315,9 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 				<Page />
 			</QueryClientProvider>,
 		);
-		type("Title", "Work");
-		type("Title", "Work 2");
-		expect(field("Title").value).toBe("Work 2");
+		type("Title (optional)", "Work");
+		type("Title (optional)", "Work 2");
+		expect(field("Title (optional)").value).toBe("Work 2");
 		expect(renders).toBeLessThan(10);
 	});
 
@@ -325,10 +325,10 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 		const block = makeBlock();
 		const other = makeBlock({ id: "b", title: "Shop" });
 		const { onSave, show } = mount({ block, savedBlock: block });
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		show({ block: other, savedBlock: other });
-		expect(field("Title").value).toBe("Shop");
-		type("Title", "Shop 2");
+		expect(field("Title (optional)").value).toBe("Shop");
+		type("Title (optional)", "Shop 2");
 		save();
 		await waitFor(() => expect(lastRequest(onSave).base).toEqual({ title: "Shop" }));
 	});
@@ -337,7 +337,7 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 	it("shows a failure in the footer and keeps the text", async () => {
 		const { onSave, onClose } = open();
 		onSave.mockResolvedValueOnce({ status: "failed", failure: failed });
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		save();
 		fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
 		await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -347,7 +347,7 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 	it("turns a thrown error into the same failure", async () => {
 		const { onSave } = open();
 		onSave.mockRejectedValue(new Error("boom"));
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		save();
 		expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
 		expect(footer()).toContain("Couldn't save.");
@@ -357,7 +357,7 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 	it("offers only Discard once the block is deleted elsewhere", async () => {
 		const { onSave } = open();
 		onSave.mockResolvedValue({ status: "deleted" });
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		save();
 		await waitFor(() =>
 			expect(footer()).toContain(
@@ -369,14 +369,14 @@ describe("BlockEditPanel saving", { timeout: 30_000 }, () => {
 				.getAllByRole("button")
 				.map((button) => button.textContent),
 		).toEqual(["Discard"]);
-		fireEvent.keyDown(field("Title"), { key: "Enter" });
+		fireEvent.keyDown(field("Title (optional)"), { key: "Enter" });
 		expect(onSave).toHaveBeenCalledOnce();
 	});
 
 	it("works with a page that answers nothing", async () => {
 		const { onSave, onClose } = open();
 		onSave.mockReturnValue(undefined);
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		save();
 		await settle();
 		expect(onSave.mock.lastCall?.[0]).toMatchObject({ id: "a", title: "Work", config: "{}" });
@@ -393,7 +393,7 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 			config: '{"description":"theirs"}',
 		});
 		view.onSave.mockResolvedValueOnce({ status: "conflict", newest });
-		type("Title", "Mine");
+		type("Title (optional)", "Mine");
 		save();
 		await screen.findByRole("alertdialog", { name: "This block changed somewhere else" });
 		return { ...view, newest };
@@ -407,7 +407,7 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 		const { onSave, newest } = await conflict();
 		answer("Keep editing");
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-		expect(field("Title").value).toBe("Mine");
+		expect(field("Title (optional)").value).toBe("Mine");
 		onSave.mockResolvedValueOnce({ status: "conflict", newest });
 		save();
 		expect(await screen.findByRole("alertdialog")).toBeTruthy();
@@ -425,7 +425,7 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 	it("shows the other version with Undo, until the next edit", async () => {
 		const { onSave } = await conflict();
 		answer("Use the other version");
-		expect(field("Title").value).toBe("Theirs");
+		expect(field("Title (optional)").value).toBe("Theirs");
 		expect(field(DESCRIPTION).value).toBe("theirs");
 		expect(footer()).toContain("Showing the other version.");
 
@@ -434,7 +434,7 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 		fireEvent.click(undo);
 		// The button went away with its line.
 		expect(document.activeElement).toBe(saveButton());
-		expect(field("Title").value).toBe("Mine");
+		expect(field("Title (optional)").value).toBe("Mine");
 		expect(field("Address").value).toBe("https://theirs.example");
 		expect(footer()).not.toContain("Showing the other version.");
 		onSave.mockResolvedValueOnce({
@@ -446,16 +446,16 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 		answer("Use the other version");
 		expect(footer()).toContain("Showing the other version.");
 		// Leaving a field that is fine is not an edit.
-		fireEvent.blur(field("Title"));
+		fireEvent.blur(field("Title (optional)"));
 		expect(footer()).toContain("Showing the other version.");
-		type("Title", "Another");
+		type("Title (optional)", "Another");
 		expect(footer()).not.toContain("Showing the other version.");
 	});
 
 	it("does not ask when both places saved the same", async () => {
 		const { onSave, onClose } = open();
 		onSave.mockResolvedValueOnce({ status: "conflict", newest: makeBlock({ title: "Same" }) });
-		type("Title", "Same");
+		type("Title (optional)", "Same");
 		save();
 		await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
 		expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -465,13 +465,13 @@ describe("BlockEditPanel conflicts", { timeout: 30_000 }, () => {
 	it("keeps what was typed while a save ran that both places agree on", async () => {
 		const { onSave, onClose, onRebase } = open();
 		const reply = hold(onSave);
-		type("Title", "B");
+		type("Title (optional)", "B");
 		save();
-		type("Title", "C");
+		type("Title (optional)", "C");
 		const newest = makeBlock({ title: "B", url: "https://other.example" });
 		await reply({ status: "conflict", newest });
 		await settle();
-		expect(field("Title").value).toBe("C");
+		expect(field("Title (optional)").value).toBe("C");
 		expect(field("Address").value).toBe("https://other.example");
 		expect(onRebase).toHaveBeenCalledWith(newest);
 		expect(onSave).toHaveBeenCalledOnce();
@@ -534,7 +534,7 @@ describe("BlockEditPanel closing", { timeout: 30_000 }, () => {
 			const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 			const { onSave, onClose } = open();
 			const answer = hold(onSave);
-			type("Title", "Work");
+			type("Title (optional)", "Work");
 			const button = saveButton();
 			button.focus();
 			save();
@@ -557,25 +557,25 @@ describe("BlockEditPanel closing", { timeout: 30_000 }, () => {
 	it("closes at once without edits", async () => {
 		const confirm = vi.spyOn(window, "confirm");
 		const { onClose } = open();
-		fireEvent.keyDown(field("Title"), { key: "Escape" });
+		fireEvent.keyDown(field("Title (optional)"), { key: "Escape" });
 		await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
 		expect(confirm).not.toHaveBeenCalled();
 	});
 
 	it.each([
-		["Escape", () => fireEvent.keyDown(field("Title"), { key: "Escape" })],
+		["Escape", () => fireEvent.keyDown(field("Title (optional)"), { key: "Escape" })],
 		["Back to blocks", () => fireEvent.click(screen.getByRole("button", { name: /^Back to/ }))],
 		["Discard", () => fireEvent.click(screen.getByRole("button", { name: "Discard" }))],
 		["browser Back", () => act(() => window.history.back())],
 	])("asks once before %s drops edits", async (_, leave) => {
 		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 		const { onClose } = open();
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		leave();
 		await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
 		await settle();
 		expect(onClose).not.toHaveBeenCalled();
-		expect(field("Title").value).toBe("Work");
+		expect(field("Title (optional)").value).toBe("Work");
 
 		confirm.mockReturnValue(true);
 		leave();
@@ -584,14 +584,14 @@ describe("BlockEditPanel closing", { timeout: 30_000 }, () => {
 	});
 
 	it.each([
-		["Escape", () => fireEvent.keyDown(field("Title"), { key: "Escape" })],
+		["Escape", () => fireEvent.keyDown(field("Title (optional)"), { key: "Escape" })],
 		["Back to blocks", () => fireEvent.click(screen.getByRole("button", { name: /^Back to/ }))],
 		["browser Back", () => act(() => window.history.back())],
 	])("%s waits while a save runs", async (_, leave) => {
 		const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 		const { onSave, onClose } = open();
 		const answer = hold(onSave);
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		save();
 		leave();
 		await settle();
@@ -728,7 +728,7 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		if (field(name).value) type(name, "");
 		fireEvent.keyUp(field(name));
 	};
-	const UNFINISHED = "Enter the whole date and time, or clear it";
+	const UNFINISHED = "Enter the whole date and time, or clear it.";
 	const TIMES = { scheduledStart: new Date(2027, 0, 2, 9), scheduledEnd: new Date(2027, 0, 3, 9) };
 
 	it.each([
@@ -740,7 +740,7 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		const { onSave } = open(times);
 		fireEvent.click(group(/^Schedule/));
 		erase(label);
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		fireEvent.click(group(/^Schedule/));
 		save();
 		await waitFor(() => expect(document.activeElement?.id).toBe(id));
@@ -792,7 +792,7 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		const { block, onSave } = open(TIMES);
 		fireEvent.click(group(/^Schedule/));
 		const reply = hold(onSave);
-		type("Title", "Mine");
+		type("Title (optional)", "Mine");
 		save();
 		erase("Ends");
 		await reply({ status: "conflict", newest: { ...block, title: "Theirs" } });
@@ -800,7 +800,7 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
 		expect(field("Ends").value).toBe("2027-01-03T09:00");
 		fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-		await waitFor(() => expect(field("Title").value).toBe("Mine"));
+		await waitFor(() => expect(field("Title (optional)").value).toBe("Mine"));
 		expect(field("Ends").value).toBe("2027-01-03T09:00");
 	});
 
@@ -809,7 +809,7 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		type("Link to the video, playlist or page", "https://example.com/player");
 		save();
 		await waitFor(() => expect(document.activeElement?.id).toBe("edit-embed-type"));
-		expect(screen.getByText("Choose a service for this link")).toBeTruthy();
+		expect(screen.getByText("Choose a service for this link.")).toBeTruthy();
 		expect(onSave).not.toHaveBeenCalled();
 	});
 
@@ -882,7 +882,7 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		const { block, onSave, onClose } = open();
 		fireEvent.click(group(/^Schedule/));
 		const answer = hold(onSave);
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		save();
 		type("Ends", "10000-01-01T11:00");
 		await answer({ status: "saved", block: { ...block, title: "Work" } });
@@ -894,7 +894,7 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		const { block, onSave } = open();
 		fireEvent.click(group(/^Schedule/));
 		const reply = hold(onSave);
-		type("Title", "Mine");
+		type("Title (optional)", "Mine");
 		save();
 		type("Ends", "10000-01-01T11:00");
 		await reply({ status: "conflict", newest: { ...block, title: "Theirs" } });
@@ -902,11 +902,11 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 		if (way === "Undo") {
 			press("Use the other version");
-			expect(field("Title").value).toBe("Theirs");
+			expect(field("Title (optional)").value).toBe("Theirs");
 			expect(field("Ends").value).toBe("");
 		}
 		press(way);
-		await waitFor(() => expect(field("Title").value).toBe("Mine"));
+		await waitFor(() => expect(field("Title (optional)").value).toBe("Mine"));
 		expect(field("Ends").value).toBe("10000-01-01T11:00");
 		expect(onSave).toHaveBeenCalledTimes(1);
 	});
@@ -928,7 +928,7 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 
 	it("says nothing about blank fields, and names a missing part of a draft", () => {
 		open({ title: "", url: "", status: "draft" });
-		for (const name of ["Title", "Address"]) fireEvent.blur(field(name));
+		for (const name of ["Title (optional)", "Address"]) fireEvent.blur(field(name));
 		expect(document.querySelectorAll("[aria-invalid=true]")).toHaveLength(0);
 		expect(screen.getByText("This draft still needs an address.")).toBeTruthy();
 	});
@@ -1070,7 +1070,14 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 			"Edit link",
 			{},
 			[
-				...["Title", "Address", DESCRIPTION, "Card style", "Icon (optional)", "Highlight"],
+				...[
+					"Title (optional)",
+					"Address",
+					DESCRIPTION,
+					"Card style",
+					"Icon (optional)",
+					"Highlight",
+				],
 				...["Open in new tab", "Tell search engines not to follow this link"],
 				...["Button color", "Text color"],
 			],
@@ -1200,9 +1207,9 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		const line = () =>
 			screen.getByRole("heading", { level: 2 }).parentElement?.querySelector("p")?.textContent;
 		expect(line()).toBe("Portfolio");
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		expect(line()).toBe("Work");
-		type("Title", " ");
+		type("Title (optional)", " ");
 		expect(line()).toBeUndefined();
 	});
 
@@ -1229,10 +1236,10 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 			const waiting = document.getElementById("edit-icon");
 			expect(waiting?.matches("button:disabled[aria-busy=true]")).toBe(true);
 			expect(screen.getByRole("button", { name: "Icon (optional) Choose an icon" })).toBe(waiting);
-			type("Title", "Work");
+			type("Title (optional)", "Work");
 			await screen.findByText("Couldn't load the icons. Save, then reload the page.");
 			expect(document.getElementById("edit-icon")?.matches("button:disabled")).toBe(true);
-			expect(field("Title").value).toBe("Work");
+			expect(field("Title (optional)").value).toBe("Work");
 		} finally {
 			vi.doUnmock("../icon-picker");
 			vi.resetModules();
@@ -1285,6 +1292,13 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		expect(field("Button text").placeholder).toBe("Save contact");
 		type("Button text", "Keep in touch");
 		expect(hintOf("edit-title")).toBe("Only you see this title.");
+	});
+
+	it("says what visitors see on a link without a title", () => {
+		open({ title: "" });
+		expect(hintOf("edit-title")).toBe(
+			'If you leave it blank, visitors see "Visit" and the name of the site, like "Visit example.com".',
+		);
 	});
 
 	it("shows the page's own words for a cleared contact form", () => {
@@ -1479,7 +1493,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 	it("does not save or close while an image uploads, and saves the image after it", async () => {
 		const finish = holdUpload();
 		const { onSave, onClose } = withConfig({ variant: "thumbnail", description: "old" });
-		type("Title", "New title");
+		type("Title (optional)", "New title");
 		await chooseImage();
 		save();
 		const spoken = () => document.querySelector('[data-save-surface] [role="status"] > span');
@@ -1530,13 +1544,13 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 			</QueryClientProvider>
 		);
 		const { rerender } = render(place("page", block.title));
-		type("Title", "Mine");
+		type("Title (optional)", "Mine");
 		await chooseImage();
 		save();
 		await waitFor(() => expect(footer()).toContain("still uploading"));
 		rerender(place("sheet", "Mine"));
 		await settle();
-		expect(field("Title").value).toBe("Mine");
+		expect(field("Title (optional)").value).toBe("Mine");
 		expect(footer()).not.toContain("still uploading");
 		// The next answer keeps what the editor remembers, so it must be gone there too.
 		onSave.mockResolvedValueOnce({ status: "conflict", newest: { ...block, title: "Theirs" } });
@@ -1549,7 +1563,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		const finish = holdUpload();
 		const { onSave, onClose } = withConfig({ variant: "thumbnail", description: "old" });
 		const answer = hold(onSave);
-		type("Title", "New title");
+		type("Title (optional)", "New title");
 		save();
 		await waitFor(() => expect(onSave).toHaveBeenCalled());
 		await chooseImage();
@@ -1581,7 +1595,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 			title: "Theirs",
 			config: JSON.stringify({ variant: "thumbnail", description: "old" }),
 		});
-		type("Title", "Mine");
+		type("Title (optional)", "Mine");
 		const answer = hold(onSave);
 		save();
 		await waitFor(() => expect(onSave).toHaveBeenCalled());
@@ -1601,7 +1615,7 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		// The way back is still there.
 		expect(footer()).toContain("Showing the other version.");
 		fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-		expect(field("Title").value).toBe("Mine");
+		expect(field("Title (optional)").value).toBe("Mine");
 	});
 
 	it("stores an uploaded image's size with it and drops both on Remove", async () => {
@@ -1807,7 +1821,7 @@ describe("BlockEditPanel outcome line", { timeout: 30_000 }, () => {
 	it("says Unsaved changes when the mode is not known", async () => {
 		server.publication = null;
 		open();
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		await settle();
 		expect(footer()).toContain("Unsaved changes");
 	});
@@ -1819,7 +1833,7 @@ describe("BlockEditPanel, a draft", { timeout: 30_000 }, () => {
 	it("saves and asks for the page with one press", async () => {
 		const { onSave } = open({ status: "draft" });
 		expect(saveButton()).toBeTruthy();
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		fireEvent.click(addButton());
 		await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
 		expect(lastRequest(onSave)).toEqual({
@@ -1835,7 +1849,7 @@ describe("BlockEditPanel, a draft", { timeout: 30_000 }, () => {
 			status: "conflict",
 			newest: makeBlock({ status: "draft", title: "Work" }),
 		});
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		fireEvent.click(addButton());
 		await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
 		expect(lastRequest(onSave)).toEqual({ changes: {}, base: {}, add: true });
@@ -1843,10 +1857,10 @@ describe("BlockEditPanel, a draft", { timeout: 30_000 }, () => {
 
 	it.each([
 		["Save changes", save],
-		["Enter", () => fireEvent.keyDown(field("Title"), { key: "Enter" })],
+		["Enter", () => fireEvent.keyDown(field("Title (optional)"), { key: "Enter" })],
 	])("stays a draft with %s", async (_, press) => {
 		const { onSave } = open({ status: "draft" });
-		type("Title", "Work");
+		type("Title (optional)", "Work");
 		press();
 		await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
 		expect(lastRequest(onSave)).not.toHaveProperty("add");
@@ -1880,7 +1894,7 @@ describe("BlockEditPanel, a draft", { timeout: 30_000 }, () => {
 describe("BlockEditPanel focus", { timeout: 30_000 }, () => {
 	it("starts in the first field, or on touch at the title", async () => {
 		open();
-		expect(document.activeElement).toBe(field("Title"));
+		expect(document.activeElement).toBe(field("Title (optional)"));
 		cleanup();
 		await settle();
 		vi.stubGlobal("matchMedia", () => ({
@@ -1908,14 +1922,14 @@ describe("BlockEditPanel focus", { timeout: 30_000 }, () => {
 				status: "failed",
 				failure: { text: "Couldn't save.", canRetry: true, signIn: false },
 			});
-			type("Title", "Work");
+			type("Title (optional)", "Work");
 			expect(surface.hasAttribute("data-in-flow")).toBe(true);
 			expect(shown).not.toHaveBeenCalled();
 			save();
 			await waitFor(() => expect(shown).toHaveBeenCalledWith({ block: "nearest" }));
 
 			// The keyboard takes the footer out of the flow and back in. The person is typing.
-			act(() => field("Title").focus());
+			act(() => field("Title (optional)").focus());
 			const root = document.documentElement;
 			for (let round = 0; round < 2; round++) {
 				root.setAttribute("data-keyboard", "");
@@ -1969,7 +1983,7 @@ describe("BlockEditPanel focus", { timeout: 30_000 }, () => {
 			},
 		);
 		open();
-		const title = field("Title");
+		const title = field("Title (optional)");
 		act(() => title.focus());
 		title.scrollIntoView = vi.fn();
 		const place = (element: Element, top: number, bottom: number) => {

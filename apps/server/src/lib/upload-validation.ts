@@ -93,7 +93,7 @@ export function validateUpload(args: {
 		return {
 			ok: false,
 			status: 400,
-			error: `Invalid upload purpose. Allowed purposes: ${UPLOAD_PURPOSES.join(", ")}`,
+			error: `Invalid upload purpose. Allowed purposes: ${UPLOAD_PURPOSES.join(", ")}.`,
 		};
 	}
 

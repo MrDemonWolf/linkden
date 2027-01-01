@@ -87,6 +87,10 @@ The version you run is at the bottom of the editor. This page follows
 
 - Choose a sticky profile beside your blocks, or one vertical page. Phones
   always show one column.
+- The contact form that opens over your page dims the page like your other
+  dialogs do, and its Close button lines up with the fields. In every dialog
+  the outline around Close is whole and in your page's colors. With Windows
+  high contrast on, the form's labels no longer show twice.
 - The page follows the visitor's light or dark setting when you choose "system",
   including after they follow a link back from another page such as the 404.
 - Browser tabs, search results and shared links use your profile name and bio
@@ -185,6 +189,16 @@ The version you run is at the bottom of the editor. This page follows
   that is already gone.
 - Group labels inside a card start on the same edge as their fields, and the
   list of networks to add lines up with its heading.
+- The line at the bottom of the editor no longer jumps down the screen while a
+  page loads. It shows once the page is there.
+- A link's title is marked optional. The field says what visitors see when you
+  leave it blank: "Visit" and the name of the site.
+- On Social links, the name of a network that is turned off is gray, like other
+  rows that are hidden from the page.
+- Error messages end the same way everywhere: with a full stop, unless they end
+  in an example you can copy, such as an address.
+- On a phone, the error under a date you left half-typed in the block editor no
+  longer hides behind the save buttons.
 
 #### Design
 
@@ -261,10 +275,9 @@ The version you run is at the bottom of the editor. This page follows
   them under Settings → Data. You check, change or remove each link before
   anything is added. Go back to the text and your list is as you left it, unless
   you change the text. The import marks a title without an address and tells you
-  which addresses you already have or pasted twice. Links that can't be used are
-  left out and say why. They stay in the list until you leave Settings → Data, so
-  fix them first: open Paste your links again. LinkDen asks those services for
-  nothing.
+  which addresses you already have or pasted more than once. Links that can't be
+  used are left out and say why. You can fix them after the import too, until you
+  leave Settings → Data. LinkDen asks those services for nothing.
 - **Take your links with you.** Under Settings → Data, Copy links gives you plain
   text and Download CSV gives you a file for a spreadsheet. Both hold the links
   that are on and not drafts, by today's schedule. If you use static publishing,
@@ -281,6 +294,8 @@ The version you run is at the bottom of the editor. This page follows
   email or both under Settings → Email.
 - The email about a new message has the new colors and darker small text. Long
   addresses and links wrap.
+- On Wallet pass, the Icon and Thumbnail pictures are square with small corners,
+  not round.
 
 #### Sign-in and setup
 
@@ -316,6 +331,7 @@ The version you run is at the bottom of the editor. This page follows
   stack on phones, and the previous and next cards line up with the text.
 - Both setup guides have steps for Windows, and the blocks guide explains how to
   schedule a block.
+- Text in the documentation hardly moves any more when the code font arrives.
 
 #### Publishing
 
@@ -411,7 +427,7 @@ The version you run is at the bottom of the editor. This page follows
 - A half-typed Birthday on the contact card is no longer saved as no birthday,
   in any browser: Save asks for the whole date. In Firefox, the field keeps its
   other parts while you retype one. A year such as 0090 or 12345 is refused
-  with "Enter a year with four digits". A saved birthday that is no date, such
+  with "Enter a year with four digits." A saved birthday that is no date, such
   as 12.05.1990 from another tool, is no longer cleared when you only click
   into the field and out again.
 - In Firefox and Safari, the calendar button of a date field opens the calendar
@@ -436,6 +452,12 @@ The version you run is at the bottom of the editor. This page follows
 - In dark mode, the menu row under the pointer has a thin outline, so you can see
   which one you are about to press. Selected text stands out from dialogs and
   menus as clearly as from the page.
+- When your main color is hard to see, screen readers now read the advice about
+  it together with the field.
+- With very large text, the heading above the page preview stays on one line, and
+  its buttons move under it together. In a short window the words under the
+  preview are no longer cut off: the preview gets smaller first, and then that
+  part scrolls.
 
 #### Security and dependencies
 
@@ -450,10 +472,6 @@ The version you run is at the bottom of the editor. This page follows
   every page. Nothing was at risk: a library asked the browser for something
   LinkDen's own security rules refuse, and the browser wrote that down. Now it
   does not ask.
-- The line at the bottom of the editor no longer jumps down the screen while a
-  page loads. It shows once the page is there.
-- A main color that is hard to see now has its advice read out with the field,
-  for people who use a screen reader.
 
 ### 🔧 Technical
 
@@ -597,10 +615,18 @@ The version you run is at the bottom of the editor. This page follows
   `link-list.ts` reads pasted text and writes the text and CSV lists. The text
   round trip is tested, and CSV cells are always quoted and get the OWASP prefix
   for formula characters. The review keeps its rows while the text is unchanged,
-  characters nobody sees are dropped from a pasted title and written
-  percent-encoded inside an address, and the size limit follows the block limits.
+  characters nobody sees are dropped from pasted text, and the size limit follows
+  the block limits. In the text LinkDen writes, a saved address keeps such a
+  character percent-encoded, so it stays the same address; one at the length
+  limit is then too long to paste back.
   An address followed by text with no comma, dash, `|` or tab between them is one
-  address with a space, which its row refuses. Nothing is fetched from another
+  address with a space, which its row refuses. One comma at the end of a line is
+  not part of the address; an address that really ends in one is written with
+  `%2C`, and `sameAddressKey` reads both spellings as one address. A list with
+  each address above its title is judged once, when the text is read, and each
+  row keeps the mark until its title is typed or an import leaves the row out.
+  The Import button is described by the counts and by that warning, and the done
+  step goes back to the rows that were left out. Nothing is fetched from another
   service, by the server or the browser.
 - `themePresets` holds the eight offered themes. The four retired palettes are
   in `packages/ui/src/legacy-themes.ts`. `findThemePreset(id)` looks in both
@@ -1063,15 +1089,65 @@ The version you run is at the bottom of the editor. This page follows
   Delete). The fills alone are 1.08:1 and 1.02:1 against the menu. The docs
   site's dark phone menu takes its well color from the rule the search dialog
   uses, and `palette-parity.test.ts` holds its plane.
-- The editor's footer is hidden while a `LoadingRegion` is on the page. On a
-  phone it stood above the tab bar and moved out of view when the content came:
-  a layout shift of 0.142 on Blocks in Lighthouse's phone run, and 0.03 to 0.06
-  on Profile, Social links and Email. Measured again with a slow answer: 0.
+- The editor's footer is hidden while a whole page loads for the first time:
+  `LoadingRegion` takes `page` for that (`data-page-loading`). On a phone the
+  footer stood above the tab bar and moved out of view when the content came: a
+  layout shift of 0.142 on Blocks in Lighthouse's phone run, and 0.03 to 0.06 on
+  Profile, Social links and Email. Measured again with a slow answer: 0. A region
+  inside a page, such as the Inbox list after a filter press or the nightly copy
+  check, leaves the footer in view.
 - `useVisibleErrors` has `forget(name)` for a field whose value something other
-  than the person changed. Picking a theme empties the color fields, so the
-  error of a refused blank Custom save no longer comes back with Custom.
+  than the person changed. Custom starts with blank color fields, so picking it
+  forgets the errors of a refused save on all four. Undo marks only a color it
+  brings back wrong, with the field's name, so that error shows and is said
+  again.
 - The fill advice of `ColorField` is in the field's `aria-describedby`.
 - Docs: "Try it on your computer" no longer goes from its h1 to an h3.
+- Docs: the code font's stand-in is no longer the Arial-based one of `next/font`
+  (`adjustFontFallback: false`); `--font-mono` names fonts that are nearly as
+  wide next: Menlo, DejaVu Sans Mono, Liberation Mono and Courier New. On the
+  troubleshooting page 8 blocks changed height when the font came (218px in
+  all); now 2 do (27px).
+- Public page: the Close button of the privacy policy and QR dialogs takes its
+  focus color from the page (`outline-current`) and draws the ring inside the
+  button, because the 28px public corner cut it. The contact dialog uses the
+  `--scrim` backdrop of the other dialogs instead of its own blurred gray, and
+  its Close button has the button radius and ends on the fields' edge, never
+  nearer than 0.25rem to the dialog's edge. In forced colors the contact dialog has
+  an edge, and the fields' placeholders are hidden with opacity: the transparent
+  color was repainted, so each label showed twice.
+- Landing page: the description of the editor picture matches the picture.
+- Editor: `PreviewColumn`'s header row wraps. `PreviewModeControl` and the Hide
+  button share one wrapper that goes under the title together, and the view
+  control has an 8rem basis. At 200% text the title broke inside the word. In
+  the rail the preview frame gives way down to 240px (it was 320px), and the
+  area under the header scrolls when its parts are taller than the column. At
+  200% text in a 900px window the note under the frame was clipped.
+- Block editor: a link's Title is `optional` and has a hint, because a link
+  without a title is saved and shown as "Visit example.com". Specs find the
+  field as "Title (optional)".
+- Social links: `NetworkRow` mutes its label while the network is off (6.86:1 in
+  light, 8.13:1 in dark). The field's own text is unchanged.
+- Two-factor: `CopyButton` takes its neighbor as children and keeps a reserved
+  status line under the row, so a press no longer moves Download codes.
+- Wallet pass: `PassImageSlots` uses `ImageUploadField`'s `logo` look for Icon
+  and Thumbnail. Crop and saved size are unchanged.
+- Error messages: every message a person sees ends with a full stop, except one
+  that ends with an example address or email address. 46 messages gained a
+  full stop. Six of them are server messages, so an API client that compares
+  the text must follow: "That
+  isn't your current password.", "This block no longer exists.", "This block
+  changed since you opened it.", "Sign-in links can't be used while two-factor
+  sign-in is on.", "Send the image as multipart/form-data." and the "Invalid
+  upload purpose." message, which ends with the list of purposes. The password
+  form no longer adds a full stop of its own after the message, which doubled
+  it for one message. The Data
+  page's test reads the wrong-password text out of `danger.ts`, so the two
+  sides can't drift.
+- Block editor sheet: the scroll margin under a field leaves room for its error
+  line, and a pressed date field scrolls its frame into view, because a date
+  field has no scroll margin of its own. On a phone the error under a half-typed
+  schedule date stood behind the sheet's footer once the field was left.
 
 #### Security
 

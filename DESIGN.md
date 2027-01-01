@@ -67,6 +67,7 @@ LinkDen is a dark den with the light on. The frame is navy in light mode and nea
 - Never go below 12px in the editor. Instructions are 13px. Controls and body text are 14px, and fields have 16px text on touch and narrow windows.
 - Public headings and body use Sora and DM Sans. The Wallet pass uses the system font, because it is a picture of an Apple product.
 - With a mouse from 768px, controls are 36px high, compact ones 32px and large ones 44px. On touch and on narrow windows all are 44px. Use the shared components, never a height for one page.
+- An error message is a sentence and ends with a full stop: "Enter your email.", "Fill this in." One that ends with an example address or email address has none ("Enter a web address, like https://example.com"), so the full stop is not read as part of the example. Labels, buttons, titles and the count in the save bar ("1 field needs fixing") have no full stop.
 
 ### Pages outside the editor
 

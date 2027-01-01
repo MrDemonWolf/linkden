@@ -280,8 +280,8 @@ describe("password sign-in", () => {
 	it("names each empty field and goes to the first", async () => {
 		await open();
 		await press("Sign in");
-		expect(screen.getByText("Enter your email")).toBeTruthy();
-		expect(screen.getByText("Enter your password")).toBeTruthy();
+		expect(screen.getByText("Enter your email.")).toBeTruthy();
+		expect(screen.getByText("Enter your password.")).toBeTruthy();
 		expect(document.activeElement).toBe(field("Email"));
 		expect(mocks.signInEmail).not.toHaveBeenCalled();
 	});

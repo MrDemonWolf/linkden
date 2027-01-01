@@ -88,11 +88,11 @@ describe("walletErrors", () => {
 
 	it("names a blank coordinate, and gives the range for a wrong one", () => {
 		expect(walletErrors(places("10", "200"))).toEqual({
-			"places.0.longitude": "Enter a longitude from -180 to 180",
+			"places.0.longitude": "Enter a longitude from -180 to 180.",
 		});
 		expect(walletErrors(places(" ", ""))).toEqual({
-			"places.0.latitude": "Enter a latitude",
-			"places.0.longitude": "Enter a longitude",
+			"places.0.latitude": "Enter a latitude.",
+			"places.0.longitude": "Enter a longitude.",
 		});
 	});
 
@@ -105,7 +105,7 @@ describe("walletErrors", () => {
 				relevantDate: "The clocks skip this time that day. Choose another time.",
 			});
 			for (const date of ["nonsense", "0202-03-14T03:30", "12027-03-14T03:30"]) {
-				expect(errorsOf(date)).toEqual({ relevantDate: "Enter a year with four digits" });
+				expect(errorsOf(date)).toEqual({ relevantDate: "Enter a year with four digits." });
 			}
 			expect(errorsOf("2027-03-14T03:30")).toEqual({});
 			expect(errorsOf("")).toEqual({});
@@ -119,8 +119,8 @@ describe("walletErrors", () => {
 
 	it("flags each bad coordinate separately", () => {
 		expect(placeErrors({ latitude: "91", longitude: "-181", relevantText: "" })).toEqual({
-			latitude: "Enter a latitude from -90 to 90",
-			longitude: "Enter a longitude from -180 to 180",
+			latitude: "Enter a latitude from -90 to 90.",
+			longitude: "Enter a longitude from -180 to 180.",
 		});
 		expect(placeErrors({ latitude: "0", longitude: "0", relevantText: "" })).toEqual({});
 	});

@@ -36,7 +36,7 @@ interface Failure {
 
 const signInErrors = ({ email, password }: { email: string; password: string }) => ({
 	email: emailError(email),
-	password: password ? undefined : "Enter your password",
+	password: password ? undefined : "Enter your password.",
 });
 
 const blankNames = (values: Record<string, string>) =>

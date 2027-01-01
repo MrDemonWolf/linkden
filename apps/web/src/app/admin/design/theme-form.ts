@@ -86,6 +86,14 @@ export function startCustom(prev: ThemeForm): ThemeForm {
 /** The custom colors, in page order. */
 export const COLOR_FIELDS = ["primaryColor", "bgColor", "secondaryColor", "accentColor"] as const;
 
+/** Their labels, which a screen reader also hears before a color's error. */
+export const COLOR_LABELS = {
+	primaryColor: "Main color",
+	bgColor: "Background",
+	secondaryColor: "Secondary",
+	accentColor: "Accent",
+} satisfies Record<(typeof COLOR_FIELDS)[number], string>;
+
 /** What a pick can clear, for its Undo. */
 export type ThemeColors = Pick<ThemeForm, "theme" | "isCustom" | (typeof COLOR_FIELDS)[number]>;
 
