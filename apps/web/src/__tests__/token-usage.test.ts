@@ -129,7 +129,7 @@ const EXCEPTIONS: { file: string; rules: Rule[]; found?: RegExp; reason: string 
 	{
 		file: "apps/web/src/components/admin/social/network-row.tsx",
 		rules: ["raw-color"],
-		found: /^#1A315A$/,
+		found: /^#252B38$/,
 		reason: "The dark popover fill, for a contrast sum done in JavaScript.",
 	},
 	{

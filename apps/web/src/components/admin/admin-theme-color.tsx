@@ -14,5 +14,5 @@ export function AdminThemeColor() {
 	const [mounted, setMounted] = useState(false);
 	useEffect(() => setMounted(true), []);
 	const light = mounted && resolvedTheme === "light";
-	return <meta name="theme-color" content={light ? "#FFFFFF" : "#112446"} />;
+	return <meta name="theme-color" content={light ? "#FFFFFF" : "#161A23"} />;
 }

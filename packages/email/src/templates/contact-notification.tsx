@@ -37,17 +37,18 @@ const LIGHT = {
 } as const;
 
 const DARK: Record<keyof typeof LIGHT, string> = {
-	page: "#0A1633",
-	header: "#070F23",
-	onHeader: "#EFF7FF",
-	card: "#112446",
-	text: "#EFF7FF",
-	mutedText: "#A9BFD9",
+	page: "#0D1017",
+	// A step lighter than the page: the darkest plane had no edge against it.
+	header: "#212631",
+	onHeader: "#E9EEF5",
+	card: "#161A23",
+	text: "#E9EEF5",
+	mutedText: "#A7B2C4",
 	link: "#90DDFC",
 	action: "#3AAEE3",
 	onAction: "#0A1633",
-	inset: "#1A3158",
-	border: "#2C456C",
+	inset: "#212631",
+	border: "#323A4A",
 };
 
 /** `!important` because these have to beat the inline light values. */

@@ -26,17 +26,17 @@ import surfaceWalletDark from "./images/overview/surface-wallet-dark.webp";
 import themeIsolationLight from "./images/stateful/theme-isolation-light.webp";
 import themeIsolationDark from "./images/stateful/theme-isolation-dark.webp";
 
-LinkDen has two visual layers. The admin is a compact workspace with a navy sidebar and blue actions: white cards on Ice in light, navy layers in dark. Public pages keep the owner's theme, colors, imagery, and softer shapes. The page preview renders that same public page inside the editor, so both layers often share one screen.
+LinkDen has two visual layers. The admin is a compact workspace with a dark sidebar and blue actions: a navy sidebar and white cards on Ice in light, near-black layers with a hint of blue in dark. Public pages keep the owner's theme, colors, imagery, and softer shapes. The page preview renders that same public page inside the editor, so both layers often share one screen.
 
-LinkDen is a navy den with the light on. The frame is dark, the work sits on calm Ice or Navy, and one thing is lit. On Page and Design the owner's page is the richest thing on screen, and the controls beside it stay flat and quiet.
+LinkDen is a dark den with the light on. The frame is navy in light mode and near-black in dark, the work sits on calm Ice or near-black, and one thing is lit. On Page and Design the owner's page is the richest thing on screen, and the controls beside it stay flat and quiet.
 
 These pages describe the implemented app. Every value comes from the source files listed in the [source map](#source-map), and every screenshot is a capture of the running app with synthetic sample content. Change the source first, then update the page and recapture its images.
 
 <Screenshot
   light={adminEditorLight}
   dark={adminEditorDark}
-  alt="The LinkDen editor on the Profile section: a navy sidebar with Page, Design, Inbox and Settings, a top bar with a breadcrumb, the publishing status, Share and View page, a Your profile card with a photo, name and bio, the page preview beside it, and a footer with the version."
-  caption="The editor at 1440px on /admin/links/profile. The editor is navy and Ice with blue selection. The preview on the right is the real public page in its own theme and fonts."
+  alt="The LinkDen editor on the Profile section: a dark sidebar with Page, Design, Inbox and Settings, a top bar with a breadcrumb, the publishing status, Share and View page, a Your profile card with a photo, name and bio, the page preview beside it, and a footer with the version."
+  caption="The editor at 1440px on /admin/links/profile. The editor is navy and Ice in light, near-black in dark, with blue selection in both. The preview on the right is the real public page in its own theme and fonts."
 />
 
 ## Start here
@@ -83,7 +83,7 @@ The closest comparison is a form in each layer:
 | Body | Roboto (`--font-admin-sans`) | DM Sans (`--font-public-sans`) |
 | Font loading | `next/font/google` in `apps/web/src/app/admin/layout.tsx` | Local WOFF2 files in `apps/web/public/fonts/`, declared in `apps/web/src/public-fonts.css` |
 | Color source | Fixed admin palette in `index.css` | Theme preset from `packages/ui/src/themes.ts` (11 presets) plus saved `custom_*` overrides, resolved by `getThemeColors` |
-| Page ground and card | `#EFF7FF` / `#FFFFFF` light, `#0A1633` / `#112446` dark | Per preset; Classic is `#F6F6F7` / `#FFFFFF` light, `#101012` / `#18181B` dark |
+| Page ground and card | `#EFF7FF` / `#FFFFFF` light, `#0D1017` / `#161A23` dark | Per preset; Classic is `#F6F6F7` / `#FFFFFF` light, `#101012` / `#18181B` dark |
 | Primary action | Deep Blue `#0D4D8C` light, Sky Blue `#3AAEE3` dark | Per preset; Classic is navy `#091533` light, cyan `#0FACED` dark |
 | Signal line (`--signal`) | 90° gradient `#0D4D8C` → `#3AAEE3` light, `#3AAEE3` → `#90DDFC` dark | 90° gradient `--ld-primary` → `--ld-secondary` on `.ld-page` (the line under the name); header blocks reset it to `--ld-primary` → `--ld-accent` |
 | Radius `sm` / `md` / `lg` / `xl` / `2xl` | 6 / 8 / 12 / 16 / 20px | 8 / 12 / 18 / 24 / 28px |
@@ -99,7 +99,7 @@ A saved theme changes only the public layer. With the Sunset preset saved, the e
 <Screenshot
   light={themeIsolationLight}
   dark={themeIsolationDark}
-  alt="The Profile section with the Sunset preset saved: the sidebar, top bar, Your profile card and footer keep the same navy and blue as before, while the page preview shows the public profile in Sunset, with an orange check mark beside the name and an orange dash before Latest work. In light mode the page has a warm cream ground, a dark brown name and brown bio text; in dark mode it has a near-black ground, a white name and gray bio text."
+  alt="The Profile section with the Sunset preset saved: the sidebar, top bar, Your profile card and footer keep the same colors as before, while the page preview shows the public profile in Sunset, with an orange check mark beside the name and an orange dash before Latest work. In light mode the page has a warm cream ground, a dark brown name and brown bio text; in dark mode it has a near-black ground, a white name and gray bio text."
   caption="Sunset saved. Compare with the editor capture at the top of this page: the admin chrome and blue actions are unchanged; only the preview's public page recolors. The capture saved the preset on the disposable screenshot stack, then restored Classic."
 />
 

@@ -157,7 +157,7 @@ describe("email contrast", () => {
 		expect(texts).toEqual(expect.arrayContaining(expected));
 		// The dark palette must actually be the one measured.
 		expect(new Set(pairs.map((pair) => pair.background))).toContain(
-			palette === "dark" ? "rgb(17, 36, 70)" : "rgb(255, 255, 255)",
+			palette === "dark" ? "rgb(22, 26, 35)" : "rgb(255, 255, 255)",
 		);
 
 		const failures = pairs
@@ -168,7 +168,7 @@ describe("email contrast", () => {
 
 	it.each<[Palette, string]>([
 		["light", "rgb(225, 237, 249)"],
-		["dark", "rgb(26, 49, 88)"],
+		["dark", "rgb(33, 38, 49)"],
 	])("draws the message on the inset colour, not the page's, in %s", async (palette, inset) => {
 		const pairs = textPairs(await contactAlert(), palette);
 		expect(pairs.find((pair) => pair.text === "Hello there")?.background).toBe(inset);

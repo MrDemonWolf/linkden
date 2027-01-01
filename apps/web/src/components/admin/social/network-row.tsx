@@ -48,7 +48,7 @@ export function NetworkIcon({
 	const { resolvedTheme } = useTheme();
 	const { bg, fg } = getAdminThemeColors(resolvedTheme);
 	// The dark --popover token in index.css. In light, card and popover are both white.
-	const ground = onPopover && resolvedTheme === "dark" ? "#1A315A" : bg;
+	const ground = onPopover && resolvedTheme === "dark" ? "#252B38" : bg;
 	return (
 		<svg
 			viewBox="0 0 24 24"

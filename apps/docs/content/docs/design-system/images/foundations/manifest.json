@@ -20,7 +20,7 @@
 		"name": "focus-ring-button-dark",
 		"width": 692,
 		"height": 456,
-		"bytes": 4052,
+		"bytes": 4102,
 		"description": "Settings → Account (dark): the password's Change Button with keyboard focus (a solid 2px --ring outline, 2px outside the button) above the unfocused Turn on Button and a disabled Switch"
 	},
 	{
@@ -36,7 +36,7 @@
 		"name": "focus-ring-input-dark",
 		"width": 1424,
 		"height": 244,
-		"bytes": 14758,
+		"bytes": 14420,
 		"description": "Title Input with keyboard focus (dark): a solid 2px --ring outline, 2px outside the field"
 	},
 	{
@@ -52,7 +52,7 @@
 		"name": "preset-abyssal-dark",
 		"width": 780,
 		"height": 1312,
-		"bytes": 40340,
+		"bytes": 40258,
 		"description": "Abyssal preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
 	},
 	{
@@ -68,7 +68,7 @@
 		"name": "preset-classic-dark",
 		"width": 780,
 		"height": 1312,
-		"bytes": 41340,
+		"bytes": 41360,
 		"description": "Classic preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
 	},
 	{
@@ -84,7 +84,7 @@
 		"name": "preset-forest-dark",
 		"width": 780,
 		"height": 1312,
-		"bytes": 40694,
+		"bytes": 40892,
 		"description": "Forest preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
 	},
 	{
@@ -100,7 +100,7 @@
 		"name": "preset-graphite-dark",
 		"width": 780,
 		"height": 1312,
-		"bytes": 38502,
+		"bytes": 38390,
 		"description": "Graphite preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
 	},
 	{
@@ -116,7 +116,7 @@
 		"name": "preset-ocean-blue-dark",
 		"width": 780,
 		"height": 1312,
-		"bytes": 41434,
+		"bytes": 41480,
 		"description": "Ocean Blue preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
 	},
 	{
@@ -132,7 +132,7 @@
 		"name": "preset-sunset-dark",
 		"width": 780,
 		"height": 1312,
-		"bytes": 41562,
+		"bytes": 41670,
 		"description": "Sunset preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
 	},
 	{
@@ -164,7 +164,7 @@
 		"name": "surfaces-split",
 		"width": 1440,
 		"height": 900,
-		"bytes": 35360,
+		"bytes": 34940,
 		"description": "Settings → Account at 1440×900: the left half from the light capture, the right half from the dark capture of the same view"
 	},
 	{
@@ -172,7 +172,7 @@
 		"name": "theme-presets-dark",
 		"width": 1508,
 		"height": 1448,
-		"bytes": 48124,
+		"bytes": 47182,
 		"description": "Design → Themes card (dark): all eleven themes, each tile with a light half and a dark half; Classic selected"
 	},
 	{
@@ -188,7 +188,7 @@
 		"name": "token-map-dark",
 		"width": 2002,
 		"height": 1232,
-		"bytes": 69718,
+		"bytes": 67770,
 		"description": "Page → Blocks at 1440px (dark) with token labels resolved from the computed styles: sidebar, current item, Inbox count, top bar, ground, block rows, a switch that is on and muted text"
 	},
 	{
@@ -204,7 +204,7 @@
 		"name": "type-admin-dark",
 		"width": 1540,
 		"height": 1122,
-		"bytes": 69902,
+		"bytes": 67802,
 		"description": "Design → Sharing (dark) with computed type labels: Montserrat page title and card title; Roboto description, label, field text and hint"
 	},
 	{

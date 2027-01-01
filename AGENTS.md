@@ -94,7 +94,7 @@ and update stale documentation in the same change.
 - `packages/config` — Shared TypeScript configuration
 - `packages/infra` — Alchemy IaC for Cloudflare deployment
 - `packages/validators` — Shared Zod validation schemas
-- `packages/email` — Email templates (React Email). Email clients do not resolve CSS variables reliably, so the palette is literal constants in the template: update them by hand when the admin's light palette changes
+- `packages/email` — Email templates (React Email). Email clients do not resolve CSS variables reliably, so the palette is literal constants in the template: update them by hand when the admin's light or dark palette changes (the admin contrast test compares the dark ones)
 
 ## Commands
 

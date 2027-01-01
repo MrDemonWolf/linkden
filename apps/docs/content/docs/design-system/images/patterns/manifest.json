@@ -12,7 +12,7 @@
 		"name": "admin-shell-dark",
 		"width": 1440,
 		"height": 900,
-		"bytes": 52636,
+		"bytes": 51928,
 		"description": "Page destination (/admin/links) at 1440px: sidebar, top bar, PageHeader, SubTabs, block list and preview rail (dark)"
 	},
 	{
@@ -28,7 +28,7 @@
 		"name": "admin-shell-mobile-dark",
 		"width": 780,
 		"height": 1688,
-		"bytes": 54308,
+		"bytes": 53422,
 		"description": "Page on a 390px phone: compact top bar, page content and the 56px bottom tab bar (dark)"
 	},
 	{
@@ -68,7 +68,7 @@
 		"name": "block-editor-xl-dark",
 		"width": 1440,
 		"height": 900,
-		"bytes": 50912,
+		"bytes": 49660,
 		"description": "Block editor at 1440px: it takes the place of the list in the work column, with an unsaved title and its Save changes footer; the preview stays beside it (dark)"
 	},
 	{
@@ -132,7 +132,7 @@
 		"name": "inbox-split-dark",
 		"width": 1440,
 		"height": 900,
-		"bytes": 46202,
+		"bytes": 45202,
 		"description": "Inbox list and detail at 1440px with a read message open (dark)"
 	},
 	{
@@ -148,7 +148,7 @@
 		"name": "links-empty-dark",
 		"width": 1440,
 		"height": 930,
-		"bytes": 55536,
+		"bytes": 53726,
 		"description": "Page → Blocks with no blocks: Add your first link picker and Example links in the preview (dark)"
 	},
 	{
@@ -164,7 +164,7 @@
 		"name": "login-dark",
 		"width": 1440,
 		"height": 900,
-		"bytes": 10030,
+		"bytes": 9784,
 		"description": "Login at 1440px: compact centered card with site branding (dark)"
 	},
 	{
@@ -172,7 +172,7 @@
 		"name": "login-forgot-dark",
 		"width": 904,
 		"height": 804,
-		"bytes": 25528,
+		"bytes": 24760,
 		"description": "Forgot password without email configured: Email isn't set up card (dark)"
 	},
 	{
@@ -196,7 +196,7 @@
 		"name": "login-mobile-dark",
 		"width": 780,
 		"height": 1688,
-		"bytes": 20784,
+		"bytes": 20804,
 		"description": "Login on a phone (dark)"
 	},
 	{
@@ -212,7 +212,7 @@
 		"name": "login-two-factor-dark",
 		"width": 904,
 		"height": 944,
-		"bytes": 21672,
+		"bytes": 21068,
 		"description": "Enter your code after a password sign-in: code field, 30-day trust, backup-code switch (dark)"
 	},
 	{
@@ -228,7 +228,7 @@
 		"name": "mobile-preview-sheet-dark",
 		"width": 780,
 		"height": 1688,
-		"bytes": 45298,
+		"bytes": 44568,
 		"description": "MobilePreviewSheet below 1024px: Preview title, preview color mode and Close above the fitted page (dark)"
 	},
 	{
@@ -268,7 +268,7 @@
 		"name": "preview-rail-dark",
 		"width": 844,
 		"height": 1606,
-		"bytes": 40474,
+		"bytes": 40088,
 		"description": "Expanded preview rail: header row, mode toggle, status line and the 390px viewport (dark)"
 	},
 	{
@@ -284,7 +284,7 @@
 		"name": "preview-rail-social-card-dark",
 		"width": 844,
 		"height": 1606,
-		"bytes": 41596,
+		"bytes": 42032,
 		"description": "Sharing preview: the rail header toggles between Page and Sharing (dark)"
 	},
 	{
@@ -332,7 +332,7 @@
 		"name": "settings-form-dark",
 		"width": 1440,
 		"height": 1127,
-		"bytes": 40634,
+		"bytes": 39446,
 		"description": "Settings → Email at 1440px: section tabs, form cards, no preview rail (dark)"
 	},
 	{
@@ -436,7 +436,7 @@
 		"name": "unsaved-save-bar-dark",
 		"width": 1440,
 		"height": 900,
-		"bytes": 56286,
+		"bytes": 54050,
 		"description": "Design → Theme after picking Forest without saving: Unsaved changes pill, recolored preview, sticky save bar (dark)"
 	},
 	{
@@ -460,7 +460,7 @@
 		"name": "wallet-settings-dark",
 		"width": 1440,
 		"height": 930,
-		"bytes": 53502,
+		"bytes": 52804,
 		"description": "Settings → Wallet pass, scrolled to Pass design: pass editor beside the 425px wide preview rail (dark)"
 	},
 	{

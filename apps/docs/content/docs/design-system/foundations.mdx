@@ -52,7 +52,7 @@ See [Where each scope applies](/docs/design-system#where-each-scope-applies) on 
 
 ### Admin palette
 
-The den is navy, and blue light marks what is live, selected or ready to press. Light mode sits on Ice (`#EFF7FF`) with white cards and Deep Blue (`#0D4D8C`) actions. Dark mode sits on Brand Navy (`#0A1633`) with Sky Blue (`#3AAEE3`) actions and navy text on them. The sidebar is navy in both modes. Every label in this capture was resolved by matching the element's computed color against the custom properties, so it names the token the element actually paints with.
+The den is dark, and blue light marks what is live, selected or ready to press. Light mode sits on Ice (`#EFF7FF`) with white cards and Deep Blue (`#0D4D8C`) actions. Dark mode is near-black with a hint of blue (`#0D1017`), with Sky Blue (`#3AAEE3`) actions and navy text on them. The sidebar is navy in light mode and the darkest plane in dark mode. Every label in this capture was resolved by matching the element's computed color against the custom properties, so it names the token the element actually paints with.
 
 <Screenshot
 	light={tokenMapLight}
@@ -67,7 +67,7 @@ The den is navy, and blue light marks what is live, selected or ready to press. 
 	rows={[
 		["--background", "Page ground"],
 		["--card", "Cards, top bar, fields"],
-		["--sidebar", "Sidebar surface, navy in both modes"],
+		["--sidebar", "Sidebar surface. Navy in light, the darkest plane in dark"],
 		["--sidebar-foreground", "Sidebar text"],
 		["--surface-2", "Inset areas, tracks, quiet panels"],
 		["--popover", "Menus, select lists, popovers, dialogs, toasts"],
@@ -116,32 +116,34 @@ Rules for the admin palette:
 - Put `state-layer` on the control itself, never on an element that contains another control, because a press on the child would tint the parent too. Filled buttons use `--primary-hover`, `--primary-pressed` and `--destructive-hover` in its place. There is no background utility for the two state tokens.
 - Only one button per view is filled with `--primary`, and one more in an open dialog. The two small marks that are also filled with it are the 16px switch thumb and the 18px checked checkbox. A switch that is on has an accent fill with a primary edge.
 - Fields, Select, Checkbox, the off Switch and the outline Button draw their edge with `--input-border`, which clears 3:1 on the card, ground and inset planes (WCAG 1.4.11).
-- Status text sits on its own subtle fill: `text-warning` on `bg-warning-subtle` with `border-warning-border`, and the same names for `info`, `success` and `destructive`. The four status borders are decoration. An error on a control uses `--destructive` at full strength.
+- Status text sits on its own subtle fill: `text-warning` on `bg-warning-subtle` with `border-warning-border`, and the same names for `info`, `success` and `destructive`. In dark the four fills are quiet tints of their own hue. In both modes a label or a symbol stands beside the color, because color alone does not carry the meaning. The four status borders are decoration. An error on a control uses `--destructive` at full strength.
 - The palette test, `apps/web/src/components/ui/__tests__/admin-palette-contrast.test.ts`, checks these pairs in both modes, at rest, hovered and pressed. It reads plain `#RRGGBB` values, so keep those tokens literal.
 - Sky Blue is only 2.52:1 on white. In light mode it is never text, a focus outline or a fill under white text.
-- The sidebar has its own values: `#0A1633` in light and `#070F23` in dark. Inside it, `.admin-scope [data-slot="sidebar"]` points the shared text, border, primary, focus and state roles at on-navy values, so everything stays readable in light mode.
+- In dark, selected text is white on `#2B5C86` (7.05:1). The browsers' own dark highlight left quiet text under 4.5:1 (3.77:1 in Chrome). Light mode keeps the browser's highlight.
+- The sidebar has its own values: navy `#0A1633` in light and near-black `#090B10` in dark. Inside it, `.admin-scope [data-slot="sidebar"]` points the shared text, border, primary, focus and state roles at on-dark values, so everything stays readable in light mode. In dark a second rule gives its quiet text and control edges the same neutral values as the page.
 - The gradient of `--avatar-fill` belongs to the owner's picture. No button, selected item or message sender uses it.
-- Dark cards use `#112446`, not the guide's Wolf Smoke (`#0D2A56`). At full strength the block list outweighed the page preview beside it.
-- The PWA status-bar colors in `apps/web/src/components/admin/admin-theme-color.tsx` (`#FFFFFF` and `#112446`) mirror `--card`. Change them together.
+- Dark cards use `#161A23`, not the brand guide's Wolf Smoke (`#0D2A56`). On navy every plane was blue, so the blue of a selected or live thing had nothing to stand out from. Keep blue off the planes in dark. It is for Sky Blue actions and marks, Frost links, Frost text on the `#16324F` selected fill (8.69:1), the Frost focus outline and neutral facts (`info`). The current sidebar item is the exception: a neutral fill `#1B212C` with a Sky Blue bar and icon.
+- The PWA status-bar colors in `apps/web/src/components/admin/admin-theme-color.tsx` (`#FFFFFF` and `#161A23`) mirror `--card`. Change them together.
 
 ### Light and dark side by side
 
 <Screenshot
 	light={surfacesSplit}
 	alt="Settings, Account page at 1440 by 900 pixels. The left half is the light capture and the right half is the dark capture of the same view, divided by a vertical line."
-	caption="The same view composed from a light capture (left) and a dark capture (right). Dark keeps the same layering in navy; cards separate from the ground by their border because --shadow-surface is none in dark."
+	caption="The same view composed from a light capture (left) and a dark capture (right). Dark keeps the same layering in near-black; cards separate from the ground by their border because --shadow-surface is none in dark."
 />
 
-Both modes use the same four planes (values in the table above). Keep a surface on its plane rather than inventing an in-between shade:
+Both modes use the same five planes (values in the table above). In dark each one is a step lighter than the one before it in this list. Keep a surface on its plane rather than inventing an in-between shade:
 
 | Plane | Token | Examples |
 | --- | --- | --- |
+| Sidebar | `--sidebar` | The sidebar only |
 | Ground | `--background` | Page behind cards and the preview rail |
 | Card | `--card` | Cards, top bar, block rows |
 | Inset | `--surface-2` | Block type tiles, the track of a segmented control |
 | Popover | `--popover` | Select lists, menus, popovers, dialogs, toasts |
 
-In dark the popover plane has the color of the inset fill. On a dialog, sheet or menu the inset, muted and secondary fills therefore take the card color, a well like the fields, so a segmented control keeps its track.
+In dark the popover plane is almost the color of the inset fill. On a dialog, sheet or menu the inset, muted and secondary fills therefore take the card color, a well like the fields, so a segmented control keeps its track.
 
 Three shadows say how far a surface is lifted. They are soft and small, and in dark the edge does most of the work:
 
@@ -213,12 +215,12 @@ The docs site has the same colors in its own file, `apps/docs/src/app/global.css
 
 | Docs token | Light | Dark |
 | --- | --- | --- |
-| `--color-fd-card` | `#FFFFFF` | `#112446` |
-| `--color-fd-popover` | `#FFFFFF` | `#1A315A` |
-| `--color-fd-muted`, `--color-fd-secondary` | `#E1EDF9` | `#1A3158` |
-| `--color-fd-accent` | `#D9ECFB` | `#1A416F` |
-| `--color-fd-border` | `#C6D9EC` | `#2C456C` |
-| `--ld-control-edge` | `#66809D` | `#7E9CC2` |
+| `--color-fd-card` | `#FFFFFF` | `#161A23` |
+| `--color-fd-popover` | `#FFFFFF` | `#252B38` |
+| `--color-fd-muted`, `--color-fd-secondary` | `#E1EDF9` | `#212631` |
+| `--color-fd-accent` | `#D9ECFB` | `#16324F` |
+| `--color-fd-border` | `#C6D9EC` | `#323A4A` |
+| `--ld-control-edge` | `#66809D` | `#7C8799` |
 
 ## Typography
 
@@ -387,7 +389,7 @@ Details that matter:
 | `focus-ring` | A solid 2px outline, 2px outside the control | Every control |
 | `focus-ring-inset` | The same outline, 2px inside | Only in scrolling strips, joined rows and full-width rows, which would clip the other one |
 
-Focus is always `:focus-visible` and always a browser outline, not a shadow, so it survives the forced colors of Windows high contrast. Date fields alone also take plain `:focus`, because Safari does not count a focused date field as `:focus-visible`. The color comes from the base layer: `--ring` in the editor (`#0D4D8C` light, `#90DDFC` dark, and Frost in the navy sidebar in both modes) and the page's own text color on the public page. An invalid field keeps its red border and shows the focus outline around it. Never fade the outline: at half strength it falls below 3:1 on light surfaces.
+Focus is always `:focus-visible` and always a browser outline, not a shadow, so it survives the forced colors of Windows high contrast. Date fields alone also take plain `:focus`, because Safari does not count a focused date field as `:focus-visible`. The color comes from the base layer: `--ring` in the editor (`#0D4D8C` light, `#90DDFC` dark, and Frost in the sidebar in both modes) and the page's own text color on the public page. An invalid field keeps its red border and shows the focus outline around it. Never fade the outline: at half strength it falls below 3:1 on light surfaces.
 
 ## Shape
 

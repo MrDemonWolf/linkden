@@ -55,7 +55,8 @@ The version you run is at the bottom of the editor. This page follows
 - **Shared links have a preview image.** Sites that never chose one use the
   generated Minimal card. Change it under Design → Sharing.
 - **LinkDen has a new look and a new mark.** The admin and sign-in pages use
-  navy and blue, and the browser tab and app icons show a new wolf. The "Page not
+  navy and blue in light mode and near-black with blue marks in dark mode, and the
+  browser tab and app icons show a new wolf. The "Page not
   found", error and offline pages have their own wolf scenes. Your public
   page keeps its theme, colors and fonts, and a logo or favicon you
   uploaded still replaces ours. Browsers and installed apps can show the old icon
@@ -173,8 +174,9 @@ The version you run is at the bottom of the editor. This page follows
 
 #### Design
 
-- Light mode has a pale blue background with white cards, and dark mode is navy.
-  The sidebar is navy in both. Section titles and help text are slightly larger.
+- Light mode has a pale blue background with white cards and a navy sidebar. Dark
+  mode is near-black with a hint of blue, so the blue of buttons, links and
+  selected items stands out. Section titles and help text are slightly larger.
 - LinkDen's new mark is two chain links that cross to make a wolf's face, drawn for
   LinkDen. It replaces a public-domain wolf silhouette.
 - Start your privacy policy and terms from a template you can edit. The editor
@@ -565,7 +567,14 @@ The version you run is at the bottom of the editor. This page follows
   account before it asks for the name. A database that doesn't exist fails before
   the question.
 - Admin tokens in `apps/web/src/index.css` use the brand palette. The sidebar is
-  navy in both modes and remaps the shared text, border, primary and ring roles.
+  dark in both modes (navy in light, the darkest plane in dark) and remaps the
+  shared text, border, primary and ring roles. In dark the five planes (sidebar,
+  ground, card, inset fill, then dialogs, sheets and menus) are near-black with a
+  hint of blue, each lighter than the one under it. The admin contrast test checks
+  their order and every copy of a dark token typed by hand: the browser colors, the
+  ground of the Add a network dialog, the den scenes and the emails' dark palette.
+  Selected text in dark is white on `#2B5C86`: the browsers' own highlight left
+  quiet text under 4.5:1.
   JetBrains Mono replaces Geist Mono in the web app and the docs. The admin
   contrast test covers more pairs, including error text, the sidebar, the switch
   thumb, tinted buttons, focus rings and the base palette.
@@ -580,7 +589,9 @@ The version you run is at the bottom of the editor. This page follows
   manifest name falls back to the profile name, then "Links".
 - The default browser color is `#0A1633` (was `#00ACED`), used only when a page has
   no known preset or custom primary color. Both manifests use the same navy.
-- The docs palette uses the brand colors (`apps/docs/src/app/global.css`).
+- The docs palette uses the brand colors (`apps/docs/src/app/global.css`). In
+  light mode the landing page's bands stay navy, in the rule whose selectors start
+  with `html:not(.dark)`. In dark mode they take the site's near-black palette.
 - Turbo caches the docs export (`out/**`) and rebuilds it when the logo used on
   share cards changes.
 - The contact email keeps its colors as constants in `contact-notification.tsx`,

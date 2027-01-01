@@ -701,7 +701,7 @@ export function AdminShell({
 						className={cn("admin-scope min-h-dvh bg-background", fontClassName)}
 						style={{ "--sidebar-width": "14rem" } as React.CSSProperties}
 					>
-						{/* Light on navy in both modes: from md it appears over the sidebar. */}
+						{/* Light on dark in both modes: from md it appears over the sidebar. */}
 						<a
 							href="#main-content"
 							className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-md focus:bg-sidebar-foreground focus:px-4 focus:py-3 focus:text-ui focus:font-medium focus:text-sidebar focus:shadow-overlay focus-ring"

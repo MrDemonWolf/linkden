@@ -60,7 +60,7 @@
      either. Hover and pressed are tints that read on every plane, painted only
      by `state-layer`; a filled button has solid steps, because a tint over a
      bright fill is invisible. The subtle fills, info, skeleton and scrim are
-     editor colours: they are navy, so not for the public page. */
+     editor colours, tuned to its grounds, so not for the public page. */
   --state-hover: rgba(13, 77, 140, 0.08);
   --state-pressed: rgba(13, 77, 140, 0.14);
   --primary-hover: #0A3D70;
@@ -148,17 +148,17 @@
   --primary-hover: #62C3EE;
   --primary-pressed: #90DDFC;
   --destructive-hover: #FFC9CB;
-  --scrim: rgba(4, 10, 24, 0.7);
-  --skeleton: #2C456C;
+  --scrim: rgba(2, 4, 8, 0.72);
+  --skeleton: #323A4A;
   --info: #90DDFC;
-  --info-subtle: #1A416F;
-  --info-border: #4A7798;
-  --success-subtle: #1A3F52;
-  --success-border: #3E7673;
-  --warning-subtle: #33384A;
-  --warning-border: #766B51;
-  --destructive-subtle: #3A2C4B;
-  --destructive-border: #7C6579;
+  --info-subtle: #16324F;
+  --info-border: #3F6A8C;
+  --success-subtle: #14342B;
+  --success-border: #3B7562;
+  --warning-subtle: #3A2F17;
+  --warning-border: #7A673C;
+  --destructive-subtle: #3D2228;
+  --destructive-border: #8C5A61;
   /* Shell chrome (sidebar, top bar, tab bar) sits on the card plane. The
      rest of the shadcn sidebar set is derived, never invented: accent is the
      inset plane, primary/border/ring are the app's own. */
@@ -341,11 +341,12 @@
    shell root carries `.admin-scope`, everything under it inherits the tighter
    scale, and no component has to branch on where it is rendered. Unlayered so
    it outranks Tailwind's `@layer theme` `:root`. */
-/* "Lights on": the den is navy, and blue light marks what is live, selected or
-   ready to press. Light sits on Ice with Deep Blue actions; dark sits on Brand
-   Navy with Sky Blue actions. Sky Blue is 2.5:1 on white, so in light mode it is
-   never text, a ring or a fill under white text. Saved public themes keep their
-   own palette. Contrast floors: ui/__tests__/admin-palette-contrast.test.ts. */
+/* "Lights on": blue light marks what is live, selected or ready to press. Light
+   sits on Ice with Deep Blue actions and a navy sidebar; dark sits on near-black
+   with a hint of blue and Sky Blue actions. Sky Blue is 2.5:1 on white, so in
+   light mode it is never text, a ring or a fill under white text. Saved public
+   themes keep their own palette. Contrast floors:
+   ui/__tests__/admin-palette-contrast.test.ts. */
 .admin-scope {
   --font-sans: var(--font-admin-sans), system-ui, sans-serif;
   --font-display: var(--font-admin-display), system-ui, sans-serif;
@@ -409,26 +410,29 @@
 }
 
 .dark .admin-scope, .admin-scope.dark {
-  /* Cards are Wolf Smoke pulled toward neutral. At full #0D2A56 the block list
-     outweighed the page preview beside it. */
-  --background: #0A1633;
-  --foreground: #EFF7FF;
-  --card: #112446;
-  --card-foreground: #EFF7FF;
-  --surface-2: #1A3158;
-  --popover: #1A315A;
-  --popover-foreground: #EFF7FF;
+  /* Near-black with a hint of blue. On navy every plane was blue, so the blue
+     that marks a selected or live thing had nothing to stand out from. Each
+     plane is one step lighter than the one under it: sidebar, ground, card,
+     inset fill, then a dialog, sheet or menu. Navy stays as the ink on the
+     bright fills. */
+  --background: #0D1017;
+  --foreground: #E9EEF5;
+  --card: #161A23;
+  --card-foreground: #E9EEF5;
+  --surface-2: #212631;
+  --popover: #252B38;
+  --popover-foreground: #E9EEF5;
   --primary: #3AAEE3;
   --primary-foreground: #0A1633;
-  --secondary: #1A3158;
-  --secondary-foreground: #D3E2F2;
-  --muted: #1A3158;
-  --muted-foreground: #A9BFD9;
-  --accent: #1A416F;
+  --secondary: #212631;
+  --secondary-foreground: #D5DDE9;
+  --muted: #212631;
+  --muted-foreground: #A7B2C4;
+  --accent: #16324F;
   --accent-foreground: #90DDFC;
-  --border: #2C456C;
-  --input: #1A3158;
-  --input-border: #7E9CC2;
+  --border: #323A4A;
+  --input: #212631;
+  --input-border: #7C8799;
   --ring: #90DDFC;
   --destructive: #FFB4B7;
   --destructive-foreground: #0A1633;
@@ -437,25 +441,27 @@
   --warning: #F2C25E;
   --warning-foreground: #0A1633;
   --signal: linear-gradient(90deg, #3AAEE3, #90DDFC);
-  --sidebar: #070F23;
-  --sidebar-accent: #152C52;
-  --sidebar-border: #1B2D4C;
-  --rule: #2C456C;
+  --sidebar: #090B10;
+  --sidebar-foreground: #D5DDE9;
+  --sidebar-accent: #1B212C;
+  --sidebar-accent-foreground: #E9EEF5;
+  --sidebar-border: #2A3140;
+  --rule: #323A4A;
   --avatar-ring: #3AAEE3;
 }
 
-/* A dialog, sheet or menu stands on the popover plane, and in dark that is the
-   color of the inset fill itself. There the fill is a well, as the fields are,
-   or a segmented control has no track and a secondary button no fill. A lighter
-   step would leave muted text under 4.5 to 1 while pressed. */
+/* A dialog, sheet or menu stands on the popover plane, and in dark that is
+   almost the color of the inset fill. There the fill is a well, as the fields
+   are, or a segmented control has no track and a secondary button no fill. */
 .dark .admin-scope .bg-popover, .admin-scope.dark .bg-popover {
   --surface-2: var(--card);
   --muted: var(--card);
   --secondary: var(--card);
 }
 
-/* The sidebar is navy in both modes, so every shared role that can appear in it
-   takes its on-navy value even when the rest of the admin is light. */
+/* The sidebar is dark in both modes, navy in light, so every shared role that
+   can appear in it takes its on-dark value even when the rest of the admin is
+   light. */
 .admin-scope [data-slot="sidebar"] {
   --foreground: var(--sidebar-foreground);
   --muted-foreground: #A9BFD9;
@@ -472,6 +478,19 @@
   --avatar-ring: #3AAEE3;
   --state-hover: rgba(144, 221, 252, 0.08);
   --state-pressed: rgba(144, 221, 252, 0.14);
+}
+
+/* In dark the sidebar is the darkest plane and no longer navy, so its quiet text
+   and its control edge are the neutral ones of the page. */
+.dark .admin-scope [data-slot="sidebar"], .admin-scope.dark [data-slot="sidebar"] {
+  --muted-foreground: #A7B2C4;
+  --input-border: #7C8799;
+}
+
+/* Selected text in dark. The browsers' own highlight left quiet text under 4.5:1. */
+.dark .admin-scope ::selection, .admin-scope.dark ::selection {
+  background-color: #2B5C86;
+  color: #FFFFFF;
 }
 
 /* Page titles are bold whatever class they carry. The public page inside the

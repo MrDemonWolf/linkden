@@ -7,15 +7,13 @@
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-/* Palette. The first six are the brand colors. The roles below them equal the editor's tokens in
+/* Palette. The first four are brand colors. The roles below them equal the editor's tokens in
    apps/web/src/index.css, and app/__tests__/palette-parity.test.ts compares the two files. */
 :root {
-  --ld-navy: #0a1633;
   --ld-smoke: #0d2a56;
   --ld-deep: #0d4d8c;
   --ld-sky: #3aaee3;
   --ld-frost: #90ddfc;
-  --ld-ice: #eff7ff;
 
   --color-fd-background: #eff7ff;
   --color-fd-foreground: #0a1633;
@@ -46,15 +44,41 @@
   :root { --ld-gutter: 2rem; }
 }
 
-/* The landing page's navy bands, its header and the skip link over that header use the dark
-   palette in both modes. */
-.dark,
-.ld-hero,
-.ld-band,
-.ld-closing,
-.ld-command,
-body:has(.ld-home) .ld-skip,
-body:has(.ld-home) #nd-nav {
+/* Near-black with a hint of blue, the editor's dark palette. Navy stays as the ink on Sky Blue. */
+.dark {
+  color-scheme: dark;
+  --color-fd-background: #0d1017;
+  --color-fd-foreground: #e9eef5;
+  --color-fd-card: #161a23;
+  --color-fd-card-foreground: #e9eef5;
+  --color-fd-popover: #252b38;
+  --color-fd-popover-foreground: #e9eef5;
+  --color-fd-muted: #212631;
+  --color-fd-muted-foreground: #a7b2c4;
+  --color-fd-secondary: #212631;
+  --color-fd-secondary-foreground: #d5dde9;
+  --color-fd-accent: #16324f;
+  --color-fd-accent-foreground: #90ddfc;
+  --color-fd-primary: #3aaee3;
+  --color-fd-primary-foreground: #0a1633;
+  --color-fd-border: #323a4a;
+  --color-fd-ring: #90ddfc;
+  --ld-control-edge: #7c8799;
+  --ld-primary-hover: #62c3ee;
+  --ld-primary-pressed: #90ddfc;
+  --color-fd-overlay: #020408b8;
+  --ld-band-fill: #212631;
+  --shiki-dark-bg: var(--color-fd-card);
+}
+
+/* In light mode the landing page's bands, its header and the skip link over that header are navy.
+   In dark mode they inherit the palette above. */
+html:not(.dark) .ld-hero,
+html:not(.dark) .ld-band,
+html:not(.dark) .ld-closing,
+html:not(.dark) .ld-command,
+html:not(.dark) body:has(.ld-home) .ld-skip,
+html:not(.dark) body:has(.ld-home) #nd-nav {
   --color-fd-background: #0a1633;
   --color-fd-foreground: #eff7ff;
   --color-fd-card: #112446;
@@ -74,12 +98,7 @@ body:has(.ld-home) #nd-nav {
   --ld-control-edge: #7e9cc2;
   --ld-primary-hover: #62c3ee;
   --ld-primary-pressed: #90ddfc;
-}
-
-.dark {
-  color-scheme: dark;
-  --color-fd-overlay: #040a18b3;
-  --shiki-dark-bg: var(--color-fd-card);
+  --ld-band-fill: var(--ld-smoke);
 }
 
 html {
@@ -497,6 +516,15 @@ pre code {
   box-shadow: 0 16px 32px -8px rgb(10 22 51 / 0.24);
 }
 
+/* A navy shadow is lighter than the dark ground and would glow. These are the editor's. */
+.dark .ld-menu {
+  box-shadow: 0 4px 12px -2px rgb(0 0 0 / 0.45);
+}
+
+.dark .ld-search {
+  box-shadow: 0 16px 32px -8px rgb(0 0 0 / 0.6);
+}
+
 @media (width >= 48rem) {
   .ld-search {
     top: max(1rem, calc(50% - 250px));
@@ -511,6 +539,13 @@ pre code {
   gap: 0.75rem;
   padding: 0.5rem 0.5rem 0.5rem 1rem;
   border-radius: inherit;
+}
+
+/* On the popover plane the inset fill is 1.07:1, so a hover there steps down to the card color. */
+.dark .ld-search,
+.dark .ld-search-unavailable {
+  --color-fd-muted: var(--color-fd-card);
+  --color-fd-secondary: var(--color-fd-card);
 }
 
 /* The outline goes around the whole row, not a box inside a box. */
@@ -569,7 +604,8 @@ pre code {
   box-shadow: inset 2px 0 0 var(--color-fd-accent-foreground);
 }
 
-/* Fumadocs draws the matched word in the primary color, 4.11:1 on the dark active row. */
+/* Fumadocs draws the matched word in the primary color. The active row's own text color is clearer
+   on it in dark mode: 8.69:1 against 5.20:1. */
 .ld-search [role="option"] .text-fd-primary {
   color: var(--color-fd-accent-foreground);
 }
@@ -993,21 +1029,21 @@ pre code {
   .ld-docs .prose[data-page^="design-system"] td:not(:first-child) wbr { display: inline; }
 }
 
-/* Two colors of the code theme are too faint: comments are 2.9:1 on the dark card, and orange is
-   3.49:1 on white. */
+/* Two colors of the code theme are too faint: comments are 3.62:1 on the dark card, and orange
+   is 3.49:1 on white. */
 .dark .shiki span[style*="--shiki-dark:#6A737D" i] {
-  --shiki-dark: #a9bfd9 !important;
+  --shiki-dark: #a7b2c4 !important;
 }
 
 html:not(.dark) .shiki span[style*="--shiki-light:#E36209" i] {
   --shiki-light: #b35900 !important;
 }
 
-/* Fumadocs sets neutral grays on the dark sidebar; keep the brand ones. */
+/* Fumadocs sets neutral grays on the dark sidebar; keep the palette's own. */
 .dark #nd-sidebar {
-  --color-fd-muted: #1a3158;
-  --color-fd-secondary: #1a3158;
-  --color-fd-muted-foreground: #a9bfd9;
+  --color-fd-muted: #212631;
+  --color-fd-secondary: #212631;
+  --color-fd-muted-foreground: #a7b2c4;
 }
 
 /* 404 page. The snow and the panel under it are one surface. */
@@ -1278,8 +1314,8 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 .ld-hero,
 .ld-band,
 .ld-closing {
-  background: var(--ld-navy);
-  color: var(--ld-ice);
+  background: var(--color-fd-background);
+  color: var(--color-fd-foreground);
 }
 
 .ld-hero > .ld-wrap {
@@ -1323,7 +1359,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   margin-inline: calc(var(--ld-gutter) * -1);
   padding: 1.5rem var(--ld-gutter);
   border-top: 1px solid var(--color-fd-border);
-  background: var(--ld-navy);
+  background: var(--color-fd-background);
   font-size: 0.875rem;
   line-height: 1.25rem;
 }
@@ -1336,7 +1372,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 @keyframes ld-lights-on {
-  from { background-color: var(--ld-smoke); }
+  from { background-color: var(--ld-band-fill); }
 }
 
 .ld-address {
@@ -1654,13 +1690,17 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   padding-block: clamp(4rem, 8vw, 7rem);
 }
 
-.dark .ld-hero {
-  border-bottom: 1px solid var(--color-fd-border);
+/* In dark mode the bands step down from the page to its darkest plane. That step is only 1.03:1, so
+   a line marks their edges. The footer draws the line under the closing band. */
+.dark .ld-band,
+.dark .ld-closing {
+  border-top: 1px solid var(--color-fd-border);
+  background: #090b10;
 }
 
-/* Navy bands sit on a navy page in dark mode, so they step down instead. */
+.dark .ld-hero,
 .dark .ld-band {
-  background: #070f23;
+  border-bottom: 1px solid var(--color-fd-border);
 }
 
 .ld-hosting {
@@ -1683,7 +1723,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 .ld-map-visitor {
-  color: var(--ld-ice);
+  color: var(--color-fd-foreground);
   font-weight: 500;
 }
 
@@ -1707,7 +1747,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   width: 100%;
   padding: 0.75rem 1rem;
   border-radius: var(--ld-control-radius);
-  background: var(--ld-smoke);
+  background: var(--ld-band-fill);
 }
 
 .ld-map-stores {
@@ -1818,8 +1858,8 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   padding: 0.5rem 0.5rem 0.5rem 1rem;
   border: 1px solid var(--color-fd-border);
   border-radius: 12px;
-  background: var(--ld-navy);
-  color: var(--ld-ice);
+  background: var(--color-fd-background);
+  color: var(--color-fd-foreground);
 }
 
 .ld-command pre {
@@ -1860,7 +1900,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
   height: 16px;
 }
 
-/* The block is navy, but its label and its message stand on the page. */
+/* The block is dark, but its label and its message stand on the page. */
 .ld-steps .ld-command > p {
   margin-top: 0.25rem;
   color: inherit;
@@ -1881,7 +1921,7 @@ body:has(.ld-docs) .ld-footer > .ld-wrap {
 }
 
 .dark .ld-command > div {
-  background: #070f23;
+  background: #090b10;
 }
 
 .ld-faq summary {

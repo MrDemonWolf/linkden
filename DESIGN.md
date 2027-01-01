@@ -29,7 +29,7 @@ Reuse these sources. Do not add a parallel token file, component library, render
 
 ## Current visual direction
 
-LinkDen is a navy den with the light on. The frame is dark, the work is on calm Ice or Navy ground, and one thing is lit. When two choices both follow the rules in this file, pick the one that fits this table.
+LinkDen is a dark den with the light on. The frame is navy in light mode and near-black in dark, the work is on calm Ice or near-black ground, and one thing is lit. When two choices both follow the rules in this file, pick the one that fits this table.
 
 | Subject | Direction |
 | --- | --- |
@@ -47,15 +47,17 @@ LinkDen is a navy den with the light on. The frame is dark, the work is on calm 
 
 - The palette comes from the MrDemonWolf brand guide. Values and roles are in [Foundations](apps/docs/content/docs/design-system/foundations.mdx).
 - Light: Ice ground `#EFF7FF`, white cards, Brand Navy text `#0A1633`, Deep Blue actions and focus `#0D4D8C`. Sky Blue `#3AAEE3` is only 2.52:1 on white, so in light mode it is never text, a focus outline or a fill under white text.
-- Dark: Brand Navy ground `#0A1633`, cards `#112446`, inset `#1A3158`, Ice text `#EFF7FF`, Sky Blue actions `#3AAEE3` with navy text, Frost focus `#90DDFC`. The cards are Wolf Smoke (`#0D2A56`) pulled toward neutral so they do not outweigh the preview. Dialogs, sheets and menus stand on `#1A315A`, so on them the inset is the card color: a well, like the fields.
-- The sidebar is navy in both modes (`#0A1633` light, `#070F23` dark). `.admin-scope [data-slot="sidebar"]` gives the shared roles their on-navy values.
+- Dark: near-black with a hint of blue, in five planes. Each is one step lighter than the one under it: sidebar `#090B10`, ground `#0D1017`, cards `#161A23`, inset `#212631`, dialogs, sheets and menus `#252B38`. Text is `#E9EEF5` and borders are `#323A4A`. On a dialog, sheet or menu the inset takes the card color: a well, like the fields.
+- In dark, blue marks what is live, selected or ready to press, and links and neutral facts (`info`): Sky Blue actions `#3AAEE3` with navy text, Frost links and Frost text `#90DDFC` on the selected fill `#16324F` (8.69:1), and the Frost focus outline. The current sidebar item is the exception: a neutral fill `#1B212C` with a Sky Blue bar and icon. Keep the planes at their hint of blue and no bluer. On navy planes that blue had nothing to stand out from.
+- The sidebar is dark in both modes: navy `#0A1633` in light, near-black `#090B10` in dark. `.admin-scope [data-slot="sidebar"]` gives the shared roles their on-dark values, and a second rule for dark makes its quiet text and control edges neutral.
 - Several tokens share a value. Pick one by what you are drawing, not by its color. The table is in [Foundations](apps/docs/content/docs/design-system/foundations.mdx#pick-a-token-by-its-meaning).
 - Only two small marks are filled with `--primary` besides the main button: the 16px switch thumb and the 18px checked checkbox. Everything else that is on or selected uses `--accent` with an `--accent-foreground` edge.
 - Hover and pressed come from the `state-layer` utility on the control itself. Never put it on an element that contains another control. There is no background utility for the state tokens.
-- Status text sits on its own subtle fill, such as `text-destructive` on `bg-destructive-subtle`. Color alone does not replace words or an icon.
+- Status text sits on its own subtle fill, such as `text-destructive` on `bg-destructive-subtle`. In dark the four fills are quiet tints of their own hue: blue, green, amber and red. Color alone does not replace words or an icon.
 - Focus is a 2px outline in `--ring` at full strength, from the `focus-ring` utilities. Do not draw a second one.
+- In dark, selected text is white on `#2B5C86` (7.05:1). The browsers' own dark highlight left quiet text under 4.5:1 (3.77:1 in Chrome). Light mode keeps the browser's highlight.
 - `--input-border` marks form controls and outline Buttons. `--input` is a fill only.
-- The owner's picture is a circle with a thin ring: Deep Blue on the light header, Sky Blue on navy. With no photo it shows the owner's initials in Ice on a Deep Blue to Navy gradient. `OwnerAvatar` and the `--avatar-*` tokens carry it, and no other part of the editor uses that gradient.
+- The owner's picture is a circle with a thin ring: Deep Blue on the light header, Sky Blue in the sidebar and in dark mode. With no photo it shows the owner's initials in Ice on a Deep Blue to Navy gradient. `OwnerAvatar` and the `--avatar-*` tokens carry it, and no other part of the editor uses that gradient.
 - `admin-palette-contrast.test.ts` checks the pairs in both modes, at rest, hovered and pressed. Keep the tokens it reads as plain `#RRGGBB` values.
 - Public pages keep their own theme and saved colors. `.public-scope` restores public type, radii and controls inside the editor's preview. Public color settings never recolor the editor.
 - The docs and landing page repeat the editor's palette in `apps/docs/src/app/global.css`. The pairs are listed in Foundations.
@@ -81,7 +83,7 @@ These rules hold for every surface. When one has a token or a component, use tha
 - **Everything lines up.** A heading, its text and its controls share one left edge. A card's icon is 16px, muted, 8px before its title, and has no tile behind it. The parts of a list row are in the same place in every row. A drag handle is 28px wide, 44px on touch.
 - **One thing leads.** Each view has one title, one filled button and one place to look first. Weight is for titles and what is current. Secondary text uses `--muted-foreground`, which stays above 4.5:1. Numbers in a list or a count use tabular figures.
 - **Color and decoration explain.** No glow and no blur in the editor, and no gradient besides the owner's picture and the picture of a theme or banner. Shadows come from `--shadow-surface`, `--shadow-overlay` and `--shadow-modal`. A state always has words, an icon or a shape besides its color. Put dividers inside one frame before you add a second frame.
-- **It looks like LinkDen.** The navy den, the wolf, the doorway on the landing page and the owner's own page are the identity. Pictures show the real product with the sample profile. Do not write numbers, quotes or features that are not true.
+- **It looks like LinkDen.** The dark den with one light on, the wolf, the doorway on the landing page and the owner's own page are the identity. Pictures show the real product with the sample profile. Do not write numbers, quotes or features that are not true.
 - **Look at it before you call it done.** Open a browser and take real screenshots at a computer, a tablet and a phone size (1440 × 900, 820 × 1180 and 390 × 844), in light and dark. Check radius, spacing, alignment, focus, decoration and overflow in them. Fix what you see and take them again. Reading the code is not a check.
 
 ## Layout contracts

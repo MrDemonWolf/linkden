@@ -17,6 +17,7 @@
 	--den-shape: #1a3158;
 	--den-glow: #3aaee3;
 	--den-glow-opacity: 0.22;
+	--den-glow-lift: 2.5;
 	--den-wolf: #0a1633;
 	--den-tip: #3aaee3;
 	--den-mask: #eff7ff;
@@ -31,31 +32,36 @@
 	overflow: visible;
 }
 
+/* Night: near-black with a hint of blue. --den-ground is the editor's dark card, the wire is its
+   control edge and the snow is its quiet text: change them together. The track is lighter than
+   the wire, because the first prints lie in the light from the door and need 3:1 there. When
+   the light is turned up it rises less than by day, and the prints turn Ice to stay 3:1. */
 :where(.dark .den-scene) {
-	--den-moon: #d3e2f2;
-	--den-moon-edge: #d3e2f2;
-	--den-crater: #a9bfd9;
-	--den-far: #0d2147;
-	--den-near: #0d2a56;
-	--den-ground: #112446;
-	--den-mound: #1a416f;
-	--den-snow: #a9bfd9;
-	--den-snow-edge: #a9bfd9;
+	--den-moon: #d5dde9;
+	--den-moon-edge: #d5dde9;
+	--den-crater: #a7b2c4;
+	--den-far: #181d27;
+	--den-near: #202735;
+	--den-ground: #161a23;
+	--den-mound: #2a3343;
+	--den-snow: #a7b2c4;
+	--den-snow-edge: #a7b2c4;
 	--den-door: #90ddfc;
 	--den-door-core: #eff7ff;
-	--den-room: #070f23;
-	--den-shape: #112446;
+	--den-room: #090b10;
+	--den-shape: #202735;
 	--den-glow: #90ddfc;
 	--den-glow-opacity: 0.28;
+	--den-glow-lift: 1.8;
 	--den-wolf: #90ddfc;
 	--den-tip: #3aaee3;
 	--den-mask: #eff7ff;
-	--den-track: #7e9cc2;
-	--den-wire: #7e9cc2;
+	--den-track: #929dae;
+	--den-wire: #7c8799;
 	--den-spark: #90ddfc;
-	--den-pine: #26466f;
+	--den-pine: #333d4d;
 	--den-star: #90ddfc;
-	--den-shade: #0b1a38;
+	--den-shade: #0a0c11;
 }
 
 .den-star {
@@ -254,7 +260,10 @@
 /* Pointing at a `data-home` link beside the scene turns the den's light up: that is where it goes. */
 @media (hover: hover) and (pointer: fine) {
 	:has([data-home]:hover) > .den-scene .den-glow {
-		opacity: calc(var(--den-glow-opacity) * 2.5);
+		opacity: calc(var(--den-glow-opacity) * var(--den-glow-lift));
+	}
+	.dark :has([data-home]:hover) > .den-scene {
+		--den-track: #eff7ff;
 	}
 }
 

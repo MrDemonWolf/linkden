@@ -654,16 +654,16 @@ describe("SocialTab", { timeout: 30_000 }, () => {
 			const parts = mark?.style.color.match(/\d+/g) ?? [];
 			expect(parts).toHaveLength(3);
 			const hex = `#${parts.map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`;
-			return getContrastRatio(hex, "#1A315A");
+			return getContrastRatio(hex, "#252B38");
 		};
 		for (const brand of socialBrands) {
 			const { container, unmount } = render(<NetworkIcon brand={brand} onPopover />);
 			expect(contrast(container.querySelector("svg")), brand.name).toBeGreaterThanOrEqual(3);
 			unmount();
 		}
-		// Discord's own color is enough on a dark card, and not on the dialog.
+		// npm's own color is enough on a dark card, and not on the dialog.
 		await open();
-		press(/^Add Discord,/);
+		press(/^Add npm,/);
 		const dialog = await screen.findByRole("dialog");
 		expect(contrast(dialog.querySelector("svg"))).toBeGreaterThanOrEqual(3);
 	});

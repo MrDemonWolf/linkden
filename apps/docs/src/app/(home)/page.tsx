@@ -43,8 +43,13 @@ export const metadata: Metadata = {
 	},
 };
 
-/** The home nav is navy in both modes. */
-export const viewport: Viewport = { themeColor: "#0A1633" };
+/** The ground of the home nav: navy in light mode, the page's own in dark. */
+export const viewport: Viewport = {
+	themeColor: [
+		{ media: "(prefers-color-scheme: light)", color: "#0A1633" },
+		{ media: "(prefers-color-scheme: dark)", color: "#0D1017" },
+	],
+};
 
 const blocks = [
 	[LinkIcon, "Link", "A button, a thumbnail or a featured image card"],

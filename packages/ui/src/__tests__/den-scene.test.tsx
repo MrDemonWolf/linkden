@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { cleanup, render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { getContrastRatio, hexToRgb } from "../color-contrast";
 import { DenScene, type DenSceneName } from "../den-scene";
 
 const css = readFileSync(resolve(process.cwd(), "packages/ui/src/den-scene.css"), "utf8");
@@ -156,6 +157,34 @@ describe("DenScene", () => {
 		expect(css).toMatch(/animation:/);
 		expect(outside).not.toMatch(/\b(?:animation|transition)(?:-\w+)?:/);
 		expect(css).not.toContain("infinite");
+	});
+
+	it("keeps the night prints 3:1 in the light from the door, at rest and turned up", () => {
+		const block = (selector: string) => css.slice(css.indexOf(selector)).split("}")[0] ?? "";
+		const night = block(":where(.dark .den-scene)");
+		const read = (name: string, from = night) =>
+			new RegExp(`${name}: ([^;]+);`).exec(from)?.[1] ?? "";
+		/** The light at `alpha` over the snow, as the browser paints it. */
+		const lit = (alpha: number) => {
+			const light = hexToRgb(read("--den-glow"));
+			const snow = hexToRgb(read("--den-ground"));
+			if (!light || !snow) throw new Error("the night block has no light or no ground");
+			const mix = (a: number, b: number) =>
+				Math.round(a * alpha + b * (1 - alpha))
+					.toString(16)
+					.padStart(2, "0");
+			return `#${mix(light.r, snow.r)}${mix(light.g, snow.g)}${mix(light.b, snow.b)}`;
+		};
+		const rest = Number(read("--den-glow-opacity"));
+		const up = rest * Number(read("--den-glow-lift"));
+		const hovered = read("--den-track", block(".dark :has([data-home]:hover) > .den-scene"));
+		// A color that is missing would count as white and pass.
+		expect([read("--den-track"), hovered]).toEqual([
+			expect.stringMatching(/^#[0-9a-f]{6}$/),
+			expect.stringMatching(/^#[0-9a-f]{6}$/),
+		]);
+		expect(getContrastRatio(read("--den-track"), lit(rest))).toBeGreaterThanOrEqual(3);
+		expect(getContrastRatio(hovered, lit(up))).toBeGreaterThanOrEqual(3);
 	});
 
 	it("styles every class the scenes use, and sets every colour in both modes", () => {

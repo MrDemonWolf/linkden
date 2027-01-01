@@ -27,17 +27,22 @@ const pairs = [
 	["--ld-control-edge", "--input-border"],
 ] as const;
 
-/** Tokens of every rule that has exactly this among its selectors. A later rule wins. */
-function tokens(css: string, selector: string): Map<string, string> {
+/** Declarations of every rule that has exactly this among its selectors. A later rule wins. */
+function declarations(css: string, selector: string): Map<string, string> {
 	const all = new Map<string, string>();
 	for (const [, selectors = "", body = ""] of css
 		.replace(/\/\*[\s\S]*?\*\//g, "")
 		.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
 		const list = selectors.split(";").at(-1)!.split(",");
 		if (!list.some((one) => one.trim() === selector)) continue;
-		for (const [, name = "", value = ""] of body.matchAll(/(--[\w-]+):\s*([^;]+);/g))
+		for (const [, name = "", value = ""] of body.matchAll(/([\w-]+):\s*([^;]+);/g))
 			all.set(name, value.trim().toLowerCase());
 	}
+	return all;
+}
+
+function tokens(css: string, selector: string): Map<string, string> {
+	const all = new Map([...declarations(css, selector)].filter(([name]) => name.startsWith("--")));
 	if (!all.size) throw new Error(`No tokens for ${selector}`);
 	return all;
 }
@@ -55,12 +60,87 @@ describe.each([
 	});
 });
 
-it("gives the landing page's navy bands the dark palette in both modes", () => {
+/** Today's light-mode look of the landing page's bands. The editor no longer uses these values. */
+const navy = {
+	"--color-fd-background": "#0a1633",
+	"--color-fd-foreground": "#eff7ff",
+	"--color-fd-card": "#112446",
+	"--color-fd-card-foreground": "#eff7ff",
+	"--color-fd-popover": "#1a315a",
+	"--color-fd-popover-foreground": "#eff7ff",
+	"--color-fd-muted": "#1a3158",
+	"--color-fd-muted-foreground": "#a9bfd9",
+	"--color-fd-secondary": "#1a3158",
+	"--color-fd-secondary-foreground": "#d3e2f2",
+	"--color-fd-accent": "#1a416f",
+	"--color-fd-accent-foreground": "#90ddfc",
+	"--color-fd-primary": "#3aaee3",
+	"--color-fd-primary-foreground": "#0a1633",
+	"--color-fd-border": "#2c456c",
+	"--color-fd-ring": "#90ddfc",
+	"--ld-control-edge": "#7e9cc2",
+	"--ld-primary-hover": "#62c3ee",
+	"--ld-primary-pressed": "#90ddfc",
+	"--ld-band-fill": "var(--ld-smoke)",
+};
+const bands = [
+	".ld-hero",
+	".ld-band",
+	".ld-closing",
+	".ld-command",
+	"body:has(.ld-home) .ld-skip",
+	"body:has(.ld-home) #nd-nav",
+];
+
+it.each(bands)("keeps %s navy in light mode only", (band) => {
+	expect(Object.fromEntries(tokens(docs, `html:not(.dark) ${band}`))).toEqual(navy);
+	// No color of its own in dark mode, so it inherits the palette of `.dark`.
+	expect(() => tokens(docs, band)).toThrow("No tokens");
+	expect(() => tokens(docs, `.dark ${band}`)).toThrow("No tokens");
+});
+
+it("paints the dark bands and commands in the editor's darkest plane", () => {
+	const darkest = tokens(editor, ".dark .admin-scope").get("--sidebar");
+	for (const plane of [".dark .ld-band", ".dark .ld-closing", ".dark .ld-command > div"])
+		expect(declarations(docs, plane).get("background"), plane).toBe(darkest);
+});
+
+it("keeps the dark map boxes and the dark scrim on the editor's values", () => {
 	const dark = tokens(docs, ".dark");
-	for (const band of [".ld-hero", ".ld-band", ".ld-closing", "body:has(.ld-home) #nd-nav"]) {
-		const ours = tokens(docs, band);
-		for (const [role] of pairs) expect(ours.get(role), `${band} ${role}`).toBe(dark.get(role));
-	}
+	expect(dark.get("--ld-band-fill")).toBe(dark.get("--color-fd-muted"));
+	// rgba(2, 4, 8, 0.72), the editor's dark scrim, as hex.
+	expect(tokens(editor, ".dark").get("--scrim")).toBe("rgba(2, 4, 8, 0.72)");
+	expect(dark.get("--color-fd-overlay")).toBe("#020408b8");
+});
+
+it.each(["../layout.tsx", "../(home)/page.tsx"])(
+	"sends the dark ground as the dark browser color of %s",
+	(file) => {
+		const ground = tokens(editor, ".dark .admin-scope").get("--background")?.toUpperCase();
+		expect(readFileSync(resolve(__dirname, file), "utf8")).toContain(
+			`(prefers-color-scheme: dark)", color: "${ground}"`,
+		);
+	},
+);
+
+it.each([":root", ".dark"])("takes the editor's hovered and pressed action color in %s", (mode) => {
+	const ours = tokens(docs, mode);
+	const theirs = tokens(editor, mode);
+	expect(ours.get("--ld-primary-hover")).toBe(theirs.get("--primary-hover"));
+	expect(ours.get("--ld-primary-pressed")).toBe(theirs.get("--primary-pressed"));
+});
+
+it("paints dark code comments in the palette's quiet text", () => {
+	const comment = declarations(docs, '.dark .shiki span[style*="--shiki-dark:#6A737D" i]');
+	expect(comment.get("--shiki-dark")).toBe(
+		`${tokens(docs, ".dark").get("--color-fd-muted-foreground")} !important`,
+	);
+});
+
+it("gives the docs sidebar the dark palette's own values", () => {
+	const dark = tokens(docs, ".dark");
+	for (const [role, value] of tokens(docs, ".dark #nd-sidebar"))
+		expect(value, role).toBe(dark.get(role));
 });
 
 it("sees a color that a later rule changes", () => {

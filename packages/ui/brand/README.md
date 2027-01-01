@@ -44,7 +44,7 @@ Contrast of each part against the ground behind it:
 | Ice `#EFF7FF` | 16.52 | 2.33 | not used |
 | Light grey `#E5E7EB` | 14.43 | 2.03 | not used |
 | Navy `#0A1633` | not used | 7.10 | 16.52 |
-| Admin sidebar in dark mode `#070F23` | not used | 7.57 | 17.63 |
+| Admin sidebar in dark mode `#090B10` | not used | 7.82 | 18.20 |
 
 Sky Blue is under 3:1 on light grounds. Logos are exempt from the WCAG contrast rules, but
 the mark still can't be the only sign of anything there, so keep the name beside it. In

@@ -1,13 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { getAdminThemeColors } from "@/lib/utils";
 import { buttonVariants } from "../button";
 
 /**
  * Locks the admin palette in src/index.css (the tokens every primitive in this
  * folder paints with) to the WCAG pairs it is tuned for — the admin-side twin
  * of packages/ui's theme-contrast test for the public presets. It reads only
- * index.css and the kit's own files, so a screen can change without it.
+ * index.css, the kit's own files and the copies of a token typed by hand, so a
+ * screen can change without it.
  */
 
 type Rgb = [number, number, number];
@@ -133,6 +135,10 @@ const modes = {
 	},
 };
 const SIDEBAR = block('.admin-scope [data-slot="sidebar"]');
+/** Navy in light, the darkest neutral plane in dark: its two grey roles follow. */
+const SIDEBAR_DARK = block(
+	'.dark .admin-scope [data-slot="sidebar"], .admin-scope.dark [data-slot="sidebar"]',
+);
 
 const PLANES = ["--card", "--background", "--surface-2", "--popover"] as const;
 
@@ -143,17 +149,17 @@ const STATE_TOKENS: Record<string, [string, string]> = {
 	"--primary-hover": ["#0A3D70", "#62C3EE"],
 	"--primary-pressed": ["#082F57", "#90DDFC"],
 	"--destructive-hover": ["#8E1B27", "#FFC9CB"],
-	"--scrim": ["rgba(10, 22, 51, 0.6)", "rgba(4, 10, 24, 0.7)"],
-	"--skeleton": ["#C9DCEF", "#2C456C"],
+	"--scrim": ["rgba(10, 22, 51, 0.6)", "rgba(2, 4, 8, 0.72)"],
+	"--skeleton": ["#C9DCEF", "#323A4A"],
 	"--info": ["#0D4D8C", "#90DDFC"],
-	"--info-subtle": ["#D9ECFB", "#1A416F"],
-	"--info-border": ["#92AFCB", "#4A7798"],
-	"--success-subtle": ["#E3F3EC", "#1A3F52"],
-	"--success-border": ["#93BCAC", "#3E7673"],
-	"--warning-subtle": ["#FBF1DC", "#33384A"],
-	"--warning-border": ["#C3B08C", "#766B51"],
-	"--destructive-subtle": ["#FBEDEE", "#3A2C4B"],
-	"--destructive-border": ["#D89CA1", "#7C6579"],
+	"--info-subtle": ["#D9ECFB", "#16324F"],
+	"--info-border": ["#92AFCB", "#3F6A8C"],
+	"--success-subtle": ["#E3F3EC", "#14342B"],
+	"--success-border": ["#93BCAC", "#3B7562"],
+	"--warning-subtle": ["#FBF1DC", "#3A2F17"],
+	"--warning-border": ["#C3B08C", "#7A673C"],
+	"--destructive-subtle": ["#FBEDEE", "#3D2228"],
+	"--destructive-border": ["#D89CA1", "#8C5A61"],
 	"--avatar-foreground": ["#EFF7FF", "#EFF7FF"],
 	"--avatar-ring": ["#0D4D8C", "#3AAEE3"],
 };
@@ -163,7 +169,11 @@ const NO_UTILITY = ["--state-hover", "--state-pressed"];
 describe("admin palette contrast (WCAG AA)", () => {
 	for (const [mode, vars] of Object.entries(modes)) {
 		const { opaque, tinted, atLeast, inEveryState, value } = palette(mode, vars);
-		const sidebar = palette(`${mode} sidebar`, { ...vars, ...SIDEBAR });
+		const sidebar = palette(`${mode} sidebar`, {
+			...vars,
+			...SIDEBAR,
+			...(mode === "dark" ? SIDEBAR_DARK : {}),
+		});
 
 		it(`${mode}: every state and status token has its value and a utility`, () => {
 			for (const [token, values] of Object.entries(STATE_TOKENS)) {
@@ -184,7 +194,7 @@ describe("admin palette contrast (WCAG AA)", () => {
 			for (const text of ["--foreground", "--accent-foreground"]) {
 				inEveryState(4.5, text, "--accent");
 			}
-			// An open row under the mouse has both layers. 5.97 in dark.
+			// An open row under the mouse has both layers. 6.69 in dark.
 			atLeast(
 				4.5,
 				opaque("--foreground"),
@@ -267,7 +277,7 @@ describe("admin palette contrast (WCAG AA)", () => {
 			}
 		});
 
-		it(`${mode}: the sidebar's own values clear their floors on navy`, () => {
+		it(`${mode}: the sidebar's own values clear their floors on its ground`, () => {
 			sidebar.inEveryState(4.5, "--sidebar-foreground", "--sidebar");
 			sidebar.inEveryState(4.5, "--muted-foreground", "--sidebar");
 			sidebar.inEveryState(4.5, "--sidebar-accent-foreground", "--sidebar-accent");
@@ -286,7 +296,7 @@ describe("admin palette contrast (WCAG AA)", () => {
 			}
 		});
 
-		it(`${mode}: every shared role in the sidebar takes its on-navy value`, () => {
+		it(`${mode}: every shared role in the sidebar takes its on-dark value`, () => {
 			expect(SIDEBAR).toEqual({
 				"--foreground": "var(--sidebar-foreground)",
 				"--muted-foreground": "#A9BFD9",
@@ -304,6 +314,17 @@ describe("admin palette contrast (WCAG AA)", () => {
 				"--state-hover": "rgba(144, 221, 252, 0.08)",
 				"--state-pressed": "rgba(144, 221, 252, 0.14)",
 			});
+			// Typed again in the dark sidebar rule: they must stay the page's own two.
+			expect(SIDEBAR_DARK).toEqual({
+				"--muted-foreground": modes.dark["--muted-foreground"],
+				"--input-border": modes.dark["--input-border"],
+			});
+			sidebar.atLeast(
+				3,
+				sidebar.opaque("--input-border"),
+				sidebar.opaque("--sidebar"),
+				"--input-border on --sidebar",
+			);
 		});
 
 		it(`${mode}: the owner's initials clear 4.5:1 on every step of the fill`, () => {
@@ -330,6 +351,92 @@ describe("admin palette contrast (WCAG AA)", () => {
 			);
 		});
 	}
+
+	it("dark: each plane is lighter than the one under it, and the current sidebar item shows", () => {
+		const { opaque } = palette("dark", modes.dark);
+		const planes = ["--sidebar", "--background", "--card", "--surface-2", "--popover"].map((name) =>
+			luminance(opaque(name)),
+		);
+		expect(planes).toEqual([...planes].sort((a, b) => a - b));
+		expect(new Set(planes).size).toBe(5);
+		expect(ratio(opaque("--sidebar-accent"), opaque("--sidebar"))).toBeGreaterThanOrEqual(1.2);
+		// The line between the sidebar and the page: the two planes are 1.03:1 apart.
+		for (const plane of ["--sidebar", "--background"]) {
+			expect(ratio(opaque("--sidebar-border"), opaque(plane)), plane).toBeGreaterThanOrEqual(1.4);
+		}
+	});
+
+	it("dark: selected text clears 4.5:1, and its highlight shows on every plane", () => {
+		const { opaque } = palette("dark", modes.dark);
+		const start = css.indexOf("\n.dark .admin-scope ::selection, .admin-scope.dark ::selection {");
+		const rule = start === -1 ? "" : css.slice(start, css.indexOf("\n}", start));
+		const fill = parse(/background-color: ([^;]+);/.exec(rule)?.[1] ?? "").rgb;
+		const text = parse(/\n\s*color: ([^;]+);/.exec(rule)?.[1] ?? "").rgb;
+		expect(ratio(text, fill)).toBeGreaterThanOrEqual(4.5);
+		// No fainter than the browsers' own highlight, which is 1.76:1 on a dialog.
+		for (const plane of ["--sidebar", "--background", "--card", "--surface-2", "--popover"]) {
+			expect(ratio(fill, opaque(plane)), plane).toBeGreaterThanOrEqual(1.76);
+		}
+	});
+
+	it("every copy of a token typed by hand equals the token", () => {
+		const source = (path: string) => readFileSync(resolve(__dirname, "../../../", path), "utf8");
+		const layout = "app/layout.tsx";
+		for (const [mode, vars] of Object.entries(modes)) {
+			const { value } = palette(mode, vars);
+			const { bg, fg } = getAdminThemeColors(mode);
+			expect([bg.toUpperCase(), fg.toUpperCase()], `getAdminThemeColors ${mode}`).toEqual([
+				value("--card"),
+				value("--foreground"),
+			]);
+			expect(source(layout), `${layout} ${mode}`).toContain(
+				`(prefers-color-scheme: ${mode})", color: "${value("--background")}"`,
+			);
+		}
+		const light = palette("light", modes.light).value;
+		const dark = palette("dark", modes.dark).value;
+		const themeColor = "components/admin/admin-theme-color.tsx";
+		expect(source(themeColor), themeColor).toContain(
+			`light ? "${light("--card")}" : "${dark("--card")}"`,
+		);
+		const networkRow = "components/admin/social/network-row.tsx";
+		expect(source(networkRow), networkRow).toContain(`"${dark("--popover")}"`);
+		const night = source("../../../packages/ui/src/den-scene.css")
+			.split(":where(.dark .den-scene) {")[1]
+			?.split("}")[0];
+		for (const [part, token] of [
+			["--den-ground", "--card"],
+			["--den-room", "--sidebar"],
+			["--den-wire", "--input-border"],
+			["--den-snow", "--muted-foreground"],
+			["--den-snow-edge", "--muted-foreground"],
+			["--den-crater", "--muted-foreground"],
+			["--den-moon", "--secondary-foreground"],
+			["--den-moon-edge", "--secondary-foreground"],
+		]) {
+			expect(night, `den-scene.css ${part}`).toContain(
+				`${part}: ${dark(token ?? "").toLowerCase()};`,
+			);
+		}
+		const mail = source("../../../packages/email/src/templates/contact-notification.tsx")
+			.split("const DARK")[1]
+			?.split("};")[0];
+		for (const [role, token] of [
+			["page", "--background"],
+			["card", "--card"],
+			["text", "--foreground"],
+			["onHeader", "--foreground"],
+			["mutedText", "--muted-foreground"],
+			["link", "--accent-foreground"],
+			["action", "--primary"],
+			["onAction", "--primary-foreground"],
+			["inset", "--surface-2"],
+			["header", "--surface-2"],
+			["border", "--border"],
+		]) {
+			expect(mail, `email ${role}`).toContain(`${role}: "${dark(token ?? "")}"`);
+		}
+	});
 
 	it("only the ring of the owner's picture changes with the mode", () => {
 		const names = (vars: Vars) => Object.keys(vars).filter((name) => name.startsWith("--avatar"));

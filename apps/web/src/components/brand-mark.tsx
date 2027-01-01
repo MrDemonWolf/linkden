@@ -10,7 +10,7 @@ import {
  * visible text. Use it at 28px or larger.
  *
  * One link is always Sky Blue. The other is navy on light grounds and Ice on dark
- * ones, and follows the colour mode. Pass `ground="dark"` where the ground is navy
+ * ones, and follows the colour mode. Pass `ground="dark"` where the ground is dark
  * in both modes, such as the admin sidebar.
  */
 export function BrandMark({

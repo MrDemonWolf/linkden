@@ -4,7 +4,7 @@
 		"name": "account-two-factor-on-dark",
 		"width": 1584,
 		"height": 1000,
-		"bytes": 35738,
+		"bytes": 35272,
 		"description": "Sign-in and security with two-factor sign-in on and its Turn off button (dark)"
 	},
 	{
@@ -36,7 +36,7 @@
 		"name": "login-backup-code-dark",
 		"width": 904,
 		"height": 1382,
-		"bytes": 48846,
+		"bytes": 47598,
 		"description": "Enter your code with a backup code: the Backup code field, Don't ask for a code on this device for 30 days, Sign in and Use your app instead (dark)"
 	},
 	{
@@ -68,7 +68,7 @@
 		"name": "secret-input-saved-dark",
 		"width": 1584,
 		"height": 866,
-		"bytes": 49320,
+		"bytes": 46402,
 		"description": "Sending email card with a saved Resend API key: SecretInput shows the mask and the Saved hint, dark"
 	},
 	{
@@ -84,7 +84,7 @@
 		"name": "state-pill-failed-dark",
 		"width": 838,
 		"height": 112,
-		"bytes": 6842,
+		"bytes": 6440,
 		"description": "StatePill reading Publishing failed beside Share and View page; publication.status rewritten in the capture browser (no publication target on the stack), dark"
 	},
 	{
@@ -100,7 +100,7 @@
 		"name": "state-pill-failed-menu-dark",
 		"width": 670,
 		"height": 732,
-		"bytes": 30362,
+		"bytes": 28934,
 		"description": "StatePill popover titled Publishing failed: what it means, the live version, See drafts, Check status and Publish; publication.status rewritten in the capture browser, dark"
 	},
 	{
@@ -116,7 +116,7 @@
 		"name": "state-pill-published-dark",
 		"width": 752,
 		"height": 112,
-		"bytes": 5736,
+		"bytes": 5456,
 		"description": "StatePill reading Published beside Share and View page; publication.status rewritten in the capture browser (no publication target on the stack), dark"
 	},
 	{
@@ -132,7 +132,7 @@
 		"name": "state-pill-published-menu-dark",
 		"width": 670,
 		"height": 696,
-		"bytes": 23320,
+		"bytes": 22368,
 		"description": "StatePill popover titled Published: what it means, the live version, See drafts, Check status and Publish; publication.status rewritten in the capture browser, dark"
 	},
 	{
@@ -148,7 +148,7 @@
 		"name": "theme-isolation-dark",
 		"width": 1440,
 		"height": 930,
-		"bytes": 51202,
+		"bytes": 49772,
 		"description": "Page → Profile with the Sunset preset saved: the editor unchanged, the page preview in Sunset (dark)"
 	},
 	{
@@ -164,7 +164,7 @@
 		"name": "toast-success-dark",
 		"width": 776,
 		"height": 174,
-		"bytes": 3406,
+		"bytes": 3034,
 		"description": "Success toast after saving Settings → Email: a green check icon and \"Changes saved\" on a plain surface, dark"
 	},
 	{
@@ -180,7 +180,7 @@
 		"name": "two-factor-enable-dark",
 		"width": 960,
 		"height": 692,
-		"bytes": 28510,
+		"bytes": 26760,
 		"description": "Turn on two-factor sign-in, step 1 of 3: Current password, Cancel and Continue (dark)"
 	},
 	{
@@ -196,7 +196,7 @@
 		"name": "two-factor-verify-dark",
 		"width": 960,
 		"height": 1280,
-		"bytes": 43414,
+		"bytes": 40324,
 		"description": "Step 2 of 3 in the same dialog: the QR code and the key (placeholders), Copy key and Code from the app (dark)"
 	},
 	{

@@ -4,7 +4,7 @@
 		"name": "admin-anatomy-dark",
 		"width": 1440,
 		"height": 930,
-		"bytes": 104156,
+		"bytes": 100860,
 		"description": "Admin editor with numbered regions: sidebar header, navigation, account footer, breadcrumb, top-bar actions, PageHeader, SubTabs, card, preview rail, page viewport, footer, dark mode"
 	},
 	{
@@ -20,7 +20,7 @@
 		"name": "admin-editor-dark",
 		"width": 1440,
 		"height": 930,
-		"bytes": 51176,
+		"bytes": 49756,
 		"description": "Profile page (Profile sub-tab) in the admin shell with the preview rail and footer, dark mode"
 	},
 	{
@@ -100,7 +100,7 @@
 		"name": "scope-admin-dark",
 		"width": 1524,
 		"height": 1130,
-		"bytes": 39888,
+		"bytes": 38944,
 		"description": "Admin scope: the Your profile card with the photo and its buttons, Name and Bio, dark mode"
 	},
 	{
@@ -132,7 +132,7 @@
 		"name": "surface-preview-dark",
 		"width": 808,
 		"height": 1788,
-		"bytes": 48618,
+		"bytes": 48540,
 		"description": "Preview column: the Preview heading with the light and dark control and Hide preview, a status line and the page that can't be used, dark mode"
 	},
 	{
@@ -148,7 +148,7 @@
 		"name": "surface-wallet-dark",
 		"width": 914,
 		"height": 832,
-		"bytes": 23662,
+		"bytes": 23956,
 		"description": "Settings → Wallet pass: the preview column with the pass card, dark mode"
 	},
 	{
