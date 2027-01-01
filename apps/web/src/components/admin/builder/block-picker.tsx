@@ -1,7 +1,5 @@
 "use client";
 
-import { httpUrlSchema } from "@linkden/validators/blocks";
-import { WEB_ADDRESS_TEXT, webAddressProblem } from "@linkden/validators/primitives";
 import { type ReactNode, useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useBusyLock } from "@/components/ui/dialog";
@@ -10,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useVisibleErrors } from "@/hooks/use-visible-errors";
 import { cn } from "@/lib/utils";
-import { fieldError, normalizeUrl } from "@/lib/validate";
+import { linkAddressError, normalizeUrl } from "@/lib/validate";
 import { notALinkText } from "./block-edit-state";
 import { FULL_PAGE, SLOW } from "./block-messages";
 import { BLOCK_TYPES, type BlockType } from "./builder-constants";
@@ -68,13 +66,9 @@ export function BlockPicker({
 	const isSlow = !useBusyLock(adding !== null) && adding !== null;
 
 	const url = normalizeUrl(address);
-	const problem = webAddressProblem(url);
 	const { visibleErrors, errorCount, blurError, touch, attempt, clear } = useVisibleErrors(
 		{
-			[PASTE_ID]:
-				notALinkText(url) ??
-				fieldError(httpUrlSchema, url) ??
-				(problem ? WEB_ADDRESS_TEXT[problem] : undefined),
+			[PASTE_ID]: notALinkText(url) ?? linkAddressError(url),
 		},
 		{ root: form, empty: address.trim() ? [] : [PASTE_ID] },
 	);

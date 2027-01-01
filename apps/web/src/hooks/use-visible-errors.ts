@@ -108,6 +108,14 @@ export function useVisibleErrors(
 		setLeft(null);
 	}, []);
 
+	/** For a field whose value something other than the person put there: it starts neutral again. */
+	const forget = useCallback((name: string) => {
+		const without = (names: ReadonlySet<string>) =>
+			names.has(name) ? new Set([...names].filter((other) => other !== name)) : names;
+		setAttempted(without);
+		setTouched(without);
+	}, []);
+
 	return {
 		visibleErrors,
 		errorCount: isCounting ? visibleCount : 0,
@@ -116,6 +124,7 @@ export function useVisibleErrors(
 		touch,
 		attempt,
 		clear,
+		forget,
 		/** For `useSettingsForm`, whose `save` checks values that are not on screen yet. */
 		check,
 	};

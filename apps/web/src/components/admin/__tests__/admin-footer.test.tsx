@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Button } from "@/components/ui/button";
 import { AdminFooter } from "../admin-footer";
+import { LoadingRegion } from "../skeleton-rows";
 import { StickySaveBar } from "../sticky-save-bar";
 
 beforeEach(() => vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "0.5.0"));
@@ -40,6 +42,28 @@ describe("admin footer", () => {
 		expect(footer.closest(selector)).toBeNull();
 		bar?.removeAttribute("data-in-flow");
 		rerender(page(false));
+		expect(footer.closest(selector)).toBeNull();
+	});
+
+	it("is hidden while a page loads, so arriving content never pushes it down in view", () => {
+		const page = (isLoading: boolean) => (
+			<>
+				{isLoading ? (
+					<LoadingRegion label="Loading…">rows</LoadingRegion>
+				) : (
+					<Button loading>Save changes</Button>
+				)}
+				<AdminFooter brandingEnabled />
+			</>
+		);
+		const { rerender } = render(page(true));
+		const footer = screen.getByRole("contentinfo");
+		const [, selector = ""] = footer.className.match(/(?:^|\s)in-\[(\S+)\]:invisible/) ?? [];
+		expect(selector).not.toBe("");
+		expect(footer.closest(selector)).toBe(document.body);
+		// A busy button is no loading page.
+		rerender(page(false));
+		expect(screen.getByRole("button", { busy: true })).not.toBeNull();
 		expect(footer.closest(selector)).toBeNull();
 	});
 

@@ -1,10 +1,9 @@
 import { stripHtml } from "@linkden/api/utils/sanitize";
-import { httpUrlSchema } from "@linkden/validators/blocks";
 import { LINKSTACK_LIMITS } from "@linkden/validators/linkstack";
-import { WEB_ADDRESS_TEXT, webAddressProblem, withoutLogin } from "@linkden/validators/primitives";
+import { withoutLogin } from "@linkden/validators/primitives";
 import { z } from "zod";
 import { type BlockInput, toSavedBlock } from "@/lib/save-result";
-import { fieldError, normalizeUrl } from "@/lib/validate";
+import { fieldError, linkAddressError, normalizeUrl } from "@/lib/validate";
 
 /** The list of links a person pastes, copies or downloads. Nothing here asks another service. */
 export interface ListedLink {
@@ -23,14 +22,16 @@ const ADDRESS = /^(?:[a-z][a-z\d+.-]*:\/\/|(?:javascript|vbscript|data|mailto|te
 /** "Shop - https://…", "Shop | https://…" and "Shop: https://…" hold one mark that isn't the title. */
 const MARK_AT_END = /(?: [-–—|]|[:,])$/;
 const MARK_AT_START = /^[-–—|] /;
+/** Two columns copied from a spreadsheet: between an address and its title, the tab is a mark too. */
+const TAB_AFTER_FIRST = /^\S+\s*\t/;
 
-interface ReadLine extends ListedLink {
-	/** An address, then text with no mark between the two: also what an address with a space looks like. */
-	isUnmarked?: boolean;
-}
-
-/** A title and an address on one line, or an address alone. Null for a line without one. */
-function readLine(line: string): ReadLine | null {
+/**
+ * A title and an address on one line, or an address alone. Null for a line without one.
+ * An address, then text with no mark between the two, is one address with a space in it,
+ * which its row refuses: split, "https://my store.example" would open another site.
+ */
+function readLine(raw: string): ListedLink | null {
+	const line = oneLine(raw);
 	const words = line.split(" ");
 	const last = words.pop() ?? "";
 	if (ADDRESS.test(last)) return { title: words.join(" ").replace(MARK_AT_END, ""), url: last };
@@ -40,7 +41,8 @@ function readLine(line: string): ReadLine | null {
 	const url = first.replace(/,$/, "");
 	const after = rest.join(" ");
 	const title = after.replace(MARK_AT_START, "");
-	return { title, url, isUnmarked: url === first && title === after };
+	const isMarked = url !== first || title !== after || TAB_AFTER_FIRST.test(raw.trim());
+	return isMarked ? { title, url } : { title: "", url: line };
 }
 
 /** Copied along from a web page and seen by nobody. Not the joiners U+200C and U+200D: emoji and some scripts need them. */
@@ -63,14 +65,10 @@ export function readLinks(text: string): ListedLink[] {
 	for (const raw of text.replace(INVISIBLE, "").split(/[\r\n\u2028\u2029]+/)) {
 		const line = oneLine(raw);
 		if (!line) continue;
-		const link = readLine(line);
+		const link = readLine(raw);
 		if (!link) {
 			endWaiting();
 			waiting = line;
-		} else if (waiting !== null && link.isUnmarked) {
-			// "Shop", then "https://my store.example": one address with a space, which its row refuses.
-			links.push({ title: waiting, url: line });
-			waiting = null;
 		} else if (link.title || waiting === null) {
 			endWaiting();
 			links.push(link);
@@ -88,12 +86,14 @@ const titleSchema = z.string().max(LINKSTACK_LIMITS.title);
 export const titleProblem = (title: string): string | undefined =>
 	fieldError(titleSchema, title) ?? undefined;
 
-/** Why this can't be a block's address. The same rule and words as in the block editor. */
+/** Why this can't be a block's address. The block editor's rule and words, but for a space. */
 export function addressProblem(typed: string): string | undefined {
 	const url = normalizeUrl(typed);
 	if (!url) return "No address, so this is left out. Add one or remove the link.";
-	const problem = webAddressProblem(url);
-	return fieldError(httpUrlSchema, url) ?? (problem ? WEB_ADDRESS_TEXT[problem] : undefined);
+	if (/\s/.test(url)) {
+		return "There is a space in this address, so this is left out. Take the space out, or move the title to its field.";
+	}
+	return linkAddressError(url);
 }
 
 /** One text for two spellings of an address, such as with and without the last slash of a site. */
@@ -139,14 +139,18 @@ export function linksOnPage(blocks: readonly BlockInput[], now: Date): PageLink[
 	});
 }
 
-/** The title, then the address on the next line. `readLinks` reads it back, without `INVISIBLE`. */
+/**
+ * The title, then the address on the next line. `readLinks` reads it back, a title without
+ * `INVISIBLE`. In an address those are written encoded: dropped, they would leave another address.
+ */
 export const linksAsText = (links: ListedLink[]): string =>
 	links
-		.map(({ title, url }) => {
+		.map(({ title, url: saved }) => {
+			const url = saved.replace(INVISIBLE, encodeURIComponent);
 			if (!title) return url;
 			// As `readLinks` will see it: with an address at its start or end it would be a link of its own.
-			return readLine(oneLine(title.replace(INVISIBLE, "")))
-				? `${title} | ${url}`
+			return readLine(title.replace(INVISIBLE, ""))
+				? `${title} | ${url.replace(/\s/g, "%20")}`
 				: `${title}\n${url}`;
 		})
 		.join("\n");
@@ -157,11 +161,17 @@ export const linksAsText = (links: ListedLink[]): string =>
  * as theirs, or their mistyped text as the title of the next link.
  */
 export const rowsAsText = (links: ListedLink[]): string => {
-	// Typed without https:// or with a space, it would be read as a title.
-	const rows = links.map(({ title, url }) => ({
-		title,
-		url: normalizeUrl(url).replace(/\s+/g, "%20"),
-	}));
+	const rows = links.map(({ title, url: typed }) => {
+		// Typed without https://, it would be read as a title.
+		const url = oneLine(normalizeUrl(typed));
+		// An address with a space is refused, and stays so: where a mark would split it, the first
+		// space is kept. After a comma, or before a second address, only encoding all holds it together.
+		const [first, ...rest] = url.split(" ");
+		const whole = [url, `${first} ${rest.join("%20")}`].find(
+			(text) => readLine(text)?.url === text,
+		);
+		return { title, url: whole ?? url.replaceAll(" ", "%20") };
+	});
 	return [
 		linksAsText(rows.filter(({ url }) => readLine(url))),
 		...rows.filter(({ url }) => !readLine(url)).flatMap(({ title, url }) => [title, url]),

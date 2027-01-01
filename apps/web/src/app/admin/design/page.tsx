@@ -149,6 +149,8 @@ export default function DesignThemePage() {
 	// overrides are cleared rather than replaced with the preset's light values.
 	const handleThemeSelect = (name: string) => {
 		if (hasCustomColors(f) || oldTheme) setUndoSteps((steps) => [...steps, themeColors(f)]);
+		// A pick empties the fields, so a refused blank save is no longer what the person sees.
+		form.forget("primaryColor");
 		if (name !== CUSTOM_TILE) {
 			setState((prev) => prev && clearCustomColors(prev, name));
 			return;

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { configErrors, fieldError, normalizeHex, normalizeUrl, schemaErrors } from "../validate";
+import {
+	configErrors,
+	fieldError,
+	linkAddressError,
+	normalizeHex,
+	normalizeUrl,
+	schemaErrors,
+} from "../validate";
 
 describe("fallback messages", () => {
 	it("says what is accepted", () => {
@@ -60,6 +67,17 @@ describe("normalizeUrl", () => {
 		"example",
 	])("never makes %j look like a web address", (typed) => {
 		expect(normalizeUrl(typed)).toBe(typed.trim());
+	});
+});
+
+describe("linkAddressError", () => {
+	it.each([
+		["https://example.com/me", undefined],
+		["javascript:alert(1)", "Enter a web address, like https://example.com"],
+		["https://my store.example", "Enter a web address, like https://example.com"],
+		["https://me:secret@example.com", "Take out the part before the @ in this link."],
+	])("answers for %j", (url, words) => {
+		expect(linkAddressError(url)).toBe(words);
 	});
 });
 

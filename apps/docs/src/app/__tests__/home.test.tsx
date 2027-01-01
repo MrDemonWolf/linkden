@@ -100,7 +100,7 @@ describe("landing page", () => {
 
 	it("names its links so they make sense alone", () => {
 		for (const name of [
-			"Moving from LinkStack? Import your links",
+			"Moving from another service? Bring your links",
 			"See what an Apple Wallet pass needs",
 		]) {
 			expect(screen.getByRole("link", { name })).toBeTruthy();

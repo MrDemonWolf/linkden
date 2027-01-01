@@ -175,8 +175,9 @@ describe("contrast help", () => {
 		expect(description()).toEqual([
 			"Easy to see on your light background.",
 			"Hard to see on your dark background.",
+			// The advice belongs to the field too, so a screen reader says it there.
+			page,
 		]);
-		expect(screen.getByText(page)).toBeTruthy();
 		expect(screen.queryByRole("button", { name: /^Use/ })).toBeNull();
 		// Help only: the field itself is not wrong.
 		expect(hex().getAttribute("aria-invalid")).toBeNull();

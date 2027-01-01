@@ -3,9 +3,10 @@
 import { httpUrlSchema, MAX_BLOCKS } from "@linkden/validators/blocks";
 import { LINKSTACK_LIMITS } from "@linkden/validators/linkstack";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Info, Trash2 } from "lucide-react";
+import { Info, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmProgress } from "@/components/admin/confirm-dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -48,13 +49,26 @@ const count = (n: number) => (n === 1 ? "1 link" : `${n.toLocaleString("en-US")}
 
 const isTouch = () => window.matchMedia?.("(pointer: coarse)").matches ?? false;
 
+const leftOut = (n: number) =>
+	n === 1 ? " 1 was left out." : ` ${n.toLocaleString("en-US")} were left out.`;
 const leftOutText = (n: number) =>
-	n === 1
-		? " 1 was left out. Open Paste your links again to fix it."
-		: ` ${n.toLocaleString("en-US")} were left out. Open Paste your links again to fix them.`;
+	`${leftOut(n)} To fix ${n === 1 ? "it" : "them"}, open Paste your links again before you leave this page.`;
 
 /** Text with a web address in it, also where `readLinks` can't read one. */
 const HAS_ADDRESS = /https?:\/\//i;
+
+/** Why a row can't be used as it is, said at its address. */
+function rowProblem({ title, url }: ListedLink): string | undefined {
+	if (url.trim()) return addressProblem(url);
+	if (HAS_ADDRESS.test(title)) {
+		return "The address is in the title, so this is left out. Move it to this field.";
+	}
+	// "example.com/shop" is an address, "Node.js" is not, and both look like one.
+	if (HAS_ADDRESS.test(normalizeUrl(title))) {
+		return "No address, so this is left out. If the title is the address, move it to this field.";
+	}
+	return addressProblem(url);
+}
 
 const UNCONFIRMED =
 	"Couldn't confirm the import. Check your page for the new links before you try again.";
@@ -99,6 +113,8 @@ export function PasteLinksDialog({ open, onOpenChange, onImportComplete }: Paste
 	const [rows, setRows] = useState<Row[] | null>(null);
 	/** The rows behind `text`: read again from it, a faulty row could come back as another link. */
 	const [written, setWritten] = useState<{ text: string; rows: Row[] } | null>(null);
+	/** The last row was removed, which brings the text back. */
+	const [isEmptied, setIsEmptied] = useState(false);
 	/** How many links a finished import added. */
 	const [added, setAdded] = useState<number | null>(null);
 	const [isBusy, setIsBusy] = useState(false);
@@ -113,6 +129,14 @@ export function PasteLinksDialog({ open, onOpenChange, onImportComplete }: Paste
 			isOpen.current = false;
 		};
 	}, [open]);
+	/** Off once the page was left, which takes the rows along. */
+	const isOnPage = useRef(true);
+	useEffect(() => {
+		isOnPage.current = true;
+		return () => {
+			isOnPage.current = false;
+		};
+	}, []);
 	const { canPublish, mode } = useSaveEffect();
 
 	const [wasOpen, setWasOpen] = useState(open);
@@ -182,6 +206,7 @@ export function PasteLinksDialog({ open, onOpenChange, onImportComplete }: Paste
 							// Without a row the text stays as it was, and so do the rows behind it.
 							if (left.length === 0) {
 								toText();
+								setIsEmptied(text.trim() !== "");
 								return;
 							}
 							setRows(left);
@@ -206,7 +231,7 @@ export function PasteLinksDialog({ open, onOpenChange, onImportComplete }: Paste
 							else if (left.length === 0) notify.saved(`${count(links)} imported`, { canPublish });
 							else {
 								notify.success(
-									`${count(links)} imported.${canPublish ? " Publish to update your page." : ""}${leftOutText(left.length)}`,
+									`${count(links)} imported.${canPublish ? " Publish to update your page." : ""}${(isOnPage.current ? leftOutText : leftOut)(left.length)}`,
 									{ id: SAVED_TOAST_ID },
 								);
 							}
@@ -218,10 +243,18 @@ export function PasteLinksDialog({ open, onOpenChange, onImportComplete }: Paste
 					<PasteStep
 						text={text}
 						field={field}
-						onText={setText}
-						// Unchanged since "Back to the text": the same rows, faults included.
-						read={() => (written?.text === text ? written.rows : readRows(text))}
-						onRows={setRows}
+						onText={(typed) => {
+							setText(typed);
+							setIsEmptied(false);
+						}}
+						// Unchanged since "Back to the text": the same rows, faults included. An empty
+						// field has none: its last row was blank and was removed.
+						read={() => (text.trim() && written?.text === text ? written.rows : readRows(text))}
+						onRows={(read) => {
+							setRows(read);
+							setIsEmptied(false);
+						}}
+						isEmptied={isEmptied}
 					/>
 				)}
 			</DialogContent>
@@ -235,14 +268,19 @@ function PasteStep({
 	onText,
 	read,
 	onRows,
+	isEmptied,
 }: {
 	text: string;
 	field: React.RefObject<HTMLTextAreaElement | null>;
 	onText: (text: string) => void;
 	read: () => Row[] | string;
 	onRows: (rows: Row[]) => void;
+	isEmptied: boolean;
 }) {
 	const [error, setError] = useState<string | undefined>();
+	/** A screen reader announces words that come into a status, not those it starts with. */
+	const [isDrawn, setIsDrawn] = useState(false);
+	useEffect(() => setIsDrawn(true), []);
 	return (
 		<form
 			noValidate
@@ -263,7 +301,7 @@ function PasteStep({
 				id="paste-links"
 				label="Your links"
 				error={error}
-				hint="Put each address on the same line as its title, or on the line under it. Only titles and addresses come over. If you copied a whole page, make sure the addresses came along: often only the titles do."
+				hint="Put each address after its title on the same line, or on the line under it. Only titles and addresses come over. If you copied a whole page, make sure the addresses came along: often only the titles do."
 			>
 				{(control) => (
 					<Textarea
@@ -283,6 +321,11 @@ function PasteStep({
 					/>
 				)}
 			</FormField>
+			<p role="status" className={isEmptied ? "text-helper" : "sr-only"}>
+				{isDrawn &&
+					isEmptied &&
+					"No links left to add. Your text is still here, and Check links brings the list back."}
+			</p>
 			<DialogFooter>
 				<Button type="submit">Check links</Button>
 			</DialogFooter>
@@ -343,8 +386,17 @@ function CheckStep({
 	};
 	const isHad = (row: Row) => have.has(sameAddressKey(row.url));
 	const usable = rows.filter(isUsable);
+	const keys = usable.map(({ url }) => sameAddressKey(url));
+	/** Whether a link higher in the list goes to the same address. */
+	const isAgain = (row: Row) => keys.indexOf(sameAddressKey(row.url)) < usable.indexOf(row);
 	const had = rows.filter(isHad).length;
 	const unusable = rows.length - usable.length;
+	/** How a list with each address above its title is read: each title goes to the next address. */
+	const isShifted =
+		rows.length > 1 &&
+		rows.every(
+			({ title, url }, n) => !title.trim() === (n === 0) && !url.trim() === (n === rows.length - 1),
+		);
 	const showFirstLeftOut = () =>
 		list.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 
@@ -425,6 +477,15 @@ function CheckStep({
 					</div>
 				)}
 			</div>
+			{isShifted && (
+				<Alert variant="warning">
+					<TriangleAlert aria-hidden="true" />
+					<AlertDescription>
+						The titles may stand one row too low. If your text has each address above its title, go
+						back and put the title first.
+					</AlertDescription>
+				</Alert>
+			)}
 			<ul
 				ref={list}
 				className="max-h-[40dvh] divide-y divide-border overflow-y-auto overscroll-contain rounded-md border border-border px-3 sm:max-h-[45dvh] sm:px-4"
@@ -434,7 +495,11 @@ function CheckStep({
 						key={row.id}
 						row={row}
 						number={index + 1}
-						isHad={isHad(row)}
+						note={
+							isHad(row)
+								? "You already have a block with this address. Importing adds another."
+								: isAgain(row) && "This address is in the list twice. Importing adds both."
+						}
 						isBusy={isBusy}
 						onChange={(typed) =>
 							change(rows.map((other) => (other === row ? { ...row, ...typed } : other)))
@@ -467,14 +532,14 @@ function CheckStep({
 function LinkRow({
 	row: { id, title, url },
 	number,
-	isHad,
+	note,
 	isBusy,
 	onChange,
 	onRemove,
 }: {
 	row: Row;
 	number: number;
-	isHad: boolean;
+	note: string | false;
 	isBusy: boolean;
 	onChange: (change: Partial<ListedLink>) => void;
 	onRemove: () => void;
@@ -505,16 +570,12 @@ function LinkRow({
 					<FormField
 						id={`paste-address-${id}`}
 						label="Address"
-						error={
-							!url.trim() && HAS_ADDRESS.test(title)
-								? "The address is in the title, so this is left out. Move it to this field."
-								: addressProblem(url)
-						}
+						error={rowProblem({ title, url })}
 						hint={
-							isHad && (
+							note && (
 								<span className="flex gap-2">
 									<Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-									You already have a block with this address. Importing adds another.
+									{note}
 								</span>
 							)
 						}

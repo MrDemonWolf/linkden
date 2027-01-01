@@ -117,8 +117,8 @@ export default function HomePage() {
 					</div>
 					<div className="ld-hero-more">
 						<p>
-							<Link href="/docs/guide/export-import#migrating-from-linkstack">
-								Moving from LinkStack? Import your links
+							<Link href="/docs/guide/export-import#move-from-linktree">
+								Moving from another service? Bring your links
 							</Link>
 						</p>
 						<p>

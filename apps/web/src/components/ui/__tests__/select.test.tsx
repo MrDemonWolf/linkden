@@ -70,6 +70,10 @@ describe("Select field feedback", () => {
 		act(() => field.focus());
 		fireEvent.keyDown(field, { key: "ArrowDown" });
 		expect(await screen.findByRole("listbox", { name: "Language" })).toBeTruthy();
+		// In dark the highlighted fill is as dark as the list: the edge is what shows the option.
+		expect(screen.getByRole("option", { name: "English" }).className.split(" ")).toContain(
+			"dark:data-highlighted:shadow-[inset_0_0_0_1px_var(--info-border)]",
+		);
 	});
 
 	it("names the open list after its aria-label when there is no label on screen", async () => {

@@ -125,11 +125,13 @@ it("says how easy a primary color is to see on the light and the dark background
 		"Buttons, highlighted links and the check mark.",
 		"Hard to see on your light background.",
 		"Easy to see on your dark background.",
+		"Buttons keep this color and get a thin edge. Text and small marks change so people can still read them. To make the buttons stand out, pick a darker color.",
 	]);
 	type(color("Main color"), "#777777");
-	expect(describedBy(color("Main color"))).toContain(
+	expect(describedBy(color("Main color"))).toEqual([
+		"Buttons, highlighted links and the check mark.",
 		"Easy to see on your light and dark backgrounds.",
-	);
+	]);
 	type(color("Main color"), "#FFFFFF");
 	pressSave();
 	await waitFor(() =>
@@ -405,6 +407,20 @@ it("refuses to save Custom without a color, then saves it with one", async () =>
 		]),
 	);
 	expect(theme("Custom").getAttribute("aria-checked")).toBe("true");
+});
+
+it("shows no error on Custom again after a theme was picked in between", async () => {
+	await open();
+	fireEvent.click(theme("Custom"));
+	pressSave();
+	await waitFor(() => expect(color("Main color").getAttribute("aria-invalid")).toBe("true"));
+	fireEvent.click(theme("Forest"));
+	fireEvent.click(theme("Custom"));
+	expect(color("Main color").getAttribute("aria-invalid")).toBeNull();
+	// The next save is refused again.
+	pressSave();
+	await waitFor(() => expect(color("Main color").getAttribute("aria-invalid")).toBe("true"));
+	expect(server.calls).toEqual([]);
 });
 
 it("also refuses when the saved colors are emptied by hand", async () => {

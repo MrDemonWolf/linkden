@@ -146,6 +146,17 @@ describe("when an error shows", () => {
 		expect(isInvalid("title")).toBe(false);
 	});
 
+	it("forgets one field on forget, until the next Save", () => {
+		render(<Form />);
+		press("Save");
+		expect(isInvalid("title")).toBe(true);
+		act(() => form.forget("title"));
+		expect(isInvalid("title")).toBe(false);
+		expect(isInvalid("url")).toBe(true);
+		press("Save");
+		expect(isInvalid("title")).toBe(true);
+	});
+
 	it("forgets everything on clear", () => {
 		render(<Form />);
 		type("title", "bad");

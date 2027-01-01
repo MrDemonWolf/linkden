@@ -176,11 +176,14 @@ export function useSettingsForm<T>(opts: Options<T>) {
 	// Normalized, as a save checks it: an address without https:// is not wrong.
 	const checked = state && opts.normalize ? opts.normalize(state) : state;
 	const errors = checked && validate ? withoutNames(validate(checked), heldNames(checked)) : {};
-	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(errors, {
-		empty: state === null ? [] : blankFields(state),
-		root: opts.root,
-		reveal: opts.reveal,
-	});
+	const { visibleErrors, errorCount, blurError, touch, check, clear, forget } = useVisibleErrors(
+		errors,
+		{
+			empty: state === null ? [] : blankFields(state),
+			root: opts.root,
+			reveal: opts.reveal,
+		},
+	);
 
 	const [saveError, setSaveError] = useState<SaveFailure | null>(null);
 
@@ -443,6 +446,7 @@ export function useSettingsForm<T>(opts: Options<T>) {
 		errorCount,
 		blurError,
 		touch,
+		forget,
 		isLoading: query.isLoading,
 		/** settings.getAll failed with nothing to show: render an error + retry, not a skeleton. */
 		isError: query.isError && state === null,

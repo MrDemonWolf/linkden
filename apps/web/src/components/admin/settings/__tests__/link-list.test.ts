@@ -19,6 +19,9 @@ const block = (over: object) => ({
 });
 const NOW = new Date("2027-01-01T12:00:00Z");
 
+const SPACED =
+	"There is a space in this address, so this is left out. Take the space out, or move the title to its field.";
+
 describe("readLinks", () => {
 	it("reads a title and an address on one line", () => {
 		expect(
@@ -28,7 +31,7 @@ describe("readLinks", () => {
 					"Blog\thttps://example.com/blog",
 					"Talks - https://example.com/talks",
 					"Music: https://example.com/music",
-					"https://example.com/news News",
+					"https://example.com/news\tNews",
 					"https://example.com/a,b, Press",
 				].join("\r\n"),
 			),
@@ -67,8 +70,38 @@ describe("readLinks", () => {
 				{ title: "Shop", url },
 				{ title: "Blog", url: "https://example.com/blog" },
 			]);
-			expect(addressProblem(url)).toBe("Enter a web address, like https://example.com");
+			expect(addressProblem(url)).toBe(SPACED);
 		}
+	});
+
+	it.each([
+		"https://my store.example",
+		"https://example.com/a and more",
+		"https://example.com/shop more",
+		"https://example.com/news News",
+	])("reads %s alone on its line as one address, and refuses it", (url) => {
+		expect(readLinks(`${url}\nBlog https://example.com/blog\n${url}`)).toEqual([
+			{ title: "", url },
+			{ title: "Blog", url: "https://example.com/blog" },
+			{ title: "", url },
+		]);
+		expect(addressProblem(` ${url} `)).toBe(SPACED);
+	});
+
+	it("takes a tab after an address as a mark, and no other tab", () => {
+		const rows = [
+			"Address\tTitle",
+			"https://example.com/a\tNews",
+			" https://example.com/b \t\tMy shop",
+		];
+		expect(readLinks(rows.join("\n"))).toEqual([
+			{ title: "Address Title", url: "" },
+			{ title: "News", url: "https://example.com/a" },
+			{ title: "My shop", url: "https://example.com/b" },
+		]);
+		expect(readLinks("https://my store.example\tShop")).toEqual([
+			{ title: "", url: "https://my store.example Shop" },
+		]);
 	});
 
 	it("reads an address before its title under another line when a mark divides the two", () => {
@@ -183,6 +216,9 @@ describe("the list of links on the page", () => {
 		];
 		const list = titles.map((title, n) => ({ title, url: `https://example.com/${n}?a=b|c,d:` }));
 		expect(readLinks(linksAsText(list))).toEqual(list);
+		expect(
+			linksAsText([{ title: "https://example.com/a\tNews", url: "https://example.com" }]),
+		).toBe("https://example.com/a\tNews | https://example.com");
 		expect(linksAsText(list.slice(0, 1))).toBe("My shop\nhttps://example.com/0?a=b|c,d:");
 
 		// Copied from a web page: the title loses what nobody sees, and the list gets no extra link.
@@ -198,9 +234,38 @@ describe("the list of links on the page", () => {
 			{ title: "See https://example.com/a", url },
 		]);
 	});
+
+	it("keeps an address that holds a character nobody sees", () => {
+		const saved = ["https://example.com/a\u200Bb", "https://example.com/?q=a\u200Bb&c=\uFEFF"];
+		const list = saved.map((url) => ({ title: "Shop", url }));
+		expect(readLinks(linksAsText(list)).map(({ url }) => new URL(url).href)).toEqual(
+			saved.map((url) => new URL(url).href),
+		);
+	});
 });
 
 describe("rowsAsText", () => {
+	it("keeps an address with a space in one piece, whatever its title and its words are", () => {
+		const text = rowsAsText([
+			{ title: "", url: "https://example.com/a - b c" },
+			{ title: "Shop", url: "https://example.com/a | b" },
+			{ title: "", url: "https://example.com/a, b" },
+			{ title: "", url: "https://example.com/a https://example.com/b" },
+			{ title: "https://example.com", url: "https://example.com/news News" },
+			{ title: "", url: "https://example.com/news News" },
+		]);
+		expect(readLinks(text)).toEqual([
+			// Refused before, so still refused.
+			{ title: "", url: "https://example.com/a -%20b%20c" },
+			{ title: "Shop", url: "https://example.com/a |%20b" },
+			// No spelling with a space stays in one piece here.
+			{ title: "", url: "https://example.com/a,%20b" },
+			{ title: "", url: "https://example.com/a%20https://example.com/b" },
+			{ title: "https://example.com", url: "https://example.com/news%20News" },
+			{ title: "", url: "https://example.com/news News" },
+		]);
+	});
+
 	it("keeps every checked row, and never gives an address to another title", () => {
 		const text = rowsAsText([
 			{ title: "Music", url: " " },
@@ -217,7 +282,8 @@ describe("rowsAsText", () => {
 			{ title: "", url: "https://example.com/a" },
 			{ title: "Shop", url: "https://example.com/shop" },
 			{ title: "Bad", url: "javascript:alert(1)" },
-			{ title: "Map", url: "https://example.com/my%20map" },
+			// Refused before, so still refused.
+			{ title: "Map", url: "https://example.com/my map" },
 			{ title: "", url: "https://example.com/b" },
 			{ title: "Music", url: "" },
 			{ title: "Typo", url: "" },

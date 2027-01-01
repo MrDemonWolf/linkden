@@ -1,4 +1,5 @@
-import { type BlockType, blockConfigSchemaFor } from "@linkden/validators/blocks";
+import { type BlockType, blockConfigSchemaFor, httpUrlSchema } from "@linkden/validators/blocks";
+import { WEB_ADDRESS_TEXT, webAddressProblem } from "@linkden/validators/primitives";
 import type { z } from "zod";
 
 /** A fallback. A field with a label passes its own words, such as "Enter a title". */
@@ -69,6 +70,12 @@ const BARE_HOST =
 export function normalizeUrl(value: string): string {
 	const url = value.trim();
 	return BARE_HOST.test(url) ? `https://${url}` : url;
+}
+
+/** Why an address typed now can't be a link's; undefined when it can. Takes what `normalizeUrl` gives. */
+export function linkAddressError(url: string): string | undefined {
+	const problem = webAddressProblem(url);
+	return fieldError(httpUrlSchema, url) ?? (problem ? WEB_ADDRESS_TEXT[problem] : undefined);
 }
 
 /** `#AABBCC` from `#abc`, `abc`, `#aabbcc` or `aabbcc`; null for blank or anything else. */

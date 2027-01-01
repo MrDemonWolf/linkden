@@ -114,6 +114,7 @@ export function ColorField({
 	const lines = hex ? contrastLines(hex, checks, contrastFor) : [];
 	const lineId = (index: number) => `${id}-contrast-${index}`;
 	const hasFailed = lines.some((line) => !line.passes);
+	const hasAdvice = hex !== null && hasFailed && contrastFor === "fill";
 	const fix =
 		contrastFor === "text"
 			? FIXES.find((color) =>
@@ -167,6 +168,7 @@ export function ColorField({
 									describedBy,
 									control["aria-describedby"],
 									...lines.map((_, index) => lineId(index)),
+									hasAdvice && `${id}-advice`,
 								]
 									.filter(Boolean)
 									.join(" ") || undefined
@@ -222,8 +224,8 @@ export function ColorField({
 					Use {fix.name}
 				</Button>
 			)}
-			{hex && hasFailed && contrastFor === "fill" && (
-				<p className="text-helper text-muted-foreground">
+			{hasAdvice && (
+				<p id={`${id}-advice`} className="text-helper text-muted-foreground">
 					Buttons keep this color and get a thin edge. Text and small marks change so people can
 					still read them. To make the buttons stand out, pick {fillAdvice(hex, checks)} color.
 				</p>
