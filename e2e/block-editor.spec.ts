@@ -339,6 +339,35 @@ test("in the sheet a date's error shows above the footer once the field is left"
 	await page.unrouteAll({ behavior: "wait" });
 });
 
+test("in the sheet the JSON error shows above the footer once the box is left", async ({
+	page,
+	baseURL,
+}) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(true));
+	// So short that no browser holds the scroll position when the notice comes in above the fields.
+	const { writes } = await openBlocks(page, [{ title: "Short", type: "header" }]);
+	await page.getByRole("button", { name: "Edit Short" }).click();
+	const sheet = page.getByRole("dialog", { name: "Edit heading" });
+	await sheet.getByRole("button", { name: "Advanced" }).click();
+	await sheet.getByRole("textbox", { name: "Block settings as JSON" }).fill("{x");
+	await sheet.getByRole("heading", { name: "Edit heading" }).click();
+	await expect(sheet.getByText(/^The fields below are locked/)).toBeVisible();
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const error = document.getElementById("edit-config-error");
+				const footer = document.querySelector("[role=dialog] [data-save-surface]");
+				return error && footer
+					? footer.getBoundingClientRect().top - error.getBoundingClientRect().bottom
+					: null;
+			}),
+		)
+		.toBeGreaterThanOrEqual(0);
+	expect(writes).toEqual([]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
 test("a part of a saved end time can be erased and typed again", async ({
 	page,
 	baseURL,

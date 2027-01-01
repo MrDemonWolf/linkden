@@ -407,7 +407,8 @@ function CheckStep({
 	const isAgain = (row: Row) => keys.indexOf(sameAddressKey(row.url)) < usable.indexOf(row);
 	const had = rows.filter(isHad).length;
 	const unusable = rows.length - usable.length;
-	const isShifted = rows.some((row) => row.isShifted);
+	// A row without an address is left out, so its title can't land on a wrong link.
+	const isShifted = rows.some((row) => row.isShifted && row.url.trim());
 	const showFirstLeftOut = () =>
 		list.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 
@@ -568,6 +569,7 @@ function LinkRow({
 					<FormField
 						id={`paste-title-${id}`}
 						label="Title"
+						optional
 						error={titleProblem(title)}
 						counter={{ value: title, max: LINKSTACK_LIMITS.title }}
 					>
@@ -576,7 +578,10 @@ function LinkRow({
 								{...control}
 								dir="auto"
 								autoComplete="off"
-								placeholder="Untitled link"
+								// What the page says for a link without a title, as in `link-block.tsx`.
+								placeholder={
+									addressProblem(url) ? undefined : `Visit ${new URL(normalizeUrl(url)).hostname}`
+								}
 								readOnly={isBusy}
 								value={title}
 								onChange={(event) => onChange({ title: event.target.value, isShifted: false })}

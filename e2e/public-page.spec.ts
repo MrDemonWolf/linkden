@@ -823,6 +823,70 @@ test.describe("size and direction", () => {
 		});
 });
 
+test("Close keeps its whole ring in every dialog, and its cross ends with the fields", async ({
+	visit,
+}) => {
+	for (const textScale of [100, 200]) {
+		const { page } = await visit("everything", {
+			textScale,
+			viewport: { width: 390, height: 844 },
+		});
+		const contact = page.getByRole("button", { name: "Contact me" });
+		const openings: Array<[string, () => Promise<void>]> = [
+			["Ask a question", () => contact.press("Enter")],
+			["Privacy Policy", () => page.locator("button.ld-privacy-link").press("Enter")],
+			[
+				"Scan with a phone camera to open this page",
+				async () => {
+					await share(page).press("Enter");
+					await page.getByRole("menuitem", { name: "QR code" }).press("Enter");
+				},
+			],
+		];
+		for (const [name, open] of openings) {
+			const where = `${name}, text at ${textScale}%`;
+			await open();
+			const dialog = page.getByRole("dialog", { name });
+			const at = await dialog.getByRole("button", { name: "Close" }).evaluate((close) => {
+				const box = close.closest("[role=dialog]") as Element;
+				const outer = box.getBoundingClientRect();
+				const button = close.getBoundingClientRect();
+				const corner = Number.parseFloat(getComputedStyle(box).borderTopRightRadius);
+				const own = Number.parseFloat(getComputedStyle(close).borderTopRightRadius);
+				const end = outer.right - button.right;
+				const top = button.top - outer.top;
+				// How far the button's own round corner reaches from the middle of the dialog's corner.
+				const reach =
+					own + Math.hypot(Math.max(0, corner - end - own), Math.max(0, corner - top - own));
+				return {
+					end,
+					top,
+					spare: corner - reach,
+					cross: close.querySelector("svg")?.getBoundingClientRect().right ?? 0,
+					field: box.querySelector("textarea")?.getBoundingClientRect().right,
+				};
+			});
+			expect(at.end, where).toBeGreaterThanOrEqual(4);
+			expect(at.top, where).toBeGreaterThanOrEqual(4);
+			expect(at.spare, where).toBeGreaterThanOrEqual(0);
+			// The contact form is the one with fields.
+			if (name === "Ask a question")
+				expect(Math.abs(at.cross - (at.field ?? 0)), where).toBeLessThanOrEqual(0.5);
+			await page.keyboard.press("Escape");
+			await expect(dialog).toHaveCount(0);
+		}
+	}
+});
+
+test("a spam check in the contact dialog has its 300px on a narrow phone", async ({ visit }) => {
+	const { page } = await visit("everything", { viewport: PHONE });
+	await page.getByRole("button", { name: "Contact me" }).press("Enter");
+	const check = page.getByRole("dialog").getByRole("group", { name: "Spam check" });
+	// The row around the service's own box. Less room, and it cuts the check and scrolls sideways.
+	const room = await check.evaluate((group) => group.firstElementChild?.clientWidth);
+	expect(room).toBeGreaterThanOrEqual(300);
+});
+
 test("a dark page prints as black words, with the address after each link", async ({ visit }) => {
 	const { page } = await visit("dark", { viewport: DESKTOP });
 	await expect(banner(page)).toBeVisible();

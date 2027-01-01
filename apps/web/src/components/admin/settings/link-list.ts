@@ -101,8 +101,8 @@ export function addressProblem(typed: string): string | undefined {
 
 /** One text for two spellings of an address, such as with and without the last slash of a site. */
 export function sameAddressKey(typed: string): string {
-	// A last comma is encoded, as `linksAsText` writes it.
-	const url = normalizeUrl(typed).replace(/,$/, "%2C");
+	// A last comma is encoded, as `linksAsText` writes it. `URL` keeps "%2c" and "%2C" apart.
+	const url = normalizeUrl(typed).replace(/(?:,|%2c)$/i, "%2C");
 	return URL.canParse(url) ? new URL(url).href : url;
 }
 

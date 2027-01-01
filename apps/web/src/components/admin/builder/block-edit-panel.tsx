@@ -422,6 +422,35 @@ function BlockEditor({
 		},
 	});
 
+	// The JSON error comes with a notice above the fields, which pushes it behind the sheet's footer
+	// unless the browser holds the scroll position. Safari never does. The error itself scrolls,
+	// because its box can be taller than the sheet. An error that comes back while the person types
+	// waits until they leave the box, or the line they type on would move.
+	const hasConfigError = visibleErrors["edit-config"] !== undefined;
+	const [isInConfig, setIsInConfig] = useState(false);
+	const hasShownConfigError = useRef(false);
+	useEffect(() => {
+		if (!hasConfigError) hasShownConfigError.current = false;
+		if (!isInSheet || !hasConfigError || isInConfig || hasShownConfigError.current) return;
+		// By the next frame the focus is where the person went.
+		const frame = requestAnimationFrame(() => {
+			const error = document.getElementById("edit-config-error");
+			if (!error || !boxRef.current || !footerRef.current) return;
+			hasShownConfigError.current = true;
+			// A footer in the flow covers nothing: there the sheet ends the view.
+			const end = Math.min(
+				footerRef.current.getBoundingClientRect().top,
+				boxRef.current.getBoundingClientRect().bottom,
+			);
+			if (error.getBoundingClientRect().bottom <= end) return;
+			error.scrollIntoView({ block: "nearest" });
+			// A field with the focus stays in view when both don't fit.
+			const active = document.activeElement;
+			if (fieldsRef.current?.contains(active)) active?.scrollIntoView({ block: "nearest" });
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [isInSheet, hasConfigError, isInConfig]);
+
 	const change = (next: (values: BlockValues) => BlockValues) => {
 		setDropped(null);
 		setValues(next);
@@ -919,12 +948,16 @@ function BlockEditor({
 					label="Block settings as JSON"
 					hint="Most people never need this. It holds the same settings as the fields above, as code."
 					error={visibleErrors["edit-config"]}
-					onBlur={() => form.leave("edit-config", "Block settings as JSON")}
+					onBlur={() => {
+						setIsInConfig(false);
+						form.leave("edit-config", "Block settings as JSON");
+					}}
 				>
 					{(control) => (
 						<Textarea
 							{...control}
 							value={values.config}
+							onFocus={() => setIsInConfig(true)}
 							onChange={(event) => form.set({ config: event.target.value })}
 							rows={6}
 							autoCapitalize="none"

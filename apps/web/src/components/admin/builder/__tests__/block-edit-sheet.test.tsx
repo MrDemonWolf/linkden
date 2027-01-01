@@ -91,6 +91,20 @@ const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
 const form = () => document.querySelector<HTMLElement>("[data-block-editor]")!;
 const isShown = (element: HTMLElement) => element.closest("[hidden]") === null;
+const JSON_BOX = "Block settings as JSON";
+/** jsdom has no layout: here the footer starts at 700, and the sheet ends at 800. */
+const layOut = (errorBottom: number) =>
+	vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+		if (this.id === "edit-config-error") return new DOMRect(0, errorBottom - 20, 100, 20);
+		return this.hasAttribute("data-save-surface")
+			? new DOMRect(0, 700, 100, 100)
+			: new DOMRect(0, 0, 100, 800);
+	});
+/** The ids of what was scrolled into view, in order. */
+const scrolledTo = () =>
+	vi
+		.mocked(Element.prototype.scrollIntoView)
+		.mock.contexts.map((element) => (element as Element).id);
 /** Keeps the next save waiting for the answer given here. */
 function hold() {
 	let answer = (_: unknown) => {};
@@ -206,6 +220,67 @@ describe("BlockEditSheet", { timeout: 30_000 }, () => {
 		type("Title (optional)", "");
 		expect(line()).toBeUndefined();
 		expect(screen.getByRole("dialog", { name: "Edit link" })).toBeTruthy();
+	});
+
+	it.each([
+		["scrolls to a JSON error behind the sheet's footer, once", false, 720, 1],
+		["leaves a JSON error above the footer where it is", false, 690, 0],
+		["leaves the page where it is for a JSON error in the panel", true, 720, 0],
+	])("%s", async (_, isLg, errorBottom, scrolls) => {
+		render(page(isLg));
+		layOut(errorBottom);
+		const scrolled = () => scrolledTo().filter((id) => id === "edit-config-error").length;
+		type(JSON_BOX, "{x");
+		await settle();
+		expect(scrolled()).toBe(0);
+		const focused = document.activeElement;
+		fireEvent.blur(field(JSON_BOX));
+		expect(document.getElementById("edit-config-error")).toBeTruthy();
+		await settle();
+		expect(scrolled()).toBe(scrolls);
+		type(JSON_BOX, "{xy");
+		await settle();
+		expect(scrolled()).toBe(scrolls);
+		expect(document.activeElement).toBe(focused);
+	});
+
+	it("waits with a JSON error that comes back while typing until the box is left, once", async () => {
+		render(page());
+		layOut(720);
+		const scrolled = () => scrolledTo().filter((id) => id === "edit-config-error").length;
+		act(() => field(JSON_BOX).focus());
+		type(JSON_BOX, "{x");
+		act(() => field(JSON_BOX).blur());
+		await settle();
+		expect(scrolled()).toBe(1);
+		act(() => field(JSON_BOX).focus());
+		type(JSON_BOX, "{}");
+		await settle();
+		expect(document.getElementById("edit-config-error")).toBeNull();
+		type(JSON_BOX, "{x");
+		await settle();
+		expect(document.getElementById("edit-config-error")).toBeTruthy();
+		expect(scrolled()).toBe(1);
+		act(() => field(JSON_BOX).blur());
+		await settle();
+		expect(scrolled()).toBe(2);
+		// The same error again: the person has seen it, and may have scrolled away.
+		act(() => field(JSON_BOX).focus());
+		act(() => field(JSON_BOX).blur());
+		await settle();
+		expect(scrolled()).toBe(2);
+	});
+
+	it("keeps the field the person went to in view after the scroll to a JSON error", async () => {
+		render(page());
+		layOut(720);
+		type(JSON_BOX, "{x");
+		await settle();
+		act(() => field(JSON_BOX).focus());
+		press("Schedule");
+		act(() => field("Starts").focus());
+		await settle();
+		expect(scrolledTo().slice(-2)).toEqual(["edit-config-error", "edit-start"]);
 	});
 
 	it("goes back to the fields for an error", async () => {

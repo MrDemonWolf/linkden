@@ -161,11 +161,16 @@ export default function DesignThemePage() {
 		showMainColor();
 	};
 	const undoThemeSelect = () => {
+		// An error still showing from a refused save would keep its field out of the status line.
+		flushSync(() => {
+			for (const key of COLOR_FIELDS) form.forget(key);
+		});
 		setState((prev) => (prev ? { ...prev, ...cleared } : prev));
 		setUndoSteps((steps) => steps.slice(0, -1));
 		// Custom may have forgotten them, and a wrong color must not come back without its error.
 		const wrong = validate({ ...f, ...cleared });
-		for (const key of COLOR_FIELDS) if (wrong[key]) touch(key, COLOR_LABELS[key]);
+		// The status line says the one touched last, so the first in the form goes last.
+		for (const key of [...COLOR_FIELDS].reverse()) if (wrong[key]) touch(key, COLOR_LABELS[key]);
 	};
 
 	/** What the last pick took away, for the line beside Undo. */

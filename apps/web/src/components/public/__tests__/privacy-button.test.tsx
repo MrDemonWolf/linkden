@@ -23,7 +23,7 @@ it("opens the text the page holds, with its line breaks, in the page's own box",
 	const dialog = await screen.findByRole("dialog", { name: "Privacy Policy" });
 	expect(document.getElementById("ld-portal")).toContainElement(dialog);
 	expect(dialog.style.backgroundColor).toBe(palette.card);
-	expect(dialog).toHaveClass("rounded-2xl");
+	expect(dialog.style.borderRadius).toBe("28px");
 	expect(dialog.querySelector(".whitespace-pre-wrap")?.textContent).toBe(text);
 	// The hidden copy must not be read out as the dialog's description.
 	for (const el of document.querySelectorAll("*"))
@@ -48,6 +48,7 @@ it("the sign-in page's dialog stays under body, in the editor's colors", () => {
 	const dialog = screen.getByRole("dialog", { name: "Terms" });
 	expect(dialog.closest("#ld-portal")).toBeNull();
 	expect(dialog.style.backgroundColor).toBe("");
+	expect(dialog.style.borderRadius).toBe("");
 });
 
 it("only the text scrolls, so the title and Close stay", () => {
@@ -59,5 +60,4 @@ it("only the text scrolls, so the title and Close stay", () => {
 	expect(box).not.toContainElement(screen.getByRole("heading", { name: "Terms" }));
 	expect(box).not.toContainElement(screen.getByRole("button", { name: "Close" }));
 	expect(screen.getByRole("dialog")).toHaveClass("flex", "flex-col");
-	expect(screen.getByRole("dialog")).not.toHaveClass("rounded-2xl");
 });

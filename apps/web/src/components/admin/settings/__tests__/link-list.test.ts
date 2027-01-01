@@ -260,7 +260,9 @@ it.each([linksAsText, rowsAsText])("writes a comma at the end of an address enco
 	const list = ["Shop", "", "See https://example.com"].map((title) => ({ title, url: `${url},` }));
 	expect(readLinks(write(list))).toEqual(list.map(({ title }) => ({ title, url: `${url}%2C` })));
 	expect(sameAddressKey(`${url}%2C`)).toBe(sameAddressKey(`${url},`));
+	expect(sameAddressKey(`${url}%2c`)).toBe(sameAddressKey(`${url},`));
 	expect(sameAddressKey(`${url}%2C`)).not.toBe(sameAddressKey(url));
+	expect(sameAddressKey(`${url}%252C`)).not.toBe(sameAddressKey(`${url},`));
 });
 
 describe("rowsAsText", () => {

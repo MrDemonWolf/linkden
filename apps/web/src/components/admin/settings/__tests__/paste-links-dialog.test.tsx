@@ -64,6 +64,7 @@ const press = async (name: string | RegExp) => {
 const field = () => screen.getByRole("textbox", { name: "Your links" });
 const row = (n: number) => within(screen.getByRole("group", { name: `Link ${n}` }));
 const address = (n: number) => row(n).getByRole("textbox", { name: "Address" });
+const titleField = (n: number) => row(n).getByRole("textbox", { name: "Title (optional)" });
 const type = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
 const start = async (text = PASTED) => {
 	render(<Page />);
@@ -170,7 +171,7 @@ describe("paste import", () => {
 		await start();
 		type(address(3), "example.com/music");
 		expect(address(3)).not.toHaveAttribute("aria-invalid");
-		type(row(1).getByRole("textbox", { name: "Title" }), "Store");
+		type(titleField(1), "Store");
 		await press("Remove Blog");
 		expect(button("Remove Music")).toHaveFocus();
 		await press("Import 2 links");
@@ -184,7 +185,7 @@ describe("paste import", () => {
 
 	it("goes back to the text when the last row is removed", async () => {
 		await start("https://example.com");
-		type(row(1).getByRole("textbox", { name: "Title" }), "https://example.org");
+		type(titleField(1), "https://example.org");
 		type(address(1), "");
 		await press("Remove https://example.org");
 		await screen.findByRole("dialog", { name: "Paste your links" });
@@ -193,7 +194,7 @@ describe("paste import", () => {
 			"No links left to add. What you removed last is still here. To bring it back, select Check links.";
 		expect(screen.getByRole("status")).toHaveTextContent(words);
 		await press("Check links");
-		expect(row(1).getByRole("textbox", { name: "Title" })).toHaveValue("https://example.org");
+		expect(titleField(1)).toHaveValue("https://example.org");
 		expect(address(1)).toHaveValue("");
 		// Gone after Check, and after an edit.
 		await press("Back to the text");
@@ -309,10 +310,34 @@ describe("paste import", () => {
 		await start(SHIFTED);
 		await press("Remove Blog");
 		type(address(2), "https://c.example");
-		type(row(1).getByRole("textbox", { name: "Title" }), "Shop");
+		type(titleField(1), "Shop");
 		expect(warnings()).toHaveLength(1);
-		type(row(2).getByRole("textbox", { name: "Title" }), "Blog");
+		type(titleField(2), "Blog");
 		expect(warnings()).toHaveLength(0);
+	});
+
+	it("ends the warning once every address has its title, though the last title still has none", async () => {
+		await start(SHIFTED);
+		type(titleField(1), "Shop");
+		expect(warnings()).toHaveLength(1);
+		type(titleField(2), "Blog");
+		expect(titleField(3)).toHaveValue("Blog");
+		expect(address(3)).toHaveValue("");
+		expect(warnings()).toHaveLength(0);
+		expect(button("Import 2 links")).toHaveAccessibleDescription(
+			"2 links to add. 1 link can't be used and is left out.",
+		);
+	});
+
+	it("shows what the page will say for a link without a title, when the address can be used", async () => {
+		await start("https://www.example.com/shop");
+		expect(titleField(1)).toHaveAttribute("placeholder", "Visit www.example.com");
+		type(address(1), "example.org");
+		expect(titleField(1)).toHaveAttribute("placeholder", "Visit example.org");
+		for (const unusable of ["", "https://", "https://my store.example", "javascript:alert(1)"]) {
+			type(address(1), unusable);
+			expect(titleField(1)).not.toHaveAttribute("placeholder");
+		}
 	});
 
 	it("ends the warning for what an import left out", async () => {
@@ -320,7 +345,7 @@ describe("paste import", () => {
 		expect(warnings()).toHaveLength(1);
 		await press("Import 2 links");
 		await press("Fix what was left out");
-		expect(row(1).getByRole("textbox", { name: "Title" })).toHaveValue("Blog");
+		expect(titleField(1)).toHaveValue("Blog");
 		expect(warnings()).toHaveLength(0);
 	});
 
@@ -492,7 +517,7 @@ describe("paste import", () => {
 	it("reads a text again after an import, and names no Publish where nothing is published", async () => {
 		api.status.mockResolvedValue({ mode: "direct", available: false });
 		await start("https://example.com\nShop https://example.com/shop");
-		type(row(1).getByRole("textbox", { name: "Title" }), "https://example.org");
+		type(titleField(1), "https://example.org");
 		type(address(1), "");
 		await press("Back to the text");
 		const text = "Shop\nhttps://example.com/shop\nhttps://example.org";
@@ -514,7 +539,7 @@ describe("paste import", () => {
 
 	it("brings the changes along on the way back to the text", async () => {
 		await start();
-		type(row(1).getByRole("textbox", { name: "Title" }), "Store");
+		type(titleField(1), "Store");
 		await press("Remove Blog");
 		await press("Back to the text");
 		expect(field()).toHaveValue("Store\nhttps://example.com/shop\nMusic");
@@ -524,11 +549,11 @@ describe("paste import", () => {
 		"keeps a row without an address out after going back, also when its title is %s",
 		async (title) => {
 			await start("Shop https://example.com/shop\nBlog https://example.com/blog");
-			type(row(1).getByRole("textbox", { name: "Title" }), title);
+			type(titleField(1), title);
 			type(address(1), "");
 			await press("Back to the text");
 			await press("Check links");
-			expect(row(1).getByRole("textbox", { name: "Title" })).toHaveValue(title);
+			expect(titleField(1)).toHaveValue(title);
 			expect(address(1)).toHaveValue("");
 			expect(button("Import 1 link")).toBeEnabled();
 		},
@@ -537,10 +562,10 @@ describe("paste import", () => {
 	it("keeps a mistyped address at its title after going back, and reads a changed text", async () => {
 		await start("Typo https://example.com/typo\nBlog https://example.com/blog");
 		type(address(1), "https:/example.com/typo");
-		type(row(2).getByRole("textbox", { name: "Title" }), "News");
+		type(titleField(2), "News");
 		await press("Back to the text");
 		await press("Check links");
-		expect(row(1).getByRole("textbox", { name: "Title" })).toHaveValue("Typo");
+		expect(titleField(1)).toHaveValue("Typo");
 		expect(address(1)).toHaveValue("https:/example.com/typo");
 		expect(address(2)).toHaveValue("https://example.com/blog");
 		expect(screen.queryByRole("group", { name: "Link 3" })).toBeNull();
@@ -571,13 +596,13 @@ describe("paste import", () => {
 		);
 		await press("Fix what was left out");
 		expect(screen.getByRole("heading", { name: "Check your links" })).toHaveFocus();
-		expect(row(1).getByRole("textbox", { name: "Title" })).toHaveValue("Music");
+		expect(titleField(1)).toHaveValue("Music");
 		await press("Close");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await press("Paste your links…");
 		await screen.findByRole("dialog", { name: "Check your links" });
 		expect(screen.getAllByRole("group")).toHaveLength(others.split("\n").length);
-		expect(row(1).getByRole("textbox", { name: "Title" })).toHaveValue("Music");
+		expect(titleField(1)).toHaveValue("Music");
 		await press("Back to the text");
 		expect(field()).toHaveValue(others);
 	});
@@ -650,6 +675,6 @@ describe("paste import", () => {
 		await press("Paste your links…");
 		await screen.findByRole("dialog", { name: "Check your links" });
 		expect(screen.queryByRole("group", { name: "Link 3" })).toBeNull();
-		expect(row(2).getByRole("textbox", { name: "Title" })).toHaveValue("Blog");
+		expect(titleField(2)).toHaveValue("Blog");
 	});
 });

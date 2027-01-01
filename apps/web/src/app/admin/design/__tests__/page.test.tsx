@@ -445,14 +445,29 @@ it("brings a wrong color back with its error on Undo, also after Custom was pick
 	expect(server.calls).toEqual([]);
 });
 
-it("says which color is wrong when Undo brings it back", async () => {
+it("says which color is wrong when Undo brings it back, the first of two", async () => {
 	await openCustom();
 	type(color("Secondary"), "zz");
+	type(color("Accent"), "zz");
 	fireEvent.click(theme("Forest"));
 	const said = /^Secondary: Enter a color code/;
 	await waitFor(() => expect(screen.queryByText(said)).toBeNull());
 	fireEvent.click(screen.getByRole("button", { name: "Undo" }));
 	expect(await screen.findByText(said)).toBeTruthy();
+});
+
+it("says the first wrong color on Undo also after Custom without a color was refused", async () => {
+	await openCustom();
+	type(color("Main color"), "zz");
+	type(color("Accent"), "zz");
+	fireEvent.click(theme("Forest"));
+	fireEvent.click(theme("Custom"));
+	pressSave();
+	await waitFor(() => expect(color("Main color").getAttribute("aria-invalid")).toBe("true"));
+	fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+	expect(await screen.findByText(/^Main color: Enter a color code/)).toBeTruthy();
+	expect(color("Accent").getAttribute("aria-invalid")).toBe("true");
+	expect(server.calls).toEqual([]);
 });
 
 it("leaves a good color alone on Undo, so typing in it shows no error before the field is left", async () => {

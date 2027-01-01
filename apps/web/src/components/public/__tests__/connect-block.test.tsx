@@ -800,7 +800,7 @@ describe("ConnectBlock", () => {
 	it("gives a form with a spam check the 300px that every check needs", async () => {
 		const block = { id: "b1", title: null };
 		const plain = "w-[calc(100%-min(2rem,10vw))]";
-		const wide = "w-[max(calc(100%-min(2rem,10vw)),min(100%,300px))]";
+		const wide = "w-[max(calc(100%-min(2rem,10vw)),min(100%,302px))]";
 		for (const [check, has, not] of [
 			[{ captchaProvider: "turnstile", captchaSiteKey: "k" }, wide, plain],
 			[{ captchaProvider: "none" }, plain, wide],
@@ -815,6 +815,10 @@ describe("ConnectBlock", () => {
 			const dialog = await screen.findByRole("dialog");
 			expect(dialog).toHaveClass(has, "p-[min(1rem,5vw)]", "[--ld-form-side:min(1rem,5vw)]");
 			expect(dialog).not.toHaveClass(not);
+			// The edge and the corner of the page's other dialogs.
+			expect(dialog).toHaveClass("border");
+			expect(dialog.style.borderColor).toBe(palette.border);
+			expect(dialog.style.borderRadius).toBe("28px");
 			cleanup();
 		}
 		const { container } = render(

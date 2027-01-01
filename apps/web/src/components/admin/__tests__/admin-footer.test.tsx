@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -7,7 +8,13 @@ import {
 	row,
 	server,
 } from "@/app/admin/inbox/__tests__/inbox-harness";
+import LinksBlocksPage from "@/app/admin/links/page";
+import AdminLoading from "@/app/admin/loading";
+import EmailSettingsPage from "@/app/admin/settings/email/page";
+import IntegrationsSettingsPage from "@/app/admin/settings/integrations/page";
+import { DesignLoading } from "@/components/admin/appearance/design-form";
 import { Button } from "@/components/ui/button";
+import { trpc } from "@/utils/trpc";
 import { AdminFooter } from "../admin-footer";
 import { LoadingRegion } from "../skeleton-rows";
 import { StickySaveBar } from "../sticky-save-bar";
@@ -91,6 +98,34 @@ describe("admin footer", () => {
 		);
 		expect(document.querySelector("[aria-busy=true]")).not.toBeNull();
 		expect(isFooterHidden()).toBe(isHidden);
+	});
+
+	it.each([
+		["a page whose code loads", <AdminLoading key="code" />],
+		[
+			"a Design page",
+			<DesignLoading key="design" name="theme" cards={3} isError={false} refetch={vi.fn()} />,
+		],
+		["Blocks", <LinksBlocksPage key="blocks" />],
+		["Email", <EmailSettingsPage key="email" />],
+		["Spam protection", <IntegrationsSettingsPage key="spam" />],
+	])("is hidden on the first load of %s", (_, page) => {
+		// The Inbox's small server has none of their writes, and none is made here.
+		const write = { mutationOptions: () => ({}) };
+		for (const name of ["create", "update", "delete", "toggleEnabled", "reorder", "publishAll"]) {
+			Object.assign(trpc.blocks, { [name]: write });
+		}
+		Object.assign(trpc.settings, { updateBulk: write });
+		server.getAll.mockReturnValue(new Promise(() => {}));
+		server.listBlocks.mockReturnValue(new Promise(() => {}));
+		render(
+			<QueryClientProvider client={new QueryClient()}>
+				{page}
+				<AdminFooter brandingEnabled />
+			</QueryClientProvider>,
+		);
+		expect(document.querySelector("[aria-busy=true][aria-hidden=true]")).not.toBeNull();
+		expect(isFooterHidden()).toBe(true);
 	});
 
 	it("is hidden on the Inbox's first load only, not when a filter loads the list", async () => {

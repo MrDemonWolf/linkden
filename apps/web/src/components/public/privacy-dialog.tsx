@@ -26,12 +26,14 @@ export function PrivacyDialog({ open, onClose, text, openerRef }: PrivacyDialogP
 				textLang={lang}
 				container={pagePortal()}
 				finalFocus={openerRef}
-				// Close takes the page's own color, and its ring stays inside the wide public corner.
-				className="rounded-2xl [&_[data-slot=dialog-close]]:outline-current [&_[data-slot=dialog-close]]:focus-visible:-outline-offset-2"
+				// Close takes the page's own color, and its ring stays inside the wide public corner,
+				// which is in px: one that grows with the text cuts the ring.
+				className="[&_[data-slot=dialog-close]]:outline-current [&_[data-slot=dialog-close]]:focus-visible:-outline-offset-2"
 				style={{
 					backgroundColor: palette.card,
 					color: palette.cardFg,
 					borderColor: palette.border,
+					borderRadius: 28,
 					outlineColor: palette.fieldFocus,
 				}}
 				titleStyle={{ color: palette.cardFg }}

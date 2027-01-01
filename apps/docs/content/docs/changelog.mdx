@@ -87,9 +87,10 @@ The version you run is at the bottom of the editor. This page follows
 
 - Choose a sticky profile beside your blocks, or one vertical page. Phones
   always show one column.
-- The contact form that opens over your page dims the page like your other
-  dialogs do, and its Close button lines up with the fields. In every dialog
-  the outline around Close is whole and in your page's colors. With Windows
+- The contact form that opens over your page dims the page like the privacy
+  policy and the QR code do and has the same thin edge. Its Close button lines
+  up with the fields, also with large text. In every dialog the outline around
+  Close is whole and in your page's colors, at every text size. With Windows
   high contrast on, the form's labels no longer show twice.
 - The page follows the visitor's light or dark setting when you choose "system",
   including after they follow a link back from another page such as the 404.
@@ -195,10 +196,11 @@ The version you run is at the bottom of the editor. This page follows
   leave it blank: "Visit" and the name of the site.
 - On Social links, the name of a network that is turned off is gray, like other
   rows that are hidden from the page.
-- Error messages end the same way everywhere: with a full stop, unless they end
-  in an example you can copy, such as an address.
+- Error messages end the same way everywhere: with a full stop, unless the last
+  word is an example, such as an address.
 - On a phone, the error under a date you left half-typed in the block editor no
-  longer hides behind the save buttons.
+  longer hides behind the save buttons. The same goes for a mistake in a block's
+  settings as JSON.
 
 #### Design
 
@@ -273,11 +275,14 @@ The version you run is at the bottom of the editor. This page follows
   your page shows its fallback instead of a blank.
 - **Move from Linktree, Beacons or Stan Store.** Copy your links there and paste
   them under Settings → Data. You check, change or remove each link before
-  anything is added. Go back to the text and your list is as you left it, unless
+  anything is added. A title is optional: without one, visitors see "Visit" and
+  the name of the site. Go back to the text and your list is as you left it, unless
   you change the text. The import marks a title without an address and tells you
   which addresses you already have or pasted more than once. Links that can't be
   used are left out and say why. You can fix them after the import too, until you
-  leave Settings → Data. LinkDen asks those services for nothing.
+  leave Settings → Data. If a pasted line ends with an address and then a comma,
+  the comma is taken off. If the address really ends in a comma, type the comma in
+  the Address field. LinkDen asks those services for nothing.
 - **Take your links with you.** Under Settings → Data, Copy links gives you plain
   text and Download CSV gives you a file for a spreadsheet. Both hold the links
   that are on and not drafts, by today's schedule. If you use static publishing,
@@ -622,9 +627,12 @@ The version you run is at the bottom of the editor. This page follows
   An address followed by text with no comma, dash, `|` or tab between them is one
   address with a space, which its row refuses. One comma at the end of a line is
   not part of the address; an address that really ends in one is written with
-  `%2C`, and `sameAddressKey` reads both spellings as one address. A list with
-  each address above its title is judged once, when the text is read, and each
-  row keeps the mark until its title is typed or an import leaves the row out.
+  `%2C`, and `sameAddressKey` reads a last `,`, `%2C` and `%2c` as one address.
+  A list with each address above its title is judged once, when the text is
+  read, and each row keeps the mark until its title is typed or an import leaves
+  the row out; only rows with an address count for the warning. The Title field
+  is optional, and its placeholder is what `link-block.tsx` draws for a blank
+  title ("Visit" and the host), or nothing when the address can't be used.
   The Import button is described by the counts and by that warning, and the done
   step goes back to the rows that were left out. Nothing is fetched from another
   service, by the server or the browser.
@@ -1095,12 +1103,15 @@ The version you run is at the bottom of the editor. This page follows
   layout shift of 0.142 on Blocks in Lighthouse's phone run, and 0.03 to 0.06 on
   Profile, Social links and Email. Measured again with a slow answer: 0. A region
   inside a page, such as the Inbox list after a filter press or the nightly copy
-  check, leaves the footer in view.
+  check, leaves the footer in view. `admin-footer.test.tsx` holds the mark on the
+  route fallback, Design, Blocks, Email, Spam protection and the Inbox.
 - `useVisibleErrors` has `forget(name)` for a field whose value something other
   than the person changed. Custom starts with blank color fields, so picking it
   forgets the errors of a refused save on all four. Undo marks only a color it
   brings back wrong, with the field's name, so that error shows and is said
-  again.
+  again. With more than one wrong color it says the first in form order, also
+  after a refused save: `undoThemeSelect` forgets the color errors still showing,
+  then touches the wrong ones in reverse order.
 - The fill advice of `ColorField` is in the field's `aria-describedby`.
 - Docs: "Try it on your computer" no longer goes from its h1 to an h3.
 - Docs: the code font's stand-in is no longer the Arial-based one of `next/font`
@@ -1110,12 +1121,19 @@ The version you run is at the bottom of the editor. This page follows
   all); now 2 do (27px).
 - Public page: the Close button of the privacy policy and QR dialogs takes its
   focus color from the page (`outline-current`) and draws the ring inside the
-  button, because the 28px public corner cut it. The contact dialog uses the
-  `--scrim` backdrop of the other dialogs instead of its own blurred gray, and
-  its Close button has the button radius and ends on the fields' edge, never
-  nearer than 0.25rem to the dialog's edge. In forced colors the contact dialog has
-  an edge, and the fields' placeholders are hidden with opacity: the transparent
-  color was repainted, so each label showed twice.
+  button, because the 28px public corner cut it. That corner is 28px at every
+  text size in all the page's dialogs: an inline style replaces `rounded-2xl`,
+  which grew with the text and cut the ring again. The contact dialog uses the
+  `--scrim` backdrop of the other dialogs instead of its own blurred gray and
+  has their 1px edge (`palette.border`), which also serves forced colors. With a
+  spam check it is at least 302px wide where the screen allows it: the check's
+  300px and the edge. Its Close button has the button radius, and its cross ends
+  on the fields' edge at every text size: one length (`closeInset`) is both the
+  negative margin and the padding of Close, never nearer than 0.25rem to the
+  dialog's edge. The fields' placeholders are hidden with opacity: in forced
+  colors the transparent color was repainted, so each label showed twice.
+  `e2e/public-page.spec.ts` checks the place of Close in the three dialogs at
+  100% and 200% text, and the spam check's 300px on a 320px screen.
 - Landing page: the description of the editor picture matches the picture.
 - Editor: `PreviewColumn`'s header row wraps. `PreviewModeControl` and the Hide
   button share one wrapper that goes under the title together, and the view
@@ -1133,7 +1151,7 @@ The version you run is at the bottom of the editor. This page follows
 - Wallet pass: `PassImageSlots` uses `ImageUploadField`'s `logo` look for Icon
   and Thumbnail. Crop and saved size are unchanged.
 - Error messages: every message a person sees ends with a full stop, except one
-  that ends with an example address or email address. 46 messages gained a
+  that ends with an example, such as an address. 46 messages gained a
   full stop. Six of them are server messages, so an API client that compares
   the text must follow: "That
   isn't your current password.", "This block no longer exists.", "This block
@@ -1147,7 +1165,13 @@ The version you run is at the bottom of the editor. This page follows
 - Block editor sheet: the scroll margin under a field leaves room for its error
   line, and a pressed date field scrolls its frame into view, because a date
   field has no scroll margin of its own. On a phone the error under a half-typed
-  schedule date stood behind the sheet's footer once the field was left.
+  schedule date stood behind the sheet's footer once the field was left. The
+  `edit-config` (JSON) error is scrolled into view one frame after it appears,
+  only when it ends below the sticky footer: the notice that locks the fields
+  appears above it, Safari has no scroll anchoring, and no browser anchors at
+  scroll position 0. An error that comes back while the person types waits until
+  they leave the box, and each appearance scrolls once at most. A focused field
+  in the form stays in view. The panel on a computer is unchanged.
 
 #### Security
 

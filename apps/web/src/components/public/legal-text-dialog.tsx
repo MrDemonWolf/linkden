@@ -17,7 +17,7 @@ interface LegalTextDialogProps {
 	/** Public page only: its box for dialogs, and the button that opened this one. */
 	container?: ContentProps["container"];
 	finalFocus?: ContentProps["finalFocus"];
-	/** Public page only: its corner. */
+	/** Public page only: the ring of its Close button. */
 	className?: string;
 }
 
