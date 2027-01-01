@@ -370,12 +370,15 @@ describe("admin palette contrast (WCAG AA)", () => {
 		const { opaque } = palette("dark", modes.dark);
 		const start = css.indexOf("\n.dark .admin-scope ::selection, .admin-scope.dark ::selection {");
 		const rule = start === -1 ? "" : css.slice(start, css.indexOf("\n}", start));
-		const fill = parse(/background-color: ([^;]+);/.exec(rule)?.[1] ?? "").rgb;
+		const fill = parse(/background-color: ([^;]+);/.exec(rule)?.[1] ?? "");
 		const text = parse(/\n\s*color: ([^;]+);/.exec(rule)?.[1] ?? "").rgb;
-		expect(ratio(text, fill)).toBeGreaterThanOrEqual(4.5);
-		// No fainter than the browsers' own highlight, which is 1.76:1 on a dialog.
+		// Safari thins an opaque highlight, and on a dialog it then shows less than Safari's own.
+		expect(fill.alpha).toBeLessThan(1);
 		for (const plane of ["--sidebar", "--background", "--card", "--surface-2", "--popover"]) {
-			expect(ratio(fill, opaque(plane)), plane).toBeGreaterThanOrEqual(1.76);
+			const painted = over(fill.rgb, opaque(plane), fill.alpha);
+			expect(ratio(text, painted), plane).toBeGreaterThanOrEqual(4.5);
+			// No fainter than the browsers' own dark highlight, which is 1.9:1 on a dialog.
+			expect(ratio(painted, opaque(plane)), plane).toBeGreaterThanOrEqual(1.9);
 		}
 	});
 

@@ -55,7 +55,7 @@ LinkDen is a dark den with the light on. The frame is navy in light mode and nea
 - Hover and pressed come from the `state-layer` utility on the control itself. Never put it on an element that contains another control. There is no background utility for the state tokens.
 - Status text sits on its own subtle fill, such as `text-destructive` on `bg-destructive-subtle`. In dark the four fills are quiet tints of their own hue: blue, green, amber and red. Color alone does not replace words or an icon.
 - Focus is a 2px outline in `--ring` at full strength, from the `focus-ring` utilities. Do not draw a second one.
-- In dark, selected text is white on `#2B5C86` (7.05:1). The browsers' own dark highlight left quiet text under 4.5:1 (3.77:1 in Chrome). Light mode keeps the browser's highlight.
+- In dark, selected text is white on `#2B5C86`, at least 7:1 on every plane. The browsers' own dark highlight left quiet text under 4.5:1. Light mode keeps the browser's highlight.
 - `--input-border` marks form controls and outline Buttons. `--input` is a fill only.
 - The owner's picture is a circle with a thin ring: Deep Blue on the light header, Sky Blue in the sidebar and in dark mode. With no photo it shows the owner's initials in Ice on a Deep Blue to Navy gradient. `OwnerAvatar` and the `--avatar-*` tokens carry it, and no other part of the editor uses that gradient.
 - `admin-palette-contrast.test.ts` checks the pairs in both modes, at rest, hovered and pressed. Keep the tokens it reads as plain `#RRGGBB` values.

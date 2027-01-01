@@ -487,9 +487,10 @@
   --input-border: #7C8799;
 }
 
-/* Selected text in dark. The browsers' own highlight left quiet text under 4.5:1. */
+/* Selected text in dark. The browsers' own highlight left quiet text under 4.5:1.
+   A hair short of opaque on purpose: Safari thins an opaque highlight and leaves this one alone. */
 .dark .admin-scope ::selection, .admin-scope.dark ::selection {
-  background-color: #2B5C86;
+  background-color: rgba(43, 92, 134, 0.99);
   color: #FFFFFF;
 }
 
