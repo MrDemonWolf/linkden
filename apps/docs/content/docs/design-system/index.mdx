@@ -223,7 +223,7 @@ Two parts of the editor show something other than the editor. Both sit in the sa
 | Admin console | `AdminShell` puts `.admin-scope` and the admin font variables on its root, and mirrors both onto `<body>` while mounted so portalled menus, popovers, tooltips, dialogs, and sheets inherit them |
 | Sign-in, setup, reset password | The routes in `PUBLIC_ADMIN_ROUTES` (`apps/web/src/lib/admin-routes.ts`) render inside a plain `.admin-scope` wrapper without the sidebar; see [Patterns](/docs/design-system/patterns) for captures |
 | 404, root error, `/offline` | `BrandPage` (`components/brand-page.tsx`) puts `.admin-scope` and the admin font variables on its `<main>` |
-| Live public page (`/`) | `:root` carries the public token defaults, `body` sets Sora and DM Sans, and `.ld-theme` around the page holds the theme's colors for light and dark |
+| Live public page (`/`) | `:root` carries the public token defaults, `body` sets Sora and DM Sans and takes the page's background from `documentGround`, and `.ld-theme` around the page holds the theme's colors for light and dark |
 | Static public build | `renderStaticDocument` (`components/public/static-document.tsx`) puts `.public-scope` on `<body>` and renders `StaticPage`, which wraps the same `PublicPage` |
 | Page preview | `PagePreviewViewport` wraps the page in `.public-scope`, marks it `inert`, and exposes it as one `role="img"` named "Picture of your page", inside a region named "Page preview" |
 | Wallet preview | `WalletPassPreview` sits in the same column and paints the pass with its own colors and the system font stack |

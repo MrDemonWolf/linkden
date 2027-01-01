@@ -56,6 +56,9 @@ export function BrandPage({
 		<main
 			className={cn(
 				"admin-scope @container flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground",
+				// Safari on iPhone colors its own bars from a sticky element at that edge, else from `<body>`,
+				// which keeps the base palette here. At this distance sticky never moves anything.
+				"sticky top-[-9999px]",
 				// The sky: a share of the free height, never more, so it cannot push the message down.
 				"before:min-h-4 before:flex-[1_1_0px]",
 				// On a phone held sideways, height is the scarce side.
@@ -77,7 +80,7 @@ export function BrandPage({
 					still && "den-still",
 				)}
 			/>
-			<div className="relative min-h-max flex-[1.8_1_0px] bg-card px-6 pt-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-center [@media(max-height:600px)]:pt-3 [@media(max-height:600px)]:pb-6">
+			<div className="sticky bottom-[-9999px] min-h-max flex-[1.8_1_0px] bg-card px-6 pt-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-center [@media(max-height:600px)]:pt-3 [@media(max-height:600px)]:pb-6">
 				<div role={announce ? "alert" : undefined}>
 					<h1>
 						<span className="block font-mono text-helper leading-snug font-medium text-muted-foreground">

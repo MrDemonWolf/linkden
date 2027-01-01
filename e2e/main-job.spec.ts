@@ -127,7 +127,8 @@ test("a link from paste to the page, and everything after", async ({ page, baseU
 		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 		await page.waitForTimeout(60_000);
 		await page.getByRole("button", { name: "Undo" }).click();
-		await expect(row(FIRST).edit).toBeVisible();
+		// The row is back when the server has answered, which a busy development server does late.
+		await patient(row(FIRST).edit).toBeVisible();
 		await patient.poll(live).toEqual([FIRST]);
 		expect(await order()).toEqual([SECOND, FIRST]);
 	} finally {

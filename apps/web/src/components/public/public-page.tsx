@@ -3,7 +3,14 @@ import type { ColorMode } from "./color-mode-script";
 import { palette } from "./page-colors";
 import type { PageData, RenderIcon } from "./page-data";
 import { pageDirection, pageLanguage } from "./page-direction";
-import { coverPreset, inkFor, pageColors, pagePalette, socialIconFill } from "./page-palette";
+import {
+	coverPreset,
+	documentGround,
+	inkFor,
+	pageColors,
+	pagePalette,
+	socialIconFill,
+} from "./page-palette";
 import type { PageRuntime } from "./page-runtime";
 import { PageContent } from "./public-page-content";
 import { ShareButton } from "./share-button";
@@ -52,6 +59,7 @@ export function PublicPage({
 	const isPreview = !!previewMode;
 	const colors = pageColors(settings);
 	const shown = previewMode && colors[previewMode];
+	const ground = documentGround(colors);
 
 	return (
 		<div
@@ -88,6 +96,7 @@ export function PublicPage({
 					{/* The privacy banner opens here, not at the end: it is on the screen from the
 					    start, so it is second with the Tab key too. */}
 					<div id="ld-consent" />
+					{ground && <style>{ground}</style>}
 				</>
 			)}
 			<PageContent

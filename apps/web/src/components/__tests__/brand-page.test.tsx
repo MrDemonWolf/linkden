@@ -49,6 +49,9 @@ describe("404, root error and offline pages", () => {
 					"body__variable",
 				]),
 			);
+			// Safari on iPhone takes the color of its own top and bottom bar from these two.
+			expect(main.className).toContain("sticky top-[-9999px]");
+			expect(main.lastElementChild?.className).toContain("sticky bottom-[-9999px]");
 			expect(main.querySelectorAll("svg.den-scene[aria-hidden='true']")).toHaveLength(1);
 			// A list of headings still carries the plain fact.
 			expect(screen.getByRole("heading").textContent).toBe(`${label} ${title}`);

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Montserrat, Roboto } from "next/font/google";
 import { Footer } from "@/components/footer";
 import { Provider } from "@/components/provider";
+import { ThemeColor } from "@/components/theme-color";
 import { basePath, shareImage, siteDescription, siteTitle, siteUrl } from "@/lib/site";
 import "./global.css";
 
@@ -66,7 +67,7 @@ export const metadata: Metadata = {
 	},
 };
 
-/** The light and dark grounds. They follow the device setting, not the site's theme switch. */
+/** The light and dark grounds, by the device setting. Once the page runs, `ThemeColor` sends the one of the site's theme. */
 export const viewport: Viewport = {
 	themeColor: [
 		{ media: "(prefers-color-scheme: light)", color: "#EFF7FF" },
@@ -98,6 +99,7 @@ export default function Layout({ children }: LayoutProps<"/">) {
 					Skip to main content
 				</a>
 				<Provider>{children}</Provider>
+				<ThemeColor />
 				<Footer />
 			</body>
 		</html>

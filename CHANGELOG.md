@@ -385,6 +385,11 @@ The version you run is at the bottom of the editor. This page follows
   links and after "Leave without saving?". An empty date field reads as empty:
   Safari shows today's date as a stand-in, which looked like a chosen date in
   dark mode. It now has the placeholder color in every browser.
+- In Safari on iPhone, the browser's own top and bottom bars take the colors
+  of your page. A gray band stood above a page with a tinted theme or a
+  background of your own, and showed when you pulled the page past its end. On
+  the 404, error and offline pages the bars match the picture's sky and the
+  ground below it.
 
 #### Security and dependencies
 
@@ -589,6 +594,7 @@ The version you run is at the bottom of the editor. This page follows
 - The docs palette uses the brand colors (`apps/docs/src/app/global.css`). In
   light mode the landing page's bands stay navy, in the rule whose selectors start
   with `html:not(.dark)`. In dark mode they take the site's near-black palette.
+  The browser bar color follows the site's theme switch, not only the device.
 - Turbo caches the docs export (`out/**`) and rebuilds it when the logo used on
   share cards changes.
 - The contact email keeps its colors as constants in `contact-notification.tsx`,
@@ -942,6 +948,12 @@ The version you run is at the bottom of the editor. This page follows
   button on Social links and the unsaved-changes click guard focus what was
   pressed, because Safari does not focus a pressed button or link. New
   `e2e/engine-focus.spec.ts`.
+- `documentGround` (`page-palette.ts`) writes a style element into the live
+  and the static page that gives `<body>` the page's background for the mode
+  `<html>` names. Safari on iPhone (measured on iOS 27.2) colors its own bars
+  with `<body>`, not with `theme-color`, and `<body>` kept the base palette.
+  `BrandPage`'s frame and ground are `sticky` at a distance that never holds:
+  that browser takes a bar's color from a sticky element at that edge first.
 
 #### Security
 

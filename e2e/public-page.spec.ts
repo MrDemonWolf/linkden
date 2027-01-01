@@ -220,11 +220,20 @@ test.describe("light and dark", () => {
 					getComputedStyle(icon).fill,
 				];
 			});
+		// The document behind the page has the page's color: Safari on iPhone takes its own bars from it.
+		const grounds = () =>
+			page.evaluate(() =>
+				[document.body, document.querySelector(".ld-theme") as Element].map(
+					(box) => getComputedStyle(box).backgroundColor,
+				),
+			);
+		expect(new Set(await grounds()).size).toBe(1);
 		const before = await colors();
 		await page.getByRole("button", { name: "Switch to light mode" }).click();
 		await expect
 			.poll(async () => (await colors()).map((color, i) => color !== before[i]))
 			.toEqual([true, true, true]);
+		await expect.poll(async () => new Set(await grounds()).size).toBe(1);
 	});
 
 	for (const engine of ["webkit", "firefox"] as const)

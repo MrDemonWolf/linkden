@@ -284,12 +284,27 @@ describe("PublicPage colors", () => {
 		expect(live.querySelector("noscript style")).toBeNull();
 		expect(lastElementChild?.id).toBe("ld-portal");
 		expect(lastElementChild?.childElementCount).toBe(0);
+		// The document behind the page is the page's ground, not the base palette's.
+		expect(live.querySelector(".ld-theme > style")?.textContent).toBe(
+			':where(html[data-ld-mode="light"]) body{background-color:#F6F6F7}:where(html[data-ld-mode="dark"]) body{background-color:#101012}',
+		);
 
 		const preview = parse(page(pageData(), { previewMode: "dark" }));
 		expect(wrapper(preview).style.paddingBottom).toBe("");
 		expect(wrapper(preview).dataset).toMatchObject({ ldInitial: "dark", ldPreview: "" });
-		expect(preview.querySelector("#ld-consent, #ld-portal, #main-content, noscript")).toBeNull();
+		expect(
+			preview.querySelector("#ld-consent, #ld-portal, #main-content, noscript, style"),
+		).toBeNull();
 		expect(wrapper(parse(page(pageData({ siteLanguage: '"><script>' })))).lang).toBe("");
+	});
+
+	it("the owner's own CSS comes after the document's ground and is as strong, so it wins", () => {
+		const live = parse(page(pageData({ customCss: "body{background-color:#112233}" })));
+		expect([...live.querySelectorAll("style")].map((style) => style.textContent)).toEqual([
+			// `:where()` adds nothing to a selector's weight.
+			expect.stringMatching(/^:where\(html\[data-ld-mode="light"\]\) body\{[^}]+\}:where\(/),
+			"body{background-color:#112233}",
+		]);
 	});
 
 	it("a Hebrew page runs right to left", () => {

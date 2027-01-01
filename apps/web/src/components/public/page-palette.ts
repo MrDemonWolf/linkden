@@ -159,6 +159,18 @@ export const inkFor =
 		return modePair(inMode(colors.light), inMode(colors.dark));
 	};
 
+/**
+ * The document behind the page, in the page's ground. Safari on iPhone colors its own bars
+ * with it, not with `theme-color`, and it shows when the page is pulled past its end.
+ */
+export function documentGround({ light, dark }: PageColors): string {
+	// The text of a style element: only a plain hex color may go in.
+	if (!isHex6(light.bg) || !isHex6(dark.bg)) return "";
+	// Only for a mode the document names, so every visitor gets the same HTML. `:where` keeps
+	// each rule as weak as a plain `body`, so the owner's own CSS, which comes later, still wins.
+	return `:where(html[data-ld-mode="light"]) body{background-color:${light.bg}}:where(html[data-ld-mode="dark"]) body{background-color:${dark.bg}}`;
+}
+
 /** The browser bar follows the page's primary: one color for a known mode, else one per system mode. */
 export function barColors(
 	settings: Parameters<typeof pageColors>[0] & { defaultColorMode: string },

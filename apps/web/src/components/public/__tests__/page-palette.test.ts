@@ -7,6 +7,7 @@ import {
 	barColors,
 	barPair,
 	coverPreset,
+	documentGround,
 	inkFor,
 	pageColors,
 	pagePalette,
@@ -243,6 +244,22 @@ describe("modePair", () => {
 		expect(barColors({ ...settings, defaultColorMode: "light" }, "nonsense")).toEqual([
 			{ color: light },
 		]);
+	});
+
+	it("colors the document behind the page by the mode it names, on every preset", () => {
+		for (const { name, cssVars } of themePresets)
+			expect(documentGround(pageColors({ themePreset: name, ...NO_CUSTOM }))).toBe(
+				`:where(html[data-ld-mode="light"]) body{background-color:${cssVars.light["--ld-background"]}}:where(html[data-ld-mode="dark"]) body{background-color:${cssVars.dark["--ld-background"]}}`,
+			);
+		// A background of the owner's own.
+		const own = pageColors({ themePreset: "default", ...NO_CUSTOM, customBackground: "#FAF3E0" });
+		expect(documentGround(own)).toContain(
+			':where(html[data-ld-mode="light"]) body{background-color:#FAF3E0}',
+		);
+		// Nothing but a plain hex color goes into the text of a style element.
+		const odd = { ...own.light, bg: "#FFFFFF}body{display:none" };
+		expect(documentGround({ ...own, light: odd })).toBe("");
+		expect(documentGround({ ...own, dark: odd })).toBe("");
 	});
 
 	it("has no banner for an unknown id", () => {
