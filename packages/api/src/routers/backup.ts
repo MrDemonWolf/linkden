@@ -5,6 +5,7 @@ import {
 	blockImportSchema,
 	type ContactSubmissionImport,
 	contactSubmissionImportSchema,
+	httpUrlSchema,
 	MAX_BACKUP_CONTACTS,
 	MAX_BLOCKS,
 	MAX_IMPORT_CONTACTS,
@@ -14,6 +15,7 @@ import {
 	validateBlockImport,
 } from "@linkden/validators";
 import { LINKSTACK_LIMITS } from "@linkden/validators/linkstack";
+import { WEB_ADDRESS_TEXT, webAddressProblem } from "@linkden/validators/primitives";
 import {
 	getSettingMeta,
 	MAX_SETTING_VALUE_LENGTH,
@@ -111,6 +113,24 @@ function contactValues(c: ContactSubmissionImport): typeof contactSubmission.$in
 		...(c.createdAt ? { createdAt: c.createdAt } : {}),
 		...(c.updatedAt ? { updatedAt: c.updatedAt } : {}),
 	};
+}
+
+/** The statements that put these blocks after the last one, or a refusal when they don't fit. */
+async function addedBlocks(
+	blocks: Omit<typeof block.$inferInsert, "position">[],
+): Promise<BatchItem<"sqlite">[]> {
+	const [countRow] = await db.select({ count: sql<number>`count(*)` }).from(block);
+	const total = (countRow?.count ?? 0) + blocks.length;
+	if (total > MAX_BLOCKS) {
+		throw new TRPCError({
+			code: "BAD_REQUEST",
+			message: `These links would put ${total} blocks on your page, and it can hold ${MAX_BLOCKS}. Delete some blocks, then try again.`,
+		});
+	}
+	return [
+		...blocks.map((b) => db.insert(block).values({ ...b, position: nextPosition })),
+		blockCapGuard(),
+	];
 }
 
 /** Of two rows with one key, only the last would be stored, without a word. */
@@ -520,18 +540,7 @@ export const backupRouter = router({
 			const stmts: BatchItem<"sqlite">[] = [];
 
 			if (options.importLinks && transformed.blocks.length > 0) {
-				const [countRow] = await db.select({ count: sql<number>`count(*)` }).from(block);
-				const total = (countRow?.count ?? 0) + transformed.blocks.length;
-				if (total > MAX_BLOCKS) {
-					throw new TRPCError({
-						code: "BAD_REQUEST",
-						message: `These links would put ${total} blocks on your page, and it can hold ${MAX_BLOCKS}. Delete some blocks, then try again.`,
-					});
-				}
-				for (const b of transformed.blocks) {
-					stmts.push(db.insert(block).values({ ...b, position: nextPosition }));
-				}
-				stmts.push(blockCapGuard());
+				stmts.push(...(await addedBlocks(transformed.blocks)));
 				linksImported = transformed.blocks.length;
 			}
 
@@ -564,5 +573,41 @@ export const backupRouter = router({
 				success: true,
 				stats: { linksImported, settingsUpdated },
 			};
+		}),
+
+	/** Links the owner pasted, checked again here: the browser's reading of the text is not trusted. */
+	importLinks: protectedProcedure
+		.input(
+			z.object({
+				links: z
+					.array(z.object({ title: z.string().max(LINKSTACK_LIMITS.title), url: httpUrlSchema }))
+					.min(1)
+					.max(MAX_BLOCKS),
+			}),
+		)
+		.mutation(async ({ input: { links } }) => {
+			for (const { url } of links) {
+				const problem = webAddressProblem(url);
+				if (problem) {
+					throw new TRPCError({ code: "BAD_REQUEST", message: WEB_ADDRESS_TEXT[problem] });
+				}
+			}
+			await runBatch(
+				await addedBlocks(
+					links.map(({ title, url }) => ({
+						id: crypto.randomUUID(),
+						type: "link" as const,
+						title: stripHtml(title).trim() || null,
+						url,
+						isEnabled: true,
+						status: "published" as const,
+					})),
+				),
+			).catch(mapBlockCapError);
+			await logAudit("backup.importLinks", undefined, undefined, {
+				source: "paste",
+				links: links.length,
+			});
+			return { linksImported: links.length };
 		}),
 });

@@ -174,7 +174,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 
 ## 4. Landing page theme images
 
-`apps/docs/src/components/home/themes/` holds the sample page in all 11 themes, light and
+`apps/docs/src/components/home/themes/` holds the sample page in all 8 themes, light and
 dark (780x1688). They need no stack, database or sign-in, only ImageMagick and `cwebp`.
 Run both commands from the repository root:
 
@@ -193,7 +193,8 @@ bunx --package=tsx tsx scripts/design-screenshots/shoot-themes.ts /tmp/linkden-t
    `Refused` line.
 
 An unchanged theme gives a byte-identical file with the same browser and `cwebp` versions.
-A new theme also needs an entry in `apps/docs/src/components/home/captures.ts`.
+A new theme also needs an entry in `apps/docs/src/components/home/captures.ts`. Delete the
+two images of a theme that is no longer offered: the script leaves them there.
 
 ## Sample content
 

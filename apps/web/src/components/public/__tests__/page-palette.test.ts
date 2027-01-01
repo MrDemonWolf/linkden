@@ -1,5 +1,6 @@
 import { getContrastRatio } from "@linkden/ui/color-contrast";
 import { themePresets } from "@linkden/ui/themes";
+import { THEME_PRESET_NAMES } from "@linkden/validators/settings-registry";
 import { describe, expect, it } from "vitest";
 import { mixHex } from "@/lib/theme-colors";
 import { modePair, type PaletteName, palette } from "../page-colors";
@@ -78,12 +79,14 @@ const NEW_NAMES = new Set([
 	"choiceInk",
 	"pillInk",
 	"formCard",
+	"primaryEdge",
 ]);
 
 // Every palette color equals the value from before the change: the snapshot was
 // saved from the page as it was when each component worked out its own colors for
-// one mode. Do not update it to make this pass.
-for (const { name } of themePresets)
+// one mode. Do not update it to make this pass. Two themes changed on purpose since: Ocean
+// Blue and Sunset have a new main color. The old themes are here because pages still use them.
+for (const name of THEME_PRESET_NAMES)
 	for (const [set, custom] of Object.entries(CUSTOM))
 		it(`${name}, ${set}`, () => {
 			for (const mode of ["light", "dark"] as const) {
@@ -179,6 +182,10 @@ describe("modePair", () => {
 						["ring", c.bg, 3],
 						["ring", c.card, 3],
 						["ring", c.muted, 3],
+						// Whatever a filled button stands on, its fill or its edge is seen.
+						["primaryEdge", c.bg, 3],
+						["primaryEdge", c.card, 3],
+						["primaryEdge", c.muted, 3],
 						["markInk", c.card, 3],
 						["primaryInk", c.card, 4.5],
 						["choiceInk", tint, 4.5],
@@ -222,6 +229,26 @@ describe("modePair", () => {
 			for (const ink of ["ring", "primaryInk", "markInk", "iconHover"])
 				expect(c[ink], ink).toBe(c.primary);
 		}
+	});
+
+	it("gives a filled button an edge only where its color is hard to see", () => {
+		for (const name of THEME_PRESET_NAMES)
+			for (const mode of ["light", "dark"] as const) {
+				const c = inMode(name, mode, {}).palette;
+				expect(c.primaryEdge, `${name} ${mode}`).toBe(c.primary);
+			}
+		const edge = (custom: object, mode: "light" | "dark") => {
+			const c = inMode("minimal", mode, custom).palette;
+			return c.primaryEdge === c.primary ? "fill" : c.primaryEdge === c.mutedFg ? "quiet" : "?";
+		};
+		// A pale color on the light page, a dark one on the dark page. The fill stays as chosen.
+		expect(edge({ customPrimary: "#F9A8D4" }, "light")).toBe("quiet");
+		expect(edge({ customPrimary: "#F9A8D4" }, "dark")).toBe("fill");
+		expect(edge({ customPrimary: "#091533" }, "light")).toBe("fill");
+		expect(edge({ customPrimary: "#091533" }, "dark")).toBe("quiet");
+		expect(inMode("minimal", "dark", { customPrimary: "#091533" }).palette.primary).toBe("#091533");
+		// The theme's own color on a background that hides it.
+		expect(edge({ customBackground: "#111111" }, "light")).toBe("quiet");
 	});
 
 	it("uses a block's own text color only in the mode where it can be read", () => {

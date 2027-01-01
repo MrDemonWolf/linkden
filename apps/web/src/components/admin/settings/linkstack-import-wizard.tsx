@@ -1,7 +1,7 @@
 "use client";
 
 import { Checkbox } from "@linkden/ui";
-import { themePresets } from "@linkden/ui/themes";
+import { findThemePreset } from "@linkden/ui/themes";
 import { MAX_BLOCKS } from "@linkden/validators/blocks";
 import { isLinkStackExport } from "@linkden/validators/linkstack";
 import { themePresetFromName } from "@linkden/validators/settings-registry";
@@ -54,7 +54,7 @@ function contentsOf(file: PreparedLinkStackImport) {
 		canBringLinks: links.length > 0 && links.length <= MAX_BLOCKS,
 		hasProfile: !!(littlelink_name || littlelink_description),
 		/** The name of the theme here, or null when LinkDen has no such theme. */
-		themeLabel: preset ? (themePresets.find((t) => t.name === preset)?.label ?? preset) : null,
+		themeLabel: preset ? (findThemePreset(preset)?.label ?? preset) : null,
 	};
 }
 
@@ -92,11 +92,11 @@ const importedParts = ({ links, profile, theme }: ImportResult): string[] => [
 const FIRST = { links: true, profile: false, theme: false };
 
 /** No answer that is LinkDen's own: the import may have been written all the same. */
-const isUnanswered = (error: unknown) =>
+export const isUnanswered = (error: unknown) =>
 	!(error as { data?: { httpStatus?: unknown } | null } | null)?.data?.httpStatus;
 
 /** When visitors see it, in the words of the restore question. */
-const WHEN_SEEN = {
+export const WHEN_SEEN = {
 	direct: "Your page changes as soon as the import finishes.",
 	static: "Publish afterwards to update your page.",
 	unknown: "Your page may change as soon as the import finishes.",

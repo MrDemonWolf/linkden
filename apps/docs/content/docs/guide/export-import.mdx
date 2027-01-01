@@ -1,6 +1,6 @@
 ---
 title: Backups and import
-description: Save a copy of your content, restore it, or bring your links over from LinkStack.
+description: Save a copy of your content, restore it, or move your links from or to another service.
 ---
 
 Open **Settings → Data** at `/admin/settings/data`. A backup is one JSON file. You can restore it here or on another LinkDen site.
@@ -54,10 +54,19 @@ The editor never deletes things when you restore. If you use the [API](/docs/ref
 - Messages that aren't in the backup are deleted. One call adds the 500 newest ones in the backup. Older ones you already have stay as they are.
 - A block, setting or social link in the backup that LinkDen can't use is skipped, and the one on your site keeps its content. There are two exceptions: a skipped block still moves to its place in the backup, and email sign-in links go off if LinkDen can't turn them on from the backup.
 
+## Copy your links or download them as a CSV file [#list-of-links]
+
+Under **Settings → Data**, **List of links** hands over the links on your page in page order. Use it to take your links to another service, to add them there by hand, or to keep them in a spreadsheet.
+
+- **Copy links** copies titles and addresses as plain text. You can paste that text back into LinkDen with [Paste your links…](#move-from-linktree).
+- **Download CSV** saves the same links with the columns `position`, `section`, `title`, `url` and `description`. The section is the Heading block above the link. These are LinkDen's own columns, and we know of no service that imports them.
+
+The list has your saved Link blocks that are on and not drafts, by today's schedule. If you use static publishing, it also includes saved changes you have not published yet. Drafts, hidden blocks, blocks outside their schedule, social links, messages and settings are not in it. A cell in the CSV file that starts with `=`, `+`, `-` or `@` gets a `'` in front, so that a spreadsheet doesn't run it as a formula. To restore LinkDen, use the [backup](#exporting-data).
+
 ## Move from LinkStack [#migrating-from-linkstack]
 
 1. In [LinkStack](https://linkstack.org/), choose **Export all data** and save the `.json` file.
-2. In LinkDen, open **Settings → Data**, find **Move from LinkStack** and select **Choose a LinkStack file…**. Then select **Choose file…** and pick that file. It can be up to 10 MB.
+2. In LinkDen, open **Settings → Data**, find **Move from another service** and select **Choose a LinkStack file…**. Then select **Choose file…** and pick that file. It can be up to 10 MB.
 3. Choose what to bring over. **Links** are added to your page. **Name and bio** and **Theme** **replace** what you have. Nothing changes until you select **Import**.
 4. Check what was imported and select **Done**. The links aren't drafts, so they're on your page right away. If you use static publishing, check the preview and select **Publish** to show them to visitors.
 
@@ -70,6 +79,29 @@ The editor never deletes things when you restore. If you use the [API](/docs/ref
 
 LinkDen skips links that don't start with `http://` or `https://`, and tells you how many before you import. A page can have up to 500 blocks.
 
-## Move from Linktree or another service [#move-from-linktree]
+## Move from Linktree, Beacons or Stan Store [#move-from-linktree]
 
-LinkDen can only import from LinkStack. To move from Linktree or another service, [add your links by hand](/docs/getting-started/quick-start#2-add-your-first-link).
+We found no file with your links that these services let you download, and their terms don't allow other software to collect it from your page. So you copy your links there and paste them into LinkDen. LinkDen has no connection to these services and asks them for nothing.
+
+1. Copy the title and address of each link. You can write them in any text editor first.
+2. In LinkDen, open **Settings → Data**, find **Move from another service** and select **Paste your links…**.
+3. Paste your links and select **Check links**. Put each address on the same line as its title, or on the line under it:
+
+   ```text
+   My shop
+   https://example.com/shop
+   Blog https://example.com/blog
+   ```
+
+4. Check the list. You can change or remove each link. A title without an address is marked and left out, and so is an address LinkDen can't use. What is left out stays there after the import: open **Paste your links…** again to fix it. LinkDen also tells you which addresses you already have.
+5. Select **Import**. The links go below the blocks you have and aren't drafts, so they're on your page right away. If you use static publishing, check the preview and select **Publish** to show them to visitors.
+
+| Service | Where your links are |
+|-----------|---------|
+| Linktree | Copy each title and address from your Linktree admin. The Insights and contacts downloads don't have your links. |
+| Beacons | Copy each title and address from your Beacons editor. |
+| Stan Store | Copy the address of each link or product page. Products, orders and customers stay in Stan Store. |
+
+If you copy a whole page at once, you often get only the titles. Then add the addresses by hand.
+
+Only titles and addresses come over. Pictures, groups, schedules, social icons and design don't. Addresses must start with `http://` or `https://`. A title can have up to 200 characters, an address up to 2,048, and a page up to 500 blocks. A list from any other service works too, as long as it has titles and addresses.

@@ -17,6 +17,8 @@ export const palette = {
 	mutedFg: "var(--pt-mutedFg)",
 	/** Readable text on `primary`. */
 	onPrimary: "var(--pt-onPrimary)",
+	/** The 1px edge of a button filled with `primary`: seen only where the fill itself is hard to see. */
+	primaryEdge: "var(--pt-primaryEdge)",
 	/** Focus outlines: 3:1 on the page, its cards and its muted panels. */
 	ring: "var(--pt-ring)",
 	/** `primary` where it is read as text on a card. */

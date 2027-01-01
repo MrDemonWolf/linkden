@@ -143,6 +143,16 @@ it("gives the docs sidebar the dark palette's own values", () => {
 		expect(value, role).toBe(dark.get(role));
 });
 
+it("puts the dark phone menu on the raised plane, where a hover and the switch's track are wells", () => {
+	const menu = declarations(docs, ".dark .ld-menu");
+	expect(menu.get("background")).toBe("var(--color-fd-popover)");
+	expect(menu.get("--color-fd-muted")).toBe("var(--color-fd-card)");
+	// The chosen item of the switch stands on that well, so it is a step up again.
+	expect(
+		declarations(docs, ".dark .ld-menu .ld-theme-switch label:has(:checked)").get("background"),
+	).toBe("var(--color-fd-popover)");
+});
+
 it("sees a color that a later rule changes", () => {
 	const css = ".a, .b { --x: #000000; } .c { --x: #111111; } .b { --x: #222222; }";
 	expect(tokens(css, ".b").get("--x")).toBe("#222222");

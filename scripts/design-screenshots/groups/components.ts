@@ -249,6 +249,8 @@ async function color(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	const page = await admin(ctx, scheme, "/admin/design");
 	// As tall as the page, so the save bar rests at its end and covers no field.
 	await page.setViewportSize({ width: 1440, height: 2800 });
+	// The fields show with Custom only.
+	await page.getByRole("radio", { name: "Custom" }).click();
 	const primary = page.locator("#color-primary");
 	const accent = page.locator("#color-accent");
 	const background = page.locator("#color-bg");
@@ -275,9 +277,10 @@ async function color(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 	await page.getByText(/^Enter a color code, like #0FACED/).waitFor();
 	await ctx.prepare(page);
 	await parkMouse(page);
-	await ctx.shot(page.locator('[data-slot="card"]').filter({ has: primary }), {
+	await ctx.shot(primary.locator('xpath=ancestor::div[contains(@class,"space-y-4")][1]'), {
 		name: `color-field-states-${scheme}`,
-		description: `Colors card: Primary is hard to see on one background, with a line about what the page changes, Accent shows the invalid-hex error, Secondary and Background are empty, ${scheme}`,
+		description: `Custom colors: Main color is hard to see on one background, with a line about what the page changes, Accent shows the invalid-hex error, Secondary and Background are empty, ${scheme}`,
+		padding: 12,
 	});
 }
 

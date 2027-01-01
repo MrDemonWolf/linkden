@@ -55,6 +55,12 @@ Read [validator guidance](../validators/AGENTS.md) for accepted settings and pub
 
 - **Publication preflight and failures.** `freezeSource` refuses content the static renderer would reject (custom CSS; empty vCard block; contact form without a CAPTCHA service, site key and stored secret key, or in split mode without `PUBLIC_CONTACT_URL`; the secret is only checked for being there and never enters the snapshot) with specific PRECONDITION_FAILED text before a request is queued; `publication.status` then adds `contentBlocked: true`, which the state pill shows as "Can't publish yet" instead of "Publishing not set up". Content failures found only in CI are stored as `content_*` codes; `PUBLICATION_CONTENT_FAILURES` (`@linkden/db/publication`) holds their owner text and `publication.status` returns it as `failureMessage`. Keep the mapping in `apps/public/publish.ts` in step with renderer error messages (tested).
 
+- **Pasted links.** `backup.importLinks` takes titles and addresses the owner pasted (see
+  [web guidance](../../apps/web/AGENTS.md)) and logs `source: "paste"`. It refuses the whole call when one address breaks the
+  one rule (`httpUrlSchema`, then `webAddressProblem`), because the browser shows that before it
+  sends. Never add a procedure that fetches a page or profile of another service: their terms forbid
+  automated collection. It and `importLinkStack` share `addedBlocks`, which holds the page limit.
+
 - **Daily contact cap.** `submitContact` logs one `stage: "quota"` line per refused submission and writes no audit row, so anonymous callers cannot grow `audit_log`.
 
 - **Plain-text stripping** (`packages/api/src/utils/sanitize.ts`). `stripHtml` runs on anonymous

@@ -1,0 +1,133 @@
+import type { ThemePreset } from "./themes";
+
+/**
+ * Themes the editor no longer offers. A page that saved one keeps its colors, so
+ * do not change or remove a value here. They have their own file because the docs
+ * site reads themes.ts as text and lists every theme in it.
+ */
+export const legacyThemePresets: ThemePreset[] = [
+	{
+		name: "dark",
+		label: "Graphite",
+		description: "Cool grays with a soft blue accent",
+		cssVars: {
+			light: {
+				"--ld-primary": "#374151",
+				"--ld-secondary": "#E5E7EB",
+				"--ld-accent": "#60A5FA",
+				"--ld-background": "#F4F6F9",
+				"--ld-foreground": "#111827",
+				"--ld-card": "#FFFFFF",
+				"--ld-card-foreground": "#111827",
+				"--ld-border": "#D1D5DB",
+				"--ld-muted": "#F3F4F6",
+				"--ld-muted-foreground": "#334155",
+			},
+			dark: {
+				"--ld-primary": "#94A3B8",
+				"--ld-secondary": "#242427",
+				"--ld-accent": "#38BDF8",
+				"--ld-background": "#101012",
+				"--ld-foreground": "#F4F4F5",
+				"--ld-card": "#18181B",
+				"--ld-card-foreground": "#F4F4F5",
+				"--ld-border": "#38383F",
+				"--ld-muted": "#242427",
+				"--ld-muted-foreground": "#A8A8B2",
+			},
+		},
+	},
+	{
+		name: "corporate-classic",
+		label: "Corporate Classic",
+		description: "Professional blue tones for business",
+		cssVars: {
+			light: {
+				"--ld-primary": "#1E3A5F",
+				"--ld-secondary": "#E2E8F0",
+				"--ld-accent": "#2563EB",
+				"--ld-background": "#FAFBFC",
+				"--ld-foreground": "#1E293B",
+				"--ld-card": "#FFFFFF",
+				"--ld-card-foreground": "#1E293B",
+				"--ld-border": "#CBD5E1",
+				"--ld-muted": "#F1F5F9",
+				"--ld-muted-foreground": "#586882",
+			},
+			dark: {
+				"--ld-primary": "#60A5FA",
+				"--ld-secondary": "#242427",
+				"--ld-accent": "#93C5FD",
+				"--ld-background": "#101012",
+				"--ld-foreground": "#F4F4F5",
+				"--ld-card": "#18181B",
+				"--ld-card-foreground": "#F4F4F5",
+				"--ld-border": "#38383F",
+				"--ld-muted": "#242427",
+				"--ld-muted-foreground": "#A8A8B2",
+			},
+		},
+	},
+	{
+		name: "hacker-terminal",
+		label: "Hacker Terminal",
+		description: "Green tones, neon in dark mode",
+		cssVars: {
+			light: {
+				"--ld-primary": "#15803D",
+				"--ld-secondary": "#F0FDF4",
+				"--ld-accent": "#22C55E",
+				"--ld-background": "#FAFDF7",
+				"--ld-foreground": "#14532D",
+				"--ld-card": "#FFFFFF",
+				"--ld-card-foreground": "#14532D",
+				"--ld-border": "#BBF7D0",
+				"--ld-muted": "#F0FDF4",
+				"--ld-muted-foreground": "#15803D",
+			},
+			dark: {
+				"--ld-primary": "#00FF41",
+				"--ld-secondary": "#242427",
+				"--ld-accent": "#39FF14",
+				"--ld-background": "#101012",
+				"--ld-foreground": "#F4F4F5",
+				"--ld-card": "#18181B",
+				"--ld-card-foreground": "#F4F4F5",
+				"--ld-border": "#38383F",
+				"--ld-muted": "#242427",
+				"--ld-muted-foreground": "#A8A8B2",
+			},
+		},
+	},
+	{
+		name: "hellfire",
+		label: "Hellfire",
+		description: "Fiery orange with blazing intensity",
+		cssVars: {
+			light: {
+				"--ld-primary": "#C2410C",
+				"--ld-secondary": "#FFF7ED",
+				"--ld-accent": "#EA580C",
+				"--ld-background": "#FDFAF6",
+				"--ld-foreground": "#1C0A00",
+				"--ld-card": "#FFFFFF",
+				"--ld-card-foreground": "#1C0A00",
+				"--ld-border": "#FED7AA",
+				"--ld-muted": "#FFF7ED",
+				"--ld-muted-foreground": "#7C2D12",
+			},
+			dark: {
+				"--ld-primary": "#F97316",
+				"--ld-secondary": "#242427",
+				"--ld-accent": "#FB923C",
+				"--ld-background": "#101012",
+				"--ld-foreground": "#F4F4F5",
+				"--ld-card": "#18181B",
+				"--ld-card-foreground": "#F4F4F5",
+				"--ld-border": "#38383F",
+				"--ld-muted": "#242427",
+				"--ld-muted-foreground": "#A8A8B2",
+			},
+		},
+	},
+];

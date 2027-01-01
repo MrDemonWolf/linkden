@@ -334,7 +334,7 @@ const CLASSES = [
 ] as const;
 
 const VARIABLES = [
-	["--ld-primary", "Primary color"],
+	["--ld-primary", "Main color"],
 	["--ld-accent", "Accent color"],
 	["--ld-background", "Page background"],
 	["--ld-foreground", "Text color"],

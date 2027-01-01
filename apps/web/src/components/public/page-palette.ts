@@ -92,6 +92,8 @@ function modePalette(c: ThemeColors, dark: boolean): Record<PaletteName, string>
 	return {
 		...c,
 		onPrimary,
+		// A filled button stands on the page, a card or a muted panel (WCAG 1.4.11).
+		primaryEdge: readable(c.primary, [c.bg, c.card, c.muted], c.mutedFg, 3),
 		ring: readable(c.primary, [c.bg, c.card, c.muted], c.fg, 3),
 		primaryInk,
 		markInk: readable(c.primary, [c.card], c.cardFg, 3),

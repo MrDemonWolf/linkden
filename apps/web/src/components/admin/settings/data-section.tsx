@@ -64,7 +64,7 @@ export function useWaitReason(own: DataWrite): string | null {
 	const isDeleting = useIsWriting("delete");
 	const isReading = useIsWriting("read");
 	if (isRestoring && own !== "restore") return "Wait until the restore finishes.";
-	if (isImporting) return "Wait until the LinkStack import finishes.";
+	if (isImporting) return "Wait until the import finishes.";
 	if (isDeleting) return "Wait until the delete finishes.";
 	if (isReading && own !== "restore") return "Wait until LinkDen has read the file.";
 	return null;

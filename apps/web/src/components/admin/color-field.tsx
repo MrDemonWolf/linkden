@@ -224,8 +224,8 @@ export function ColorField({
 			)}
 			{hex && hasFailed && contrastFor === "fill" && (
 				<p className="text-helper text-muted-foreground">
-					Buttons keep this color. Text and small marks change so people can still read them. To
-					make the buttons stand out, pick {fillAdvice(hex, checks)} color.
+					Buttons keep this color and get a thin edge. Text and small marks change so people can
+					still read them. To make the buttons stand out, pick {fillAdvice(hex, checks)} color.
 				</p>
 			)}
 		</div>

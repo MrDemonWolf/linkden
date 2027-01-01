@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
 	reset: vi.fn(),
 	signOut: vi.fn(),
 	push: vi.fn(),
+	blocks: vi.fn(),
 	requestDiscard: vi.fn(),
 }));
 const toast = vi.hoisted(() => ({
@@ -42,6 +43,7 @@ vi.mock("@/utils/trpc", () => {
 				import: mutation(api.import),
 				nightlyStatus: query("nightly", api.nightly),
 			},
+			blocks: { list: query("blocks", api.blocks) },
 			publication: { status: query("publication", api.status) },
 			settings: { get: query("timezone", async () => ({ value: "UTC" })) },
 			danger: {
@@ -58,9 +60,12 @@ vi.mock("@/hooks/use-unsaved-changes", async (original) => ({
 vi.mock("sonner", () => ({ toast }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: api.push }) }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: api.signOut } }));
-// The LinkStack dialog has its own tests.
+// The import dialogs have their own tests.
 vi.mock("@/components/admin/settings/linkstack-import-wizard", () => ({
 	LinkStackImportWizard: () => null,
+}));
+vi.mock("@/components/admin/settings/paste-links-dialog", () => ({
+	PasteLinksDialog: () => null,
 }));
 
 import { notify } from "@/lib/notify";
@@ -99,6 +104,7 @@ beforeEach(() => {
 	api.nightly.mockResolvedValue(NIGHTLY);
 	api.import.mockResolvedValue({ skipped: NOTHING_SKIPPED });
 	api.signOut.mockResolvedValue({});
+	api.blocks.mockResolvedValue([]);
 	Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
 	Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revokeObjectURL });
 	client = new QueryClient({
@@ -144,8 +150,11 @@ describe("Data page", () => {
 		show();
 		expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
 			"Backup",
+			"List of links",
 			"Nightly copy",
-			"Move from LinkStack",
+			"Move from another service",
+			"Linktree, Beacons or Stan Store",
+			"LinkStack",
 			"How long data is kept",
 			"Version",
 			"Delete",
@@ -159,7 +168,7 @@ describe("Data page", () => {
 			"From earlier versions of LinkDen. This version doesn't record visits or clicks.",
 		);
 		// getByText also fails when the sentence is there twice.
-		const sentence = screen.getByText(/^Bring over your links/);
+		const sentence = screen.getByText(/^Your links are added below/);
 		expect(sentence.closest('[data-slot="card-header"]')).not.toBeNull();
 		expect(button(LINKSTACK).querySelector("svg")).not.toBeNull();
 	});
@@ -193,6 +202,9 @@ it("has no button wider than its card", () => {
 	for (const name of [
 		"Download backup",
 		"Restore from a backup…",
+		"Copy links",
+		"Download CSV",
+		"Paste your links…",
 		LINKSTACK,
 		"Check for updates",
 		"Delete page content…",
@@ -200,6 +212,96 @@ it("has no button wider than its card", () => {
 	]) {
 		expect(button(name)).toHaveClass("whitespace-normal", "max-w-full");
 	}
+});
+
+describe("List of links", () => {
+	const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+	const writeText = vi.fn();
+	beforeEach(() => {
+		writeText.mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+		const link = { type: "link", isEnabled: true, status: "published" };
+		api.blocks.mockResolvedValue([
+			{ ...link, title: "Shop", url: "https://example.com/shop" },
+			{ ...link, title: "Secret", url: "https://example.com/draft", status: "draft" },
+		]);
+	});
+	afterEach(() => {
+		if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+		else Reflect.deleteProperty(navigator, "clipboard");
+	});
+	const ready = () =>
+		waitFor(() => expect(button("Copy links")).not.toHaveAttribute("aria-disabled", "true"));
+
+	it("copies only the links on the page", async () => {
+		show();
+		await ready();
+		await press("Copy links");
+		expect(writeText).toHaveBeenCalledWith("Shop\nhttps://example.com/shop");
+		expect(toast.success).toHaveBeenCalledWith("1 link copied", expect.anything());
+	});
+
+	it("says that unpublished changes are in the list, only on a setup that publishes", async () => {
+		const unpublished = /The list includes saved changes you have not published yet\.$/;
+		api.status.mockResolvedValue(STATIC);
+		show();
+		await waitFor(() => expect(button("Copy links")).toHaveAccessibleDescription(unpublished));
+		cleanup();
+		client.clear();
+		api.status.mockResolvedValue(DIRECT);
+		show();
+		await waitFor(() => expect(client.getQueryData(["publication"])).toEqual(DIRECT));
+		await ready();
+		expect(button("Copy links")).toHaveAccessibleDescription(/use the backup\.$/);
+	});
+
+	it("downloads the same list as a CSV file", async () => {
+		show();
+		await ready();
+		await press("Download CSV");
+		const file = (createObjectURL.mock.calls as unknown as [Blob][])[0]?.[0];
+		expect(file?.type).toBe("text/csv;charset=utf-8");
+		const text = await new Promise((resolve) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(reader.result);
+			reader.readAsText(file as Blob);
+		});
+		expect(text).toBe(
+			'"position","section","title","url","description"\r\n"1","","Shop","https://example.com/shop",""\r\n',
+		);
+		expect(toast.success).toHaveBeenCalledWith("CSV file downloaded", expect.anything());
+	});
+
+	it("says when there is nothing to copy, and when copying or loading fails", async () => {
+		show();
+		await ready();
+		writeText.mockRejectedValueOnce(new Error("denied"));
+		await press("Copy links");
+		expect(toast.error).toHaveBeenCalledWith(
+			"Couldn't copy the links. Download the CSV file instead.",
+			expect.anything(),
+		);
+		cleanup();
+		client.clear();
+		api.blocks.mockResolvedValue([]);
+		show();
+		await ready();
+		await press("Copy links");
+		expect(toast.info).toHaveBeenCalledWith(
+			"There are no links on your page yet.",
+			expect.anything(),
+		);
+		cleanup();
+		client.clear();
+		api.blocks.mockRejectedValue(new Error("down"));
+		show();
+		await ready();
+		await press("Download CSV");
+		expect(toast.error).toHaveBeenCalledWith(
+			"Couldn't load your links. Try again.",
+			expect.anything(),
+		);
+	});
 });
 
 describe("Version", () => {
@@ -1050,7 +1152,7 @@ const typePassword = () =>
 		target: { value: "secret-password" },
 	});
 
-it.each([["Delete page content…"], [/^Download/]])(
+it.each([["Delete page content…"], [/^Download(?! CSV)/]])(
 	"locks Reset LinkDen while a backup started with %s downloads",
 	async (start) => {
 		vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});

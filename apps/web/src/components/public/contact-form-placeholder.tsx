@@ -99,7 +99,10 @@ export function ContactFormPlaceholder(props: ContactFormProps) {
 				))}
 			<div
 				className={`${sendButtonClasses} text-center opacity-50`}
-				style={{ backgroundColor: palette.primary }}
+				style={{
+					border: `1px solid ${palette.primaryEdge}`,
+					backgroundColor: palette.primary,
+				}}
 			>
 				<span className="invisible">{SEND_LABEL}</span>
 			</div>

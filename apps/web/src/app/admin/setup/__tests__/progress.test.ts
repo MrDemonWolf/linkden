@@ -50,6 +50,14 @@ describe("setup progress", () => {
 		},
 	);
 
+	it.each(["dark", "corporate-classic", "hacker-terminal", "hellfire"])(
+		"falls back to the default from %s, which Look does not offer",
+		(themePreset) => {
+			saveProgress({ ...progress, step: 3, themePreset });
+			expect(loadProgress()).toMatchObject({ step: 3, themePreset: "default" });
+		},
+	);
+
 	it("works without storage", () => {
 		vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
 			throw new Error("blocked");

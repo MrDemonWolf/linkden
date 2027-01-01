@@ -492,10 +492,12 @@
   --input-border: #7C8799;
 }
 
-/* Selected text in dark. The browsers' own highlight left quiet text under 4.5:1.
+/* Selected text in dark. The browsers' own highlight left quiet text under 4.5:1 and was
+   itself under 3:1 on a dialog. This blue is as light as white text allows (4.6:1), which
+   is what the dialog plane needs (3:1).
    A hair short of opaque on purpose: Safari thins an opaque highlight and leaves this one alone. */
 .dark .admin-scope ::selection, .admin-scope.dark ::selection {
-  background-color: rgba(43, 92, 134, 0.99);
+  background-color: rgba(57, 122, 177, 0.99);
   color: #FFFFFF;
 }
 
@@ -781,9 +783,8 @@ html[data-ld-mode="dark"] .ld-theme:not([data-ld-preview]) { --pt-on-light: ; --
     .ld-page svg [fill]:not([fill="none"]) {
       fill: currentColor !important;
     }
-    /* The entrance starts half visible and lower, so a print could catch it on its way. */
-    .ld-page :is(.ld-hero, .ld-blocks > *, .ld-social-icons > a) {
-      opacity: 1 !important;
+    /* The entrance starts lower, so a print could catch it on its way. */
+    .ld-page :is(.ld-hero, .ld-blocks > *) {
       transform: none !important;
     }
 
@@ -850,16 +851,16 @@ html[data-ld-mode="dark"] .ld-theme:not([data-ld-preview]) { --pt-on-light: ; --
 }
 
 /* Public page entrance — one mechanism. Components set `--ld-i` (stagger index)
-   inline; unset = delay 0. It starts half visible, never invisible, because Chrome
-   leaves what is first painted invisible out of the page's largest paint, also
-   after it has faded in. */
+   inline; unset = delay 0. It moves and never fades. Text on its way in would be
+   too pale to read for half a second, and Chrome leaves what is first painted
+   invisible out of the page's largest paint, also after it has faded in. The
+   social icons rise with `.ld-hero`, which holds them. */
 @keyframes ld-rise {
-  from { opacity: 0.5; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { transform: translateY(8px); }
+  to { transform: translateY(0); }
 }
 .ld-hero,
-.ld-blocks > *,
-.ld-social-icons > a {
+.ld-blocks > * {
   animation: ld-rise 480ms var(--ease-out) both;
   animation-delay: calc(var(--ld-i, 0) * 45ms);
 }
@@ -874,18 +875,16 @@ html[data-ld-mode="dark"] .ld-theme:not([data-ld-preview]) { --pt-on-light: ; --
 /* Authoring previews show the current state immediately; entrance motion belongs
    to the visitor page, not each editor refresh. */
 .ld-editor-preview .ld-hero,
-.ld-editor-preview .ld-blocks > *,
-.ld-editor-preview .ld-social-icons > a {
+.ld-editor-preview .ld-blocks > * {
   animation: none;
 }
 /* The global reduced-motion reset above is a universal selector, so these
-   class rules would outrank it (and `both` would hold late blocks half
-   visible for the whole delay). Switch the entrance off explicitly — every class
-   that sets an `animation` shorthand belongs in this list. */
+   class rules would outrank it (and `both` would hold late blocks lower for
+   the whole delay). Switch the entrance off explicitly — every class that sets
+   an `animation` shorthand belongs in this list. */
 @media (prefers-reduced-motion: reduce) {
   .ld-hero,
-  .ld-blocks > *,
-  .ld-social-icons > a {
+  .ld-blocks > * {
     animation: none;
   }
 }

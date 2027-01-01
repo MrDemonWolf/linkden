@@ -766,6 +766,7 @@ function Fields({ form }: { form: ContactFormState }) {
 					aria-describedby={form.unavailable ? ids.captcha : undefined}
 					className={`${sendButtonClasses} underline-offset-4 not-aria-disabled:hover:underline ${form.unavailable ? "cursor-not-allowed" : "aria-disabled:cursor-wait"} focus-visible:outline-2 focus-visible:outline-offset-2`}
 					style={{
+						border: `1px solid ${palette.primaryEdge}`,
 						backgroundColor: palette.primary,
 						color: palette.onPrimary,
 						outlineColor: palette.fieldFocus,

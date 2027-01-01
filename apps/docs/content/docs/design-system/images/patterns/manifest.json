@@ -44,7 +44,7 @@
 		"name": "admin-shell-sidebar-collapsed-light",
 		"width": 1440,
 		"height": 900,
-		"bytes": 52366,
+		"bytes": 51860,
 		"description": "Design → Theme with the sidebar collapsed to its icon rail"
 	},
 	{
@@ -324,7 +324,7 @@
 		"name": "save-bar-mobile-light",
 		"width": 780,
 		"height": 1688,
-		"bytes": 54158,
+		"bytes": 55492,
 		"description": "Design → Theme on a phone after an unsaved layout change: save bar above the tab bar"
 	},
 	{
@@ -403,8 +403,8 @@
 		"group": "patterns",
 		"name": "setup-theme-light",
 		"width": 1984,
-		"height": 1884,
-		"bytes": 86424,
+		"height": 1856,
+		"bytes": 74284,
 		"description": "Setup step 3 of 3: Pick a look, with Back, Skip for now and Finish setup"
 	},
 	{
@@ -436,7 +436,7 @@
 		"name": "unsaved-save-bar-dark",
 		"width": 1440,
 		"height": 900,
-		"bytes": 54050,
+		"bytes": 53486,
 		"description": "Design → Theme after picking Forest without saving: Unsaved changes pill, recolored preview, sticky save bar (dark)"
 	},
 	{
@@ -444,7 +444,7 @@
 		"name": "unsaved-save-bar-light",
 		"width": 1440,
 		"height": 900,
-		"bytes": 59420,
+		"bytes": 58742,
 		"description": "Design → Theme after picking Forest without saving: Unsaved changes pill, recolored preview, sticky save bar (light)"
 	},
 	{

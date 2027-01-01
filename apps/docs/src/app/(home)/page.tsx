@@ -197,8 +197,8 @@ export default function HomePage() {
 				<div className="ld-intro">
 					<h2 id="themes-title">Make it yours</h2>
 					<p>
-						Pick one of 11 themes. Each has light and dark colors, and visitors can switch between
-						them. Try them all on this sample page.
+						Pick one of 8 themes, or use your own colors. Each theme has light and dark colors, and
+						visitors can switch between them. Try them all on this sample page.
 					</p>
 				</div>
 				<ThemePicker />

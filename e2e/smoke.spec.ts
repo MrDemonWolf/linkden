@@ -87,6 +87,26 @@ test("/admin is gated", async ({ page }) => {
 	await expect(page.getByRole("heading").first()).toBeVisible();
 });
 
+test("the sign-in page breaks no rule of its own security policy", async ({ page }) => {
+	// zod asks for eval once unless it is told not to (`packages/validators/src/zod-config.ts`),
+	// and a policy without `unsafe-eval` reports the refusal, also when the library catches it.
+	test.skip(!BUILT, "Only the built app sends the production policy");
+	await page.addInitScript(() => {
+		const refused: string[] = [];
+		Object.assign(window, { refused });
+		document.addEventListener("securitypolicyviolation", (event) => {
+			refused.push(`${event.effectiveDirective}: ${event.blockedURI}`);
+		});
+	});
+	await page.goto("/admin/login");
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in");
+	// The page's own code has run once it has asked the server who is signed in.
+	await page.waitForLoadState("networkidle");
+	expect(await page.evaluate(() => (window as unknown as { refused: string[] }).refused)).toEqual(
+		[],
+	);
+});
+
 // Every destination and every legacy shim answers without an error. Signed out they
 // land on sign-in, because the edge proxy runs before the route is looked up, so this
 // does not prove that a route exists: admin-layout.spec.ts opens each destination

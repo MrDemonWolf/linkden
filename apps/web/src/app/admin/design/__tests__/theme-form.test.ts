@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
 	clearCustomColors,
 	hasCustomColors,
+	isCustomTheme,
 	normalize,
 	parse,
 	serialize,
+	startCustom,
 	themeColors,
 	validate,
 } from "../theme-form";
@@ -80,6 +82,35 @@ describe("Design → Theme form", () => {
 		expect({ ...next, ...themeColors(form) }).toEqual(form);
 	});
 
+	it("counts as Custom when it was pressed or any color is set, and saves no new id", () => {
+		const keys = ["custom_primary", "custom_secondary", "custom_accent", "custom_background"];
+		for (const key of keys) {
+			expect(isCustomTheme(parse({ theme_preset: "forest", [key]: "#123456" })), key).toBe(true);
+		}
+		const form = parse({ theme_preset: "forest" });
+		expect(isCustomTheme(form)).toBe(false);
+		// Someone else's pick came in while a color was typed here.
+		expect(isCustomTheme({ ...form, accentColor: "#123456" })).toBe(true);
+
+		const pressed = startCustom(form);
+		expect(isCustomTheme(pressed)).toBe(true);
+		expect(serialize(pressed)).toContainEqual({ key: "theme_preset", value: "minimal" });
+		expect(customValues(serialize(pressed))).toEqual(["", "", "", ""]);
+		expect(Object.keys(validate(pressed))).toEqual(["primaryColor"]);
+		expect(validate({ ...pressed, bgColor: "#123456" })).toEqual({});
+		expect(isCustomTheme(clearCustomColors(pressed, "rose"))).toBe(false);
+	});
+
+	it("lets a blank Custom go back to a theme that has no tile", () => {
+		const blank = parse({ theme_preset: "hellfire", custom_primary: "#FF0000" });
+		blank.primaryColor = "";
+		expect(blank.isCustom).toBe(true);
+		expect(validate(blank)).toEqual({});
+		expect(validate({ ...blank, theme: "minimal" })).toEqual({
+			primaryColor: "Pick at least one color, or choose a theme.",
+		});
+	});
+
 	it("writes short and bare hex in full, and leaves other text for the error", () => {
 		const form = parse({
 			custom_primary: "#abc",
@@ -89,6 +120,7 @@ describe("Design → Theme form", () => {
 		});
 		expect(themeColors(normalize(form))).toEqual({
 			theme: "default",
+			isCustom: true,
 			primaryColor: "#AABBCC",
 			secondaryColor: "#AABBCC",
 			accentColor: "teal",

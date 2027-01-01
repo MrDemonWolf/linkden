@@ -76,6 +76,7 @@ export function EmbedGate({
 					}}
 					className="min-h-11 min-w-0 max-w-full whitespace-normal rounded-md px-3 py-2 text-small font-medium forced-colors:border underline-offset-4 [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
 					style={{
+						border: `1px solid ${palette.primaryEdge}`,
 						backgroundColor: palette.primary,
 						color: palette.onPrimary,
 						outlineColor: palette.ring,

@@ -14,11 +14,15 @@ const ITEM = [
 	"[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 ].join(" ");
 
-/** One or the other, never both: the text colour of a highlighted row must not depend on order. */
+/**
+ * One or the other, never both: the text colour of a highlighted row must not depend on order.
+ * In dark both fills are about as dark as the menu itself, so a 3:1 edge shows the row as well.
+ */
 const HIGHLIGHT = {
 	default:
-		"not-data-disabled:data-highlighted:bg-accent not-data-disabled:data-highlighted:text-accent-foreground",
-	destructive: "text-destructive not-data-disabled:data-highlighted:bg-destructive-subtle",
+		"not-data-disabled:data-highlighted:bg-accent not-data-disabled:data-highlighted:text-accent-foreground dark:not-data-disabled:data-highlighted:shadow-[inset_0_0_0_1px_var(--info-border)]",
+	destructive:
+		"text-destructive not-data-disabled:data-highlighted:bg-destructive-subtle dark:not-data-disabled:data-highlighted:shadow-[inset_0_0_0_1px_var(--destructive-border)]",
 } as const;
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {

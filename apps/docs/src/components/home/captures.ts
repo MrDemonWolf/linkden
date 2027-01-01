@@ -7,28 +7,22 @@ import blockEditorLight from "../../../content/docs/design-system/images/pattern
 import previewSheetDark from "../../../content/docs/design-system/images/patterns/mobile-preview-sheet-dark.webp";
 import previewSheetLight from "../../../content/docs/design-system/images/patterns/mobile-preview-sheet-light.webp";
 import walletPass from "../../../content/docs/design-system/images/patterns/wallet-pass-card.webp";
-import abyssalDark from "./themes/abyssal-dark.webp";
-import abyssalLight from "./themes/abyssal-light.webp";
-import bloodMoonDark from "./themes/blood-moon-dark.webp";
-import bloodMoonLight from "./themes/blood-moon-light.webp";
 import classicDark from "./themes/classic-dark.webp";
 import classicLight from "./themes/classic-light.webp";
-import corporateClassicDark from "./themes/corporate-classic-dark.webp";
-import corporateClassicLight from "./themes/corporate-classic-light.webp";
+import crimsonDark from "./themes/crimson-dark.webp";
+import crimsonLight from "./themes/crimson-light.webp";
 import forestDark from "./themes/forest-dark.webp";
 import forestLight from "./themes/forest-light.webp";
-import graphiteDark from "./themes/graphite-dark.webp";
-import graphiteLight from "./themes/graphite-light.webp";
-import hackerTerminalDark from "./themes/hacker-terminal-dark.webp";
-import hackerTerminalLight from "./themes/hacker-terminal-light.webp";
-import hellfireDark from "./themes/hellfire-dark.webp";
-import hellfireLight from "./themes/hellfire-light.webp";
 import minimalDark from "./themes/minimal-dark.webp";
 import minimalLight from "./themes/minimal-light.webp";
 import oceanBlueDark from "./themes/ocean-blue-dark.webp";
 import oceanBlueLight from "./themes/ocean-blue-light.webp";
+import roseDark from "./themes/rose-dark.webp";
+import roseLight from "./themes/rose-light.webp";
 import sunsetDark from "./themes/sunset-dark.webp";
 import sunsetLight from "./themes/sunset-light.webp";
+import violetDark from "./themes/violet-dark.webp";
+import violetLight from "./themes/violet-light.webp";
 
 export type ThemedSource = { light: StaticImageData; dark: StaticImageData };
 
@@ -47,7 +41,7 @@ export const captures = {
 };
 
 /**
- * All 11 presets on the sample page, rendered by the static public page builder.
+ * All 8 presets on the sample page, rendered by the static public page builder.
  * Labels, order and primary colors match `packages/ui/src/themes.ts`. The first one shows on load.
  */
 export const themeCaptures: { name: string; primary: [string, string]; page: ThemedSource }[] = [
@@ -57,19 +51,14 @@ export const themeCaptures: { name: string; primary: [string, string]; page: The
 		page: { light: classicLight, dark: classicDark },
 	},
 	{
-		name: "Graphite",
-		primary: ["#374151", "#94A3B8"],
-		page: { light: graphiteLight, dark: graphiteDark },
+		name: "Minimal",
+		primary: ["#18181B", "#E4E4E7"],
+		page: { light: minimalLight, dark: minimalDark },
 	},
 	{
 		name: "Ocean Blue",
-		primary: ["#1E3A5F", "#38BDF8"],
+		primary: ["#0B5CAD", "#6B9BFF"],
 		page: { light: oceanBlueLight, dark: oceanBlueDark },
-	},
-	{
-		name: "Sunset",
-		primary: ["#C2410C", "#FB923C"],
-		page: { light: sunsetLight, dark: sunsetDark },
 	},
 	{
 		name: "Forest",
@@ -77,33 +66,23 @@ export const themeCaptures: { name: string; primary: [string, string]; page: The
 		page: { light: forestLight, dark: forestDark },
 	},
 	{
-		name: "Minimal",
-		primary: ["#18181B", "#E4E4E7"],
-		page: { light: minimalLight, dark: minimalDark },
+		name: "Sunset",
+		primary: ["#B45309", "#FB923C"],
+		page: { light: sunsetLight, dark: sunsetDark },
 	},
 	{
-		name: "Corporate Classic",
-		primary: ["#1E3A5F", "#60A5FA"],
-		page: { light: corporateClassicLight, dark: corporateClassicDark },
-	},
-	{
-		name: "Blood Moon",
+		name: "Crimson",
 		primary: ["#B91C1C", "#EF4444"],
-		page: { light: bloodMoonLight, dark: bloodMoonDark },
+		page: { light: crimsonLight, dark: crimsonDark },
 	},
 	{
-		name: "Hacker Terminal",
-		primary: ["#15803D", "#00FF41"],
-		page: { light: hackerTerminalLight, dark: hackerTerminalDark },
+		name: "Rose",
+		primary: ["#BE185D", "#F472B6"],
+		page: { light: roseLight, dark: roseDark },
 	},
 	{
-		name: "Hellfire",
-		primary: ["#C2410C", "#F97316"],
-		page: { light: hellfireLight, dark: hellfireDark },
-	},
-	{
-		name: "Abyssal",
+		name: "Violet",
 		primary: ["#7C3AED", "#B46AF8"],
-		page: { light: abyssalLight, dark: abyssalDark },
+		page: { light: violetLight, dark: violetDark },
 	},
 ];

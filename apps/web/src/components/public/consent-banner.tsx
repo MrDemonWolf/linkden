@@ -83,6 +83,7 @@ const rowClass = "flex min-h-11 items-center gap-2 py-1 text-small md:pointer-fi
 const choiceBtnClass =
 	"min-h-[44px] rounded-md px-[min(1rem,5vw)] py-[6px] text-small font-medium forced-colors:border underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2";
 const choiceBtnStyle: React.CSSProperties = {
+	border: `1px solid ${palette.primaryEdge}`,
 	backgroundColor: palette.primary,
 	color: palette.onPrimary,
 	outlineColor: palette.bannerFocus,

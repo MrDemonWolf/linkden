@@ -1,7 +1,8 @@
 import { getContrastRatio } from "@linkden/ui/color-contrast";
 import { themePresets } from "@linkden/ui/themes";
+import { THEME_PRESET_NAMES } from "@linkden/validators/settings-registry";
 import { describe, expect, it } from "vitest";
-import { getThemeColors, mixHex } from "../theme-colors";
+import { getThemeColors, mixHex, pagePrimaryColor } from "../theme-colors";
 
 const MODES = ["light", "dark"] as const;
 // Light, dark and mid-tone custom backgrounds — each applies in BOTH modes.
@@ -28,6 +29,12 @@ describe("getThemeColors", () => {
 		);
 	});
 
+	it("keeps the colors of a theme that is no longer offered", () => {
+		expect(getThemeColors("hacker-terminal", "dark").primary).toBe("#00FF41");
+		expect(getThemeColors("hellfire", "light").bg).toBe("#FDFAF6");
+		expect(pagePrimaryColor({ themePreset: "dark" }, "#000000")).toBe("#374151");
+	});
+
 	it.each(["rebeccapurple", "#abc", "red;background-image:url(https://evil.test/x)"])(
 		"ignores a stored color that is not #RRGGBB: %s",
 		(value) => {
@@ -45,12 +52,12 @@ describe("getThemeColors", () => {
 	);
 
 	// WCAG 1.4.3: every text colour must pass AA on the surface it is drawn on,
-	// whatever the custom background and colour mode.
-	for (const preset of themePresets) {
+	// whatever the custom background and colour mode. Also in the themes no longer offered.
+	for (const name of THEME_PRESET_NAMES) {
 		for (const mode of MODES) {
 			for (const background of CUSTOM_BACKGROUNDS) {
-				it(`${preset.name} / ${mode} / bg ${background} keeps text readable`, () => {
-					const c = getThemeColors(preset.name, mode, { background });
+				it(`${name} / ${mode} / bg ${background} keeps text readable`, () => {
+					const c = getThemeColors(name, mode, { background });
 					expect(c.bg).toBe(background);
 					expect(ratio(c.fg, c.bg)).toBeGreaterThanOrEqual(4.5);
 					expect(ratio(c.cardFg, c.card)).toBeGreaterThanOrEqual(4.5);
@@ -68,7 +75,7 @@ describe("getThemeColors", () => {
 		);
 		const strong = ["#EE0000", "#AA44DD", "#667788", "#557777", "#7766CC", "#EE0077"];
 		const failed: string[] = [];
-		for (const { name } of themePresets)
+		for (const name of THEME_PRESET_NAMES)
 			for (const mode of MODES)
 				for (const background of [...grays, ...strong]) {
 					const c = getThemeColors(name, mode, { background });

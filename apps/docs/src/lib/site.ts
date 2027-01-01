@@ -9,7 +9,7 @@ export const siteUrl = "https://mrdemonwolf.github.io/linkden";
 
 export const siteTitle = "LinkDen: self-hosted link in bio page builder";
 export const siteDescription =
-	"A link in bio page you host in your own Cloudflare account. 9 block types, 11 themes and a contact form. No visit or click tracking. Free and open source.";
+	"A link in bio page you host in your own Cloudflare account. 9 block types, 8 themes and a contact form. No visit or click tracking. Free and open source.";
 
 /** Text on the home share card. The generator and the image's alt text both read it. */
 export const homeCard = {

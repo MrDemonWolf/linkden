@@ -166,7 +166,7 @@ describe("contrast help", () => {
 			{ hex: "#101012", label: "your dark background" },
 		];
 		const page =
-			"Buttons keep this color. Text and small marks change so people can still read them. To make the buttons stand out, pick a lighter color.";
+			"Buttons keep this color and get a thin edge. Text and small marks change so people can still read them. To make the buttons stand out, pick a lighter color.";
 		render(<Field value="#777777" contrastFor="fill" contrastChecks={themeChecks} />);
 		expect(description()).toEqual(["Easy to see on your light and dark backgrounds."]);
 		expect(screen.queryByText(page)).toBeNull();
@@ -194,7 +194,7 @@ describe("contrast help", () => {
 			/>,
 		);
 		expect(screen.getByText(/^Buttons keep this color/).textContent).toBe(
-			`Buttons keep this color. Text and small marks change so people can still read them. To make the buttons stand out, pick ${way} color.`,
+			`Buttons keep this color and get a thin edge. Text and small marks change so people can still read them. To make the buttons stand out, pick ${way} color.`,
 		);
 	});
 });

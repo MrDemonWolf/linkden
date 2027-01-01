@@ -58,11 +58,18 @@ describe("DropdownMenu items", () => {
 			if (item.textContent === "Delete") {
 				expect(classes(item)).toContain("text-destructive");
 				expect(look).toEqual(["not-data-disabled:data-highlighted:bg-destructive-subtle"]);
+				// In dark that fill is as dark as the menu: the edge is what shows the row.
+				expect(classes(item)).toContain(
+					"dark:not-data-disabled:data-highlighted:shadow-[inset_0_0_0_1px_var(--destructive-border)]",
+				);
 			} else {
 				expect(look).toEqual([
 					"not-data-disabled:data-highlighted:bg-accent",
 					"not-data-disabled:data-highlighted:text-accent-foreground",
 				]);
+				expect(classes(item)).toContain(
+					"dark:not-data-disabled:data-highlighted:shadow-[inset_0_0_0_1px_var(--info-border)]",
+				);
 			}
 		}
 	});

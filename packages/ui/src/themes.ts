@@ -1,3 +1,5 @@
+import { legacyThemePresets } from "./legacy-themes";
+
 export interface ThemePreset {
 	name: string;
 	label: string;
@@ -8,11 +10,16 @@ export interface ThemePreset {
 	};
 }
 
+/**
+ * The themes an owner can pick, in tile order. `default` stays first: an unknown
+ * id falls back to it. An id is saved on pages and in backups, so a rename
+ * changes only the label ("blood-moon" is Crimson, "abyssal" is Violet).
+ */
 export const themePresets: ThemePreset[] = [
 	{
 		name: "default",
 		label: "Classic",
-		description: "Neutral gray surfaces with signature navy and cyan accents",
+		description: "Navy and cyan on soft gray",
 		cssVars: {
 			light: {
 				"--ld-primary": "#091533",
@@ -41,133 +48,9 @@ export const themePresets: ThemePreset[] = [
 		},
 	},
 	{
-		name: "dark",
-		label: "Graphite",
-		description: "Cool grays with a soft blue accent",
-		cssVars: {
-			light: {
-				"--ld-primary": "#374151",
-				"--ld-secondary": "#E5E7EB",
-				"--ld-accent": "#60A5FA",
-				"--ld-background": "#F4F6F9",
-				"--ld-foreground": "#111827",
-				"--ld-card": "#FFFFFF",
-				"--ld-card-foreground": "#111827",
-				"--ld-border": "#D1D5DB",
-				"--ld-muted": "#F3F4F6",
-				"--ld-muted-foreground": "#334155",
-			},
-			dark: {
-				"--ld-primary": "#94A3B8",
-				"--ld-secondary": "#242427",
-				"--ld-accent": "#38BDF8",
-				"--ld-background": "#101012",
-				"--ld-foreground": "#F4F4F5",
-				"--ld-card": "#18181B",
-				"--ld-card-foreground": "#F4F4F5",
-				"--ld-border": "#38383F",
-				"--ld-muted": "#242427",
-				"--ld-muted-foreground": "#A8A8B2",
-			},
-		},
-	},
-	{
-		name: "ocean-blue",
-		label: "Ocean Blue",
-		description: "Deep blues inspired by the ocean",
-		cssVars: {
-			light: {
-				"--ld-primary": "#1E3A5F",
-				"--ld-secondary": "#E0F2FE",
-				"--ld-accent": "#0EA5E9",
-				"--ld-background": "#F0F9FF",
-				"--ld-foreground": "#0C4A6E",
-				"--ld-card": "#FFFFFF",
-				"--ld-card-foreground": "#0C4A6E",
-				"--ld-border": "#BAE6FD",
-				"--ld-muted": "#E0F2FE",
-				"--ld-muted-foreground": "#0369A1",
-			},
-			dark: {
-				"--ld-primary": "#38BDF8",
-				"--ld-secondary": "#242427",
-				"--ld-accent": "#7DD3FC",
-				"--ld-background": "#101012",
-				"--ld-foreground": "#F4F4F5",
-				"--ld-card": "#18181B",
-				"--ld-card-foreground": "#F4F4F5",
-				"--ld-border": "#38383F",
-				"--ld-muted": "#242427",
-				"--ld-muted-foreground": "#A8A8B2",
-			},
-		},
-	},
-	{
-		name: "sunset",
-		label: "Sunset",
-		description: "Warm oranges and golden tones",
-		cssVars: {
-			light: {
-				"--ld-primary": "#C2410C",
-				"--ld-secondary": "#FFF7ED",
-				"--ld-accent": "#F97316",
-				"--ld-background": "#FFFBF5",
-				"--ld-foreground": "#431407",
-				"--ld-card": "#FFFFFF",
-				"--ld-card-foreground": "#431407",
-				"--ld-border": "#FED7AA",
-				"--ld-muted": "#FFF7ED",
-				"--ld-muted-foreground": "#9A3412",
-			},
-			dark: {
-				"--ld-primary": "#FB923C",
-				"--ld-secondary": "#242427",
-				"--ld-accent": "#FDBA74",
-				"--ld-background": "#101012",
-				"--ld-foreground": "#F4F4F5",
-				"--ld-card": "#18181B",
-				"--ld-card-foreground": "#F4F4F5",
-				"--ld-border": "#38383F",
-				"--ld-muted": "#242427",
-				"--ld-muted-foreground": "#A8A8B2",
-			},
-		},
-	},
-	{
-		name: "forest",
-		label: "Forest",
-		description: "Natural greens with earthy warmth",
-		cssVars: {
-			light: {
-				"--ld-primary": "#166534",
-				"--ld-secondary": "#DCFCE7",
-				"--ld-accent": "#22C55E",
-				"--ld-background": "#F0FDF4",
-				"--ld-foreground": "#14532D",
-				"--ld-card": "#FFFFFF",
-				"--ld-card-foreground": "#14532D",
-				"--ld-border": "#BBF7D0",
-				"--ld-muted": "#F0FDF4",
-				"--ld-muted-foreground": "#15803D",
-			},
-			dark: {
-				"--ld-primary": "#4ADE80",
-				"--ld-secondary": "#242427",
-				"--ld-accent": "#86EFAC",
-				"--ld-background": "#101012",
-				"--ld-foreground": "#F4F4F5",
-				"--ld-card": "#18181B",
-				"--ld-card-foreground": "#F4F4F5",
-				"--ld-border": "#38383F",
-				"--ld-muted": "#242427",
-				"--ld-muted-foreground": "#A8A8B2",
-			},
-		},
-	},
-	{
 		name: "minimal",
 		label: "Minimal",
-		description: "Ultra-clean with monochrome palette",
+		description: "Black, white and gray, so your pictures bring the color",
 		cssVars: {
 			light: {
 				"--ld-primary": "#18181B",
@@ -196,26 +79,88 @@ export const themePresets: ThemePreset[] = [
 		},
 	},
 	{
-		name: "corporate-classic",
-		label: "Corporate Classic",
-		description: "Professional blue tones for business",
+		name: "ocean-blue",
+		label: "Ocean Blue",
+		description: "Clear blue on a pale sky page",
 		cssVars: {
 			light: {
-				"--ld-primary": "#1E3A5F",
-				"--ld-secondary": "#E2E8F0",
-				"--ld-accent": "#2563EB",
-				"--ld-background": "#FAFBFC",
-				"--ld-foreground": "#1E293B",
+				"--ld-primary": "#0B5CAD",
+				"--ld-secondary": "#E0F2FE",
+				"--ld-accent": "#0EA5E9",
+				"--ld-background": "#F0F9FF",
+				"--ld-foreground": "#0C4A6E",
 				"--ld-card": "#FFFFFF",
-				"--ld-card-foreground": "#1E293B",
-				"--ld-border": "#CBD5E1",
-				"--ld-muted": "#F1F5F9",
-				"--ld-muted-foreground": "#586882",
+				"--ld-card-foreground": "#0C4A6E",
+				"--ld-border": "#BAE6FD",
+				"--ld-muted": "#E0F2FE",
+				"--ld-muted-foreground": "#0369A1",
 			},
 			dark: {
-				"--ld-primary": "#60A5FA",
+				"--ld-primary": "#6B9BFF",
 				"--ld-secondary": "#242427",
-				"--ld-accent": "#93C5FD",
+				"--ld-accent": "#7DD3FC",
+				"--ld-background": "#101012",
+				"--ld-foreground": "#F4F4F5",
+				"--ld-card": "#18181B",
+				"--ld-card-foreground": "#F4F4F5",
+				"--ld-border": "#38383F",
+				"--ld-muted": "#242427",
+				"--ld-muted-foreground": "#A8A8B2",
+			},
+		},
+	},
+	{
+		name: "forest",
+		label: "Forest",
+		description: "Deep green on a pale mint page",
+		cssVars: {
+			light: {
+				"--ld-primary": "#166534",
+				"--ld-secondary": "#DCFCE7",
+				"--ld-accent": "#22C55E",
+				"--ld-background": "#F0FDF4",
+				"--ld-foreground": "#14532D",
+				"--ld-card": "#FFFFFF",
+				"--ld-card-foreground": "#14532D",
+				"--ld-border": "#BBF7D0",
+				"--ld-muted": "#F0FDF4",
+				"--ld-muted-foreground": "#15803D",
+			},
+			dark: {
+				"--ld-primary": "#4ADE80",
+				"--ld-secondary": "#242427",
+				"--ld-accent": "#86EFAC",
+				"--ld-background": "#101012",
+				"--ld-foreground": "#F4F4F5",
+				"--ld-card": "#18181B",
+				"--ld-card-foreground": "#F4F4F5",
+				"--ld-border": "#38383F",
+				"--ld-muted": "#242427",
+				"--ld-muted-foreground": "#A8A8B2",
+			},
+		},
+	},
+	{
+		name: "sunset",
+		label: "Sunset",
+		description: "Warm amber on a cream page",
+		cssVars: {
+			light: {
+				"--ld-primary": "#B45309",
+				"--ld-secondary": "#FFF7ED",
+				"--ld-accent": "#F97316",
+				"--ld-background": "#FFFBF5",
+				"--ld-foreground": "#431407",
+				"--ld-card": "#FFFFFF",
+				"--ld-card-foreground": "#431407",
+				"--ld-border": "#FED7AA",
+				"--ld-muted": "#FFF7ED",
+				"--ld-muted-foreground": "#9A3412",
+			},
+			dark: {
+				"--ld-primary": "#FB923C",
+				"--ld-secondary": "#242427",
+				"--ld-accent": "#FDBA74",
 				"--ld-background": "#101012",
 				"--ld-foreground": "#F4F4F5",
 				"--ld-card": "#18181B",
@@ -228,8 +173,8 @@ export const themePresets: ThemePreset[] = [
 	},
 	{
 		name: "blood-moon",
-		label: "Blood Moon",
-		description: "Bold crimson with dramatic contrasts",
+		label: "Crimson",
+		description: "Strong red on a soft rose page",
 		cssVars: {
 			light: {
 				"--ld-primary": "#B91C1C",
@@ -258,57 +203,26 @@ export const themePresets: ThemePreset[] = [
 		},
 	},
 	{
-		name: "hacker-terminal",
-		label: "Hacker Terminal",
-		description: "Green tones, neon in dark mode",
+		name: "rose",
+		label: "Rose",
+		description: "Bright pink on a pale blush page",
 		cssVars: {
 			light: {
-				"--ld-primary": "#15803D",
-				"--ld-secondary": "#F0FDF4",
-				"--ld-accent": "#22C55E",
-				"--ld-background": "#FAFDF7",
-				"--ld-foreground": "#14532D",
+				"--ld-primary": "#BE185D",
+				"--ld-secondary": "#FCE7F3",
+				"--ld-accent": "#EC4899",
+				"--ld-background": "#FFF7FB",
+				"--ld-foreground": "#4A0A26",
 				"--ld-card": "#FFFFFF",
-				"--ld-card-foreground": "#14532D",
-				"--ld-border": "#BBF7D0",
-				"--ld-muted": "#F0FDF4",
-				"--ld-muted-foreground": "#15803D",
+				"--ld-card-foreground": "#4A0A26",
+				"--ld-border": "#FBCFE8",
+				"--ld-muted": "#FDF2F8",
+				"--ld-muted-foreground": "#9D174D",
 			},
 			dark: {
-				"--ld-primary": "#00FF41",
+				"--ld-primary": "#F472B6",
 				"--ld-secondary": "#242427",
-				"--ld-accent": "#39FF14",
-				"--ld-background": "#101012",
-				"--ld-foreground": "#F4F4F5",
-				"--ld-card": "#18181B",
-				"--ld-card-foreground": "#F4F4F5",
-				"--ld-border": "#38383F",
-				"--ld-muted": "#242427",
-				"--ld-muted-foreground": "#A8A8B2",
-			},
-		},
-	},
-	{
-		name: "hellfire",
-		label: "Hellfire",
-		description: "Fiery orange with blazing intensity",
-		cssVars: {
-			light: {
-				"--ld-primary": "#C2410C",
-				"--ld-secondary": "#FFF7ED",
-				"--ld-accent": "#EA580C",
-				"--ld-background": "#FDFAF6",
-				"--ld-foreground": "#1C0A00",
-				"--ld-card": "#FFFFFF",
-				"--ld-card-foreground": "#1C0A00",
-				"--ld-border": "#FED7AA",
-				"--ld-muted": "#FFF7ED",
-				"--ld-muted-foreground": "#7C2D12",
-			},
-			dark: {
-				"--ld-primary": "#F97316",
-				"--ld-secondary": "#242427",
-				"--ld-accent": "#FB923C",
+				"--ld-accent": "#F9A8D4",
 				"--ld-background": "#101012",
 				"--ld-foreground": "#F4F4F5",
 				"--ld-card": "#18181B",
@@ -321,8 +235,8 @@ export const themePresets: ThemePreset[] = [
 	},
 	{
 		name: "abyssal",
-		label: "Abyssal",
-		description: "Deep purple with mysterious depth",
+		label: "Violet",
+		description: "Bright violet on a pale lavender page",
 		cssVars: {
 			light: {
 				"--ld-primary": "#7C3AED",
@@ -351,3 +265,8 @@ export const themePresets: ThemePreset[] = [
 		},
 	},
 ];
+
+/** A saved theme: one of the offered ones, else one that is no longer offered and keeps its colors. */
+export function findThemePreset(id: string | null | undefined): ThemePreset | undefined {
+	return [...themePresets, ...legacyThemePresets].find((theme) => theme.name === id);
+}

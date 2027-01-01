@@ -47,7 +47,11 @@ function resolveColors(config: Record<string, unknown>, inkFor?: InkFor): React.
 				// Nothing is painted, so the text stands on the page.
 				color: ink("bg", palette.fg),
 			}
-		: { backgroundColor: palette.primary, color: ink("primary", palette.onPrimary) };
+		: {
+				border: `1px solid ${palette.primaryEdge}`,
+				backgroundColor: palette.primary,
+				color: ink("primary", palette.onPrimary),
+			};
 }
 
 /** Shape, size and colors of the full-width action button (vCard and Connect blocks). */

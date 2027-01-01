@@ -175,8 +175,9 @@ export function Select({
 									value={item.value}
 									data-slot="select-item"
 									// The highlighted option has DOM focus: the fill is for the mouse,
-									// the outline for the keyboard.
-									className="relative flex min-h-11 cursor-default items-center gap-2 rounded-sm py-1.5 ps-8 pe-2.5 text-[length:var(--field-font-size)] select-none focus-ring-inset data-highlighted:bg-accent data-highlighted:text-accent-foreground md:pointer-fine:min-h-9"
+									// the outline for the keyboard. In dark the fill is about as dark as
+									// the list, so a 3:1 edge shows the option as well.
+									className="relative flex min-h-11 cursor-default items-center gap-2 rounded-sm py-1.5 ps-8 pe-2.5 text-[length:var(--field-font-size)] select-none focus-ring-inset data-highlighted:bg-accent data-highlighted:text-accent-foreground md:pointer-fine:min-h-9 dark:data-highlighted:shadow-[inset_0_0_0_1px_var(--info-border)]"
 								>
 									<SelectPrimitive.ItemIndicator className="absolute start-2 flex items-center">
 										<Check className="size-4" aria-hidden="true" />

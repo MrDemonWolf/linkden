@@ -27,10 +27,10 @@ describe("site metadata", () => {
 	});
 
 	it("counts block types and themes correctly", () => {
-		expect(siteDescription).toContain("9 block types, 11 themes");
+		expect(siteDescription).toContain("9 block types, 8 themes");
 		expect(siteDescription.length).toBeLessThanOrEqual(160);
 		expect(blockTypeSchema.options).toHaveLength(9);
-		expect(themePresets).toHaveLength(11);
+		expect(themePresets).toHaveLength(8);
 	});
 });
 

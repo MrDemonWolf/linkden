@@ -31,11 +31,11 @@ const wanted = (name: string) =>
 /** Presets rendered in the catalogue (labels as the Themes card names them). */
 const PRESET_SHOTS = [
 	{ label: "Classic", slug: "classic" },
-	{ label: "Graphite", slug: "graphite" },
 	{ label: "Ocean Blue", slug: "ocean-blue" },
 	{ label: "Sunset", slug: "sunset" },
 	{ label: "Forest", slug: "forest" },
-	{ label: "Abyssal", slug: "abyssal" },
+	{ label: "Rose", slug: "rose" },
+	{ label: "Violet", slug: "violet" },
 ] as const;
 
 /** Radius utilities by computed px, per scope (index.css `@theme` and `.admin-scope`). */
@@ -893,7 +893,7 @@ export async function capture(ctx: CaptureContext): Promise<void> {
 			await ctx.shot(page, {
 				clip,
 				name: pickerName,
-				description: `Design → Themes card (${scheme}): all eleven themes, each tile with a light half and a dark half; Classic selected`,
+				description: `Design → Themes card (${scheme}): the eight themes and Custom, each theme with a light half and a dark half; Classic selected`,
 			});
 		}
 		const img = page.getByRole("img", { name: "Picture of your page" });

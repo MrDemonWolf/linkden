@@ -29,26 +29,22 @@ export function ProfileSocialIcons({ networks, fills, shape = "circle" }: Profil
 			lang="en"
 			aria-label="Social links"
 		>
-			{links.map((network, index) => (
-				// Each <a> is an `.ld-social-icons > a` entrance target; `--ld-i` staggers it.
+			{links.map((network) => (
 				<a
 					key={network.slug}
 					href={network.href}
 					target="_blank"
 					rel="noopener noreferrer"
 					className={`group inline-flex h-11 w-11 items-center justify-center ${radiusClass} hover:scale-110 hover:-translate-y-0.5 hover:bg-[var(--ld-primary)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 [&_svg_path]:transition-[fill] [&_svg_path]:duration-200 hover:[&_svg_path]:!fill-[var(--pt-iconHover)]`}
-					style={
-						{
-							"--ld-i": Math.min(index, 12),
-							color: palette.cardFg,
-							outlineColor: palette.ring,
-							backgroundColor: palette.socialDisc,
-							border: `1px solid ${palette.socialDiscEdge}`,
-							backdropFilter: "blur(12px)",
-							transition:
-								"background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease, translate 0.3s ease, scale 0.3s ease",
-						} as React.CSSProperties
-					}
+					style={{
+						color: palette.cardFg,
+						outlineColor: palette.ring,
+						backgroundColor: palette.socialDisc,
+						border: `1px solid ${palette.socialDiscEdge}`,
+						backdropFilter: "blur(12px)",
+						transition:
+							"background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease, translate 0.3s ease, scale 0.3s ease",
+					}}
 					aria-label={`${network.name} (opens in new tab)`}
 					title={network.name}
 				>

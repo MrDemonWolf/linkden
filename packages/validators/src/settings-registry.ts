@@ -67,19 +67,24 @@ export const SECRET_MASK = "••••••";
 // Lists that mirror a UI catalogue carry a parity test in
 // __tests__/settings-registry.test.ts so they can't drift from the source.
 
-/** Mirrors `themePresets[].name` in packages/ui/src/themes.ts. */
+/**
+ * Mirrors `themePresets[].name` in packages/ui/src/themes.ts, plus the themes that
+ * are no longer offered (legacy-themes.ts), which saved pages and backups still name.
+ */
 export const THEME_PRESET_NAMES = [
 	"default",
-	"dark",
-	"ocean-blue",
-	"sunset",
-	"forest",
 	"minimal",
-	"corporate-classic",
+	"ocean-blue",
+	"forest",
+	"sunset",
 	"blood-moon",
+	"rose",
+	"abyssal",
+	// legacy
+	"dark",
+	"corporate-classic",
 	"hacker-terminal",
 	"hellfire",
-	"abyssal",
 ] as const;
 
 /**

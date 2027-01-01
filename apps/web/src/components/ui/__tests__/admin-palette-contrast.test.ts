@@ -366,7 +366,7 @@ describe("admin palette contrast (WCAG AA)", () => {
 		}
 	});
 
-	it("dark: selected text clears 4.5:1, and its highlight shows on every plane", () => {
+	it("dark: selected text clears 4.5:1, and its highlight clears 3:1 on every plane", () => {
 		const { opaque } = palette("dark", modes.dark);
 		const start = css.indexOf("\n.dark .admin-scope ::selection, .admin-scope.dark ::selection {");
 		const rule = start === -1 ? "" : css.slice(start, css.indexOf("\n}", start));
@@ -377,8 +377,8 @@ describe("admin palette contrast (WCAG AA)", () => {
 		for (const plane of ["--sidebar", "--background", "--card", "--surface-2", "--popover"]) {
 			const painted = over(fill.rgb, opaque(plane), fill.alpha);
 			expect(ratio(text, painted), plane).toBeGreaterThanOrEqual(4.5);
-			// No fainter than the browsers' own dark highlight, which is 1.9:1 on a dialog.
-			expect(ratio(painted, opaque(plane)), plane).toBeGreaterThanOrEqual(1.9);
+			// The browsers' own dark highlight is 1.9:1 on a dialog.
+			expect(ratio(painted, opaque(plane)), plane).toBeGreaterThanOrEqual(3);
 		}
 	});
 

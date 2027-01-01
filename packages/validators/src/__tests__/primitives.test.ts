@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { imageUrlSchema, webAddressProblem, withoutLogin } from "../primitives";
 
 describe("imageUrlSchema", () => {
@@ -48,6 +48,25 @@ describe("webAddressProblem", () => {
 
 	it.each(GOOD_ADDRESSES)("accepts %s", (url) => {
 		expect(webAddressProblem(url)).toBeNull();
+	});
+
+	it("refuses a host with a percent sign, which Chrome's parser lets through", () => {
+		const url = "https://my%20store.example";
+		// Node refuses this address by itself, so Chrome's answer is played here.
+		vi.stubGlobal(
+			"URL",
+			class {
+				hostname = "my%20store.example";
+			},
+		);
+		try {
+			expect(webAddressProblem(url)).toBe("shape");
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		expect(webAddressProblem(url)).toBe("shape");
+		// A percent sign that stands for a letter of the host is read as that letter.
+		expect(webAddressProblem("https://ex%61mple.com")).toBeNull();
 	});
 });
 

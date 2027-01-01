@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "./zod-config";
 import { UPLOADED_IMAGE_PATH } from "./upload-path";
 
 export { UPLOADED_IMAGE_PATH };
@@ -38,7 +39,10 @@ export function webAddressProblem(url: string): WebAddressProblem | null {
 		return "shape";
 	}
 	// A host of "https" is one address glued to another: https://https://example.com
-	if (!site || /[\s\p{Cc}\\]/u.test(url) || /^https?$/i.test(host)) return "shape";
+	// Chrome keeps a "%20" in a host that every other parser refuses.
+	if (!site || /[\s\p{Cc}\\]/u.test(url) || /^https?$/i.test(host) || host.includes("%")) {
+		return "shape";
+	}
 	return site.includes("@") ? "login" : null;
 }
 

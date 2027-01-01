@@ -39,7 +39,7 @@ try {
 	for (const theme of themePresets) {
 		const site = path.join(workDir, theme.name);
 		if (!existsSync(path.join(site, "index.html"))) throw new Error(`No built page in ${site}`);
-		// Named after the label the landing page shows ("default" is Classic, "dark" is Graphite).
+		// Named after the label the landing page shows ("default" is Classic, "abyssal" is Violet).
 		const slug = theme.label.toLowerCase().replaceAll(" ", "-");
 		for (const scheme of ["light", "dark"] as const) {
 			const context = await browser.newContext({

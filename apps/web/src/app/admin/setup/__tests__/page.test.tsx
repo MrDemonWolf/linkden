@@ -766,6 +766,21 @@ describe("step 3: look", () => {
 		expect(document.body.innerHTML).not.toContain("lg:max-w-[960px]");
 	});
 
+	it.each(["dark", "corporate-classic", "hacker-terminal", "hellfire"])(
+		"checks and sends the default when %s, no longer offered, was stored",
+		async (themePreset) => {
+			store({ step: 3, name: "Ada", displayName: "Ada", themePreset });
+			await open();
+			await title(LOOK);
+			const checked = screen.getAllByRole("radio", { checked: true });
+			expect(checked).toEqual([screen.getAllByRole("radio")[0]]);
+			await press("Finish setup");
+			expect(mocks.updateBulk.mock.calls[0]?.[0]).toEqual([
+				{ key: "theme_preset", value: "default" },
+			]);
+		},
+	);
+
 	it("puts three looks in a row beside the preview", async () => {
 		await openLook();
 		const { classList } = screen.getByRole("radiogroup", { name: "Look" });

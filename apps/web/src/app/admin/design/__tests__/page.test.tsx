@@ -33,10 +33,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const COLORS = [
-	["Primary", "custom_primary"],
+	["Main color", "custom_primary"],
+	["Background", "custom_background"],
 	["Secondary", "custom_secondary"],
 	["Accent", "custom_accent"],
-	["Background", "custom_background"],
 ] as const;
 const color = (label: string) => screen.getByRole<HTMLInputElement>("textbox", { name: label });
 const themes = () => screen.getByRole("radiogroup", { name: "Theme" });
@@ -49,12 +49,20 @@ async function open() {
 	return view;
 }
 
+/** Custom, over the saved Minimal, so that a save sends only what a test types. */
+async function openCustom() {
+	resetServer({ theme_preset: "minimal" });
+	const view = await open();
+	fireEvent.click(theme("Custom"));
+	return view;
+}
+
 it("has six cards in order", async () => {
 	await open();
 	expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
 		"Themes",
 		"Page layout",
-		"Colors",
+		"Color mode",
 		"Social icon shape",
 		"Check mark",
 		"Custom CSS",
@@ -63,8 +71,8 @@ it("has six cards in order", async () => {
 		expect(screen.getByRole("radiogroup", { name })).toBeTruthy();
 	}
 	for (const description of [
-		"The look of your page. Each picture shows light and dark. New pages start with Classic.",
-		"Light or dark for new visitors, and colors of your own.",
+		"The look of your page. Each picture shows light and dark. Custom uses colors of your own.",
+		"Every theme has light and dark colors. Visitors can switch on your page.",
 		"The shape around the icons under your bio.",
 	]) {
 		expect(screen.getByText(description)).toBeTruthy();
@@ -99,9 +107,9 @@ const describedBy = (field: HTMLElement) =>
 		.map((id) => document.getElementById(id)?.textContent ?? `missing ${id}`);
 
 it("says what each color is for", async () => {
-	await open();
+	await openCustom();
 	for (const [label, hint] of [
-		["Primary", "Buttons, highlighted links and the check mark."],
+		["Main color", "Buttons, highlighted links and the check mark."],
 		["Secondary", "The far end of the short line under your name."],
 		["Accent", "The second color in the stripe on links and headings."],
 		["Background", "The page behind everything."],
@@ -111,18 +119,18 @@ it("says what each color is for", async () => {
 });
 
 it("says how easy a primary color is to see on the light and the dark background, and still saves", async () => {
-	await open();
-	type(color("Primary"), "#FFFFFF");
-	expect(describedBy(color("Primary"))).toEqual([
+	await openCustom();
+	type(color("Main color"), "#FFFFFF");
+	expect(describedBy(color("Main color"))).toEqual([
 		"Buttons, highlighted links and the check mark.",
 		"Hard to see on your light background.",
 		"Easy to see on your dark background.",
 	]);
-	type(color("Primary"), "#777777");
-	expect(describedBy(color("Primary"))).toContain(
+	type(color("Main color"), "#777777");
+	expect(describedBy(color("Main color"))).toContain(
 		"Easy to see on your light and dark backgrounds.",
 	);
-	type(color("Primary"), "#FFFFFF");
+	type(color("Main color"), "#FFFFFF");
 	pressSave();
 	await waitFor(() =>
 		expect(server.calls).toEqual([{ name: "settings", sent: { custom_primary: "#FFFFFF" } }]),
@@ -130,7 +138,7 @@ it("says how easy a primary color is to see on the light and the dark background
 });
 
 it("says when a background makes the page change its text", async () => {
-	await open();
+	await openCustom();
 	const swap = "text is hard to read on this background, so text on it is black instead.";
 	type(color("Background"), "#777777");
 	expect(screen.getByText(`The theme's ${swap}`)).toBeTruthy();
@@ -144,14 +152,14 @@ it("says when a background makes the page change its text", async () => {
 });
 
 it("says when a background hides the theme's buttons", async () => {
-	await open();
+	await openCustom();
 	const hidden =
-		"mode, the theme's buttons are hard to see on this background. Pick a Primary color to fix that.";
+		"mode, the theme's buttons are hard to see on this background, so they get a thin edge. Pick a main color to make them stand out.";
 	type(color("Background"), "#0A1533");
 	expect(screen.getByText(`In light ${hidden}`)).toBeTruthy();
 	type(color("Background"), "#FFFFFF");
 	expect(screen.getByText(`In dark ${hidden}`)).toBeTruthy();
-	type(color("Primary"), "#777777");
+	type(color("Main color"), "#777777");
 	expect(screen.queryByText(/buttons are hard to see/)).toBeNull();
 });
 
@@ -164,7 +172,7 @@ it("shows an error with a retry when the settings don't load", async () => {
 });
 
 it.each(COLORS)("refuses a word for %s and sends nothing", async (label) => {
-	await open();
+	await openCustom();
 	type(color(label), "teal");
 	expect(color(label).getAttribute("aria-invalid")).toBe("true");
 	pressSave();
@@ -180,7 +188,7 @@ it.each(COLORS)("refuses a word for %s and sends nothing", async (label) => {
 it.each(COLORS)(
 	"saves #abc for %s as six digits, also without leaving the field",
 	async (label, key) => {
-		await open();
+		await openCustom();
 		type(color(label), "#abc", { leave: false });
 		pressSave();
 		await waitFor(() =>
@@ -191,11 +199,11 @@ it.each(COLORS)(
 );
 
 it("focuses the first wrong field in page order", async () => {
-	await open();
-	type(color("Background"), "x");
-	type(color("Secondary"), "y");
+	await openCustom();
+	type(color("Accent"), "x");
+	type(color("Background"), "y");
 	pressSave();
-	await waitFor(() => expect(document.activeElement).toBe(color("Secondary")));
+	await waitFor(() => expect(document.activeElement).toBe(color("Background")));
 	expect(screen.getByRole("button", { name: "2 fields need fixing" })).toBeTruthy();
 });
 
@@ -219,12 +227,19 @@ it("undoes a preset pick back to the first theme and its colors, and keeps other
 	const { preview } = await open();
 	expect(screen.queryByText(CLEARED)).toBeNull();
 
-	theme("Classic").focus();
+	// Colors of one's own: Custom is checked, and a line names the theme under them.
+	expect(theme("Custom").getAttribute("aria-checked")).toBe("true");
+	expect(theme("Classic").getAttribute("aria-checked")).toBe("false");
+	expect(
+		screen.getByText("Used in light and dark mode. Blank colors come from Classic."),
+	).toBeTruthy();
+
+	theme("Custom").focus();
 	fireEvent.click(theme("Ocean Blue"));
 	expect(
 		screen.getByText("Custom colors cleared so you can see Ocean Blue as designed."),
 	).toBeTruthy();
-	expect(color("Primary").value).toBe("");
+	expect(screen.queryByRole("textbox", { name: "Main color" })).toBeNull();
 	expect(preview.current?.overrides?.settings).toMatchObject({
 		themePreset: "ocean-blue",
 		customPrimary: "",
@@ -246,9 +261,9 @@ it("undoes a preset pick back to the first theme and its colors, and keeps other
 
 	fireEvent.click(screen.getByRole("button", { name: "Undo" }));
 	expect(screen.queryByText(CLEARED)).toBeNull();
-	expect([color("Primary").value, color("Accent").value]).toEqual(["#FF0000", "#00FF00"]);
-	expect(theme("Classic").getAttribute("aria-checked")).toBe("true");
-	expect(document.activeElement).toBe(theme("Classic"));
+	expect([color("Main color").value, color("Accent").value]).toEqual(["#FF0000", "#00FF00"]);
+	expect(theme("Custom").getAttribute("aria-checked")).toBe("true");
+	expect(document.activeElement).toBe(theme("Custom"));
 	const mark = screen.getByRole("switch", { name: "Show a check mark by your name" });
 	expect(mark.getAttribute("aria-checked")).toBe("true");
 });
@@ -267,14 +282,17 @@ it("drops the Undo line on a typed color, on Save and on Discard", async () => {
 		expect(screen.getByText(CLEARED)).toBeTruthy();
 	};
 	pick();
+	fireEvent.click(theme("Custom"));
+	expect(screen.getByText("Your custom colors are cleared.")).toBeTruthy();
 	type(color("Accent"), "#123456");
-	expect(screen.queryByText(CLEARED)).toBeNull();
+	expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 
 	fireEvent.click(screen.getByRole("button", { name: "Discard" }));
 	pick();
 	fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-	expect(screen.queryByText(CLEARED)).toBeNull();
-	expect(color("Primary").value).toBe("#FF0000");
+	// The page is on Custom again, where a line left over would have other words.
+	expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+	expect(color("Main color").value).toBe("#FF0000");
 
 	pick();
 	pressSave();
@@ -285,15 +303,15 @@ it("drops the Undo line on a typed color, on Save and on Discard", async () => {
 });
 
 it("keeps the Undo line when the save fails", async () => {
-	await open();
-	type(color("Primary"), "#123456");
+	await openCustom();
+	type(color("Main color"), "#123456");
 	fireEvent.click(theme("Ocean Blue"));
 	server.failNext.settings = new Error("down");
 	pressSave();
 	await screen.findByRole("button", { name: "Try again" });
 	expect(screen.getByText(CLEARED)).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-	expect(color("Primary").value).toBe("#123456");
+	expect(color("Main color").value).toBe("#123456");
 });
 
 it("moves between themes with the arrow keys", async () => {
@@ -328,7 +346,8 @@ it("shows unsaved edits in the preview", async () => {
 	fireEvent.click(screen.getByRole("radio", { name: "Stacked" }));
 	fireEvent.click(screen.getByRole("radio", { name: "Rounded square" }));
 	fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
-	type(color("Primary"), "#abc", { leave: false });
+	fireEvent.click(theme("Custom"));
+	type(color("Main color"), "#abc", { leave: false });
 	fireEvent.click(screen.getByRole("button", { name: "Edit custom CSS" }));
 	const css = await screen.findByRole("textbox", { name: "Custom CSS" });
 	type(css, ".ld-page{}", { leave: false });
@@ -341,4 +360,191 @@ it("shows unsaved edits in the preview", async () => {
 		},
 	});
 	await waitFor(() => expect(preview.current?.mode).toBe("dark"));
+});
+
+it("offers Custom as the last tile, and shows the color fields only while it is checked", async () => {
+	const { preview } = await open();
+	const tiles = within(themes()).getAllByRole("radio");
+	expect(tiles).toHaveLength(9);
+	expect(tiles.at(-1)).toBe(theme("Custom"));
+	expect(screen.queryByRole("textbox", { name: "Main color" })).toBeNull();
+
+	fireEvent.click(theme("Custom"));
+	expect(theme("Custom").getAttribute("aria-checked")).toBe("true");
+	expect(
+		screen.getByText("Used in light and dark mode. Blank colors come from Minimal."),
+	).toBeTruthy();
+	// Nothing was cleared, and no theme color is copied into a field.
+	expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+	for (const [label] of COLORS) expect(color(label).value).toBe("");
+	expect(preview.current?.overrides?.settings).toMatchObject({
+		themePreset: "minimal",
+		customPrimary: "",
+	});
+
+	fireEvent.click(theme("Forest"));
+	expect(theme("Forest").getAttribute("aria-checked")).toBe("true");
+	expect(screen.queryByRole("textbox", { name: "Main color" })).toBeNull();
+});
+
+it("refuses to save Custom without a color, then saves it with one", async () => {
+	await open();
+	fireEvent.click(theme("Custom"));
+	pressSave();
+	await waitFor(() => expect(document.activeElement).toBe(color("Main color")));
+	expect(describedBy(color("Main color"))).toContain("Pick at least one color, or choose a theme.");
+	expect(color("Main color").getAttribute("aria-invalid")).toBe("true");
+	expect(server.calls).toEqual([]);
+
+	type(color("Main color"), "#F9A8D4");
+	expect(screen.queryByText("Pick at least one color, or choose a theme.")).toBeNull();
+	pressSave();
+	await waitFor(() =>
+		expect(server.calls).toEqual([
+			{ name: "settings", sent: { theme_preset: "minimal", custom_primary: "#F9A8D4" } },
+		]),
+	);
+	expect(theme("Custom").getAttribute("aria-checked")).toBe("true");
+});
+
+it("also refuses when the saved colors are emptied by hand", async () => {
+	resetServer({ theme_preset: "ocean-blue", custom_accent: "#00FF00" });
+	await open();
+	type(color("Accent"), "");
+	expect(theme("Custom").getAttribute("aria-checked")).toBe("true");
+	pressSave();
+	await waitFor(() => expect(document.activeElement).toBe(color("Main color")));
+	expect(server.calls).toEqual([]);
+});
+
+it("names a theme that is no longer offered, and can go back to it after a pick", async () => {
+	resetServer({ theme_preset: "hacker-terminal" });
+	const { preview } = await open();
+	const note =
+		"Your page uses Hacker Terminal, a theme that is no longer offered. It stays as it is until you pick another.";
+	expect(screen.getByRole("radiogroup", { name: "Theme", description: note })).toBeTruthy();
+	expect(within(themes()).queryByRole("radio", { checked: true })).toBeNull();
+
+	fireEvent.click(theme("Forest"));
+	expect(screen.queryByText(note)).toBeNull();
+	expect(
+		screen.getByText("Hacker Terminal is no longer offered. Undo brings it back."),
+	).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+	expect(screen.getByText(note)).toBeTruthy();
+	expect(preview.current?.overrides?.settings).toMatchObject({ themePreset: "hacker-terminal" });
+	expect(document.activeElement).toBe(theme("Classic"));
+
+	// Any other save leaves the old theme alone.
+	fireEvent.click(screen.getByRole("radio", { name: "Stacked" }));
+	pressSave();
+	await waitFor(() =>
+		expect(server.calls).toEqual([{ name: "settings", sent: { page_layout: "stacked" } }]),
+	);
+});
+
+it("can go back to an old theme after a color is typed, one pick at a time", async () => {
+	resetServer({ theme_preset: "hellfire" });
+	const { preview } = await open();
+	const line = "Hellfire is no longer offered. Undo brings it back.";
+	const undo = () => fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+	fireEvent.click(theme("Custom"));
+	type(color("Main color"), "#123456");
+	expect(screen.getByText(line)).toBeTruthy();
+	// The line sticks over the fields, so the next one scrolls clear of it.
+	expect(color("Accent").closest('[class*="--toast-room:7rem"]')).toBeTruthy();
+
+	// The typed color is not lost to the older step.
+	fireEvent.click(theme("Forest"));
+	expect(screen.getByText(CLEARED)).toBeTruthy();
+	undo();
+	expect(color("Main color").value).toBe("#123456");
+
+	expect(screen.getByText(line)).toBeTruthy();
+	undo();
+	expect(screen.getByText(/^Your page uses Hellfire,/)).toBeTruthy();
+	expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+	expect(preview.current?.overrides?.settings).toMatchObject({
+		themePreset: "hellfire",
+		customPrimary: "",
+	});
+	expect(server.calls).toEqual([]);
+});
+
+it("goes back to a plain old theme when its last color is reset", async () => {
+	resetServer({ theme_preset: "hellfire", custom_primary: "#FF0000" });
+	const scroll = vi.fn();
+	Element.prototype.scrollIntoView = scroll;
+	try {
+		const { client } = await open();
+		fireEvent.click(screen.getByRole("button", { name: "Reset Main color to the theme color" }));
+		pressSave();
+		await waitFor(() =>
+			expect(server.calls).toEqual([{ name: "settings", sent: { custom_primary: "" } }]),
+		);
+		// The focus is in a field that the load after the save takes away.
+		act(() => color("Main color").focus());
+		await act(() => client.invalidateQueries());
+		expect(await screen.findByText(/^Your page uses Hellfire,/)).toBeTruthy();
+		expect(theme("Custom").getAttribute("aria-checked")).toBe("false");
+		await waitFor(() => expect(document.activeElement).toBe(theme("Classic")));
+		// Safari on a phone does not bring a tile into view when it gets the focus.
+		expect(scroll.mock.contexts).toEqual([theme("Classic")]);
+	} finally {
+		Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+	}
+});
+
+it("leaves the focus alone when the color fields go and it was not in them", async () => {
+	resetServer({ theme_preset: "forest", custom_primary: "#FF0000" });
+	await open();
+	expect(document.activeElement).toBe(document.body);
+	// A click made by the test gives no focus, as a press in Safari gives none.
+	fireEvent.click(theme("Forest"));
+	await waitFor(() => expect(screen.queryByLabelText("Main color")).toBeNull());
+	await act(async () => {});
+	expect(document.activeElement).toBe(document.body);
+});
+
+it("scrolls to Main color after a press on Custom only when something lies on it", async () => {
+	const scroll = vi.fn();
+	Element.prototype.scrollIntoView = scroll;
+	document.elementFromPoint = () => color("Main color");
+	try {
+		await open();
+		fireEvent.click(theme("Custom"));
+		expect(color("Main color")).toBeTruthy();
+		expect(scroll).not.toHaveBeenCalled();
+		fireEvent.click(theme("Classic"));
+		// The save bar lies on the upper edge and the lower one sticks out under it.
+		document.elementFromPoint = (_x, y) => (y > 0 ? document.body : color("Main color"));
+		theme("Custom").focus();
+		fireEvent.click(theme("Custom"));
+		expect(scroll.mock.contexts).toEqual([color("Main color")]);
+		expect(scroll).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+		expect(document.activeElement?.getAttribute("role")).toBe("radio");
+
+		// Only the lower edge lies under the bar: the field's box is at 0 here, so that one is below 0.
+		fireEvent.click(theme("Classic"));
+		document.elementFromPoint = (_x, y) => (y > 0 ? color("Main color") : document.body);
+		vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
+		fireEvent.click(theme("Custom"));
+		expect(scroll).toHaveBeenCalledTimes(2);
+		expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", behavior: "auto" });
+	} finally {
+		vi.unstubAllGlobals();
+		Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+		Reflect.deleteProperty(document, "elementFromPoint");
+	}
+});
+
+it("names an old theme under custom colors", async () => {
+	resetServer({ theme_preset: "hellfire", custom_primary: "#123456" });
+	await open();
+	expect(theme("Custom").getAttribute("aria-checked")).toBe("true");
+	expect(
+		screen.getByText(/Blank colors come from Hellfire, a theme that is no longer offered\.$/),
+	).toBeTruthy();
+	expect(screen.queryByText(/^Your page uses/)).toBeNull();
 });

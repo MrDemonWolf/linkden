@@ -29,6 +29,7 @@ describe("action button", () => {
 
 	it("takes the page's colors without custom ones", () => {
 		expect(actionButtonProps({}).style).toMatchObject({
+			border: `1px solid ${palette.primaryEdge}`,
 			backgroundColor: palette.primary,
 			color: palette.onPrimary,
 		});
@@ -117,12 +118,17 @@ describe("link names", () => {
 		expect(screen.getByRole("link", { name: "Shop" })).not.toHaveAttribute("target");
 	});
 
-	it("shows its edge in the primary color on hover, without a glow", () => {
-		for (const config of [
-			{},
-			{ isHighlighted: true },
-			{ variant: "featured", thumbnail: "/a.png" },
-		]) {
+	it("shows its edge in the primary color on hover, or keeps it when highlighted, without a glow", () => {
+		// A full address: a path of its own is refused, and the link is then drawn as a plain row.
+		const featured = { variant: "featured", thumbnail: "https://a.test/a.png" };
+		const plain = [palette.border, palette.primary];
+		const highlighted = [palette.primaryEdge, palette.primaryEdge];
+		for (const [config, edges] of [
+			[{}, plain],
+			[{ isHighlighted: true }, highlighted],
+			[featured, plain],
+			[{ ...featured, isHighlighted: true }, highlighted],
+		] as const) {
 			cleanup();
 			render(
 				<LinkBlock
@@ -134,7 +140,17 @@ describe("link names", () => {
 			expect(link.outerHTML).not.toContain("ld-glow");
 			// An inline border color would beat the hover class.
 			expect(link.outerHTML).not.toMatch(/style="[^"]*border-color/);
-			expect(link.outerHTML).toContain("hover:border-(--ld-primary)");
+			expect(link.outerHTML).toContain("border-(--ld-card-edge) ");
+			expect(link.outerHTML).toContain("hover:border-(--ld-card-edge-hover)");
+			// Only the featured layout has a picture, whose edge follows the pointer on the link.
+			expect(link.outerHTML.includes("group-hover:border-(--ld-card-edge-hover)")).toBe(
+				"variant" in config,
+			);
+			expect(
+				["--ld-card-edge", "--ld-card-edge-hover"].map((name) => link.style.getPropertyValue(name)),
+			).toEqual(edges);
+			// The owner's custom CSS reads this name as the main color.
+			expect(link.style.getPropertyValue("--ld-primary")).toBe(palette.primary);
 		}
 	});
 });

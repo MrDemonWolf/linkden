@@ -115,33 +115,33 @@
 		"group": "components",
 		"name": "color-field-pass-dark",
 		"width": 712,
-		"height": 280,
-		"bytes": 9758,
+		"height": 308,
+		"bytes": 10076,
 		"description": "ColorField with a color that is easy to see on a background of one's own, dark"
 	},
 	{
 		"group": "components",
 		"name": "color-field-pass-light",
 		"width": 712,
-		"height": 280,
-		"bytes": 11334,
+		"height": 308,
+		"bytes": 11626,
 		"description": "ColorField with a color that is easy to see on a background of one's own, light"
 	},
 	{
 		"group": "components",
 		"name": "color-field-states-dark",
-		"width": 1524,
-		"height": 1340,
-		"bytes": 65480,
-		"description": "Colors card: Primary is hard to see on one background, with a line about what the page changes, Accent shows the invalid-hex error, Secondary and Background are empty, dark"
+		"width": 1408,
+		"height": 872,
+		"bytes": 54334,
+		"description": "Custom colors: Main color is hard to see on one background, with a line about what the page changes, Accent shows the invalid-hex error, Secondary and Background are empty, dark"
 	},
 	{
 		"group": "components",
 		"name": "color-field-states-light",
-		"width": 1524,
-		"height": 1340,
-		"bytes": 76502,
-		"description": "Colors card: Primary is hard to see on one background, with a line about what the page changes, Accent shows the invalid-hex error, Secondary and Background are empty, light"
+		"width": 1408,
+		"height": 872,
+		"bytes": 63232,
+		"description": "Custom colors: Main color is hard to see on one background, with a line about what the page changes, Accent shows the invalid-hex error, Secondary and Background are empty, light"
 	},
 	{
 		"group": "components",

@@ -127,6 +127,7 @@ describe("backup.nightlyStatus", () => {
 			"backup.export",
 			"backup.import",
 			"backup.importLinkStack",
+			"backup.importLinks",
 			"backup.nightlyStatus",
 		]);
 	});

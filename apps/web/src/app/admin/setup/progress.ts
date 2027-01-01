@@ -1,4 +1,4 @@
-import { THEME_PRESET_NAMES } from "@linkden/validators/settings-registry";
+import { themePresets } from "@linkden/ui/themes";
 
 /**
  * What setup keeps in this browser, so a refresh, or signing in again, goes on
@@ -46,7 +46,8 @@ export function loadProgress(): SetupProgress {
 		const stored: unknown = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null");
 		if (!stored || typeof stored !== "object") return EMPTY;
 		const saved = stored as Partial<Record<keyof SetupProgress, unknown>>;
-		const preset = THEME_PRESET_NAMES.find((name) => name === saved.themePreset);
+		// Only what the Look step offers: with any other id no tile would show what it sends.
+		const preset = themePresets.find(({ name }) => name === saved.themePreset);
 		return {
 			step: saved.step === 2 || saved.step === 3 ? saved.step : null,
 			name: text(saved.name),
@@ -56,7 +57,7 @@ export function loadProgress(): SetupProgress {
 			linkUrl: text(saved.linkUrl),
 			linkId: /^[\w-]{1,64}$/.test(text(saved.linkId)) ? text(saved.linkId) : null,
 			isPageUnsaved: saved.isPageUnsaved === true,
-			themePreset: preset ?? DEFAULT_PRESET,
+			themePreset: preset?.name ?? DEFAULT_PRESET,
 		};
 	} catch {
 		return EMPTY;

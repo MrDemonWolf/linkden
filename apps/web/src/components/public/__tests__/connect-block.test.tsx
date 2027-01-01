@@ -74,6 +74,15 @@ describe("ContactForm", () => {
 		expect(field("First name").className).not.toContain("text-sm");
 	});
 
+	it("Send and the box that holds its place have the edge that shows a pale main color", () => {
+		const edge = `1px solid ${palette.primaryEdge}`;
+		form();
+		expect(screen.getByRole("button", { name: "Send message" }).style.border).toBe(edge);
+		cleanup();
+		render(<ContactFormPlaceholder {...props} />);
+		expect(screen.getByText("Send message").parentElement?.style.border).toBe(edge);
+	});
+
 	it("submits without a tracking beacon and sends the honeypot only when filled", async () => {
 		const fetchFn = vi.fn();
 		vi.stubGlobal("fetch", fetchFn);

@@ -210,6 +210,10 @@ describe("ConsentBanner", () => {
 		// Its edge is all that shows this is a button.
 		const hide = screen.getByRole("button", { name: "Hide preferences" });
 		expect(hide.style.borderColor).toBe(palette.fieldEdge);
+		for (const name of ["Essential only", "Accept all"])
+			expect(screen.getByRole("button", { name }).style.border).toBe(
+				`1px solid ${palette.primaryEdge}`,
+			);
 	});
 
 	it("an older yes leaves embedded media unticked until it is given again", () => {

@@ -286,7 +286,7 @@ describe("LinkStack import", () => {
 		await press("Close");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(button("Choose a LinkStack file…")).toHaveAccessibleDescription(
-			"Wait until the LinkStack import finishes.",
+			"Wait until the import finishes.",
 		);
 		await press("Choose a LinkStack file…");
 		expect(screen.queryByRole("dialog")).toBeNull();

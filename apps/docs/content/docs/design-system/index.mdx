@@ -82,7 +82,7 @@ The closest comparison is a form in each layer:
 | Headings | Montserrat (`--font-admin-display`) where `font-display` is written; other headings use Roboto | Sora (`--font-public-display`) |
 | Body | Roboto (`--font-admin-sans`) | DM Sans (`--font-public-sans`) |
 | Font loading | `next/font/google` in `apps/web/src/app/admin/layout.tsx` | Local WOFF2 files in `apps/web/public/fonts/`, declared in `apps/web/src/public-fonts.css` |
-| Color source | Fixed admin palette in `index.css` | Theme preset from `packages/ui/src/themes.ts` (11 presets) plus saved `custom_*` overrides, resolved by `getThemeColors` |
+| Color source | Fixed admin palette in `index.css` | Theme preset from `packages/ui/src/themes.ts` (8 presets) plus saved `custom_*` overrides, resolved by `getThemeColors` |
 | Page ground and card | `#EFF7FF` / `#FFFFFF` light, `#0D1017` / `#161A23` dark | Per preset; Classic is `#F6F6F7` / `#FFFFFF` light, `#101012` / `#18181B` dark |
 | Primary action | Deep Blue `#0D4D8C` light, Sky Blue `#3AAEE3` dark | Per preset; Classic is navy `#091533` light, cyan `#0FACED` dark |
 | Signal line (`--signal`) | 90° gradient `#0D4D8C` → `#3AAEE3` light, `#3AAEE3` → `#90DDFC` dark | 90° gradient `--ld-primary` → `--ld-secondary` on `.ld-page` (the line under the name); header blocks reset it to `--ld-primary` → `--ld-accent` |

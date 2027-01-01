@@ -44,7 +44,7 @@ const NARROW_SIDE: Record<string, string> = {
 // Edge colors are CSS vars that the anchor sets inline (see `vars`), so
 // the same markup works in the admin preview, which renders outside `.ld-page`.
 const CARD =
-	"ld-link-block group relative w-full border border-(--ld-card-edge) shadow-card backdrop-blur-xl transition-[translate,scale,border-color,background-color,color] duration-[220ms] ease-out hover:-translate-y-px hover:border-(--ld-primary) active:scale-[.985] focus-visible:outline-2 focus-visible:outline-offset-2";
+	"ld-link-block group relative w-full border border-(--ld-card-edge) shadow-card backdrop-blur-xl transition-[translate,scale,border-color,background-color,color] duration-[220ms] ease-out hover:-translate-y-px hover:border-(--ld-card-edge-hover) active:scale-[.985] focus-visible:outline-2 focus-visible:outline-offset-2";
 
 /**
  * Signal accent: grows from the start edge on hover. Parent needs `group` +
@@ -95,8 +95,10 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 	const words = ownerWords(block.title, href ? `Visit ${new URL(href).hostname}` : "Untitled link");
 
 	const vars = {
+		// The owner's custom CSS reads this one: always the theme's main color.
 		"--ld-primary": palette.primary,
-		"--ld-card-edge": isHighlighted ? palette.primary : palette.border,
+		"--ld-card-edge": isHighlighted ? palette.primaryEdge : palette.border,
+		"--ld-card-edge-hover": isHighlighted ? palette.primaryEdge : palette.primary,
 		outlineColor: palette.ring,
 	} as React.CSSProperties;
 	const cardStyle: React.CSSProperties = {
@@ -157,7 +159,7 @@ export function LinkBlock({ block, config, renderIcon, inkFor, eager }: LinkBloc
 				style={vars}
 			>
 				<span className="relative flow-root">
-					<span className="relative block overflow-hidden rounded-2xl border border-(--ld-card-edge) shadow-card transition-[border-color] duration-[220ms] ease-out group-hover:border-(--ld-primary) has-[img[data-ld-failed]]:bg-(--pt-muted)">
+					<span className="relative block overflow-hidden rounded-2xl border border-(--ld-card-edge) shadow-card transition-[border-color] duration-[220ms] ease-out group-hover:border-(--ld-card-edge-hover) has-[img[data-ld-failed]]:bg-(--pt-muted)">
 						{/* alt="" — the label below names the link; a title alt would read twice. */}
 						<img
 							src={thumbnail}

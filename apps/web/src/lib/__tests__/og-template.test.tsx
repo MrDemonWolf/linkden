@@ -3,8 +3,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { getContrastRatio } from "@linkden/ui/color-contrast";
-import { themePresets } from "@linkden/ui/themes";
-import { OG_TEMPLATE_IDS } from "@linkden/validators/settings-registry";
+import { findThemePreset } from "@linkden/ui/themes";
+import { OG_TEMPLATE_IDS, THEME_PRESET_NAMES } from "@linkden/validators/settings-registry";
 import { NextRequest } from "next/server";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -169,13 +169,14 @@ describe("share image fonts", () => {
 
 describe("share image colours", () => {
 	const themes = [
-		...themePresets.flatMap((preset) => preset.cssVars.light["--ld-primary"] ?? []),
+		// Also the themes that are no longer offered: pages still use them.
+		...THEME_PRESET_NAMES.flatMap((id) => findThemePreset(id)?.cssVars.light["--ld-primary"] ?? []),
 		...["#fde047", "#ffffff", "#000000", "#808080", "#0d4d8c", "#00ff00"],
 	];
 	it.each(OG_TEMPLATE_IDS)("keeps %s text at 4.5:1 and marks at 3:1", (template) => {
-		expect(themePresets).toHaveLength(11);
-		// Eleven preset colours and the six above: no preset is left out for lack of a primary.
-		expect(themes).toHaveLength(17);
+		expect(THEME_PRESET_NAMES).toHaveLength(12);
+		// Twelve preset colours and the six above: no preset is left out for lack of a primary.
+		expect(themes).toHaveLength(18);
 		for (const theme of themes) {
 			const colors = ogPalette(template, theme);
 			// Profile writes on its white card; its tinted page carries no text.

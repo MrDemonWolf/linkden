@@ -162,25 +162,32 @@ test.describe("what the page asks for", () => {
 		expect([...site.outside]).toEqual([]);
 	});
 
-	test("content that fades in still counts as the page's largest paint", async ({
+	test("the content of a page, not the privacy banner, is its largest paint", async ({
 		visit,
 		browserName,
 	}) => {
 		test.skip(browserName !== "chromium", "Measured for Chromium, the engine PageSpeed runs in");
 		// With the entrance on. Chromium leaves out what is first painted invisible, also after it
-		// has faded in, and the privacy banner's late text was then the largest paint.
-		const { page } = await visit("everything", {
+		// has shown, so an entrance that fades in from nothing hands the largest paint to the
+		// banner's late text. The last entry is the one that counts. With little text and no
+		// picture the banner's text is the larger one, so this page has a long name and bio.
+		const { page } = await visit("long", {
 			reducedMotion: "no-preference",
 			before: (_site, page) =>
 				page.addInitScript(() => {
 					new PerformanceObserver((list) => {
 						for (const entry of list.getEntries()) {
 							const { element } = entry as PerformanceEntry & { element: Element | null };
-							if (element?.closest("main")) document.documentElement.dataset.paint = "content";
+							document.documentElement.dataset.paint = element?.closest("main")
+								? "content"
+								: "other";
 						}
 					}).observe({ type: "largest-contentful-paint", buffered: true });
 				}),
 		});
+		await expect(banner(page)).toBeVisible();
+		// A larger paint is reported shortly after the frame that drew it; nothing says none came.
+		await page.waitForTimeout(500);
 		await expect(page.locator("html")).toHaveAttribute("data-paint", "content");
 	});
 

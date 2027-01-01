@@ -22,16 +22,16 @@ import themePresetsLight from "./images/foundations/theme-presets-light.webp";
 import themePresetsDark from "./images/foundations/theme-presets-dark.webp";
 import presetClassicLight from "./images/foundations/preset-classic-light.webp";
 import presetClassicDark from "./images/foundations/preset-classic-dark.webp";
-import presetGraphiteLight from "./images/foundations/preset-graphite-light.webp";
-import presetGraphiteDark from "./images/foundations/preset-graphite-dark.webp";
+import presetRoseLight from "./images/foundations/preset-rose-light.webp";
+import presetRoseDark from "./images/foundations/preset-rose-dark.webp";
 import presetOceanLight from "./images/foundations/preset-ocean-blue-light.webp";
 import presetOceanDark from "./images/foundations/preset-ocean-blue-dark.webp";
 import presetSunsetLight from "./images/foundations/preset-sunset-light.webp";
 import presetSunsetDark from "./images/foundations/preset-sunset-dark.webp";
 import presetForestLight from "./images/foundations/preset-forest-light.webp";
 import presetForestDark from "./images/foundations/preset-forest-dark.webp";
-import presetAbyssalLight from "./images/foundations/preset-abyssal-light.webp";
-import presetAbyssalDark from "./images/foundations/preset-abyssal-dark.webp";
+import presetVioletLight from "./images/foundations/preset-violet-light.webp";
+import presetVioletDark from "./images/foundations/preset-violet-dark.webp";
 
 ## How the tokens are organized
 
@@ -116,10 +116,10 @@ Rules for the admin palette:
 - Put `state-layer` on the control itself, never on an element that contains another control, because a press on the child would tint the parent too. Filled buttons use `--primary-hover`, `--primary-pressed` and `--destructive-hover` in its place. There is no background utility for the two state tokens.
 - Only one button per view is filled with `--primary`, and one more in an open dialog. The two small marks that are also filled with it are the 16px switch thumb and the 18px checked checkbox. A switch that is on has an accent fill with a primary edge.
 - Fields, Select, Checkbox, the off Switch and the outline Button draw their edge with `--input-border`, which clears 3:1 on the card, ground and inset planes (WCAG 1.4.11).
-- Status text sits on its own subtle fill: `text-warning` on `bg-warning-subtle` with `border-warning-border`, and the same names for `info`, `success` and `destructive`. In dark the four fills are quiet tints of their own hue. In both modes a label or a symbol stands beside the color, because color alone does not carry the meaning. The four status borders are decoration. An error on a control uses `--destructive` at full strength.
+- Status text sits on its own subtle fill: `text-warning` on `bg-warning-subtle` with `border-warning-border`, and the same names for `info`, `success` and `destructive`. In dark the four fills are quiet tints of their own hue. In both modes a label or a symbol stands beside the color, because color alone does not carry the meaning. The four status borders carry no meaning of their own. In dark, on a dialog, sheet or menu, they must still clear 3:1, because there the edge is what sets a callout apart. An error on a control uses `--destructive` at full strength.
 - The palette test, `apps/web/src/components/ui/__tests__/admin-palette-contrast.test.ts`, checks these pairs in both modes, at rest, hovered and pressed. It reads plain `#RRGGBB` values, so keep those tokens literal.
 - Sky Blue is only 2.52:1 on white. In light mode it is never text, a focus outline or a fill under white text.
-- In dark, selected text is white on `#2B5C86`, at least 7:1 on every plane. The browsers' own dark highlight left quiet text under 4.5:1. Light mode keeps the browser's highlight.
+- In dark, selected text is white on `#397AB1`: 4.6:1 for the text, and the highlight at least 3:1 against every plane, from the sidebar to a dialog. The two limits leave little room, so change the color only with the test. The browsers' own dark highlight left quiet text under 4.5:1 and showed at 1.9:1 on a dialog. Light mode keeps the browser's highlight.
 - The sidebar has its own values: navy `#0A1633` in light and near-black `#090B10` in dark. Inside it, `.admin-scope [data-slot="sidebar"]` points the shared text, border, primary, focus and state roles at on-dark values, so everything stays readable in light mode. In dark a second rule gives its quiet text and control edges the same neutral values as the page.
 - The gradient of `--avatar-fill` belongs to the owner's picture. No button, selected item or message sender uses it.
 - Dark cards use `#161A23`, not the brand guide's Wolf Smoke (`#0D2A56`). On navy every plane was blue, so the blue of a selected or live thing had nothing to stand out from. Keep blue off the planes in dark. It is for Sky Blue actions and marks, Frost links, Frost text on the `#16324F` selected fill (8.69:1), the Frost focus outline and neutral facts (`info`). The current sidebar item is the exception: a neutral fill `#1B212C` with a Sky Blue bar and icon.
@@ -432,12 +432,12 @@ Admin cards are matte: `bg-card border border-border shadow-surface rounded-xl`,
 
 ## Public theme presets
 
-The public page has eleven presets, called themes in the editor and picked in Design → Theme. Each tile in the picker shows the preset's light and dark side by side: ground, card, accent and primary.
+The public page has eight presets, called themes in the editor and picked in Design → Theme. A ninth tile, Custom, takes the owner's own colors. Each theme's tile shows the preset's light and dark side by side: ground, card, accent and primary.
 
 <Screenshot
 	light={themePresetsLight}
 	dark={themePresetsDark}
-	alt="The Themes card listing Classic, Graphite, Ocean Blue, Sunset, Forest, Minimal, Corporate Classic, Blood Moon, Hacker Terminal, Hellfire and Abyssal. Each tile shows a light half and a dark half; Classic is selected with a check."
+	alt="The Themes card listing Classic, Minimal, Ocean Blue, Forest, Sunset, Crimson, Rose, Violet and Custom. Each theme shows a light half and a dark half, Custom shows a brush; Classic is selected with a check."
 	caption="The Themes card in Design. Classic is the default (its stored name is default)."
 />
 
@@ -451,21 +451,15 @@ Here is the same page in six presets, as the Design preview renders it. Each cap
 		caption="Classic"
 	/>
 	<Screenshot
-		light={presetGraphiteLight}
-		dark={presetGraphiteDark}
-		alt="Graphite preset in the preview: a slate highlighted link on a cool gray ground in light; a light slate highlighted link in dark."
-		caption="Graphite"
-	/>
-	<Screenshot
 		light={presetOceanLight}
 		dark={presetOceanDark}
-		alt="Ocean Blue preset in the preview: a pale blue ground, blue descriptions and a deep blue highlighted link in light; a sky blue highlighted link in dark."
+		alt="Ocean Blue preset in the preview: a pale blue ground, blue descriptions and a clear blue highlighted link in light; a soft blue highlighted link in dark."
 		caption="Ocean Blue"
 	/>
 	<Screenshot
 		light={presetSunsetLight}
 		dark={presetSunsetDark}
-		alt="Sunset preset in the preview: a warm cream ground, rust descriptions and a burnt orange highlighted link in light; an orange highlighted link in dark."
+		alt="Sunset preset in the preview: a warm cream ground, rust descriptions and an amber highlighted link in light; an orange highlighted link in dark."
 		caption="Sunset"
 	/>
 	<Screenshot
@@ -475,10 +469,16 @@ Here is the same page in six presets, as the Design preview renders it. Each cap
 		caption="Forest"
 	/>
 	<Screenshot
-		light={presetAbyssalLight}
-		dark={presetAbyssalDark}
-		alt="Abyssal preset in the preview: a near-white lavender ground, dark purple descriptions and a violet highlighted link in light; a lighter violet highlighted link in dark."
-		caption="Abyssal"
+		light={presetRoseLight}
+		dark={presetRoseDark}
+		alt="Rose preset in the preview: a pale blush ground, dark pink descriptions and a deep pink highlighted link in light; a bright pink highlighted link in dark."
+		caption="Rose"
+	/>
+	<Screenshot
+		light={presetVioletLight}
+		dark={presetVioletDark}
+		alt="Violet preset in the preview: a near-white lavender ground, dark purple descriptions and a violet highlighted link in light; a lighter violet highlighted link in dark."
+		caption="Violet"
 	/>
 </ScreenshotGrid>
 
@@ -494,15 +494,20 @@ Each preset sets ten `--ld-*` roles per mode. Classic, in full:
 
 <PresetVars name="default" />
 
+### Presets that are no longer offered
+
+Graphite, Corporate Classic, Hacker Terminal and Hellfire are in `packages/ui/src/legacy-themes.ts`. The picker never shows them, but a page or a backup that names one keeps its colors: `findThemePreset` looks in both lists, and the validators still accept the ids. With such a theme saved no tile is checked, and a line above the tiles names it. To stop offering a theme, move it to that file unchanged. To rename one, change its label and keep its id.
+
 ### Custom colors
 
-The Colors card in Design takes `custom_primary`, `custom_secondary`, `custom_accent` and `custom_background`. They are true overrides and apply in both modes; an empty field inherits the preset. Picking a preset clears them (`clearCustomColors` in `apps/web/src/app/admin/design/theme-form.ts`). `getThemeColors` keeps the result readable:
+The Custom tile shows four fields under the tiles: `custom_primary` (Main color), `custom_background`, `custom_secondary` and `custom_accent`. They are true overrides and apply in both modes; an empty field inherits the preset under them, and the line above the fields names it. Custom has no saved id. It is checked when one of the four is set, or when it was just pressed, which starts from Minimal with blank fields. Saving it with four blank fields is refused, unless the theme under it is no longer offered: then the save goes back to that theme. Picking a preset clears them (`clearCustomColors` in `apps/web/src/app/admin/design/theme-form.ts`). `getThemeColors` keeps the result readable:
 
 - A custom background re-derives the foreground only when the preset's foreground falls below 4.5:1 on it.
 - When the card and the custom background land on opposite sides of the light/dark line, the card, muted and border colors are rebuilt from the background (4%, 8% and 16% toward the foreground). On a mid-tone background, where a muted panel mixed toward the foreground would leave the text under 4.5:1, the card and muted colors go away from the foreground instead.
 - `--ld-muted-foreground` must pass 4.5:1 on the ground, the card and the muted panel. Otherwise it is eased from the foreground toward the background only as far as AA allows.
 - The share image has one color and uses `pagePrimaryColor`: the custom primary when set, else the preset's light primary. The browser's bar follows the page's mode with the primary of that mode (`barColors`). Safari on iPhone ignores that color and takes the color of its bars from the page: from a fixed element at that edge, such as the privacy banner, else from `<body>`. `documentGround` gives `<body>` the page's background for that mode, also without JavaScript. The web app manifest uses the primary and background that `getThemeColors` returns for the page's default mode, and light when the page follows the system.
 - A primary color stays as it is on fills. Where it would not read as text, a mark or an outline, `pagePalette` uses the page's text color instead.
+- A button filled with a color under 3:1 on the page, a card or a muted panel gets a 1px edge in the quiet text color (`primaryEdge`). Everywhere else the edge has the color of the fill.
 
 `ColorField` in the editor shows a contrast warning while you pick.
 
@@ -521,7 +526,7 @@ The public page has its own softer curve and longer times:
 
 | Motion | Duration and easing | Source |
 | --- | --- | --- |
-| Entrance `ld-rise` (profile card, blocks, social icons) | 480ms, 8px rise and a fade that starts half visible, so the content counts as the page's largest paint; 45ms stagger per `--ld-i`, index capped at 12 | `index.css`, `public-page-content.tsx` |
+| Entrance `ld-rise` (profile card, blocks) | 480ms, 8px rise with no fade, so the text is readable at once and the content counts as the page's largest paint; 45ms stagger per `--ld-i`, index capped at 12 | `index.css`, `public-page-content.tsx` |
 | Link card hover (lift, border, accent bar) | 220ms | `components/public/link-block.tsx` |
 
 Nothing glows on hover, and the preview in the editor has no entrance.
@@ -529,7 +534,7 @@ Nothing glows on hover, and the preview in the editor has no entrance.
 Reduced motion:
 
 - A global `@media (prefers-reduced-motion: reduce)` rule cuts every animation and transition to 0.01ms, runs animations once and sets `scroll-behavior: auto`.
-- That rule is a universal selector, so the `ld-rise` classes would outrank it. A second media rule sets `animation: none` on `.ld-hero`, `.ld-blocks > *` and `.ld-social-icons > a`. Any new class that sets an `animation` shorthand belongs in that list.
+- That rule is a universal selector, so the `ld-rise` classes would outrank it. A second media rule sets `animation: none` on `.ld-hero` and `.ld-blocks > *`. Any new class that sets an `animation` shorthand belongs in that list.
 - CSS can't reach `scrollIntoView` or `scrollBy({ behavior: "smooth" })`. Imperative scrolls pass `behavior: prefersReducedMotion() ? "auto" : "smooth"` from `apps/web/src/hooks/use-reduced-motion.ts`.
 
 Every capture in these docs is taken with `reducedMotion: "reduce"`, which is also how you can check that a page settles without its entrance.

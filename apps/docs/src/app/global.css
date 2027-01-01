@@ -517,14 +517,14 @@ pre code {
 }
 
 /* A navy shadow is lighter than the dark ground and would glow. These are the editor's. The
-   menu is a sheet over the page, so it stands on the raised plane, where a hovered row is a well. */
+   menu is a sheet over the page, so it stands on the raised plane. */
 .dark .ld-menu {
   background: var(--color-fd-popover);
-  --color-fd-muted: var(--color-fd-card);
   box-shadow: 0 4px 12px -2px rgb(0 0 0 / 0.45);
 }
 
-/* The switch's track is that well, so its chosen item is a step up again. */
+/* On that plane the switch's track is a well (the rule for the raised plane below), so its
+   chosen item is a step up again. */
 .dark .ld-menu .ld-theme-switch label:has(:checked) {
   background: var(--color-fd-popover);
 }
@@ -550,6 +550,7 @@ pre code {
 }
 
 /* On the popover plane the inset fill is 1.07:1, so a hover there steps down to the card color. */
+.dark .ld-menu,
 .dark .ld-search,
 .dark .ld-search-unavailable {
   --color-fd-muted: var(--color-fd-card);

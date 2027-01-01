@@ -3,7 +3,8 @@ import { OG_TEMPLATES } from "../../../../apps/web/src/lib/og-templates";
 // Relative imports into sibling packages: these parity tests exist precisely
 // because validators can't depend on ui/web at runtime.
 import { bannerPresets } from "../../../ui/src/banner-presets";
-import { themePresets } from "../../../ui/src/themes";
+import { legacyThemePresets } from "../../../ui/src/legacy-themes";
+import { findThemePreset, themePresets } from "../../../ui/src/themes";
 import { ACTIVE_CAPTCHA_PROVIDERS, CAPTCHA_SOURCES, isCaptchaProvider } from "../captcha-origins";
 import { settingKeySchema, VALID_SETTING_KEYS } from "../settings";
 import {
@@ -92,8 +93,11 @@ describe("settings registry", () => {
 		expect(getSettingMeta("page_layout")).toMatchObject({ kind: "enum", values: PAGE_LAYOUTS });
 	});
 
-	it("theme_preset values match themePresets names", () => {
-		expect([...THEME_PRESET_NAMES]).toEqual(themePresets.map((t) => t.name));
+	it("theme_preset values are the offered themes, then the old ones", () => {
+		expect([...THEME_PRESET_NAMES]).toEqual(
+			[...themePresets, ...legacyThemePresets].map((t) => t.name),
+		);
+		for (const id of THEME_PRESET_NAMES) expect(findThemePreset(id)?.name).toBe(id);
 	});
 
 	it("banner preset values cover every bannerPresets id", () => {
@@ -271,6 +275,8 @@ describe("themePresetFromName", () => {
 	it("matches a free-form theme name to a preset, or returns null", () => {
 		expect(themePresetFromName("Ocean Blue")).toBe("ocean-blue");
 		expect(themePresetFromName("  blood_moon ")).toBe("blood-moon");
+		// No longer offered, but it keeps its colors.
+		expect(themePresetFromName("Hacker Terminal")).toBe("hacker-terminal");
 		expect(themePresetFromName("community-theme")).toBeNull();
 		expect(themePresetFromName("")).toBeNull();
 		expect(themePresetFromName(undefined)).toBeNull();

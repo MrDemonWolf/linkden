@@ -15,6 +15,7 @@ import {
 	VersionSection,
 	WRAPS,
 } from "@/components/admin/settings/data-section";
+import { LinkListExport } from "@/components/admin/settings/link-list-export";
 import { MigrationSection } from "@/components/admin/settings/migration-section";
 import { mutationErrorMessage } from "@/components/admin/settings/mutation-error";
 import { NightlyCopy } from "@/components/admin/settings/nightly-copy";
@@ -58,14 +59,15 @@ export default function DataSettingsPage() {
 					<div>
 						<BackupSection />
 					</div>
+					<LinkListExport />
 					<NightlyCopy />
 				</SettingList>
 			</SectionCard>
 
 			<SectionCard
 				icon={ArrowDownUp}
-				title="Move from LinkStack"
-				description="Bring over your links, name, bio and theme. Links are added to your page. Your name, bio and theme are replaced only if you choose that."
+				title="Move from another service"
+				description="Your links are added below the blocks you have. Nothing is removed."
 			>
 				{/* The import can change blocks, profile and theme. */}
 				<MigrationSection onImportComplete={() => void qc.invalidateQueries()} />

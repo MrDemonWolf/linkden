@@ -1,5 +1,5 @@
 import { getContrastRatio, getReadableTextColor, hexToRgb } from "@linkden/ui/color-contrast";
-import { themePresets } from "@linkden/ui/themes";
+import { findThemePreset, themePresets } from "@linkden/ui/themes";
 
 /** The public page's resolved palette for one colour mode (inline-styled, see public-page.tsx). */
 export interface ThemeColors {
@@ -34,7 +34,7 @@ export function pagePrimaryColor(
 ): string {
 	const customPrimary = settings?.customPrimary;
 	if (isHexColor(customPrimary)) return customPrimary;
-	const preset = themePresets.find((t) => t.name === settings?.themePreset);
+	const preset = findThemePreset(settings?.themePreset);
 	return preset?.cssVars.light["--ld-primary"] ?? fallback;
 }
 
@@ -79,7 +79,7 @@ export function getThemeColors(
 		background?: string | null;
 	},
 ): ThemeColors {
-	const theme = themePresets.find((t) => t.name === themePresetName) ?? themePresets[0];
+	const theme = findThemePreset(themePresetName) ?? themePresets[0];
 	// Every preset defines all ten (packages/ui theme tests). A missing one would be an
 	// empty value, which a browser drops, so the page keeps its stylesheet colour.
 	const read = (name: string) => theme?.cssVars[colorMode][name] ?? "";

@@ -318,7 +318,7 @@ Some switches save at once and confirm with a toast: Inbox "Accept messages" (`c
 <Screenshot
   light={colorPassLight}
   dark={colorPassDark}
-  alt="The Primary color field with a hex value and a matching swatch, and a line with a green check: Easy to see on your background."
+  alt="The Main color field with a hex value and a matching swatch, and a line with a green check: Easy to see on your background."
   caption="A color that passes: one line with a check, and no number."
   maxWidth={360}
 />
@@ -326,8 +326,8 @@ Some switches save at once and confirm with a toast: Inbox "Accept messages" (`c
 <Screenshot
   light={colorStatesLight}
   dark={colorStatesDark}
-  alt="Four color fields. Primary is hard to see on one background, with a line about what the page changes, Accent contains the word teal with a red border and an error, and Secondary and Background are empty with the words Theme color."
-  caption="Design → Theme. Primary is hard to see on one of the theme's two backgrounds. Accent holds a wrong value. Secondary and Background are empty and use the theme's colors."
+  alt="Four color fields. Main color is hard to see on one background, with a line about what the page changes, Accent contains the word teal with a red border and an error, and Secondary and Background are empty with the words Theme color."
+  caption="Design → Theme, with Custom checked. Main color is hard to see on one of the theme's two backgrounds. Accent holds a wrong value. Secondary and Background are empty and use the theme's colors."
 />
 
 | Prop | Type | Notes |
@@ -342,13 +342,13 @@ Some switches save at once and confirm with a toast: Inbox "Accept messages" (`c
 
 - On blur the value is normalized: `#RGB` becomes `#RRGGBB`, a missing `#` is added and the result is uppercased. For a value that is not a color, the form shows "Enter a color code, like #0FACED, or pick a color with the square."
 - The swatch only ever receives a valid 7-character value. It falls back to `presetValue`. With neither, the square is empty with a dashed edge, and the input holds `#FFFFFF` because a color input can't be empty.
-- Each check is one line with a `text-success` or `text-warning` icon. For text, 4.5:1 or more says "Easy to read on your light background." Below that it adds the ratio: "Hard to read on your light background (3.1:1, needs 4.5:1)." For a fill, 3:1 or more says "Easy to see on your light background." Below that it says "Hard to see on your light background." and adds "Buttons keep this color. Text and small marks change so people can still read them. To make the buttons stand out, pick a darker color." It says "a lighter", "a darker" or "a lighter or darker", whichever can reach 3:1 on every background where the color fails. It is help and never blocks a save.
+- Each check is one line with a `text-success` or `text-warning` icon. For text, 4.5:1 or more says "Easy to read on your light background." Below that it adds the ratio: "Hard to read on your light background (3.1:1, needs 4.5:1)." For a fill, 3:1 or more says "Easy to see on your light background." Below that it says "Hard to see on your light background." and adds "Buttons keep this color and get a thin edge. Text and small marks change so people can still read them. To make the buttons stand out, pick a darker color." It says "a lighter", "a darker" or "a lighter or darker", whichever can reach 3:1 on every background where the color fails. It is help and never blocks a save.
 - When black or white would pass on every background, a failing text color offers a button, "Use black" or "Use white". A fill has no button.
 - The swatch is a direct child of the group, not an `InputGroupAddon`: the addon would refocus the text input and fight the native picker.
 
 | Where | Contrast checked against |
 | --- | --- |
-| Design → Theme: Primary | The custom background when set, else the theme's light and dark backgrounds, at 3:1 as a fill |
+| Design → Theme: Main color | The custom background when set, else the theme's light and dark backgrounds, at 3:1 as a fill |
 | Design → Theme: Secondary, Accent, Background | Not checked: these are surface tints |
 | Settings → Wallet pass: Text color, Label color | The pass background |
 | Block editor: the button's text color | The button's own color |
@@ -742,7 +742,7 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 
 - Both dialog titles default to `font-display text-heading`.
 - Use `DangerConfirmDialog` for the Settings → Data resets, never a browser `confirm()` prompt.
-- `DropdownMenu` items have a `destructive` variant, such as Delete in a block's menu. Sign out is a plain item. `Popover` hosts the publishing and share panels. `Tooltip` names an icon-only button and never holds the only copy of a fact.
+- `DropdownMenu` items have a `destructive` variant, such as Delete in a block's menu. Sign out is a plain item. In dark the row under the pointer, and the option under it in a `Select`, also gets a 1px edge (`--info-border`, or `--destructive-border` for Delete), because there the fill is about as dark as the menu. `Popover` hosts the publishing and share panels. `Tooltip` names an icon-only button and never holds the only copy of a fact.
 - On a phone, `BottomSheet` (`components/ui/bottom-sheet.tsx`) takes the place of a side panel: the block editor, the block picker and the preview use it.
 
 ## Toasts, loading, empty and error states

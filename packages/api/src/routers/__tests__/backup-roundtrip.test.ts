@@ -763,6 +763,78 @@ describe("backup.importLinkStack", () => {
 	});
 });
 
+describe("backup.importLinks", () => {
+	beforeEach(async () => {
+		await wipe();
+		await seed();
+		await db.delete(auditLog);
+	});
+	const link = (n: number) => ({ title: `Link ${n}`, url: `https://example.com/${n}` });
+
+	it("adds the links after the page, in order, and names the source in the log", async () => {
+		const links = [{ title: " <b>Shop</b> ", url: "http://example.com/shop" }, link(2)];
+		expect(
+			await caller.backup.importLinks({ links: [...links, { ...link(3), title: "" }] }),
+		).toEqual({ linksImported: 3 });
+		const rows = await db.select().from(block).orderBy(asc(block.position));
+		expect(rows.map(({ title, url, position }) => ({ title, url, position }))).toEqual([
+			{ title: "Site", url: "https://example.com", position: 0 },
+			{ title: "Shop", url: "http://example.com/shop", position: 1 },
+			{ title: "Link 2", url: "https://example.com/2", position: 2 },
+			{ title: null, url: "https://example.com/3", position: 3 },
+		]);
+		expect(rows[1]).toMatchObject({ type: "link", isEnabled: true, status: "published" });
+		const logged = await db.select().from(auditLog);
+		expect(logged.map(({ action, details }) => [action, JSON.parse(details ?? "")])).toEqual([
+			["backup.importLinks", { source: "paste", links: 3 }],
+		]);
+	});
+
+	it.each([
+		["a script address", [link(1), { title: "x", url: "javascript:alert(1)" }]],
+		["a data address", [{ title: "x", url: "data:text/html,x" }]],
+		["another scheme", [{ title: "x", url: "ftp://example.com" }]],
+		["a sign-in name", [link(1), { title: "x", url: "https://me:pw@example.com" }]],
+		["an address the page would read otherwise", [{ title: "x", url: "https:example.com/x" }]],
+		["a long address", [{ title: "x", url: `https://example.com/${"a".repeat(2048)}` }]],
+		["a long title", [{ title: "a".repeat(201), url: "https://example.com" }]],
+		["501 links", Array.from({ length: MAX_BLOCKS + 1 }, (_, n) => link(n))],
+		["no links", []],
+	])("refuses %s and writes nothing", async (_name, links) => {
+		await expect(caller.backup.importLinks({ links })).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+		});
+		expect(await db.$count(block)).toBe(1);
+		expect(await db.$count(auditLog)).toBe(0);
+	});
+
+	it("refuses links that don't fit, in words for the owner", async () => {
+		const links = Array.from({ length: MAX_BLOCKS }, (_, n) => link(n));
+		await expect(caller.backup.importLinks({ links })).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: `These links would put ${MAX_BLOCKS + 1} blocks on your page, and it can hold ${MAX_BLOCKS}. Delete some blocks, then try again.`,
+		});
+		expect(await db.$count(block)).toBe(1);
+		// The same when another write filled the page after the count.
+		vi.spyOn(db, "select").mockReturnValueOnce({ from: async () => [{ count: 0 }] } as never);
+		await expect(caller.backup.importLinks({ links })).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: `Page is limited to ${MAX_BLOCKS} blocks. Delete some, then try again.`,
+		});
+		expect(await db.$count(block)).toBe(1);
+		await db.delete(block);
+		expect(await caller.backup.importLinks({ links })).toEqual({ linksImported: MAX_BLOCKS });
+		expect(await db.$count(block)).toBe(MAX_BLOCKS);
+	});
+
+	it("needs a session", async () => {
+		const anonymous = appRouter.createCaller({ session: null, headers: new Headers() } as never);
+		await expect(anonymous.backup.importLinks({ links: [link(1)] })).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+		});
+	});
+});
+
 describe("the spam check in a restored backup", () => {
 	beforeEach(wipe);
 	const KEYS = ["captcha_provider", "captcha_site_key", "captcha_secret_key"];

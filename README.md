@@ -9,7 +9,7 @@ contact form and contact card.
 
 ![The LinkDen editor with its list of blocks, beside the fields of one link](apps/docs/content/docs/design-system/images/patterns/block-editor-xl-light.webp)
 
-[See a sample page in all 11 themes](https://mrdemonwolf.github.io/linkden/#themes).
+[See a sample page in all 8 themes](https://mrdemonwolf.github.io/linkden/#themes).
 
 ## Features
 
@@ -18,7 +18,7 @@ contact form and contact card.
   reorder, hide without deleting, and schedule start and end times.
 - **Live preview** - The editor draws your page with the same
   components visitors get, including changes you haven't saved.
-- **Design** - 11 themes with light and dark colors, custom colors,
+- **Design** - 8 themes with light and dark colors, or your own colors,
   banners, custom CSS, your own branding, and a side by side or stacked
   layout on wide screens. Phones always get one column.
 - **Share images** - Five templates that draw your name, bio and
@@ -36,8 +36,8 @@ contact form and contact card.
 - **Privacy** - LinkDen doesn't record visits or clicks. Embeds wait for
   the visitor's consent by default.
 - **Backups and import** - Download and restore your content as JSON,
-  or import from LinkStack. Backups list your uploaded images but do not
-  contain the files.
+  import from LinkStack, or paste links copied from another service.
+  Backups list your uploaded images but do not contain the files.
 - **Static publishing (optional)** - Serve your page as ready-made
   files and publish when you choose. This is off by default and needs
   its own setup.

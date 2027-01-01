@@ -49,17 +49,23 @@ The version you run is at the bottom of the editor. This page follows
   the "Cookie settings" link are hidden and each embed waits for its own Load
   button. If you saved it as off before, turn it on to bring the banner back.
   Pages without a visible embed show neither the banner nor the link.
-- **Dark mode looks different.** Eleven presets now share one gray dark palette
+- **Dark mode looks different.** All themes now share one gray dark palette
   and keep their own primary and accent colors. A custom background color
   brings a tint back.
+- **Ocean Blue and Sunset have new main colors,** so they are easier to tell
+  apart from Classic and Crimson. A page that uses one of them changes color with
+  this update. Graphite, Corporate Classic, Hacker Terminal and Hellfire are no
+  longer offered. A page that uses one keeps it, with its light colors and its
+  main and accent colors. Its dark mode gets the gray palette above, like every
+  other theme.
 - **Shared links have a preview image.** Sites that never chose one use the
   generated Minimal card. Change it under Design → Sharing.
 - **LinkDen has a new look and a new mark.** The admin and sign-in pages use
   navy and blue in light mode and near-black with blue marks in dark mode, and the
   browser tab and app icons show a new wolf. The "Page not
-  found", error and offline pages have their own wolf scenes. Your public
-  page keeps its theme, colors and fonts, and a logo or favicon you
-  uploaded still replaces ours. Browsers and installed apps can show the old icon
+  found", error and offline pages have their own wolf scenes. This new look
+  does not touch your public page, and a logo or favicon you uploaded still
+  replaces ours. Browsers and installed apps can show the old icon
   for a while.
 - **Generated share images look different.** They redraw by themselves. Social
   networks keep their own copy, so links you already posted can show the old
@@ -127,10 +133,12 @@ The version you run is at the bottom of the editor. This page follows
 - Dark social icons, such as LinkedIn in dark mode, switch to the text color when
   their brand color is too dim to see.
 - Your page shows its content from the first moment. The blocks still rise into
-  place, but they start half visible, not invisible. Speed tests such as Google's
-  PageSpeed can now count your own content, not the privacy banner that comes
-  later. In our own test on a simulated phone, the sample page went from 93 to
-  100. Your score depends on your page and where it is hosted.
+  place, but they no longer fade in, so the text is readable at once. Speed tests
+  such as Google's PageSpeed can now count your own content as soon as it shows.
+  On a page with little text and no large picture, the privacy banner can still be
+  the largest part. In our own test on a simulated phone, the performance score of
+  a static sample page went from 93 to 100 out of 100. Your score depends on your
+  page and where it is hosted.
 
 #### Editor
 
@@ -190,8 +198,21 @@ The version you run is at the bottom of the editor. This page follows
   your primary color. Choose it under Design → Sharing. Minimal is still used until
   you pick one. See the
   [design guide](https://mrdemonwolf.github.io/linkden/docs/guide/appearance#title-description-and-share-image).
-- Custom theme colors apply in dark mode too. An empty color uses the preset,
-  and picking a preset clears your overrides. Saved colors stay until you clear
+- **The theme list is shorter.** There are eight themes (Classic, Minimal, Ocean
+  Blue, Forest, Sunset, Crimson, Rose and Violet) and a Custom tile for your own
+  colors. Rose is new: bright pink on a pale blush page. Blood Moon is now called
+  Crimson and Abyssal is now called Violet. Only the names are new.
+- Graphite, Corporate Classic, Hacker Terminal and Hellfire are no longer offered.
+  A page that uses one keeps it until you pick another theme, and Undo brings
+  the old theme back until you save.
+- Your own colors are behind the Custom tile. It replaces your theme with
+  Minimal and needs at least one color, so you can no longer change just one color
+  of another theme. Custom colors you already saved stay, on top of the theme you
+  had. If that theme is no longer offered, you can clear them and go back to it.
+- A button in a color that is hard to see against your page, a card or a muted
+  panel gets a thin edge. Its color stays yours.
+- Custom theme colors apply in dark mode too. An empty color uses the theme's,
+  and picking a theme clears your own colors. Saved colors stay until you clear
   them.
 - The custom CSS editor starts collapsed when empty. It is readable in light
   mode, and comments, property names and at-rules stand out more.
@@ -235,6 +256,16 @@ The version you run is at the bottom of the editor. This page follows
 - **Reply to a contact alert from your mail app.** Reply now writes to the visitor.
 - A name, bio or other text setting that holds only spaces is saved as empty, so
   your page shows its fallback instead of a blank.
+- **Move from Linktree, Beacons or Stan Store.** Copy your links there and paste
+  them under Settings → Data. You check, change or remove each link before
+  anything is added. Go back to the text and your list is as you left it, unless
+  you change the text. The import marks a title without an address and tells you
+  which addresses you already have. Links that can't be used are left out and
+  stay in the list, so you can fix them after the import. LinkDen asks those services for nothing.
+- **Take your links with you.** Under Settings → Data, Copy links gives you plain
+  text and Download CSV gives you a file for a spreadsheet. Both hold the links
+  that are on and not drafts, by today's schedule. If you use static publishing,
+  that includes saved changes you have not published yet.
 - One save bar saves everything on Design → Branding, including the contact card.
 - Wallet signing keys are checked when you upload them. "Ready" means they can
   sign a pass. A saved key or ID that can't be used says why at its own field.
@@ -271,7 +302,7 @@ The version you run is at the bottom of the editor. This page follows
 
 #### Website and documentation
 
-- The LinkDen home page is rebuilt. You can try all 11 themes on a sample page in
+- The LinkDen home page is rebuilt. You can try all eight themes on a sample page in
   light and dark, and see what you need to host it, four setup steps and common
   questions.
 - A link to a documentation page now shows that page's own title, description and
@@ -399,6 +430,9 @@ The version you run is at the bottom of the editor. This page follows
   pulled the page past its end. While the privacy banner is open, the bottom
   bar takes the banner's color. On the 404, error and offline pages the bars
   match the picture's sky and the ground below it.
+- In dark mode, the menu row under the pointer has a thin outline, so you can see
+  which one you are about to press. Selected text stands out from dialogs and
+  menus as clearly as from the page.
 
 #### Security and dependencies
 
@@ -409,6 +443,10 @@ The version you run is at the bottom of the editor. This page follows
   no new email comes, use the newest one you have.
 - Framework, editor, styling and icon libraries are on newer releases. Animated
   banners may look slightly different.
+- The editor no longer sets off a security warning in the browser's console on
+  every page. Nothing was at risk: a library asked the browser for something
+  LinkDen's own security rules refuse, and the browser wrote that down. Now it
+  does not ask.
 
 ### 🔧 Technical
 
@@ -470,7 +508,7 @@ The version you run is at the bottom of the editor. This page follows
   docs build draws a 1200x630 share image for the home page and every docs page
   (`apps/docs/scripts/share-cards`) and fails if a page has none.
 - `scripts/design-screenshots/build-themes.ts` and `shoot-themes.ts` regenerate
-  the landing page's 22 theme images with no server and no network.
+  the landing page's 16 theme images with no server and no network.
 - Better Auth `twoFactor` plugin (issuer "LinkDen") with the `two_factor`
   table (encrypted secret + backup codes, FK → `user` ON DELETE CASCADE).
   Migration `0008_two_factor` adds it and drops the unused
@@ -544,6 +582,32 @@ The version you run is at the bottom of the editor. This page follows
   (three-day cooldown; majors of the deliberately pinned packages are ignored)
   and for GitHub Actions. It takes effect on the default branch.
 
+- `backup.importLinks`, a protected mutation for the paste import under
+  Settings → Data: up to 500 `{ title, url }` rows, checked with `httpUrlSchema`
+  and `webAddressProblem`. One bad row refuses the whole call. It writes one
+  batch with the block cap guard and logs source `paste`, and shares
+  `addedBlocks` with `backup.importLinkStack` for the page limit and positions.
+  `link-list.ts` reads pasted text and writes the text and CSV lists. The text
+  round trip is tested, and CSV cells are always quoted and get the OWASP prefix
+  for formula characters. The review keeps its rows while the text is unchanged,
+  characters nobody sees are dropped from pasted text, and the size limit follows
+  the block limits. Nothing is fetched from another service, by the server or the
+  browser.
+- `themePresets` holds the eight offered themes. The four retired palettes are
+  in `packages/ui/src/legacy-themes.ts`. `findThemePreset(id)` looks in both
+  lists and replaces every direct lookup, and `THEME_PRESET_NAMES` still accepts
+  the retired ids. No migration and no new setting. Custom has no saved id:
+  `isCustomTheme` is true when the tile was pressed or any `custom_*` color is
+  set. Design → Theme keeps one Undo step per pick that cleared something. A
+  typed color drops every step except one that leads back to a retired theme.
+- New palette name `primaryEdge` (`--pt-primaryEdge`): a 1px border on buttons
+  filled with primary, in the quiet text color where the fill has under 3:1 on
+  the page, card or muted panel. Link blocks have a new variable,
+  `--ld-card-edge-hover`, for the edge under the pointer. `--ld-primary` stays
+  the theme's main color on every link, so custom CSS that reads it is
+  unchanged. The theme contrast test checks every offered and retired theme in
+  both modes, and primary on the muted panel at 3:1.
+
 #### Changed
 
 - The live page's first JavaScript download fell from 337,500 to about 159,800 bytes
@@ -584,8 +648,9 @@ The version you run is at the bottom of the editor. This page follows
   hint of blue, each lighter than the one under it. The admin contrast test checks
   their order and every copy of a dark token typed by hand: the browser colors, the
   ground of the Add a network dialog, the den scenes and the emails' dark palette.
-  Selected text in dark is white on `#2B5C86`: the browsers' own highlight left
-  quiet text under 4.5:1.
+  Selected text in dark is white on `#397AB1` (4.6:1), and the highlight clears
+  3:1 on every plane: the browsers' own highlight left quiet text under 4.5:1 and
+  was itself 1.9:1 on a dialog.
   JetBrains Mono replaces Geist Mono in the web app and the docs. The admin
   contrast test covers more pairs, including error text, the sidebar, the switch
   thumb, tinted buttons, focus rings and the base palette.
@@ -611,8 +676,8 @@ The version you run is at the bottom of the editor. This page follows
 - Consent: `CONSENT_VERSION` is 3 and `functional` (Embedded media) defaults to
   on. With it off, no banner renders and embeds load one at a time on request.
   The banner and the footer link need at least one visible embed on the page.
-- Theme presets: 11 presets share one gray dark base and override only their
-  primary and accent.
+- Theme presets share one gray dark base and override only their primary and
+  accent.
 - Static pages send `Referrer-Policy: strict-origin-when-cross-origin`
   (was `no-referrer`). Artifacts built with the old policy still verify.
 - Each contact submission refused by the daily quota writes a log line with path
@@ -849,7 +914,7 @@ The version you run is at the bottom of the editor. This page follows
   site.
 - Share images drew all text in one weight of a fallback font, and long names or
   bios could run past the edge. Text sits in bounded boxes, steps down in size and
-  keeps 4.5:1 contrast on all 11 presets.
+  keeps 4.5:1 contrast in every theme.
 - Static pages lacked the share image's width, height and alt text.
 - The maskable app icon was a rounded tile that Android could crop. It is now a
   full square, and the docs site has a PNG Apple icon instead of an SVG.
@@ -965,11 +1030,30 @@ The version you run is at the bottom of the editor. This page follows
   is at that edge, and `<body>` kept the base palette. `BrandPage`'s frame and
   ground are `sticky` at a distance that never holds: that browser takes a
   bar's color from a sticky element at that edge first.
-- The public entrance `ld-rise` starts at `opacity: 0.5`, not 0. Chrome leaves
+- The public entrance `ld-rise` moves 8px and no longer fades. Chrome leaves
   content that is first painted invisible out of Largest Contentful Paint, also
   after it has faded in, so the privacy banner's text, which arrives with
   JavaScript, was the largest paint: 3.2 s in Lighthouse's phone run on the
-  static sample page, now 1.4 s. `e2e/public-page.spec.ts` holds it.
+  static sample page, now 1.4 s. A fade from half visible would fix that too, but
+  leaves text under 4.5:1 for half a second. The social icons have no entrance of
+  their own: they rise with the profile card that holds them.
+  `e2e/public-page.spec.ts` checks the last largest paint on a page whose content
+  is larger than the banner's text. With little text and no picture the banner's
+  paragraph is still the largest.
+- zod no longer asks the browser whether it may use eval. Unasked, it tries
+  `new Function("")` once, when the first object schema is built. The editor's
+  Content-Security-Policy has no `unsafe-eval`, so the browser reported the
+  refusal on every editor page, sign-in included, and Lighthouse's best
+  practices score for the sign-in page was 96. `packages/validators/src/zod-config.ts`
+  sets `jitless`, and the score is 100. Parsing is as fast as before where the
+  app runs: Workers and that policy never allowed the compiled path. A test
+  beside it holds that every file that builds an object schema loads the
+  setting, and `e2e/smoke.spec.ts` holds the sign-in page of the built app.
+- In dark, the highlighted row of a menu and the highlighted option of a select
+  get a 1px edge that clears 3:1 (`--info-border`, or `--destructive-border` for
+  Delete). The fills alone are 1.08:1 and 1.02:1 against the menu. The docs
+  site's dark phone menu takes its well color from the rule the search dialog
+  uses, and `palette-parity.test.ts` holds its plane.
 
 #### Security
 

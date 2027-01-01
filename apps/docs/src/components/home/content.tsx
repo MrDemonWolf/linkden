@@ -181,7 +181,11 @@ export const questions: readonly (readonly [string, ReactNode])[] = [
 			<Link href="/docs/guide/export-import#migrating-from-linkstack">
 				import a LinkStack backup
 			</Link>
-			. There is no Linktree import, so add those links by hand.
+			. From Linktree, Beacons or Stan Store,{" "}
+			<Link href="/docs/guide/export-import#move-from-linktree">
+				copy your links and paste them in
+			</Link>
+			.
 		</>,
 	],
 ];

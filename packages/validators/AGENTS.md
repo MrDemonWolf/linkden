@@ -25,13 +25,15 @@ Keep framework-neutral contracts here. Consumers in [API procedures](../api/AGEN
 
 - **Files without imports.** `src/upload-path.ts` holds `UPLOADED_IMAGE_PATH`, the shape of a stored upload, and the public page loads it in the browser (`primitives.ts` exports it again for code that already uses zod). `src/retention.ts` holds the retention windows, `NIGHTLY_COPY_DAYS` and `DAILY_JOB_HOUR_UTC`, and `packages/infra` loads it under Node type stripping. Keep both free of imports.
 
+- **zod does not ask for eval.** `src/zod-config.ts` sets zod's `jitless`. Unasked, zod tries `new Function("")` once, when the first object schema is built, and a Content-Security-Policy without `unsafe-eval` reports the refusal on every editor page. Every file that builds an object schema imports it, or a file that does (`primitives.ts`, `consent-schema.ts`): `src/__tests__/zod-config.test.ts` holds that, and `e2e/smoke.spec.ts` the sign-in page of the built app.
+
 - **One rule for a block's web address.** `webAddressProblem` and `WEB_ADDRESS_TEXT` in `src/primitives.ts` say why an address typed now can't be a block's link; `withoutLogin` gives the address visitors may see, also in the contact card file. Never put the rule in a schema: stored rows, backups and readiness read through `httpUrlSchema`, and a stricter one would drop saved links.
 
 ## Settings Key Groups
 
 All settings stored as key-value in `site_settings` table. Per-key metadata (whitelist, sanitizer kind, max length, secret/mask, backup policy) is centralized in `packages/validators/src/settings-registry.ts` — the settings/wallet/vcard/backup routers all derive from it. Add new keys there, not in ad-hoc lists.
 - **Profile:** `profile_name`, `bio`, `avatar_url`, `verified_badge`
-- **Appearance:** `page_layout`, `theme_preset`, `theme`, `custom_primary/secondary/accent/background`, `custom_css`, `banner_*`, `social_icon_shape`
+- **Appearance:** `page_layout`, `theme_preset`, `theme`, `custom_primary/secondary/accent/background`, `custom_css`, `banner_*`, `social_icon_shape`. `theme_preset` takes the offered themes and, under "legacy", the ids of themes no longer offered: saved pages and backups still name them, so never remove one (the parity test compares both lists with `packages/ui`)
 - **SEO:** `seo_title` (max 100), `seo_description` (max 250), `seo_og_image`, `seo_og_mode`, `seo_og_template`, `site_language`. Defaults for an unset mode and template come from `resolveOgImageSettings`, title and description fallbacks from `resolvePageMetadata` (both in `public-settings.ts`)
 - **Branding:** `branding_enabled`, `branding_text`, `branding_link`, `branding_logo_url`, `branding_favicon_url`, `branding_site_name`, `branding_pp_url`, `branding_tos_url`, `admin_branding_enabled`
 - **Features:** `wallet_pass_enabled`, `vcard_enabled`, `vcard_data`, `contact_form_enabled`, `mapkit_enabled`, `mapkit_token`
