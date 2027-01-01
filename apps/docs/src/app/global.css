@@ -516,9 +516,17 @@ pre code {
   box-shadow: 0 16px 32px -8px rgb(10 22 51 / 0.24);
 }
 
-/* A navy shadow is lighter than the dark ground and would glow. These are the editor's. */
+/* A navy shadow is lighter than the dark ground and would glow. These are the editor's. The
+   menu is a sheet over the page, so it stands on the raised plane, where a hovered row is a well. */
 .dark .ld-menu {
+  background: var(--color-fd-popover);
+  --color-fd-muted: var(--color-fd-card);
   box-shadow: 0 4px 12px -2px rgb(0 0 0 / 0.45);
+}
+
+/* The switch's track is that well, so its chosen item is a step up again. */
+.dark .ld-menu .ld-theme-switch label:has(:checked) {
+  background: var(--color-fd-popover);
 }
 
 .dark .ld-search {

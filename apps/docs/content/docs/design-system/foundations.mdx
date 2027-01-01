@@ -143,7 +143,7 @@ Both modes use the same five planes (values in the table above). In dark each on
 | Inset | `--surface-2` | Block type tiles, the track of a segmented control |
 | Popover | `--popover` | Select lists, menus, popovers, dialogs, toasts |
 
-In dark the popover plane is almost the color of the inset fill. On a dialog, sheet or menu the inset, muted and secondary fills therefore take the card color, a well like the fields, so a segmented control keeps its track.
+In dark the popover plane is almost the color of the inset fill. On a dialog, sheet or menu the inset, muted and secondary fills therefore take the card color, a well like the fields, so a segmented control keeps its track. The edges of callouts are a step lighter there, so they keep 3:1 on that plane.
 
 Three shadows say how far a surface is lifted. They are soft and small, and in dark the edge does most of the work:
 
@@ -501,7 +501,7 @@ The Colors card in Design takes `custom_primary`, `custom_secondary`, `custom_ac
 - A custom background re-derives the foreground only when the preset's foreground falls below 4.5:1 on it.
 - When the card and the custom background land on opposite sides of the light/dark line, the card, muted and border colors are rebuilt from the background (4%, 8% and 16% toward the foreground). On a mid-tone background, where a muted panel mixed toward the foreground would leave the text under 4.5:1, the card and muted colors go away from the foreground instead.
 - `--ld-muted-foreground` must pass 4.5:1 on the ground, the card and the muted panel. Otherwise it is eased from the foreground toward the background only as far as AA allows.
-- The share image has one color and uses `pagePrimaryColor`: the custom primary when set, else the preset's light primary. The browser's bar follows the page's mode with the primary of that mode (`barColors`). Safari on iPhone colors its own bars with `<body>` instead, which `documentGround` gives the page's background in that mode. The web app manifest uses the primary and background that `getThemeColors` returns for the page's default mode, and light when the page follows the system.
+- The share image has one color and uses `pagePrimaryColor`: the custom primary when set, else the preset's light primary. The browser's bar follows the page's mode with the primary of that mode (`barColors`). Safari on iPhone ignores that color and takes the color of its bars from the page: from a fixed element at that edge, such as the privacy banner, else from `<body>`. `documentGround` gives `<body>` the page's background for that mode, also without JavaScript. The web app manifest uses the primary and background that `getThemeColors` returns for the page's default mode, and light when the page follows the system.
 - A primary color stays as it is on fills. Where it would not read as text, a mark or an outline, `pagePalette` uses the page's text color instead.
 
 `ColorField` in the editor shows a contrast warning while you pick.
@@ -521,7 +521,7 @@ The public page has its own softer curve and longer times:
 
 | Motion | Duration and easing | Source |
 | --- | --- | --- |
-| Entrance `ld-rise` (profile card, blocks, social icons) | 480ms, 8px rise; 45ms stagger per `--ld-i`, index capped at 12 | `index.css`, `public-page-content.tsx` |
+| Entrance `ld-rise` (profile card, blocks, social icons) | 480ms, 8px rise and a fade that starts half visible, so the content counts as the page's largest paint; 45ms stagger per `--ld-i`, index capped at 12 | `index.css`, `public-page-content.tsx` |
 | Link card hover (lift, border, accent bar) | 220ms | `components/public/link-block.tsx` |
 
 Nothing glows on hover, and the preview in the editor has no entrance.

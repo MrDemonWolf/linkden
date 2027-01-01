@@ -123,6 +123,11 @@ The version you run is at the bottom of the editor. This page follows
   name or bio and then changed it back, links could show the wrong image for days.
 - Dark social icons, such as LinkedIn in dark mode, switch to the text color when
   their brand color is too dim to see.
+- Your page shows its content from the first moment. The blocks still rise into
+  place, but they start half visible, not invisible. Speed tests such as Google's
+  PageSpeed can now count your own content, not the privacy banner that comes
+  later. In our own test on a simulated phone, the sample page went from 93 to
+  100. Your score depends on your page and where it is hosted.
 
 #### Editor
 
@@ -385,11 +390,12 @@ The version you run is at the bottom of the editor. This page follows
   links and after "Leave without saving?". An empty date field reads as empty:
   Safari shows today's date as a stand-in, which looked like a chosen date in
   dark mode. It now has the placeholder color in every browser.
-- In Safari on iPhone, the browser's own top and bottom bars take the colors
-  of your page. A gray band stood above a page with a tinted theme or a
-  background of your own, and showed when you pulled the page past its end. On
-  the 404, error and offline pages the bars match the picture's sky and the
-  ground below it.
+- In Safari on iPhone, the browser's own top and bottom bars now take your
+  page's background color. Before, a page with a tinted theme or a background
+  of your own had a gray band above it, and the gray showed again when you
+  pulled the page past its end. While the privacy banner is open, the bottom
+  bar takes the banner's color. On the 404, error and offline pages the bars
+  match the picture's sky and the ground below it.
 
 #### Security and dependencies
 
@@ -949,11 +955,18 @@ The version you run is at the bottom of the editor. This page follows
   pressed, because Safari does not focus a pressed button or link. New
   `e2e/engine-focus.spec.ts`.
 - `documentGround` (`page-palette.ts`) writes a style element into the live
-  and the static page that gives `<body>` the page's background for the mode
-  `<html>` names. Safari on iPhone (measured on iOS 27.2) colors its own bars
-  with `<body>`, not with `theme-color`, and `<body>` kept the base palette.
-  `BrandPage`'s frame and ground are `sticky` at a distance that never holds:
-  that browser takes a bar's color from a sticky element at that edge first.
+  and the static page that gives `<body>` the page's background: for the mode
+  `<html>` names, else, without JavaScript, for the starting mode on
+  `.ld-theme`. Safari on iPhone (measured on iOS 27.2) ignores `theme-color`
+  and colors each of its own bars with `<body>` when nothing fixed or sticky
+  is at that edge, and `<body>` kept the base palette. `BrandPage`'s frame and
+  ground are `sticky` at a distance that never holds: that browser takes a
+  bar's color from a sticky element at that edge first.
+- The public entrance `ld-rise` starts at `opacity: 0.5`, not 0. Chrome leaves
+  content that is first painted invisible out of Largest Contentful Paint, also
+  after it has faded in, so the privacy banner's text, which arrives with
+  JavaScript, was the largest paint: 3.2 s in Lighthouse's phone run on the
+  static sample page, now 1.4 s. `e2e/public-page.spec.ts` holds it.
 
 #### Security
 

@@ -452,11 +452,16 @@
 
 /* A dialog, sheet or menu stands on the popover plane, and in dark that is
    almost the color of the inset fill. There the fill is a well, as the fields
-   are, or a segmented control has no track and a secondary button no fill. */
+   are, or a segmented control has no track and a secondary button no fill.
+   A callout's edge is a step lighter, so it still has 3:1 on that plane. */
 .dark .admin-scope .bg-popover, .admin-scope.dark .bg-popover {
   --surface-2: var(--card);
   --muted: var(--card);
   --secondary: var(--card);
+  --info-border: #4A7BA2;
+  --success-border: #44866F;
+  --warning-border: #8A7544;
+  --destructive-border: #A0676F;
 }
 
 /* The sidebar is dark in both modes, navy in light, so every shared role that
@@ -776,7 +781,7 @@ html[data-ld-mode="dark"] .ld-theme:not([data-ld-preview]) { --pt-on-light: ; --
     .ld-page svg [fill]:not([fill="none"]) {
       fill: currentColor !important;
     }
-    /* The entrance starts at opacity 0. */
+    /* The entrance starts half visible and lower, so a print could catch it on its way. */
     .ld-page :is(.ld-hero, .ld-blocks > *, .ld-social-icons > a) {
       opacity: 1 !important;
       transform: none !important;
@@ -845,9 +850,11 @@ html[data-ld-mode="dark"] .ld-theme:not([data-ld-preview]) { --pt-on-light: ; --
 }
 
 /* Public page entrance — one mechanism. Components set `--ld-i` (stagger index)
-   inline; unset = delay 0. */
+   inline; unset = delay 0. It starts half visible, never invisible, because Chrome
+   leaves what is first painted invisible out of the page's largest paint, also
+   after it has faded in. */
 @keyframes ld-rise {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0.5; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 .ld-hero,
@@ -872,8 +879,8 @@ html[data-ld-mode="dark"] .ld-theme:not([data-ld-preview]) { --pt-on-light: ; --
   animation: none;
 }
 /* The global reduced-motion reset above is a universal selector, so these
-   class rules would outrank it (and `both` would hold late blocks at opacity
-   0 for the whole delay). Switch the entrance off explicitly — every class
+   class rules would outrank it (and `both` would hold late blocks half
+   visible for the whole delay). Switch the entrance off explicitly — every class
    that sets an `animation` shorthand belongs in this list. */
 @media (prefers-reduced-motion: reduce) {
   .ld-hero,

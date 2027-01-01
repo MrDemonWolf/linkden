@@ -562,6 +562,9 @@ describe("how the kit draws its states", () => {
 			atLeast(1.15, opaque(fill), opaque("--popover"), `${fill} beside --popover`);
 			inEveryState(4.5, "--muted-foreground", fill);
 		}
+		// The edge of a callout is all that parts its fill from this ground.
+		for (const status of ["info", "success", "warning", "destructive"])
+			atLeast(3, opaque(`--${status}-border`), opaque("--popover"), `--${status}-border`);
 	});
 
 	it("text uses the six sizes, or the two size variables", () => {

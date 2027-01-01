@@ -286,7 +286,7 @@ describe("PublicPage colors", () => {
 		expect(lastElementChild?.childElementCount).toBe(0);
 		// The document behind the page is the page's ground, not the base palette's.
 		expect(live.querySelector(".ld-theme > style")?.textContent).toBe(
-			':where(html[data-ld-mode="light"]) body{background-color:#F6F6F7}:where(html[data-ld-mode="dark"]) body{background-color:#101012}',
+			'body{background-color:#F6F6F7}:where(html[data-ld-mode="dark"],html:not([data-ld-mode]):has(.ld-theme[data-ld-initial="dark"])) body{background-color:#101012}',
 		);
 
 		const preview = parse(page(pageData(), { previewMode: "dark" }));
@@ -301,8 +301,9 @@ describe("PublicPage colors", () => {
 	it("the owner's own CSS comes after the document's ground and is as strong, so it wins", () => {
 		const live = parse(page(pageData({ customCss: "body{background-color:#112233}" })));
 		expect([...live.querySelectorAll("style")].map((style) => style.textContent)).toEqual([
-			// `:where()` adds nothing to a selector's weight.
-			expect.stringMatching(/^:where\(html\[data-ld-mode="light"\]\) body\{[^}]+\}:where\(/),
+			// Two rules, each as weak as a plain `body`: all of the dark one's conditions are inside
+			// one `:where()`, which adds nothing to a selector's weight.
+			expect.stringMatching(/^body\{[^{}]+\}:where\((?:[^()]|\([^()]*\))+\) body\{[^{}]+\}$/),
 			"body{background-color:#112233}",
 		]);
 	});

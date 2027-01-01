@@ -160,15 +160,18 @@ export const inkFor =
 	};
 
 /**
- * The document behind the page, in the page's ground. Safari on iPhone colors its own bars
- * with it, not with `theme-color`, and it shows when the page is pulled past its end.
+ * The document behind the page, in the page's ground. Safari on iPhone ignores `theme-color`
+ * and colors its own bars with it, unless something fixed or sticky is at that edge. It also
+ * shows when the page is pulled past its end.
  */
 export function documentGround({ light, dark }: PageColors): string {
 	// The text of a style element: only a plain hex color may go in.
 	if (!isHex6(light.bg) || !isHex6(dark.bg)) return "";
-	// Only for a mode the document names, so every visitor gets the same HTML. `:where` keeps
-	// each rule as weak as a plain `body`, so the owner's own CSS, which comes later, still wins.
-	return `:where(html[data-ld-mode="light"]) body{background-color:${light.bg}}:where(html[data-ld-mode="dark"]) body{background-color:${dark.bg}}`;
+	// Both modes are in the text and the document picks one, as `.ld-theme` does: the mode
+	// `<html>` names, else the starting mode on `.ld-theme`, which is all a visitor without
+	// JavaScript has. So the switch and the static page need no new HTML. `:where` keeps the dark
+	// rule as weak as a plain `body`, so the owner's own CSS, which comes later, still wins.
+	return `body{background-color:${light.bg}}:where(html[data-ld-mode="dark"],html:not([data-ld-mode]):has(.ld-theme[data-ld-initial="dark"])) body{background-color:${dark.bg}}`;
 }
 
 /** The browser bar follows the page's primary: one color for a known mode, else one per system mode. */

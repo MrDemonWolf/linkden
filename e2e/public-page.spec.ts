@@ -1,3 +1,4 @@
+import { mkdirSync, mkdtempSync } from "node:fs";
 import path from "node:path";
 import {
 	type BrowserContextOptions,
@@ -54,7 +55,12 @@ const test = base.extend<{
 });
 
 test.beforeAll(({ browserName }, info) => {
-	built = path.join(info.project.outputDir, `pages-${browserName}-${info.workerIndex}`);
+	// A new folder each time: a worker can get a second share of this file's tests, and the
+	// builder refuses a page that is already there.
+	mkdirSync(info.project.outputDir, { recursive: true });
+	built = mkdtempSync(
+		path.join(info.project.outputDir, `pages-${browserName}-${info.workerIndex}-`),
+	);
 	buildPages(built, [
 		"links",
 		"form-address",
@@ -156,6 +162,28 @@ test.describe("what the page asks for", () => {
 		expect([...site.outside]).toEqual([]);
 	});
 
+	test("content that fades in still counts as the page's largest paint", async ({
+		visit,
+		browserName,
+	}) => {
+		test.skip(browserName !== "chromium", "Measured for Chromium, the engine PageSpeed runs in");
+		// With the entrance on. Chromium leaves out what is first painted invisible, also after it
+		// has faded in, and the privacy banner's late text was then the largest paint.
+		const { page } = await visit("everything", {
+			reducedMotion: "no-preference",
+			before: (_site, page) =>
+				page.addInitScript(() => {
+					new PerformanceObserver((list) => {
+						for (const entry of list.getEntries()) {
+							const { element } = entry as PerformanceEntry & { element: Element | null };
+							if (element?.closest("main")) document.documentElement.dataset.paint = "content";
+						}
+					}).observe({ type: "largest-contentful-paint", buffered: true });
+				}),
+		});
+		await expect(page.locator("html")).toHaveAttribute("data-paint", "content");
+	});
+
 	test("without JavaScript links work and nothing dead is left", async ({ visit }) => {
 		const { page } = await visit("everything", { javaScriptEnabled: false });
 		await expect(page.getByRole("link", { name: /^Website/ })).toHaveAttribute(
@@ -234,6 +262,26 @@ test.describe("light and dark", () => {
 			.poll(async () => (await colors()).map((color, i) => color !== before[i]))
 			.toEqual([true, true, true]);
 		await expect.poll(async () => new Set(await grounds()).size).toBe(1);
+	});
+
+	test("without JavaScript the document behind the page has the page's color", async ({
+		visit,
+	}) => {
+		const seen: string[] = [];
+		for (const name of ["dark", "links"]) {
+			const { page } = await visit(name, { javaScriptEnabled: false });
+			// The live page names no mode on <html> until its script runs. `.ld-theme` has the start.
+			await page.evaluate(() => document.documentElement.removeAttribute("data-ld-mode"));
+			const grounds = await page.evaluate(() =>
+				[document.body, document.querySelector(".ld-theme") as Element].map(
+					(box) => getComputedStyle(box).backgroundColor,
+				),
+			);
+			expect(new Set(grounds).size, name).toBe(1);
+			seen.push(grounds.join());
+		}
+		// A dark page and a light one, so one rule for both would not pass.
+		expect(seen[0]).not.toBe(seen[1]);
 	});
 
 	for (const engine of ["webkit", "firefox"] as const)
