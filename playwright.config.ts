@@ -19,7 +19,8 @@ const apiPort = apiUrl.port || (apiUrl.protocol === "https:" ? "443" : "80");
 const NEXT_COMMAND = process.env.PW_BUILT === "1" ? "start" : "dev";
 
 // PW_ENGINE=webkit or firefox runs the same projects in Safari's or Firefox's engine. With it,
-// CI runs only the two engine specs, in Firefox. Firefox has no phone profile.
+// CI runs only the two engine specs and the block editor's, in Firefox. Firefox has no phone
+// profile.
 const PROJECTS = {
 	// Both projects run on Chromium, so one browser is enough for them.
 	// e2e/public-page.spec.ts starts WebKit and Firefox itself.

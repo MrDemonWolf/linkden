@@ -349,6 +349,28 @@ describe("VCardSection", () => {
 		});
 	});
 
+	it("asks for a year of four digits in the birthday, and leaves the saved one alone", async () => {
+		api.getConfig.mockResolvedValue({
+			enabled: true,
+			data: { fullName: "Wolf", birthday: "0090-05-12" },
+		});
+		renderSection();
+		const birthday = await screen.findByLabelText<HTMLInputElement>("Birthday");
+		fireEvent.change(birthday, { target: { value: "0091-05-12" } });
+		expect(await save()).toBe(false);
+		expect(api.updateConfig).not.toHaveBeenCalled();
+		expect(await screen.findByText("Enter a year with four digits")).toBeTruthy();
+		expect(birthday.getAttribute("aria-invalid")).toBe("true");
+
+		// The stored one is not held against the other fields.
+		fireEvent.change(birthday, { target: { value: "0090-05-12" } });
+		type(field("Nickname"), "Wolfie");
+		expect(await save()).toBe(true);
+		expect(api.updateConfig.mock.calls[0]?.[0]).toMatchObject({
+			data: { nickname: "Wolfie", birthday: "0090-05-12" },
+		});
+	});
+
 	it("puts the saved birthday back, not half of one, when its field is gone", async () => {
 		api.getConfig.mockResolvedValue({
 			enabled: true,

@@ -11,8 +11,8 @@ import { SectionLabel } from "@/components/admin/section-header";
 import { LoadingRegion } from "@/components/admin/skeleton-rows";
 import {
 	DateTimeInput,
+	dayError,
 	UNFINISHED_DATE,
-	UNFINISHED_DAY_TEXT,
 } from "@/components/admin/wallet/date-time-input";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -86,10 +86,14 @@ const tidy = (card: ContactCard): ContactCard => ({
 });
 
 /** Field → message, in page order. Nothing to fix while the card is off. */
-function cardErrors({ enabled, ...data }: ContactCard): Record<string, string> {
+function cardErrors(
+	{ enabled, ...data }: ContactCard,
+	saved: ContactCard | null,
+): Record<string, string> {
 	if (!enabled) return {};
 	const errors = schemaErrors(vcardDataSchema, data);
-	if (data.birthday === UNFINISHED_DATE) errors.birthday = UNFINISHED_DAY_TEXT;
+	const day = dayError(data.birthday, saved?.birthday);
+	if (day) errors.birthday = day;
 	const names = [...TEXT_FIELDS, ...data.urls.flatMap((_, i) => [`urls.${i}.label`, linkName(i)])];
 	return Object.fromEntries(names.flatMap((name) => (errors[name] ? [[name, errors[name]]] : [])));
 }
@@ -318,7 +322,7 @@ export function useVCardForm({
 
 	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(
 		// Tidied, as a save checks it: an address without https:// is not wrong.
-		card ? cardErrors(tidy(card)) : {},
+		card ? cardErrors(tidy(card), saved) : {},
 		{ empty: card ? TEXT_FIELDS.filter((name) => card[name].trim() === "") : [], root },
 	);
 
@@ -364,12 +368,12 @@ export function useVCardForm({
 
 	/** Shows every error and focuses the first. True when there is none. */
 	const validate = (): boolean => {
-		const { card: current } = now.current;
+		const { card: current, saved: base } = now.current;
 		if (current === null) return true;
 		setSaveError(null);
 		const tidied = tidy(current);
 		if (!same(tidied, current)) update({ card: tidied });
-		return check(cardErrors(tidied));
+		return check(cardErrors(tidied, base));
 	};
 
 	/** The fields a save of this card sends. */

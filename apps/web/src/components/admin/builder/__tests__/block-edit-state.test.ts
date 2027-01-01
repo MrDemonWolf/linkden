@@ -240,6 +240,22 @@ describe("times", () => {
 		});
 	});
 
+	it("asks for a year of four digits in a contact card's birthday, not for fewer letters", () => {
+		const card = (birthday: string) => ({
+			...values,
+			title: "Card",
+			config: JSON.stringify({ fullName: "Alex Kim", birthday }),
+		});
+		for (const birthday of ["12345-05-12", "0090-05-12"]) {
+			expect(blockErrors("vcard", card(birthday))).toEqual({
+				"vc-birthday": "Enter a year with four digits",
+			});
+		}
+		// The stored one stays as it is.
+		const { config } = card("0090-05-12");
+		expect(blockErrors("vcard", card("0090-05-12"), { config })).toEqual({});
+	});
+
 	it("puts the saved birthday back when the control of an unfinished one is gone", () => {
 		const card = (birthday?: string) => JSON.stringify({ fullName: "Alex Kim", birthday });
 		const typed = { ...values, config: card(UNFINISHED_DATE) };

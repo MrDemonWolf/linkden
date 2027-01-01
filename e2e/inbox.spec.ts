@@ -57,7 +57,10 @@ test("reading a message marks it as read and gives focus back to the list", asyn
 	await page.setViewportSize(screenSize(isMobile));
 	const { rows } = await openInbox(page);
 	const list = page.getByRole("list", { name: "Messages" });
-	await expect(list.getByRole("button", { name: "Alan Turing", exact: true })).toBeVisible();
+	// A rate-limited session check retries for up to 11s before the page shows.
+	await expect(list.getByRole("button", { name: "Alan Turing", exact: true })).toBeVisible({
+		timeout: 15_000,
+	});
 	await list.getByRole("button", { name: "Grace Hopper unread" }).press("Enter");
 
 	const open = page.getByRole("article", { name: "Grace Hopper" });

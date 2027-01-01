@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DateTimeInput, UNFINISHED_DATE } from "../date-time-input";
+import { DateTimeInput, dayError, UNFINISHED_DATE } from "../date-time-input";
 
 const SAVED = "2099-03-04T10:30";
 const field = () => screen.getByLabelText("Ends") as HTMLInputElement;
@@ -39,6 +39,12 @@ describe("DateTimeInput", () => {
 		const written = vi.spyOn(field(), "value", "set");
 		show("");
 		expect(written.mock.calls).toEqual([["2000-01-01T00:00"], [""]]);
+		// The same before a value that is no date, which the field turns into "".
+		setBadInput(true);
+		show(UNFINISHED_DATE);
+		written.mockClear();
+		show("12.05.1990");
+		expect(written.mock.calls).toEqual([["2000-01-01T00:00"], ["12.05.1990"]]);
 	});
 
 	it("is marked empty only with no date at all, so a half-typed one never looks like a placeholder", () => {
@@ -77,5 +83,50 @@ describe("DateTimeInput", () => {
 		fireEvent.change(field(), { target: { value: "" } });
 		show(SAVED);
 		expect(field().value).toBe(SAVED);
+	});
+
+	it("does not clear a value it cannot show when the field is only left", () => {
+		const onValueChange = vi.fn();
+		const draw = (value: string) => (
+			<DateTimeInput aria-label="Ends" type="date" value={value} onValueChange={onValueChange} />
+		);
+		const { rerender } = render(draw("12.05.1990"));
+		expect(field().value).toBe("");
+		fireEvent.keyUp(field());
+		fireEvent.blur(field());
+		expect(onValueChange).not.toHaveBeenCalled();
+
+		// A date typed over it is taken, and that one can be cleared.
+		fireEvent.change(field(), { target: { value: "1990-05-12" } });
+		expect(onValueChange).toHaveBeenLastCalledWith("1990-05-12");
+		rerender(draw("1990-05-12"));
+		fireEvent.change(field(), { target: { value: "" } });
+		expect(onValueChange).toHaveBeenLastCalledWith("");
+	});
+
+	it("takes a clearing after a part was typed over a value it could not show", () => {
+		const { onValueChange, show } = open("12.05.1990");
+		setBadInput(true);
+		fireEvent.keyUp(field());
+		expect(onValueChange).toHaveBeenLastCalledWith(UNFINISHED_DATE);
+		show(UNFINISHED_DATE);
+		setBadInput(false);
+		fireEvent.keyUp(field());
+		expect(onValueChange).toHaveBeenLastCalledWith("");
+	});
+});
+
+describe("dayError", () => {
+	it("asks for a year of four digits, and leaves the stored day alone", () => {
+		expect(dayError("1990-05-12", "")).toBeNull();
+		expect(dayError("", "1990-05-12")).toBeNull();
+		expect(dayError(undefined, undefined)).toBeNull();
+		expect(dayError(UNFINISHED_DATE, UNFINISHED_DATE)).toBe("Enter the whole date, or clear it");
+		for (const day of ["0090-05-12", "12345-05-12", "0000-01-01"]) {
+			expect(dayError(day, "")).toBe("Enter a year with four digits");
+			expect(dayError(day, day)).toBeNull();
+		}
+		// Not from the date field: the schema has the word on it.
+		expect(dayError("12.05.1990", "")).toBeNull();
 	});
 });

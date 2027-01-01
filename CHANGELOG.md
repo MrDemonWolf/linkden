@@ -365,8 +365,11 @@ The version you run is at the bottom of the editor. This page follows
   One press on "Clear schedule" or on the "Advanced" heading is enough while a
   half-typed date shows its error.
 - A half-typed Birthday on the contact card is no longer saved as no birthday,
-  in any browser: Save asks for the whole date. In Firefox it keeps its other
-  parts while you retype one.
+  in any browser: Save asks for the whole date. In Firefox, the field keeps its
+  other parts while you retype one. A year such as 0090 or 12345 is refused
+  with "Enter a year with four digits". A saved birthday that is no date, such
+  as 12.05.1990 from another tool, is no longer cleared when you only click
+  into the field and out again.
 - In Firefox and Safari, the calendar button of a date field opens the calendar
   when the field sits just above the save bar: the page jumped under the press
   and nothing opened.
@@ -896,8 +899,10 @@ The version you run is at the bottom of the editor. This page follows
   from registering so faked answers are used, and visits that hold a script
   back wait for `domcontentloaded`. New `e2e/engine-styles.spec.ts` and two
   date cases in `e2e/block-editor.spec.ts` hold the engine faults fixed here.
-  `.github/workflows/e2e.yml` runs it and `e2e/engine-focus.spec.ts` in Firefox
-  as well.
+  `.github/workflows/e2e.yml` runs these two and `e2e/engine-focus.spec.ts` in
+  Firefox as well. The first wait of "a pasted address becomes a link" and of
+  the Inbox's first case has 15 seconds: a rate-limited session check retries
+  for up to 11, and a case that needs a second try fails the run.
 - `DateTimeInput` no longer lets React write the field's value: React also
   writes the attribute, and on that Firefox drops the other parts of a
   half-typed date. A layout effect writes only a value that comes from outside.
@@ -907,7 +912,10 @@ The version you run is at the bottom of the editor. This page follows
   card's schema takes any ten letters. No plain `Input` is a date field now.
   The mark for a half-typed date never outlives its field: `setEnabled` and
   `reset` of the card's form and `withTypedTimes` of the block editor put the
-  saved birthday back.
+  saved birthday back. Both forms check the birthday with `dayError`, which
+  leaves the stored one alone. The field reads "" for a value that is no date,
+  and no longer reports that as a clearing. In Safari, Discard also empties
+  half a date typed over such a value.
   An empty one has `data-empty` and is painted with `-webkit-text-fill-color`:
   Safari makes the `color` of a date's unfilled parts paler, and the muted
   color came out at 1.72:1.

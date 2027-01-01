@@ -54,10 +54,11 @@ jobs:
           PW_ADMIN_WRITES: "1"
           PW_SEED_ADMIN: "1"
 
-      # Two specs hold the faults that only one engine had. In Safari's engine they stay a
-      # local run: its Linux build is not the one Safari has.
+      # Two specs hold the faults that only one engine had, and the block editor's has the
+      # date fields that Firefox emptied. In Safari's engine they stay a local run: its Linux
+      # build is not the one Safari has.
       - name: Playwright in Firefox
-        run: bun run test:e2e e2e/engine-focus.spec.ts e2e/engine-styles.spec.ts --project=desktop --workers=1
+        run: bun run test:e2e e2e/engine-focus.spec.ts e2e/engine-styles.spec.ts e2e/block-editor.spec.ts --project=desktop --workers=1
         env:
           PW_ADMIN_REVIEW: "1"
           # Makes the admin if it is missing, and fails if it can't. Without it, every

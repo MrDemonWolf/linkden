@@ -129,8 +129,8 @@ and update stale documentation in the same change.
   which sends the production security policy), in the desktop project only: both projects in a
   row pass Better Auth's limit, which counts 100 calls until 10 seconds are quiet. `/og` answers
   429 there, because `next start` has no Workers limiter. Between the two runs it also runs
-  `e2e/engine-focus.spec.ts` and `e2e/engine-styles.spec.ts` in Firefox; in Safari's engine
-  these two are a local run only. In CI a test that passes only on a
+  `e2e/engine-focus.spec.ts`, `e2e/engine-styles.spec.ts` and `e2e/block-editor.spec.ts` in
+  Firefox; in Safari's engine these are a local run only. In CI a test that passes only on a
   second try fails the run. It is not part of `CI OK`, so still run it yourself before a UI
   change is done. CI's database is empty: a spec types or fakes what it needs and never relies
   on saved content.

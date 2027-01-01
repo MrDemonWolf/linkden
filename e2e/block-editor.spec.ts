@@ -65,7 +65,10 @@ test("a pasted address becomes a link", async ({ page, baseURL, isMobile }) => {
 	await devLogin(page, baseURL);
 	await page.setViewportSize(screenSize(isMobile));
 	const { rows } = await openBlocks(page, []);
-	await expect(page.getByRole("heading", { name: "Add your first link" })).toBeVisible();
+	// A rate-limited session check retries for up to 11s before the page shows.
+	await expect(page.getByRole("heading", { name: "Add your first link" })).toBeVisible({
+		timeout: 15_000,
+	});
 
 	const address = page.getByRole("textbox", { name: "Paste a link" });
 	await address.fill("example.com/first");
@@ -397,5 +400,32 @@ test("a half-typed birthday is never saved as none, and its other parts stay", a
 	await expect(page.getByRole("button", { name: "Edit Save my contact" })).toBeVisible();
 	const sent = writes.map(({ input }) => JSON.parse((input as { config: string }).config));
 	expect(sent).toMatchObject([{ birthday: "1990-07-12" }]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a saved birthday that is no date stays when its field is only visited", async ({
+	page,
+	baseURL,
+	isMobile,
+}) => {
+	await devLogin(page, baseURL);
+	await page.setViewportSize(screenSize(isMobile));
+	const { rows } = await openBlocks(page, [
+		{
+			id: "card",
+			type: "vcard",
+			title: "Save my contact",
+			config: JSON.stringify({ fullName: "Rowan Ellis", birthday: "12.05.1990" }),
+		},
+	]);
+	// By key: on a phone the row's middle is under "Contact cards are off" when they are.
+	await page.getByRole("button", { name: "Edit Save my contact" }).press("Enter");
+	// The field can't show it, and reads "" as it does after a clearing.
+	await page.getByLabel("Birthday").focus();
+	await page.getByLabel("Nickname").fill("Ro");
+	await save(page).click();
+	await expect
+		.poll(() => JSON.parse(rows()[0]?.config ?? "{}"))
+		.toMatchObject({ nickname: "Ro", birthday: "12.05.1990" });
 	await page.unrouteAll({ behavior: "wait" });
 });

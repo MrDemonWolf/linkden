@@ -11,7 +11,7 @@ import type { SaveFailure } from "@/components/admin/settings/mutation-error";
 import { shouldAskWhereMet } from "@/lib/contact-form";
 import { isoToLocal } from "@/lib/format";
 import { configErrors, fieldError, normalizeHex, normalizeUrl } from "@/lib/validate";
-import { UNFINISHED_DATE, UNFINISHED_DAY_TEXT } from "../wallet/date-time-input";
+import { dayError, UNFINISHED_DATE } from "../wallet/date-time-input";
 import { type Block, validateEmbedUrl } from "./builder-constants";
 
 const text = (value: unknown) => (value ? String(value) : null);
@@ -529,9 +529,11 @@ function settingErrors(
 	};
 	for (const key of ["customLinkUrl", "src", "thumbnail", "photo"]) add(key, key, config[key]);
 	for (const { index, link } of cardLinks(config)) add(`urls.${index}.url`, "urls", [link]);
+	const wrong = { ...errors, ...configErrors(type, config) };
 	// The contact card's schema takes any ten letters for the birthday.
-	if (config.birthday === UNFINISHED_DATE) errors.birthday = UNFINISHED_DAY_TEXT;
-	return { ...errors, ...configErrors(type, config) };
+	const day = dayError(config.birthday, parseConfig(saved?.config)?.birthday);
+	if (day) wrong.birthday = day;
+	return wrong;
 }
 
 /** What is wrong with the address in the control `id`. */
