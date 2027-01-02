@@ -327,11 +327,29 @@ describe("paste import", () => {
 		expect(button("Import 2 links")).toHaveAccessibleDescription(
 			"2 links to add. 1 link can't be used and is left out.",
 		);
+		// The owner pairs this title and its address by hand.
+		type(address(3), "https://c.example");
+		expect(warnings()).toHaveLength(0);
+		await press("Back to the text");
+		await press("Check links");
+		expect(address(3)).toHaveValue("https://c.example");
+		expect(warnings()).toHaveLength(0);
+	});
+
+	it("keeps the warning when an address that was read is cleared and typed again", async () => {
+		await start(SHIFTED);
+		type(titleField(1), "Shop");
+		type(address(2), "");
+		expect(warnings()).toHaveLength(0);
+		type(address(2), "https://c.example");
+		expect(warnings()).toHaveLength(1);
 	});
 
 	it("shows what the page will say for a link without a title, when the address can be used", async () => {
 		await start("https://www.example.com/shop");
 		expect(titleField(1)).toHaveAttribute("placeholder", "Visit www.example.com");
+		// A long site name ends in "…", not in the middle of a letter.
+		expect(titleField(1)).toHaveClass("truncate");
 		type(address(1), "example.org");
 		expect(titleField(1)).toHaveAttribute("placeholder", "Visit example.org");
 		for (const unusable of ["", "https://", "https://my store.example", "javascript:alert(1)"]) {

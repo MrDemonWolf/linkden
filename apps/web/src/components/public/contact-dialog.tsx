@@ -4,7 +4,7 @@ import { type RefObject, useRef } from "react";
 import { useBackToClose } from "@/hooks/use-back-to-close";
 import { ContactFormFields, useContactForm } from "./contact-form";
 import type { ContactFormProps } from "./contact-form-layout";
-import { palette } from "./page-colors";
+import { DIALOG_RADIUS, palette } from "./page-colors";
 import { ownerWords } from "./page-direction";
 import { pageLocale, pagePortal } from "./use-lazy-part";
 
@@ -61,8 +61,7 @@ export default function ContactDialog({
 							backgroundColor: palette.card,
 							color: palette.cardFg,
 							borderColor: palette.border,
-							// In px, as in the page's other dialogs: a corner that grows with the text cuts Close.
-							borderRadius: 28,
+							borderRadius: DIALOG_RADIUS,
 							outlineColor: palette.fieldFocus,
 						}}
 					>

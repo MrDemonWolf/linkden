@@ -63,6 +63,9 @@ export function modePair(light: string, dark: string): string {
 	return light === dark ? light : `var(--pt-on-light, ${light}) var(--pt-on-dark, ${dark})`;
 }
 
+/** The corner of the page's dialogs. In px: a corner that grows with the text cuts the ring of Close. */
+export const DIALOG_RADIUS = 28;
+
 /** Translucent card surface shared by the floating controls (mode, share, admin pill). */
 export function glassStyle(): React.CSSProperties {
 	return {

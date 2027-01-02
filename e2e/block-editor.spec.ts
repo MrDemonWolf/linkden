@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { devLogin, screenSize } from "./dev-login";
 import { ApiError, answerApi, blocksInMemory, type TestBlock } from "./editor-api";
 
@@ -364,6 +364,68 @@ test("in the sheet the JSON error shows above the footer once the box is left", 
 			}),
 		)
 		.toBeGreaterThanOrEqual(0);
+	expect(writes).toEqual([]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+/** A press takes time: what leaving the field changes is drawn before the release. */
+async function slowPress(page: Page, button: Locator) {
+	await button.hover();
+	await page.mouse.down();
+	await page.evaluate(
+		() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+	);
+	await page.mouse.up();
+}
+
+test("one press straight from a broken JSON box reaches the button under it", async ({
+	page,
+	baseURL,
+}) => {
+	await devLogin(page, baseURL);
+	const { writes } = await openBlocks(page, [{ title: "Short", type: "header" }]);
+	const settings = page.getByRole("textbox", { name: "Block settings as JSON" });
+	for (const name of ["Undo my changes to these settings", "Delete block"]) {
+		await page.goto("/admin/links");
+		await page.getByRole("button", { name: "Edit Short" }).click();
+		await page.getByRole("button", { name: "Advanced" }).click();
+		const saved = await settings.inputValue();
+		await settings.fill("{x");
+		await slowPress(page, page.getByRole("button", { name }));
+		if (name === "Delete block") {
+			await question(page).getByRole("button", { name: "Cancel" }).click();
+			await expect(settings).toHaveValue("{x");
+		} else {
+			await expect(settings).toHaveValue(saved);
+			await expect(settings).toBeFocused();
+		}
+	}
+	expect(writes).toEqual([]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("one press straight from a broken card link adds or removes a link", async ({
+	page,
+	baseURL,
+}) => {
+	await devLogin(page, baseURL);
+	const urls = ["a", "b"].map((label) => ({ label, url: `https://${label}.example` }));
+	const { writes } = await openBlocks(page, [
+		{ title: "Card", type: "vcard", config: JSON.stringify({ fullName: "Ann", urls }) },
+	]);
+	const addresses = page.getByRole("textbox", { name: /^Link \d address$/ });
+	for (const [name, left] of [
+		["Add a link", 3],
+		["Remove link 2", 1],
+	] as const) {
+		await page.goto("/admin/links");
+		// By key: on a phone the row's middle is under "Contact cards are off" when they are.
+		await page.getByRole("button", { name: "Edit Card" }).press("Enter");
+		await expect(addresses).toHaveCount(2);
+		await addresses.first().fill("not a link x");
+		await slowPress(page, page.getByRole("button", { name }));
+		await expect(addresses).toHaveCount(left);
+	}
 	expect(writes).toEqual([]);
 	await page.unrouteAll({ behavior: "wait" });
 });

@@ -123,6 +123,7 @@ describe("ShareButton", () => {
 			name: "Scan with a phone camera to open this page",
 		});
 		expect(portal()).toContainElement(dialog);
+		expect(dialog.style.borderRadius).toBe("28px");
 		const code = await within(dialog).findByRole("img");
 		expect(code).toHaveAttribute("alt", "QR code linking to this page");
 		// Square, and its size doesn't follow the text's.

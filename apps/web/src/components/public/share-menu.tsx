@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Toaster, toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useBackToClose } from "@/hooks/use-back-to-close";
-import { palette } from "./page-colors";
+import { DIALOG_RADIUS, palette } from "./page-colors";
 import { LinkIcon, QrCodeIcon, ShareIcon } from "./page-icons";
 import { pageLocale, pagePortal } from "./use-lazy-part";
 import { usePageColorMode } from "./use-page-color-mode";
@@ -209,8 +209,7 @@ function PageDialog({
 				container={pagePortal()}
 				finalFocus={openerRef}
 				className="max-w-[min(20rem,calc(100%-32px))] sm:max-w-xs [&_[data-slot=dialog-close]]:outline-current [&_[data-slot=dialog-close]]:hover:text-current [&_[data-slot=dialog-close]]:focus-visible:-outline-offset-2"
-				// In px: a corner that grows with the text cuts the ring of Close.
-				style={{ ...surface, borderRadius: 28 }}
+				style={{ ...surface, borderRadius: DIALOG_RADIUS }}
 			>
 				<DialogTitle
 					className="pe-[max(2.5rem,calc(3.5rem-16px))]"

@@ -84,11 +84,12 @@ The version you run is at the bottom of the editor. This page follows
 
 - Choose a sticky profile beside your blocks, or one vertical page. Phones
   always show one column.
-- The contact form that opens over your page dims the page like the privacy
-  policy and the QR code do and has the same thin edge. Its Close button lines
-  up with the fields, also with large text. In every dialog the outline around
-  Close is whole and in your page's colors, at every text size. With Windows
-  high contrast on, the form's labels no longer show twice.
+- The contact form that opens over your page now looks like the privacy policy
+  and QR code dialogs: it dims the page the same way and has the same thin edge.
+  Its Close button lines up with the fields, also with large text. In every
+  dialog the outline around Close is whole and in your page's colors, at every
+  text size. With Windows high contrast on, the form's labels no longer show
+  twice.
 - The page follows the visitor's light or dark setting when you choose "system",
   including after they follow a link back from another page such as the 404.
 - Browser tabs, search results and shared links use your profile name and bio
@@ -193,8 +194,8 @@ The version you run is at the bottom of the editor. This page follows
   leave it blank: "Visit" and the name of the site.
 - On Social links, the name of a network that is turned off is gray, like other
   rows that are hidden from the page.
-- Error messages end the same way everywhere: with a full stop, unless the last
-  word is an example, such as an address.
+- Error messages end the same way everywhere: with a full stop, unless they end
+  with an example, such as an address.
 - On a phone, the error under a date you left half-typed in the block editor no
   longer hides behind the save buttons. The same goes for a mistake in a block's
   settings as JSON.
@@ -273,13 +274,11 @@ The version you run is at the bottom of the editor. This page follows
 - **Move from Linktree, Beacons or Stan Store.** Copy your links there and paste
   them under Settings → Data. You check, change or remove each link before
   anything is added. A title is optional: without one, visitors see "Visit" and
-  the name of the site. Go back to the text and your list is as you left it, unless
+  the site's address, such as "Visit example.com". Go back to the text and your list is as you left it, unless
   you change the text. The import marks a title without an address and tells you
   which addresses you already have or pasted more than once. Links that can't be
   used are left out and say why. You can fix them after the import too, until you
-  leave Settings → Data. If a pasted line ends with an address and then a comma,
-  the comma is taken off. If the address really ends in a comma, type the comma in
-  the Address field. LinkDen asks those services for nothing.
+  leave Settings → Data. LinkDen asks those services for nothing.
 - **Take your links with you.** Under Settings → Data, Copy links gives you plain
   text and Download CSV gives you a file for a spreadsheet. Both hold the links
   that are on and not drafts, by today's schedule. If you use static publishing,
@@ -425,7 +424,10 @@ The version you run is at the bottom of the editor. This page follows
   whole field: a block's schedule and the Wallet's date could be saved without
   their date. In Safari, "Clear" now also clears a date that is only half typed.
   One press on "Clear schedule" or on the "Advanced" heading is enough while a
-  half-typed date shows its error.
+  half-typed date shows its error. The same goes for "Undo my changes to these
+  settings" and "Delete block" under a block's settings as JSON, and for "Add a
+  link" and the buttons that remove a link in a contact card, while a field
+  shows a mistake.
 - A half-typed Birthday on the contact card is no longer saved as no birthday,
   in any browser: Save asks for the whole date. In Firefox, the field keeps its
   other parts while you retype one. A year such as 0090 or 12345 is refused
@@ -626,10 +628,12 @@ The version you run is at the bottom of the editor. This page follows
   not part of the address; an address that really ends in one is written with
   `%2C`, and `sameAddressKey` reads a last `,`, `%2C` and `%2c` as one address.
   A list with each address above its title is judged once, when the text is
-  read, and each row keeps the mark until its title is typed or an import leaves
-  the row out; only rows with an address count for the warning. The Title field
-  is optional, and its placeholder is what `link-block.tsx` draws for a blank
-  title ("Visit" and the host), or nothing when the address can't be used.
+  read: `readRows` marks only the rows read with an address. A row keeps the
+  mark until its title is typed or an import leaves the row out, and it counts
+  for the warning only while it has an address. The Title field is optional, and
+  its placeholder is what `link-block.tsx` draws for a blank title ("Visit" and
+  the host), or nothing when the address can't be used. The field has
+  `truncate`, so a placeholder that doesn't fit ends in an ellipsis.
   The Import button is described by the counts and by that warning, and the done
   step goes back to the rows that were left out. Nothing is fetched from another
   service, by the server or the browser.
@@ -1038,6 +1042,11 @@ The version you run is at the bottom of the editor. This page follows
   writes the attribute, and on that Firefox drops the other parts of a
   half-typed date. A layout effect writes only a value that comes from outside.
   `CollapsibleSection`'s heading and "Clear schedule" use `FOCUS_ON_RELEASE`.
+  So do the two buttons under the JSON box and the contact card's "Add a link"
+  and "Remove link" buttons in `block-edit-panel.tsx`: an error that appears
+  when the field is left moved the button away from the press. In
+  `e2e/block-editor.spec.ts`, `slowPress` holds the press until the layout is
+  drawn.
   With `type="date"` it is also the Birthday field of the contact card (Design
   → Branding and the block editor), whose checks refuse `UNFINISHED_DATE`: the
   card's schema takes any ten letters. No plain `Input` is a date field now.
@@ -1119,12 +1128,13 @@ The version you run is at the bottom of the editor. This page follows
 - Public page: the Close button of the privacy policy and QR dialogs takes its
   focus color from the page (`outline-current`) and draws the ring inside the
   button, because the 28px public corner cut it. That corner is 28px at every
-  text size in all the page's dialogs: an inline style replaces `rounded-2xl`,
-  which grew with the text and cut the ring again. The contact dialog uses the
-  `--scrim` backdrop of the other dialogs instead of its own blurred gray and
-  has their 1px edge (`palette.border`), which also serves forced colors. With a
-  spam check it is at least 302px wide where the screen allows it: the check's
-  300px and the edge. Its Close button has the button radius, and its cross ends
+  text size in all the page's dialogs: an inline style with `DIALOG_RADIUS`
+  (`components/public/page-colors.ts`) replaces `rounded-2xl`, which grew with
+  the text and cut the ring again. The contact dialog uses the `--scrim`
+  backdrop of the other dialogs instead of its own blurred gray and has their
+  1px edge (`palette.border`), which also serves forced colors. With a spam
+  check it is at least 302px wide where the screen allows it: the check's 300px
+  and the edge. Its Close button has the button radius, and its cross ends
   on the fields' edge at every text size: one length (`closeInset`) is both the
   negative margin and the padding of Close, never nearer than 0.25rem to the
   dialog's edge. The fields' placeholders are hidden with opacity: in forced

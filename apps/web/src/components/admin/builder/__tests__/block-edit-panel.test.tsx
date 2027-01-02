@@ -81,6 +81,7 @@ function open(patch: Partial<Block> = {}) {
 	const onClose = vi.fn();
 	const onChange = vi.fn();
 	const onRebase = vi.fn();
+	const onDelete = vi.fn();
 	render(
 		<QueryClientProvider client={new QueryClient()}>
 			<BlockEditPanel
@@ -90,11 +91,12 @@ function open(patch: Partial<Block> = {}) {
 				onSave={onSave}
 				onChange={onChange}
 				onRebase={onRebase}
+				onDelete={onDelete}
 				isSaving={false}
 			/>
 		</QueryClientProvider>,
 	);
-	return { block, onSave, onClose, onChange, onRebase };
+	return { block, onSave, onClose, onChange, onRebase, onDelete };
 }
 const withConfig = (config: Record<string, unknown>, patch: Partial<Block> = {}) =>
 	open({ ...patch, config: JSON.stringify(config) });
@@ -1003,6 +1005,24 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		});
 	});
 
+	it("keeps focus in the JSON box while a button under it is pressed, so no error moves the button", () => {
+		const { onDelete } = withConfig({ description: "old" });
+		fireEvent.click(group(/^Advanced/));
+		type(ADVANCED, "{x");
+		field(ADVANCED).focus();
+		// False: the press does not move focus.
+		const remove = screen.getByRole("button", { name: "Delete block" });
+		expect(fireEvent.mouseDown(remove)).toBe(false);
+		fireEvent.click(remove);
+		expect(onDelete).toHaveBeenCalledOnce();
+		const undo = screen.getByRole("button", { name: "Undo my changes to these settings" });
+		expect(fireEvent.mouseDown(undo)).toBe(false);
+		fireEvent.mouseUp(undo);
+		fireEvent.click(undo);
+		expect(JSON.parse(field(ADVANCED).value)).toEqual({ description: "old" });
+		expect(document.activeElement).toBe(field(ADVANCED));
+	});
+
 	it.each(["text", "embed", "divider", "connect", "vcard"])(
 		"locks the switches and choices of a %s block too",
 		(kind) => {
@@ -1417,6 +1437,16 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 		fireEvent.click(remove);
 		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a link" }));
 	});
+
+	it.each(["Add a link", "Remove link 2"])(
+		"keeps focus in a card link while %s is pressed, so no error moves the button",
+		(name) => {
+			const urls = ["a", "b"].map((label) => ({ label, url: `https://${label}.example` }));
+			withConfig({ urls }, { type: "vcard" });
+			// False: the press does not move focus.
+			expect(fireEvent.mouseDown(screen.getByRole("button", { name }))).toBe(false);
+		},
+	);
 
 	it("leaves no empty place beside the card styles on a phone", () => {
 		open();

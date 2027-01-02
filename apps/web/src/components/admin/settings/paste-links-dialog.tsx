@@ -42,7 +42,7 @@ const MAX_TEXT = MAX_BLOCKS * (LINKSTACK_LIMITS.title + Number(httpUrlSchema.max
 
 interface Row extends ListedLink {
 	id: number;
-	/** Read from a list that looks shifted. Ends when the title is typed or an import leaves it out. */
+	/** Read with an address from a list that looks shifted. Ends when the title is typed or an import leaves it out. */
 	isShifted: boolean;
 }
 
@@ -101,7 +101,7 @@ export function readRows(text: string): Row[] | string {
 	const isShifted =
 		links.length > 1 &&
 		links.every(({ title, url }, n) => !title === (n === 0) && !url === (n === links.length - 1));
-	return links.map((link, id) => ({ ...link, id, isShifted }));
+	return links.map((link, id) => ({ ...link, id, isShifted: isShifted && !!link.url }));
 }
 
 interface PasteLinksDialogProps {
@@ -578,6 +578,7 @@ function LinkRow({
 								{...control}
 								dir="auto"
 								autoComplete="off"
+								className="truncate"
 								// What the page says for a link without a title, as in `link-block.tsx`.
 								placeholder={
 									addressProblem(url) ? undefined : `Visit ${new URL(normalizeUrl(url)).hostname}`

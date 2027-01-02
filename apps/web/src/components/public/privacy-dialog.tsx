@@ -2,7 +2,7 @@ import { DirectionProvider } from "@base-ui/react/direction-provider";
 import type { RefObject } from "react";
 import { useBackToClose } from "@/hooks/use-back-to-close";
 import { LegalTextDialog } from "./legal-text-dialog";
-import { palette } from "./page-colors";
+import { DIALOG_RADIUS, palette } from "./page-colors";
 import { pageLocale, pagePortal } from "./use-lazy-part";
 
 export interface PrivacyDialogProps {
@@ -26,14 +26,13 @@ export function PrivacyDialog({ open, onClose, text, openerRef }: PrivacyDialogP
 				textLang={lang}
 				container={pagePortal()}
 				finalFocus={openerRef}
-				// Close takes the page's own color, and its ring stays inside the wide public corner,
-				// which is in px: one that grows with the text cuts the ring.
+				// Close takes the page's own color, and its ring stays inside the wide public corner.
 				className="[&_[data-slot=dialog-close]]:outline-current [&_[data-slot=dialog-close]]:focus-visible:-outline-offset-2"
 				style={{
 					backgroundColor: palette.card,
 					color: palette.cardFg,
 					borderColor: palette.border,
-					borderRadius: 28,
+					borderRadius: DIALOG_RADIUS,
 					outlineColor: palette.fieldFocus,
 				}}
 				titleStyle={{ color: palette.cardFg }}

@@ -971,6 +971,7 @@ function BlockEditor({
 					<Button
 						variant="outline"
 						size="sm"
+						{...FOCUS_ON_RELEASE}
 						onClick={() => {
 							form.set({ config: readable });
 							// This button goes away.
@@ -987,6 +988,7 @@ function BlockEditor({
 					<Button
 						variant="ghost"
 						className="px-2 text-destructive hover:text-destructive"
+						{...FOCUS_ON_RELEASE}
 						onClick={onDelete}
 					>
 						<Trash2 aria-hidden="true" />
@@ -1939,6 +1941,7 @@ function CardFields({ form }: { form: Form }) {
 										className="mt-7"
 										data-remove=""
 										aria-label={`Remove link ${index + 1}`}
+										{...FOCUS_ON_RELEASE}
 										onClick={() => removeLink(place, index)}
 									>
 										<Trash2 aria-hidden="true" />
@@ -1953,6 +1956,7 @@ function CardFields({ form }: { form: Form }) {
 						ref={add}
 						variant="outline"
 						size="sm"
+						{...FOCUS_ON_RELEASE}
 						onClick={() => {
 							flushSync(() => form.setConfig({ urls: [...stored, { label: "", url: "" }] }));
 							document.getElementById(`vc-url-${stored.length}-label`)?.focus();
