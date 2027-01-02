@@ -77,3 +77,22 @@ test("staying on the page gives focus back to the link that was pressed", async 
 	await expect(question).toHaveCount(0);
 	await expect(link).toBeFocused();
 });
+
+test("a slow press on a long list low on the page opens it and picks nothing", async ({ page }) => {
+	await page.goto("/admin/settings");
+	const zone = page.locator("#timezone");
+	await expect(zone).toBeVisible({ timeout: 30_000 });
+	await expect(zone).toBeEnabled();
+	await zone.evaluate((list) => list.scrollIntoView({ block: "center", behavior: "instant" }));
+	const before = { value: await zone.innerText(), top: await page.evaluate(() => scrollY) };
+	await zone.hover();
+	await page.mouse.down();
+	await expect(page.getByRole("listbox")).toBeVisible();
+	// Base UI takes a release this late as the choice of the option under the pointer.
+	await page.waitForTimeout(450);
+	await page.mouse.up();
+	await expect(page.getByRole("listbox")).toBeVisible();
+	expect({ value: await zone.innerText(), top: await page.evaluate(() => scrollY) }).toEqual(
+		before,
+	);
+});

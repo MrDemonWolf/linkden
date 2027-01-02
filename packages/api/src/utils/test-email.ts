@@ -59,10 +59,13 @@ const REFUSED: Record<EmailServiceId, Partial<Record<string, string>>> = {
 /** The owner's words for a failed send. Never the service's own: they can hold an address. */
 function failedSentence(service: EmailServiceId, status: EmailSendError["status"]): string {
 	if (status === 429) return LIMIT_REACHED;
-	return (
-		(status && REFUSED[service][status]) ||
-		`${SERVICE_NAMES[service]} couldn't send the email. Try again later.`
-	);
+	const known = status && REFUSED[service][status];
+	if (known) return known;
+	const name = SERVICE_NAMES[service];
+	// A 4xx stays refused however long the owner waits.
+	return typeof status === "number" && status >= 400 && status < 500
+		? `${name} refused the email. Check the from address and the key in ${name}.`
+		: `${name} couldn't send the email. Try again later.`;
 }
 
 export interface TestEmailAnswer {

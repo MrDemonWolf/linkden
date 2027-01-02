@@ -44,9 +44,11 @@ LinkDen skips anything it can't use, such as a link that starts with `javascript
 
 If your site has a CAPTCHA secret key and the backup has another service or site key, your CAPTCHA settings stay as they are and the backup's count as skipped. To use the other service, set it up again under **Settings → Spam protection**.
 
-A backup can change your email service, but it never brings that service's key. Email can then stop without a warning. After you restore, open **Settings → Email** and check the service, its key and the from address. Cloudflare needs no key, but its domain must be added in the account this LinkDen runs on. Then select **Send a test email**.
+A backup can change your email service, but it never brings that service's key. Email can then stop without a warning. After you restore, open **Settings → Email** and check the service, its key and the from address. Cloudflare needs no key, but its domain must be added in the account this LinkDen runs on.
 
-If you once saved a key for a service LinkDen can't use, such as SendGrid, and the backup names Resend, paste your Resend key right away. Otherwise LinkDen uses the old key and sends it to Resend.
+If the backup changed your service to Resend, paste your Resend key again right away, before you send a test. The saved key can be from an older service, and LinkDen would send it to Resend.
+
+Then select **Send a test email**.
 
 ### Make your site match the backup
 

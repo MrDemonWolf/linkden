@@ -306,7 +306,7 @@ describe("supported Settings controls", () => {
 		expect(screen.getByLabelText("Brevo API key")).toHaveValue("xkeysib-hidden");
 	});
 
-	it("goes back to a service whose key is still saved", async () => {
+	it("asks for the key again on the way back to Resend", async () => {
 		api.getAll.mockResolvedValue({
 			...RESEND_SAVED,
 			email_provider: "brevo",
@@ -315,12 +315,35 @@ describe("supported Settings controls", () => {
 		renderPage(<EmailSettingsPage />);
 		await screen.findByText(KEYS_SAVED);
 		fireEvent.click(tile("Resend"));
-		expect(screen.getByLabelText("Resend API key")).toHaveAccessibleDescription(
-			"This key was saved earlier. Check that it is from Resend, or paste a new one.",
+		const key = screen.getByLabelText("Resend API key");
+		expect(key).toHaveValue("");
+		expect(key).toHaveAccessibleDescription(
+			/^The key saved earlier may be from another service, so LinkDen won't use it\. Paste a key from Resend\./,
 		);
 		pressSave();
+		await waitFor(() => expect(key).toHaveAccessibleDescription(/Paste your Resend API key\./));
+		expect(api.updateBulk).not.toHaveBeenCalled();
+		type("Resend API key", "re_again");
+		pressSave();
 		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
-		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([{ key: "email_provider", value: "resend" }]);
+		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
+			{ key: "email_provider", value: "resend" },
+			{ key: "email_api_key", value: "re_again" },
+		]);
+	});
+
+	it.each([
+		["resend", "Resend", "email_api_key"],
+		["brevo", "Brevo", "brevo_api_key"],
+	])("keeps the guide link, without the steps, once %s is set up", async (id, name, key) => {
+		const from = { email_provider: id, email_from: "me@example.com" };
+		api.getAll.mockResolvedValue({ ...from, [key]: SECRET_MASK });
+		renderPage(<EmailSettingsPage />);
+		await screen.findByText(KEYS_SAVED);
+		expect(
+			screen.getByRole("link", { name: new RegExp(`^How to set up ${name}`) }),
+		).toHaveAttribute("href", expect.stringMatching(new RegExp(`contact-form#set-up-${id}$`)));
+		expect(screen.queryByRole("list", { name: `Connect ${name}` })).toBeNull();
 	});
 
 	it("shows the warning but no key field for Cloudflare, and the Workers Free rule once, before and after the save", async () => {

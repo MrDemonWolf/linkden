@@ -146,7 +146,7 @@ If it's still old, open your browser's developer tools, find the service workers
 | **Brevo hasn't approved your account, or it is out of credits.** | Look for a message about your account in Brevo, and check how many emails you have left. |
 | **Cloudflare can't send from this address yet. Add its domain under Email Sending, in the Cloudflare account LinkDen runs on.** | [Add the domain](/docs/guide/contact-form#set-up-cloudflare) of your from address. If you already did, check that the from address has no typing mistake and that you used the right Cloudflare account. |
 | **Cloudflare is still setting up your domain. This can take up to 24 hours. Try again later.** | Wait, then send the test again. You don't need to change anything in LinkDen. |
-| **On the Workers Free plan, Cloudflare sends only to addresses you verified there. Verify the address you sign in with.** | [Verify your sign-in address](/docs/guide/contact-form#set-up-cloudflare) in Cloudflare. It's step 2. |
+| **On the Workers Free plan, Cloudflare sends only to addresses you verified there. Verify the address you sign in with.** | [Verify your sign-in address](/docs/guide/contact-form#set-up-cloudflare) in Cloudflare. It's step 3. |
 | **Cloudflare has blocked your sign-in address or the from address, often after an email bounced. Check the suppression list in Cloudflare.** | In Cloudflare, open **Compute → Email Service → Email Sending**, select **Suppressions** and look for both addresses. Fix what made the email bounce, then select **Delete** next to the address. If there is no **Delete**, Cloudflare doesn't let you remove it. |
 | **The mail service of your sign-in address refused the email. Check that address.** | Check that the address you sign in with is right, still takes email and isn't full. |
 | **Cloudflare refused an address. Check the from address and the address you sign in with.** | One of the two isn't a complete email address, or has a character Cloudflare doesn't take. Correct it. |
@@ -155,15 +155,16 @@ If it's still old, open your browser's developer tools, find the service workers
 | **This is a local copy of LinkDen, so no email went out. Test Cloudflare on your live site.** | A copy on your own computer never sends email through Cloudflare. Open the editor of your live site and test there. |
 | **Cloudflare couldn't send the email. Try again later.** | Cloudflare didn't answer in time or had a problem. The email may still arrive. Check your domain under Email Sending, then try again. |
 | **Your email service's limit is reached. Try again later.** | You may have used up your plan's daily limit, or sent too many at once. Check your account at the service. |
-| **Resend couldn't send the email. Try again later.** or **Brevo couldn't send the email. Try again later.** | The service didn't answer in time or had a problem. Check the from address there, then try again. |
+| **Resend refused the email. Check the from address and the key in Resend.** or **Brevo refused the email. Check the from address and the key in Brevo.** | Waiting doesn't help. Check that the service has verified your from address or its domain, that the key is active and that your account can send. |
+| **Resend couldn't send the email. Try again later.** or **Brevo couldn't send the email. Try again later.** | The service didn't answer in time or had a problem. Wait a little, then send the test again. |
 
-LinkDen also keeps the reason in its activity log as `settings.test_email_failed`, with the service's status number or code when it gave one. The editor doesn't show this log.
+When a send fails, LinkDen notes it in its activity log as `settings.test_email_failed`, with the service's status number or code when it gave one. The editor doesn't show this log. A Cloudflare test on a local copy leaves no note.
 
 If Brevo worked for weeks and then stopped, check its blocking of unknown IP addresses first.
 
 Email sign-in links need working email and don't work while two-factor sign-in is on.
 
-**After you restore a backup:** it can change your email service, but it never brings that service's key. Open **Settings → Email**, add the key for the service shown there, and send a test email. Cloudflare needs no key, but its domain must be added in the account this LinkDen runs on. If LinkDen says it can't send with the email service saved there, choose Resend, Brevo or Cloudflare and add what it needs.
+**After you restore a backup:** it can change your email service, but it never brings that service's key. Open **Settings → Email**, add the key for the service shown there, and send a test email. If the backup changed your service to Resend, paste your Resend key again before you send a test: the saved key can be from an older service. Cloudflare needs no key, but its domain must be added in the account this LinkDen runs on. If LinkDen says it can't send with the email service saved there, choose Resend, Brevo or Cloudflare and add what it needs.
 
 ## An image won't upload or show [#uploads-or-previews-fail]
 

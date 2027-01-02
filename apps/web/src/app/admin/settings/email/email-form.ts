@@ -97,12 +97,12 @@ export const isEmailSetUp = (s: EmailState): boolean =>
 	) !== null;
 
 /**
- * The key in `email_api_key` was saved for a service nobody can name any more: one LinkDen
- * can't send with, or Cloudflare, which once had its key there. It stays saved, but is not
- * offered as a Resend key, so another service's key never goes to Resend.
+ * While another service is saved, nobody can say whose key `email_api_key` holds: older
+ * versions kept every service's key there. It stays saved, but is not offered as a Resend
+ * key, so another service's key never goes to Resend. The server holds the same rule.
  */
 export const hasUnknownKey = (saved: EmailState): boolean =>
-	!!saved.emailApiKey && (serviceOf(saved) === null || serviceOf(saved) === "cloudflare");
+	!!saved.emailApiKey && serviceOf(saved) !== "resend";
 
 /** Chooses a service. Only its own fields can then differ from the saved ones, so nothing hidden is sent. */
 export function chooseService(
@@ -141,8 +141,8 @@ export function emailErrors(s: EmailState): Record<string, string> {
 			errors[KEY_FIELDS[service]] = `Shorten this to ${KEY_MAX} characters or fewer.`;
 		} else if (key && key !== SECRET_MASK && !isKey(key)) {
 			errors[KEY_FIELDS[service]] = keyError;
-		} else if (!key && isSwitch) {
-			// Saved like this, a working setup would stop sending.
+		} else if (isSwitch && (!key || (service === "resend" && key === SECRET_MASK))) {
+			// Saved like this, a working setup would stop sending. Resend takes no older key.
 			errors[KEY_FIELDS[service]] = `Paste your ${keyLabel}. LinkDen can't send email without it.`;
 		}
 	}

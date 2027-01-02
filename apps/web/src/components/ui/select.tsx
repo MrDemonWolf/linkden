@@ -152,6 +152,8 @@ export function Select({
 				{/* Beside the field, not over it: a finger, a mouse and the keyboard get the same list. */}
 				<SelectPrimitive.Positioner
 					alignItemWithTrigger={false}
+					// Scrolling to the chosen option would scroll the page too, and the release then picks another.
+					positionMethod="fixed"
 					align="start"
 					sideOffset={4}
 					className="z-50"

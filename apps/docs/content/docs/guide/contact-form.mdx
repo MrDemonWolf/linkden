@@ -123,14 +123,13 @@ If Cloudflare has already added the strict one, you can change `p=reject` to `p=
 </Callout>
 
 1. In Cloudflare, open [Email Sending](https://dash.cloudflare.com/?to=/:account/email-service/sending) and select **Onboard Domain**. Choose your domain and select **Done**. This is often ready within 15 minutes, but can take up to 24 hours.
-2. On the Workers Free plan, verify the address you sign in to LinkDen with. Open **Compute → Email Service → Email Routing → Destination Addresses** and add it. Then open the email from Cloudflare and select **Verify email address**.
-3. In **Settings → Email**, choose **Cloudflare**. Set a from address on the domain you added. Save, then select **Send a test email**.
+2. Turn off the email preview. Open **Compute → Email Service → Email Sending**, select your domain, open **Settings** and turn off **Enable email preview**. For new sending domains it is on, and Cloudflare then keeps a full copy of each sent email for about seven days. Anyone who can open it in your Cloudflare account can see the links for signing in and resetting your password.
+3. On the Workers Free plan, verify the address you sign in to LinkDen with. Open **Compute → Email Service → Email Routing → Destination Addresses** and add it. Then open the email from Cloudflare and select **Verify email address**.
+4. In **Settings → Email**, choose **Cloudflare**. Set a from address on the domain you added. Save, then select **Send a test email**.
 
 **Workers Free plan:** Cloudflare sends only to addresses you verified in your account. LinkDen only emails you, so this is enough. Emails to those addresses don't count toward Cloudflare's daily limit. If you change the address you sign in with, verify the new one first, or password resets can't reach you. See [Cloudflare's current limits](https://developers.cloudflare.com/email-service/platform/limits/).
 
 **What goes through it:** every email from LinkDen. Cloudflare gets your email address and the text of each email. For a message alert, that includes the visitor's name, email address and message.
-
-**Turn off the email preview.** For new sending domains, Cloudflare keeps a full copy of each sent email for about seven days. Anyone who can open it in your Cloudflare account can see the links for signing in and resetting your password. Open **Compute → Email Service → Email Sending**, select your domain, open **Settings** and turn off **Enable email preview**.
 
 ### Switch to another service [#switch-email-service]
 
@@ -141,7 +140,7 @@ If Cloudflare has already added the strict one, you can change `p=reject` to `p=
 
 LinkDen doesn't save the switch while a key or the from address is missing. It can't check that your domain is ready in Cloudflare, so add the domain before you switch. Until you save, email still goes through the old service.
 
-LinkDen keeps your Resend and Brevo keys apart. When you go from Cloudflare back to Resend, paste the Resend key again.
+LinkDen keeps your Resend and Brevo keys apart. When you go from another service back to Resend, paste the Resend key again. Older versions of LinkDen kept every service's key in the same place, so LinkDen can't be sure the saved one is from Resend.
 
 Then change the service's name, and what it says about that service, in your [privacy policy](/docs/guide/appearance#privacy-policy-and-terms). The old service can still have the emails it sent before.
 

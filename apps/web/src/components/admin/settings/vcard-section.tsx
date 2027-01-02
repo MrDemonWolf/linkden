@@ -320,7 +320,7 @@ export function useVCardForm({
 		(Object.keys(form.putAway) as Field[]).some((name) => !same(form.putAway[name], saved[name]));
 	useUnsavedChanges(isDirty || hasHeld, isSaving);
 
-	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(
+	const { visibleErrors, errorCount, blurError, touch, check, clear, forget } = useVisibleErrors(
 		// Tidied, as a save checks it: an address without https:// is not wrong.
 		card ? cardErrors(tidy(card), saved) : {},
 		{ empty: card ? TEXT_FIELDS.filter((name) => card[name].trim() === "") : [], root },
@@ -535,6 +535,7 @@ export function useVCardForm({
 		errorCount,
 		blurError,
 		touch,
+		forget,
 		isError: query.isError && card === null,
 		isFetching: query.isFetching,
 		refetch: query.refetch,
@@ -625,7 +626,7 @@ const urlId = (index: number) => `s-vc-url-val-${index}`;
 
 /** What the Contact card holds: the switch, and while it is on, the details. */
 export function VCardSection({ form }: { form: ReturnType<typeof useVCardForm> }) {
-	const { card, change, errors, touch } = form;
+	const { card, change, errors, touch, forget } = form;
 	const rows = useRef<HTMLUListElement>(null);
 	const add = useRef<HTMLButtonElement>(null);
 
@@ -661,7 +662,19 @@ export function VCardSection({ form }: { form: ReturnType<typeof useVCardForm> }
 		document.getElementById(labelId(urls.length))?.focus();
 	};
 	const removeLink = (index: number) => {
-		flushSync(() => change({ urls: urls.filter((_, i) => i !== index) }));
+		flushSync(() => {
+			change({ urls: urls.filter((_, i) => i !== index) });
+			// Each later link moves up one row, and the error it shows goes with it.
+			for (let i = index; i < urls.length; i++) {
+				for (const [part, name] of [
+					["label", "label"],
+					["url", "address"],
+				]) {
+					forget(`urls.${i}.${part}`);
+					if (errors[`urls.${i + 1}.${part}`]) touch(`urls.${i}.${part}`, `Link ${i + 1} ${name}`);
+				}
+			}
+		});
 		// The row that took its place, else the last one, else the way to add one.
 		const left = rows.current?.querySelectorAll<HTMLElement>("[data-remove]");
 		(left?.[Math.min(index, left.length - 1)] ?? add.current)?.focus();

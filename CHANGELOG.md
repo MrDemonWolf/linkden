@@ -75,6 +75,9 @@ The version you run is at the bottom of the editor. This page follows
   messages that day are refused and logged, and the form asks visitors to try
   again later today or tomorrow. See the
   [contact form guide](https://mrdemonwolf.github.io/linkden/docs/guide/contact-form#daily-limit).
+- **Cloudflare email now sends.** If you chose Cloudflare in an older version,
+  which never sent, LinkDen now tries to send through it. Open Settings → Email
+  and send a test email to check it.
 - **Profile analytics are gone.** Your page no longer records views or clicks,
   and the dashboard is removed. Old records are deleted at 365 days.
 - **Wallet passes are yours to share.** The public "Add to Wallet" button and
@@ -261,9 +264,10 @@ The version you run is at the bottom of the editor. This page follows
   sign-in address and says what to check if it fails. If you use Resend today,
   nothing changes. Brevo tracks opens and can change links to count clicks.
   Cloudflare's email service is in beta and needs a domain that uses Cloudflare
-  DNS. If you chose Cloudflare in an older version, which never sent, LinkDen now
-  tries to send through it. Send a test email to check it. If you have a privacy
-  policy and switch services, change the service's name in it yourself.
+  DNS. When you go from another service back to Resend, paste your Resend key
+  again. A link to the setup guide stays on the page once a service is set up. If
+  you have a privacy policy and switch services, change the service's name in it
+  yourself.
 - **Your database is copied every day inside your own Cloudflare account.**
   LinkDen saves it to your private backup bucket and keeps each copy for about 30
   days. Settings → Data shows the last copy and warns you if one fails or isn't
@@ -337,8 +341,8 @@ The version you run is at the bottom of the editor. This page follows
 
 - **The guide covers all three email services.** It has setup steps for Resend,
   Brevo and Cloudflare, a part on switching between them, and a table that
-  explains each answer of the test email. The privacy policy page says where each
-  service keeps your visitors' messages, and for how long where that is known.
+  explains each answer of the test email. The privacy policy page says what is
+  known about where each service keeps your visitors' messages, and for how long.
 - The LinkDen home page is rebuilt. You can try all eight themes on a sample page in
   light and dark, and see what you need to host it, four setup steps and common
   questions.
@@ -447,6 +451,11 @@ The version you run is at the bottom of the editor. This page follows
   menu under a field with a mistake in it works at the first press or tap. The
   error used to appear in the middle of the press and move the control away, so
   you had to press twice, and a list opened and closed again.
+- A slow press on a long list, such as Time zone, no longer moves the page and
+  picks an option you never chose.
+- When you remove a link from a contact card, the error of a wrong link stays with
+  that link.
+- "Undo my changes to these settings" wraps with very large text on a phone.
 - A half-typed Birthday on the contact card is no longer saved as no birthday,
   in any browser: Save asks for the whole date. In Firefox, the field keeps its
   other parts while you retype one. A year such as 0090 or 12345 is refused
@@ -516,7 +525,9 @@ The version you run is at the bottom of the editor. This page follows
   (`packages/api/src/utils/test-email.ts`). `settings.update` and
   `settings.updateBulk` refuse a switch to a service whose key (Cloudflare has
   none) or from address is missing (`assertEmailSwitchAllowed`,
-  `packages/api/src/utils/settings.ts`).
+  `packages/api/src/utils/settings.ts`). A switch to Resend from another service
+  must bring a new `email_api_key` in the same save, because the stored one can be
+  an older service's. So `settings.update` alone can't make that switch.
 - Settings → Email has a service choice with fields, steps and checks per
   service (`apps/web/src/app/admin/settings/email/`). One table,
   `email-services.ts`, holds the words, links and key checks for the page and
@@ -1117,15 +1128,6 @@ The version you run is at the bottom of the editor. This page follows
   So do the two buttons under the JSON box and the contact card's "Add a link"
   and "Remove link" buttons in `block-edit-panel.tsx`: an error that appears
   when the field is left moved the button away from the press.
-- `useVisibleErrors` shows the error of a field left by a mouse press or a tap
-  when the press ends, through `afterPress` (`apps/web/src/lib/after-press.ts`).
-  Nothing moves while the button is down, so every control under a field takes
-  the first press and a Select or menu stays open. Leaving a field by key or
-  from code is unchanged. A release that never reaches the page is made up for
-  by the next press, the next key or a mouse move without a button. `clear`,
-  `forget` and unmounting drop an error that still waits. `FOCUS_ON_RELEASE`
-  stays for movement that does not come from the hook. In the browser tests
-  `slowPress` (`e2e/page-checks.ts`) holds a press until the layout is drawn.
   With `type="date"` it is also the Birthday field of the contact card (Design
   → Branding and the block editor), whose checks refuse `UNFINISHED_DATE`: the
   card's schema takes any ten letters. No plain `Input` is a date field now.
@@ -1138,6 +1140,22 @@ The version you run is at the bottom of the editor. This page follows
   An empty one has `data-empty` and is painted with `-webkit-text-fill-color`:
   Safari makes the `color` of a date's unfilled parts paler, and the muted
   color came out at 1.72:1.
+- `useVisibleErrors` shows the error of a field left by a mouse press or a tap
+  when the press ends, through `afterPress` (`apps/web/src/lib/after-press.ts`).
+  Nothing moves while the button is down, so every control under a field takes
+  the first press and a Select or menu stays open. Leaving a field by key or
+  from code is unchanged. A release that never reaches the page is made up for
+  by the next press, the next key or a mouse move without a button. `clear`,
+  `forget` and unmounting drop an error that still waits. `FOCUS_ON_RELEASE`
+  stays for movement that does not come from the hook. In the browser tests
+  `slowPress` (`e2e/page-checks.ts`) holds a press until the layout is drawn.
+- `Select` has `positionMethod="fixed"`. Base UI scrolls the chosen option into
+  view when a list opens, and with an absolute list that scrolled the page under
+  a held press. `e2e/engine-focus.spec.ts` holds a slow press on Time zone.
+- Removing a link of a contact card moves the error states of the links after it
+  up one row (`block-edit-panel.tsx`, `vcard-section.tsx`).
+- `settings.sendTestEmail` answers a 4xx without its own sentence with "refused
+  the email" and what to check. "Try again later" is left for a 429, no answer and a 5xx.
 - `index.css` has `:focus-visible { @apply outline-ring; }` after the `*` rule:
   Tailwind's `::-moz-focusring` reset set `outline: auto` and so took the text
   color in Firefox. The `focus-ring` utility also matches a date field on

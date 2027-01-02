@@ -89,15 +89,45 @@ describe("switching the email service", () => {
 		expect(await buildSettingsMap()).toEqual({ ...RESEND, ...BREVO });
 	});
 
-	it("switches to Cloudflare with only a from address, and back on the saved key", async () => {
+	it("switches to Cloudflare with only a from address, and back with a key pasted again", async () => {
 		await seed(RESEND);
 		await save(CLOUDFLARE);
-		await save({ email_provider: "resend", email_api_key: SECRET_MASK });
+		await save({ email_provider: "resend", email_api_key: "re_again" });
 		expect(await buildSettingsMap()).toEqual({
-			...RESEND,
+			email_from,
 			email_provider: "resend",
+			email_api_key: "re_again",
 		});
 	});
+
+	// The key of a service LinkDen no longer supports can be in Resend's setting.
+	it.each(["sendgrid", "smtp", "mailgun", "none", "resend"])(
+		"never takes the key saved under %s for Resend after a switch to Brevo",
+		async (old) => {
+			await seed({ email_provider: old, email_api_key: "old-secret", email_from });
+			await save(BREVO);
+			const stored = await buildSettingsMap();
+			const refused = {
+				code: "BAD_REQUEST",
+				message: "Paste your Resend API key. LinkDen can't send email without it.",
+			};
+			for (const email_provider of ["resend", ""]) {
+				await expect(save({ email_provider })).rejects.toMatchObject(refused);
+				await expect(save({ email_provider, email_api_key: SECRET_MASK })).rejects.toMatchObject(
+					refused,
+				);
+				await expect(
+					admin.settings.update({ key: "email_provider", value: email_provider }),
+				).rejects.toMatchObject(refused);
+			}
+			expect(await buildSettingsMap()).toEqual(stored);
+			await save({ email_provider: "resend", email_api_key: "re_new" });
+			expect(await buildSettingsMap()).toMatchObject({
+				email_provider: "resend",
+				email_api_key: "re_new",
+			});
+		},
+	);
 
 	it("still lets an owner clear the key of the saved service, or save a name that never sends", async () => {
 		await seed(RESEND);
@@ -148,11 +178,14 @@ describe("settings.sendTestEmail", () => {
 		["resend", 400, "Resend refused the key or the from address. Check both in Resend."],
 		["resend", 403, "Resend refused the key or the from address. Check both in Resend."],
 		["resend", 429, LIMIT],
-		["resend", 402, "Resend couldn't send the email. Try again later."],
+		["resend", 422, "Resend refused the email. Check the from address and the key in Resend."],
+		["resend", 500, "Resend couldn't send the email. Try again later."],
 		["brevo", 401, "Brevo refused the key or blocked LinkDen's IP address. Check both in Brevo."],
 		["brevo", 402, "Brevo hasn't approved your account, or it is out of credits."],
 		["brevo", 429, LIMIT],
-		["brevo", 403, "Brevo couldn't send the email. Try again later."],
+		["brevo", 400, "Brevo refused the email. Check the from address and the key in Brevo."],
+		["brevo", 403, "Brevo refused the email. Check the from address and the key in Brevo."],
+		["brevo", 503, "Brevo couldn't send the email. Try again later."],
 	] as const)("answers a %s %i in fixed words", async (provider, status, message) => {
 		await seed({ ...RESEND, ...BREVO, email_provider: provider });
 		const raw = `RAW re_planted xkeysib-planted rowan@example.com`;

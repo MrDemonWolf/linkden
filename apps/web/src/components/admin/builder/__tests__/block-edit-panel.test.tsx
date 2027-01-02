@@ -1013,9 +1013,12 @@ describe("BlockEditPanel errors", { timeout: 30_000 }, () => {
 		// False: the press does not move focus.
 		const remove = screen.getByRole("button", { name: "Delete block" });
 		expect(fireEvent.mouseDown(remove)).toBe(false);
+		fireEvent.mouseUp(remove);
 		fireEvent.click(remove);
 		expect(onDelete).toHaveBeenCalledOnce();
 		const undo = screen.getByRole("button", { name: "Undo my changes to these settings" });
+		// At 390px with 200% text one line is wider than the sheet.
+		expect(undo.className.split(" ")).toContain("whitespace-normal");
 		expect(fireEvent.mouseDown(undo)).toBe(false);
 		fireEvent.mouseUp(undo);
 		fireEvent.click(undo);
@@ -1444,9 +1447,26 @@ describe("BlockEditPanel fields", { timeout: 30_000 }, () => {
 			const urls = ["a", "b"].map((label) => ({ label, url: `https://${label}.example` }));
 			withConfig({ urls }, { type: "vcard" });
 			// False: the press does not move focus.
-			expect(fireEvent.mouseDown(screen.getByRole("button", { name }))).toBe(false);
+			const button = screen.getByRole("button", { name });
+			expect(fireEvent.mouseDown(button)).toBe(false);
+			fireEvent.mouseUp(button);
 		},
 	);
+
+	it("moves the error of a card link up with its link when one above it is removed", () => {
+		// The first entry is no link: it has no row, and the rows count without it.
+		withConfig({ urls: [null, { url: "https://a.example" }, { url: "" }] }, { type: "vcard" });
+		type("Link 2 address", "not a url");
+		save();
+		expect(field("Link 2 address")).toHaveAttribute("aria-invalid", "true");
+		fireEvent.click(screen.getByRole("button", { name: "Remove link 1" }));
+		expect(footer()).toContain("Link 1 address: Enter a web address, like https://example.com");
+		expect(field("Link 1 address")).toHaveValue("not a url");
+		expect(field("Link 1 address")).toHaveAttribute("aria-invalid", "true");
+		fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+		type("Link 2 address", "exa mple");
+		expect(field("Link 2 address")).not.toHaveAttribute("aria-invalid", "true");
+	});
 
 	it("leaves no empty place beside the card styles on a phone", () => {
 		open();

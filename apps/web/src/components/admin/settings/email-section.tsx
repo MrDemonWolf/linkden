@@ -1,7 +1,6 @@
 "use client";
 
 import type { EmailServiceId } from "@linkden/api/utils/email";
-import { SECRET_MASK } from "@linkden/validators/settings-registry";
 import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import {
@@ -41,6 +40,16 @@ function NewTabLink({ href, children }: { href: string; children: string }) {
 	);
 }
 
+function GuideLink({ service }: { service: KeyServiceId }) {
+	return (
+		<p className="text-helper text-muted-foreground">
+			<NewTabLink href={`${EMAIL_GUIDE}#set-up-${service}`}>
+				{`How to set up ${EMAIL_SERVICES[service].name}`}
+			</NewTabLink>
+		</p>
+	);
+}
+
 function Steps({ service }: { service: EmailServiceId }) {
 	const { name, steps, approval } = EMAIL_SERVICES[service];
 	return (
@@ -58,13 +67,7 @@ function Steps({ service }: { service: EmailServiceId }) {
 				))}
 			</ol>
 			{approval && <p className="text-ui">{approval}</p>}
-			{service !== "cloudflare" && (
-				<p className="text-helper text-muted-foreground">
-					<NewTabLink
-						href={`${EMAIL_GUIDE}#set-up-${service}`}
-					>{`How to set up ${name}`}</NewTabLink>
-				</p>
-			)}
+			{service !== "cloudflare" && <GuideLink service={service} />}
 		</div>
 	);
 }
@@ -159,7 +162,7 @@ export function EmailSection({
 						</ChoiceGroup>
 					)}
 				</FormField>
-				{service && (isSwitch || !isReady || policyService || EMAIL_SERVICES[service].limit) && (
+				{service && (
 					<div className="space-y-4">
 						{service === "cloudflare" && (
 							<Alert variant="warning">
@@ -177,10 +180,12 @@ export function EmailSection({
 						)}
 						{isSwitch || !isReady ? (
 							<Steps service={service} />
+						) : service === "cloudflare" ? (
+							// The warning above already links to the guide.
+							<p className="text-ui">{EMAIL_SERVICES.cloudflare.limit}</p>
 						) : (
-							EMAIL_SERVICES[service].limit && (
-								<p className="text-ui">{EMAIL_SERVICES[service].limit}</p>
-							)
+							// A test can still fail, and the cure is in the guide.
+							<GuideLink service={service} />
 						)}
 						{policyService && (
 							<p className="text-ui">
@@ -263,9 +268,7 @@ function KeyField({ service, state, saved, onChange, errors, touch }: KeyFieldPr
 	const value = state[name];
 	const isSaved = service === serviceOf(saved);
 	let hint: React.ReactNode = secretHint(value, keyHint);
-	if (value === SECRET_MASK && service === "resend" && !isSaved) {
-		hint = "This key was saved earlier. Check that it is from Resend, or paste a new one.";
-	} else if (!value && service === "resend" && hasUnknownKey(saved)) {
+	if (!value && service === "resend" && hasUnknownKey(saved)) {
 		hint = `The key saved earlier may be from another service, so LinkDen won't use it. Paste a key from Resend. ${keyHint}`;
 	} else if (!value && saved[name] && isSaved) {
 		hint = (

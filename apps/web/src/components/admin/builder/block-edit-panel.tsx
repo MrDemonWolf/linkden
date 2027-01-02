@@ -240,6 +240,9 @@ interface Form {
 	setConfig: (patch: Record<string, unknown>) => void;
 	/** Left a field: its error may show now. Web addresses get their `https://` first. */
 	leave: (id: string, label: string) => void;
+	/** From `useVisibleErrors`, for an error that moves to another field. */
+	touch: (id: string, label?: string) => void;
+	forget: (id: string) => void;
 }
 
 /**
@@ -413,14 +416,17 @@ function BlockEditor({
 	});
 	const problems = blockErrors(block.type, tidied, base);
 	const hasProblem = Object.keys(problems).length > 0;
-	const { visibleErrors, errorCount, blurError, touch, check, clear } = useVisibleErrors(problems, {
-		root: fieldsRef,
-		reveal: (name) => {
-			frame?.showFields();
-			const holder = GROUP_OF[name];
-			if (holder) group(holder).onOpenChange(true);
+	const { visibleErrors, errorCount, blurError, touch, check, clear, forget } = useVisibleErrors(
+		problems,
+		{
+			root: fieldsRef,
+			reveal: (name) => {
+				frame?.showFields();
+				const holder = GROUP_OF[name];
+				if (holder) group(holder).onOpenChange(true);
+			},
 		},
-	});
+	);
 
 	// The JSON error comes with a notice above the fields, which pushes it behind the sheet's footer
 	// unless the browser holds the scroll position. Safari never does. The error itself scrolls,
@@ -481,6 +487,8 @@ function BlockEditor({
 			}
 			touch(id, label);
 		},
+		touch,
+		forget,
 	};
 
 	// ── Closing ─────────────────────────────────────────────────────────────
@@ -971,6 +979,7 @@ function BlockEditor({
 					<Button
 						variant="outline"
 						size="sm"
+						className="h-auto min-h-(--control-height-compact) max-w-full py-1 whitespace-normal"
 						{...FOCUS_ON_RELEASE}
 						onClick={() => {
 							form.set({ config: readable });
@@ -1827,7 +1836,22 @@ function CardFields({ form }: { form: Form }) {
 	const setLink = (place: number, link: CardLink) =>
 		form.setConfig({ urls: stored.map((entry, i) => (i === place ? link : entry)) });
 	const removeLink = (place: number, index: number) => {
-		flushSync(() => form.setConfig({ urls: stored.filter((_, i) => i !== place) }));
+		flushSync(() => {
+			form.setConfig({ urls: stored.filter((_, i) => i !== place) });
+			// Each later link moves up one row, and the error it shows goes with it.
+			for (let i = place; i < stored.length; i++) {
+				// The number on screen after the move: entries that are no link have no row.
+				const number = links.filter((link) => link.index <= i).length;
+				for (const [part, name] of [
+					["label", "label"],
+					["url", "address"],
+				]) {
+					form.forget(`vc-url-${i}-${part}`);
+					if (form.errors[`vc-url-${i + 1}-${part}`])
+						form.touch(`vc-url-${i}-${part}`, `Link ${number} ${name}`);
+				}
+			}
+		});
 		// The row that took its place, else the last one, else the way to add one.
 		const left = rows.current?.querySelectorAll<HTMLElement>("[data-remove]");
 		(left?.[Math.min(index, left.length - 1)] ?? add.current)?.focus();

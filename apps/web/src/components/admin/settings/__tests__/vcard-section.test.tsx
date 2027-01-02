@@ -446,6 +446,23 @@ describe("VCardSection", () => {
 		expect(document.activeElement).toBe(add());
 	});
 
+	it("moves the error of a link up with it when one above it is removed", async () => {
+		renderSection();
+		await screen.findByLabelText("Full name");
+		const add = () => fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+		add();
+		add();
+		type(field("Link 2 address"), "not a url");
+		await save();
+		expect(field("Link 2 address")).toHaveAttribute("aria-invalid", "true");
+		fireEvent.click(screen.getByRole("button", { name: "Remove link 1" }));
+		expect(field("Link 1 address")).toHaveAttribute("aria-invalid", "true");
+		expect(form.blurError).toBe("Link 1 address: Enter a web address, like https://example.com");
+		add();
+		fireEvent.change(field("Link 2 address"), { target: { value: "exa mple" } });
+		expect(field("Link 2 address")).not.toHaveAttribute("aria-invalid", "true");
+	});
+
 	it("keeps Remove level with the address box: the label's 20px line and the field's own gap", async () => {
 		renderSection();
 		await screen.findByLabelText("Full name");

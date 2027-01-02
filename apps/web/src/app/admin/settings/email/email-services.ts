@@ -117,8 +117,7 @@ export const EMAIL_SERVICES: Record<KeyServiceId, KeyedEmailService> &
 			"On the Workers Free plan, Cloudflare sends only to addresses you verified there. If you change your sign-in address, verify the new one first.",
 		fromHint: "Use a domain you added to Email Sending.",
 		policyUrl: "https://www.cloudflare.com/privacypolicy/",
-		policyFacts:
-			"which can keep a copy for about 7 days and a log for up to 30 days, in the places its policy names",
+		policyFacts: "which can keep a copy for about 7 days and a log for up to 30 days",
 	},
 };
 

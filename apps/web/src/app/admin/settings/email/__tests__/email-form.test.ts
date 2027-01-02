@@ -78,12 +78,13 @@ describe("Settings → Email form", () => {
 	});
 
 	// SEC-3: nobody knows whose key this is.
-	it.each(["sendgrid", "smtp", "cloudflare"])(
-		"keeps the key of an old %s setup saved, and never offers it to Resend",
+	it.each(["sendgrid", "smtp", "cloudflare", "brevo"])(
+		"keeps the key beside a saved %s setup saved, and never offers it to Resend",
 		(provider) => {
 			const saved = parse({
 				email_provider: provider,
 				email_api_key: SECRET_MASK,
+				brevo_api_key: SECRET_MASK,
 				email_from: "me@example.com",
 			});
 			const brevo = chooseService(saved, saved, {}, "brevo");
@@ -102,16 +103,16 @@ describe("Settings → Email form", () => {
 		},
 	);
 
-	it("offers a saved Resend key again when the saved service can send", () => {
-		const saved = parse({
-			email_provider: "brevo",
-			brevo_api_key: SECRET_MASK,
-			email_api_key: SECRET_MASK,
-			email_from: "me@example.com",
-		});
-		const { state } = chooseService(saved, saved, {}, "resend");
+	it("offers a saved Resend key again while Resend is the saved service", () => {
+		const saved = parse({ email_api_key: SECRET_MASK, email_from: "me@example.com" });
+		const brevo = chooseService(saved, saved, {}, "brevo");
+		const { state } = chooseService(brevo.state, saved, brevo.drafts, "resend");
 		expect(state.emailApiKey).toBe(SECRET_MASK);
 		expect(emailErrors(state)).toEqual({});
+		// Another tab can save Brevo while this one still shows the mask.
+		expect(emailErrors({ ...state, savedProvider: "brevo" }).emailApiKey).toBe(
+			"Paste your Resend API key. LinkDen can't send email without it.",
+		);
 	});
 
 	it("never shows an empty field over a saved key, when a save arrived after its tile was left", () => {

@@ -102,8 +102,8 @@ Settings are saved as keys and values for the whole site. Each one is checked ag
 |-----------|------|------|-------------|
 | `settings.get` | Query | Protected | Get one setting by key |
 | `settings.getAll` | Query | Protected | Get all settings as a key-value map |
-| `settings.update` | Mutation | Protected | Add or change one setting. A change of `email_provider` to Resend, Brevo or Cloudflare gets `BAD_REQUEST` and saves nothing when that service's key (Cloudflare has none) or the from address is missing |
-| `settings.updateBulk` | Mutation | Protected | Add or change several settings in one step; all of them save or none do. It refuses the same change of `email_provider` as `settings.update` |
+| `settings.update` | Mutation | Protected | Add or change one setting. A change of `email_provider` to Resend, Brevo or Cloudflare gets `BAD_REQUEST` and saves nothing when that service's key (Cloudflare has none) or the from address is missing. A change to Resend from another service is always refused here, because it needs a new `email_api_key` in the same save. Use `settings.updateBulk` |
+| `settings.updateBulk` | Mutation | Protected | Add or change several settings in one step; all of them save or none do. It refuses a change of `email_provider` when the key or the from address is missing, like `settings.update`. A change to Resend from another service must bring a new `email_api_key` |
 | `settings.sendTestEmail` | Mutation | Protected | Send one test email to your sign-in address with the saved email settings. Takes no input. Returns `{ result, message }`, where `result` is `sent`, `failed` or `notSetUp`. Up to 5 a minute |
 
 ### Forms (Inbox)
@@ -227,7 +227,7 @@ All input is checked with Zod schemas. The shared ones are in `packages/validato
 
 | Route | Auth | Description |
 |-------|------|-------------|
-| `GET /api/health` | Public | Checks D1 and reports the version, email and sign-in state (`503` when the database or sign-in isn't working). Email is `configured` only when LinkDen has everything it needs to send |
+| `GET /api/health` | Public | Checks D1 and reports the version, email and sign-in state (`503` when the database or sign-in isn't working). Email is `configured` when the settings are complete: a from address, and the chosen service's key (Cloudflare has none). It doesn't check that an email can be sent |
 | `POST /api/upload` | Protected | Multipart `file`, `purpose` and an optional `replaces` for an upload you haven't saved. Needs a valid `Content-Length`. Up to 5 MiB, plus 16 KiB for the form. Returns `{ publicUrl: "/api/images/..." }` |
 | `GET /api/images/*` | Public | An uploaded image |
 | `GET /api/vcard` | Public | The contact card (`?block=<id>` optional) |
