@@ -85,6 +85,10 @@ it("publishes profile edits through protected APIs and native local assets", asy
 					sql: "INSERT INTO site_settings (key,value) VALUES (?,?)",
 					args: ["email_api_key", "PRIVATE_API_TOKEN"],
 				},
+				...["brevo_api_key", "cloudflare_email_token", "cloudflare_account_id"].map((key) => ({
+					sql: "INSERT INTO site_settings (key,value) VALUES (?,?)",
+					args: [key, `PRIVATE_${key}`],
+				})),
 				{
 					sql: "INSERT INTO site_settings (key,value) VALUES (?,?)",
 					args: ["wallet_signer_key", "PRIVATE_SIGNING_KEY"],

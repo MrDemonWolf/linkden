@@ -757,6 +757,10 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 				"a service LinkDen can't send with",
 				{ email_provider: "sendgrid", email_api_key: "••••••", email_from: "me@example.com" },
 			],
+			[
+				"Brevo with only a Resend key",
+				{ email_provider: "brevo", email_api_key: "••••••", email_from: "me@example.com" },
+			],
 		])("counts %s as no email, for both rows that need it", async (_name, saved) => {
 			api.getAll.mockResolvedValue(saved);
 			renderTab();
@@ -765,6 +769,21 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 			expect(screen.getByRole("button", { name: "Change email" })).toHaveAccessibleDescription(
 				"Set up email to change your address.",
 			);
+		});
+
+		it.each([
+			{ email_provider: "brevo", brevo_api_key: "••••••" },
+			{
+				email_provider: "cloudflare",
+				cloudflare_email_token: "••••••",
+				cloudflare_account_id: "a".repeat(32),
+			},
+		])("counts $email_provider with its own key as set up", async (saved) => {
+			api.getAll.mockResolvedValue({ ...saved, email_from: "me@example.com" });
+			renderTab();
+			const toggle = await links();
+			await waitFor(() => expect(toggle).not.toHaveAttribute("data-disabled"));
+			expect(screen.getByRole("button", { name: "Change email" })).toBeEnabled();
 		});
 
 		it("says when the settings didn't load, until Try again works", async () => {

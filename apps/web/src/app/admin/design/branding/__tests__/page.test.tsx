@@ -95,6 +95,21 @@ describe("the page", () => {
 		expect(screen.getByText("Your own name and logo in place of LinkDen's.")).toBeTruthy();
 	});
 
+	it("goes to the card its address names once the cards are drawn", async () => {
+		const into = vi.fn(function (this: Element) {
+			return this.id;
+		});
+		vi.stubGlobal("location", { ...window.location, hash: "#privacy-policy-and-terms" });
+		Element.prototype.scrollIntoView = into;
+		try {
+			await open();
+			expect(into.mock.results.map(({ value }) => value)).toEqual(["privacy-policy-and-terms"]);
+		} finally {
+			vi.unstubAllGlobals();
+			Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+		}
+	});
+
 	it("shows unsaved edits in the preview, the contact card button too", async () => {
 		server.vcard = { enabled: false, data: { fullName: "Account" } };
 		const { preview } = await open();
@@ -579,7 +594,7 @@ describe("a text with parts still to finish", () => {
 			name: "Save with parts still in square brackets?",
 		});
 		expect(question.textContent).toContain(
-			"Your privacy policy has 15 parts left to finish. If you save now, people see the brackets on your page and on the sign-in page.",
+			"Your privacy policy has 16 parts left to finish. If you save now, people see the brackets on your page and on the sign-in page.",
 		);
 		click("Keep editing");
 		await waitFor(() => expect(document.activeElement).toBe(field("Privacy policy text")));

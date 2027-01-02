@@ -152,17 +152,17 @@ async function fields(ctx: CaptureContext, scheme: Scheme): Promise<void> {
 		padding: 8, // The next line of text starts 8px below the field.
 	});
 
-	// Email: SectionCard + FieldGroup columns={2} + SecretInput + Input, at rest.
+	// Email: SectionCard + ChoiceGroup + SecretInput + Input, at rest.
 	const email = await admin(ctx, scheme, "/admin/settings/email");
 	await ctx.shot(card(email, "Sending email"), {
 		name: `email-provider-card-${scheme}`,
-		description: `Settings → Email: SectionCard with a SettingList of SecretInput (Resend API key) and Input (From address), ${scheme}`,
+		description: `Settings → Email with no key saved: a SectionCard with the status line, the three service tiles (Resend chosen), the steps to connect Resend, SecretInput (Resend API key) and Input (From address), ${scheme}`,
 	});
 
 	// Invalid value: aria-invalid border + field error. The save bar counts wrong fields
 	// only after a try to save, and a form with a wrong field sends nothing.
 	// The viewport is taller than the page, so the save bar rests at the end of the form.
-	await email.setViewportSize({ width: 1440, height: 1300 });
+	await email.setViewportSize({ width: 1440, height: 1700 });
 	const from = email.getByLabel("From address");
 	await from.fill("studio@");
 	const bar = email.locator("[data-save-surface]");

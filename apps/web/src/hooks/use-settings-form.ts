@@ -410,30 +410,37 @@ export function useSettingsForm<T>(opts: Options<T>) {
 		setSaveError(null);
 	}, [clear, update]);
 
-	/** Back to the saved values, with an Undo that ends at the next edit or save. */
-	const discard = useCallback(() => {
-		const dropped = now.current;
-		const { state: typed, saved: base } = dropped;
-		if (running.current || typed === null || base === null) return;
-		if (same(typed, base)) {
-			// Only a failure is left to clear away.
+	/**
+	 * Back to the saved values, with an Undo that ends at the next edit or save. `onUndo` brings
+	 * back what the page keeps outside the form.
+	 */
+	const discard = useCallback(
+		(onUndo?: () => void) => {
+			const dropped = now.current;
+			const { state: typed, saved: base } = dropped;
+			if (running.current || typed === null || base === null) return;
+			if (same(typed, base)) {
+				// Only a failure is left to clear away.
+				reset();
+				return;
+			}
+			// Only a failed save: one that worked ends with its refresh, which Undo may come after.
+			const sentBefore = own.current?.isSaved === false ? own.current : null;
+			endUndo();
 			reset();
-			return;
-		}
-		// Only a failed save: one that worked ends with its refresh, which Undo may come after.
-		const sentBefore = own.current?.isSaved === false ? own.current : null;
-		endUndo();
-		reset();
-		removeUndo.current = notify.undo("Changes discarded", () => {
-			removeUndo.current = null;
-			const { state: current, saved: newest } = now.current;
-			if (newest === null || !same(current, newest)) return;
-			own.current = sentBefore;
-			update(dropped);
-			// The toast has no timer, so the saved values may have changed since.
-			if (newest !== base) merge(newest);
-		});
-	}, [endUndo, merge, reset, update]);
+			removeUndo.current = notify.undo("Changes discarded", () => {
+				removeUndo.current = null;
+				const { state: current, saved: newest } = now.current;
+				if (newest === null || !same(current, newest)) return;
+				own.current = sentBefore;
+				update(dropped);
+				// The toast has no timer, so the saved values may have changed since.
+				if (newest !== base) merge(newest);
+				onUndo?.();
+			});
+		},
+		[endUndo, merge, reset, update],
+	);
 
 	return {
 		state,

@@ -42,6 +42,22 @@ describe("ChoiceGroup", () => {
 		expect(screen.queryByRole("img")).toBeNull();
 	});
 
+	it("keeps the page still under the keys of the choice while it is locked", () => {
+		const group = (disabled: boolean) => (
+			<ChoiceGroup aria-label="Layout" value="split" onValueChange={() => {}} disabled={disabled}>
+				<ChoiceTile value="split" title="Split" />
+			</ChoiceGroup>
+		);
+		const { rerender } = render(group(true));
+		// False once the browser's own answer to the key, a scroll, is stopped.
+		const press = (key: string) => fireEvent.keyDown(screen.getByRole("radio"), { key });
+		for (const key of ["ArrowDown", "ArrowUp", " "]) expect(press(key)).toBe(false);
+		expect(press("Tab")).toBe(true);
+		expect(press("PageDown")).toBe(true);
+		rerender(group(false));
+		expect(press("PageDown")).toBe(true);
+	});
+
 	it("moves with the arrow keys and skips a disabled tile", async () => {
 		const onChange = vi.fn();
 		render(<Example onChange={onChange} />);

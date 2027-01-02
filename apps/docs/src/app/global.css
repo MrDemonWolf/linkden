@@ -765,6 +765,11 @@ pre code {
   margin-top: 0;
 }
 
+/* Callout text is 14px or 16px. A line has to hold inline code, which is 26px high in Firefox. */
+.ld-docs #nd-page .prose .prose-no-margin {
+  line-height: 1.625rem;
+}
+
 /* A link in a sentence is 24px high for a mouse. Padding on an inline link moves no line. */
 .ld-docs #nd-page .prose :is(p, li, td) a {
   padding-block: 0.3125rem;

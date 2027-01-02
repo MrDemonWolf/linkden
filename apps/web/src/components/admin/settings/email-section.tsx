@@ -1,142 +1,238 @@
 "use client";
 
-import { SECRET_MASK, SETTING_REGISTRY } from "@linkden/validators/settings-registry";
+import type { EmailServiceId } from "@linkden/api/utils/email";
+import { SECRET_MASK } from "@linkden/validators/settings-registry";
 import { TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import {
+	type EmailState,
+	hasUnknownKey,
+	isEmailSetUp,
+	KEY_FIELDS,
+	readAccountId,
+	serviceOf,
+} from "@/app/admin/settings/email/email-form";
+import { EMAIL_SERVICE_IDS, EMAIL_SERVICES } from "@/app/admin/settings/email/email-services";
+import { GUIDE_LINK } from "@/components/admin/wallet/guide";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
 import { FormField, SettingList } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { isValidEmail } from "@/lib/contact-form";
 import { SecretInput, secretHint } from "./secret-input";
-
-const API_KEY_MAX = SETTING_REGISTRY.email_api_key?.maxLength ?? 512;
-
-/** Field → message for invalid email settings. Blank values are "cleared". */
-export function emailErrors(v: { emailApiKey: string; emailFrom: string }): Record<string, string> {
-	const errors: Record<string, string> = {};
-	if (v.emailApiKey.length > API_KEY_MAX) {
-		errors.emailApiKey = `Shorten this to ${API_KEY_MAX} characters or fewer.`;
-	} else if (v.emailApiKey && v.emailApiKey !== SECRET_MASK && !/^re_\S+$/.test(v.emailApiKey)) {
-		errors.emailApiKey = "Paste the whole key from Resend.";
-	}
-	const from = v.emailFrom.trim();
-	if (!from) {
-		// A key alone would save, and then send from an address no service accepts.
-		if (v.emailApiKey) {
-			errors.emailFrom = "Enter a from address. Email can't be sent without one.";
-		}
-	} else if (!isValidEmail((from.match(/<([^>]*)>$/)?.[1] ?? from).trim())) {
-		errors.emailFrom = "Enter an email address, like hi@example.com";
-	}
-	return errors;
-}
-
-interface EmailFields {
-	emailProvider: string;
-	emailApiKey: string;
-	emailFrom: string;
-}
-
-const isResend = (service: string) => service === "" || service === "resend";
-
-/** Saved settings LinkDen can send with. The rule of `resolveEmailTransport` in packages/email. */
-export const isEmailSetUp = (v: EmailFields) =>
-	isResend(v.emailProvider) && !!v.emailApiKey && !!v.emailFrom;
 
 /** What a test message needs. These pages don't know whether a form is on the page. */
 export const TEST_NEEDS =
 	"This works only while Accept messages is on in the Inbox and your page has a contact form.";
 
+const EMAIL_GUIDE = "https://mrdemonwolf.github.io/linkden/docs/guide/contact-form";
+
+const serviceName = (service: EmailServiceId | null) =>
+	service ? EMAIL_SERVICES[service].name : "another service";
+
+function NewTabLink({ href, children }: { href: string; children: string }) {
+	return (
+		<a href={href} target="_blank" rel="noopener" className={GUIDE_LINK}>
+			{children}
+			<span className="sr-only"> (opens in new tab)</span>
+		</a>
+	);
+}
+
+function Steps({ service }: { service: EmailServiceId }) {
+	const { name, steps, approval } = EMAIL_SERVICES[service];
+	const guide = `${EMAIL_GUIDE}#set-up-${service}`;
+	return (
+		<div className="space-y-3">
+			<p id="email-steps" className="text-ui font-medium">
+				Connect {name}
+			</p>
+			{service === "cloudflare" && (
+				<Alert variant="warning">
+					<TriangleAlert aria-hidden="true" />
+					<AlertDescription>
+						<p>
+							If you already send email from this domain, read{" "}
+							<NewTabLink href={guide}>the LinkDen guide</NewTabLink> first. Cloudflare can add a
+							rule that makes other mail from it bounce.
+						</p>
+					</AlertDescription>
+				</Alert>
+			)}
+			<ol aria-labelledby="email-steps" className="list-decimal space-y-3 ps-6 text-ui">
+				{steps.map(({ before, link, href, after }) => (
+					<li key={href}>
+						{before}
+						<NewTabLink href={href}>{link}</NewTabLink>
+						{after}
+					</li>
+				))}
+			</ol>
+			{approval && <p className="text-ui">{approval}</p>}
+			{service !== "cloudflare" && (
+				<p className="text-helper text-muted-foreground">
+					<NewTabLink href={guide}>{`How to set up ${name}`}</NewTabLink>
+				</p>
+			)}
+		</div>
+	);
+}
+
 interface EmailSectionProps {
-	state: EmailFields;
+	state: EmailState;
 	/** The values on the server. The status line is about these, not about what is typed. */
-	saved: EmailFields & { contactDelivery: string };
-	onChange: (patch: Partial<EmailFields>) => void;
+	saved: EmailState;
+	onChange: (patch: Partial<EmailState>) => void;
+	onChoose: (service: EmailServiceId) => void;
+	/** Locks the service tiles. */
+	isSaving: boolean;
 	/** The errors to show now. */
 	errors: Record<string, string>;
 	touch: (name: string, label: string) => void;
+	/** The service the privacy policy may still name, once another one was chosen. */
+	policyService: string | null;
+	/** The test button, shown once the saved service is complete. */
+	test: React.ReactNode;
 }
 
-export function EmailSection({ state, saved, onChange, errors, touch }: EmailSectionProps) {
-	/** Resend is picked here, and not saved yet. */
-	const isSwitching = isResend(state.emailProvider);
+export function EmailSection({
+	state,
+	saved,
+	onChange,
+	onChoose,
+	isSaving,
+	errors,
+	touch,
+	policyService,
+	test,
+}: EmailSectionProps) {
+	const service = serviceOf(state);
+	const savedService = serviceOf(saved);
+	const isSwitch = service !== savedService;
+	const isReady = isEmailSetUp(saved);
 	return (
 		<div className="space-y-4">
-			{isResend(saved.emailProvider) ? (
+			{savedService ? (
 				<p className="text-ui">
-					{isEmailSetUp(saved)
-						? `Your key and from address are saved. LinkDen hasn't tested them. To check them, ${
-								saved.contactDelivery === "database"
-									? "choose Inbox and email below, save, then send"
-									: "send"
-							} a message from your page. ${TEST_NEEDS}`
-						: "Email isn't set up. LinkDen can't send password resets, sign-in links or message alerts."}
+					{!isReady
+						? "Email isn't set up. LinkDen can't send password resets, sign-in links or message alerts."
+						: isSwitch
+							? `Email still goes through ${serviceName(savedService)} until you save.`
+							: `Your ${savedService === "cloudflare" ? "token, account ID" : "key"} and from address are saved. Send a test email to check them.`}
 				</p>
 			) : (
 				<Alert variant="warning">
 					<TriangleAlert aria-hidden="true" />
-					<AlertDescription className="space-y-2">
-						<p id="email-service-warning">
+					<AlertDescription>
+						<p>
 							LinkDen can't send with the email service saved here.{" "}
-							{isSwitching ? "Save your changes to switch to Resend." : "Switch to Resend."}
+							{service
+								? `Save your changes to switch to ${serviceName(service)}.`
+								: "Choose one below."}
 						</p>
-						{/* It stays after the press, so the focus does too. */}
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={isSwitching}
-							focusableWhenDisabled={isSwitching}
-							aria-describedby="email-service-warning"
-							onClick={() => onChange({ emailProvider: "resend" })}
-						>
-							Use Resend
-						</Button>
 					</AlertDescription>
 				</Alert>
 			)}
-			{!isEmailSetUp(saved) && (
-				<p className="text-helper text-muted-foreground">
-					To connect it, verify your domain in{" "}
-					<a
-						href="https://resend.com/domains"
-						target="_blank"
-						rel="noopener"
-						className="rounded-sm py-1.25 text-accent-foreground underline underline-offset-4 focus-ring hover:decoration-2 pointer-coarse:px-px pointer-coarse:py-3.75"
-					>
-						Resend<span className="sr-only"> (opens in new tab)</span>
-					</a>
-					, make an API key there, then paste the key here.
-				</p>
-			)}
+			{isReady && test}
 			<SettingList>
 				<FormField
-					id="emailApiKey"
-					label="Resend API key"
+					id="emailProvider"
+					label="Email service"
 					layout="row"
-					hint={secretHint(
-						state.emailApiKey,
-						saved.emailApiKey && !state.emailApiKey
-							? "Saving now removes the key. Password resets, sign-in links and message alerts then stop."
-							: "It has re_ at the start.",
-					)}
-					error={errors.emailApiKey}
-					onBlur={() => touch("emailApiKey", "Resend API key")}
+					group
+					hint="Each service keeps its own key here. The from address is shared, so check it when you switch."
 				>
 					{(control) => (
-						<SecretInput
+						<ChoiceGroup
 							{...control}
-							name="emailApiKey"
-							type="password"
-							value={state.emailApiKey}
-							onValueChange={(emailApiKey) => onChange({ emailApiKey })}
-						/>
+							columns={3}
+							// One column until three fit: a tile here holds two sentences.
+							className="@max-lg/choices:grid-cols-1"
+							value={service}
+							onValueChange={onChoose}
+							// The fields of the running save must stay on screen to take their saved values.
+							disabled={isSaving}
+						>
+							{EMAIL_SERVICE_IDS.map((id) => (
+								<ChoiceTile
+									key={id}
+									value={id}
+									title={EMAIL_SERVICES[id].name}
+									description={EMAIL_SERVICES[id].description}
+								/>
+							))}
+						</ChoiceGroup>
 					)}
 				</FormField>
+				{service && (isSwitch || !isReady || policyService || EMAIL_SERVICES[service].limit) && (
+					<div className="space-y-4">
+						{(isSwitch || !isReady) && <Steps service={service} />}
+						{EMAIL_SERVICES[service].limit && (
+							<p className="text-ui">{EMAIL_SERVICES[service].limit}</p>
+						)}
+						{policyService && (
+							<p className="text-ui">
+								Your privacy policy may still name {policyService}. Update it in{" "}
+								<Link href="/admin/design/branding#privacy-policy-and-terms" className={GUIDE_LINK}>
+									Design, Branding
+								</Link>
+								.
+							</p>
+						)}
+					</div>
+				)}
+				{service && (
+					<KeyField
+						key={service}
+						service={service}
+						state={state}
+						saved={saved}
+						onChange={onChange}
+						errors={errors}
+						touch={touch}
+					/>
+				)}
+				{service === "cloudflare" && (
+					<FormField
+						id="cloudflareAccountId"
+						label="Cloudflare account ID"
+						layout="row"
+						hint="Open dash.cloudflare.com. Your account ID is the 32 letters and numbers after dash.cloudflare.com/ in the address bar. You can paste the whole address."
+						error={errors.cloudflareAccountId}
+						onBlur={() => touch("cloudflareAccountId", "Cloudflare account ID")}
+					>
+						{(control) => (
+							<Input
+								{...control}
+								name="cloudflareAccountId"
+								// Tight, so all 32 characters show at once on a phone 390px wide.
+								className="font-mono tracking-tight"
+								autoComplete="off"
+								autoCapitalize="none"
+								spellCheck={false}
+								value={state.cloudflareAccountId}
+								onChange={(event) =>
+									onChange({ cloudflareAccountId: readAccountId(event.target.value) })
+								}
+							/>
+						)}
+					</FormField>
+				)}
 				<FormField
 					id="emailFrom"
 					label="From address"
 					layout="row"
-					hint="Use a domain you verified in Resend. To add a name: Rowan <hi@example.com>"
+					hint={
+						<>
+							{service && `${EMAIL_SERVICES[service].fromHint} `}
+							{"To add a name: Rowan <hi@example.com>"}
+							{service && isSwitch && state.emailFrom && state.emailFrom === saved.emailFrom && (
+								<span className="mt-2 block text-foreground">
+									This address was set up for {serviceName(savedService)}. Check that{" "}
+									{serviceName(service)} can send from it too.
+								</span>
+							)}
+						</>
+					}
 					error={errors.emailFrom}
 					onBlur={() => touch("emailFrom", "From address")}
 				>
@@ -156,5 +252,51 @@ export function EmailSection({ state, saved, onChange, errors, touch }: EmailSec
 				</FormField>
 			</SettingList>
 		</div>
+	);
+}
+
+type KeyFieldProps = Pick<
+	EmailSectionProps,
+	"state" | "saved" | "onChange" | "errors" | "touch"
+> & {
+	service: EmailServiceId;
+};
+
+/** The key of the chosen service, and what happens to one that is saved. */
+function KeyField({ service, state, saved, onChange, errors, touch }: KeyFieldProps) {
+	const { keyLabel, keyHint } = EMAIL_SERVICES[service];
+	const name = KEY_FIELDS[service];
+	const value = state[name];
+	const isSaved = service === serviceOf(saved);
+	const word = service === "cloudflare" ? "token" : "key";
+	let hint = secretHint(value, keyHint);
+	if (value === SECRET_MASK && service === "cloudflare") {
+		hint = "Saved. Paste a new token to replace it.";
+	} else if (value === SECRET_MASK && service === "resend" && !isSaved) {
+		hint = "This key was saved earlier. Check that it is from Resend, or paste a new one.";
+	} else if (!value && service === "resend" && hasUnknownKey(saved)) {
+		hint = `The key saved earlier may be from another service, so LinkDen won't use it. Paste a key from Resend. ${keyHint}`;
+	} else if (!value && saved[name] && isSaved) {
+		hint = `Saving now removes the ${word}. Password resets, sign-in links and message alerts then stop.`;
+	}
+	return (
+		<FormField
+			id={name}
+			label={keyLabel}
+			layout="row"
+			hint={hint}
+			error={errors[name]}
+			onBlur={() => touch(name, keyLabel)}
+		>
+			{(control) => (
+				<SecretInput
+					{...control}
+					name={name}
+					type="password"
+					value={value}
+					onValueChange={(next) => onChange({ [name]: next })}
+				/>
+			)}
+		</FormField>
 	);
 }

@@ -23,6 +23,7 @@ The version you run is at the bottom of the editor. This page follows
 - On a wide screen, your profile can stay beside your blocks while visitors scroll.
 - LinkDen no longer records visits or clicks.
 - LinkDen tries to save a copy of its database every night, in your own Cloudflare account.
+- Email can go through Resend, Brevo or Cloudflare.
 - An update needs a few checks first. Read "Before you upgrade" below.
 
 #### Before you upgrade
@@ -149,6 +150,9 @@ The version you run is at the bottom of the editor. This page follows
 
 #### Editor
 
+- **A link to one card on a Design page opens the page at that card.** The link
+  to the privacy policy card from Settings → Email, and the link to the contact
+  card from a Contact card block, used to open Branding at the top.
 - The admin has four areas: Page, Design, Inbox and Settings. Old links still
   redirect.
 - The account button shows the photo saved in your profile. Without one, it shows
@@ -253,6 +257,13 @@ The version you run is at the bottom of the editor. This page follows
 
 #### Settings and inbox
 
+- **Choose who sends your email: Resend, Brevo or Cloudflare.** Settings → Email
+  has a tile for each service, with its own setup steps and its own saved key.
+  "Send a test email" sends one to your sign-in address and says what to check if
+  it fails. If you use Resend today, nothing changes. Brevo tracks opens and can
+  change links to count clicks. Cloudflare's email service is in beta and needs a
+  domain that uses Cloudflare DNS. If you have a privacy policy and switch
+  services, change the service's name in it yourself.
 - **Your database is copied every day inside your own Cloudflare account.**
   LinkDen saves it to your private backup bucket and keeps each copy for about 30
   days. Settings → Data shows the last copy and warns you if one fails or isn't
@@ -324,6 +335,10 @@ The version you run is at the bottom of the editor. This page follows
 
 #### Website and documentation
 
+- **The guide covers all three email services.** It has setup steps for Resend,
+  Brevo and Cloudflare, a part on switching between them, and a table that
+  explains each answer of the test email. The privacy policy page says where each
+  service keeps your visitors' messages, and for how long where that is known.
 - The LinkDen home page is rebuilt. You can try all eight themes on a sample page in
   light and dark, and see what you need to host it, four setup steps and common
   questions.
@@ -485,6 +500,26 @@ The version you run is at the bottom of the editor. This page follows
 
 #### Added
 
+- Email services: `createEmailService(resolveEmailTransport(settings))` sends
+  through Resend, Brevo or Cloudflare Email Sending with plain `fetch` calls
+  (`packages/email/src/service.ts`, `packages/email/src/transport.ts`).
+  `createResendEmailService` is gone and `EmailSendError` carries the HTTP
+  status. New settings `brevo_api_key`, `cloudflare_email_token` (both secret)
+  and `cloudflare_account_id`, and `brevo` as an `email_provider`
+  (`packages/validators/src/settings-registry.ts`). Each service reads only its
+  own key. No new dependency and no migration.
+- `settings.sendTestEmail` (protected, no input, `RL_STRICT`) sends one email to
+  the signed-in account's address and answers `sent`, `failed` or `notSetUp`
+  with a fixed sentence per service and status
+  (`packages/api/src/utils/test-email.ts`). `settings.update` and
+  `settings.updateBulk` refuse a switch to a service whose key, from address or
+  Cloudflare account ID is missing (`assertEmailSwitchAllowed`,
+  `packages/api/src/utils/settings.ts`).
+- Settings → Email has a service choice with fields, steps and checks per
+  service (`apps/web/src/app/admin/settings/email/`). One table,
+  `email-services.ts`, holds the words, links and key checks for the page and
+  the privacy policy template, whose email line is now one blank with the three
+  services. Saved policies do not change.
 - The API Worker's daily cron writes a SQL dump of D1 to R2 through the new
   `BACKUPS_BUCKET` binding (`packages/db/src/database-dump.ts`,
   `apps/server/src/lib/nightly-copy.ts`), read in one transaction, and
@@ -555,8 +590,8 @@ The version you run is at the bottom of the editor. This page follows
   `thumbnail`/`src` to origin-relative `/api/images/…` paths; it matches
   any host whose URL contains `/api/images/`.
 - `createAuthOptions(deps)` in `packages/auth/src/auth-options.ts`: the
-  env-free Better Auth factory; `index.ts` only wires env, D1, Resend and
-  secret validation, and tests build instances from the same factory.
+  env-free Better Auth factory; `index.ts` only wires env, D1, the email
+  service and secret validation, and tests build instances from the same factory.
 - `RL_SIGNIN` rate limit (30/60s, namespace 1006 prod / 2006 non-prod)
   with constant keys `global:sign-in` / `global:two-factor` /
   `global:password-reset`, so the single admin can't be brute-forced by
@@ -658,6 +693,28 @@ The version you run is at the bottom of the editor. This page follows
 
 #### Changed
 
+- Email: requests to Resend carry a `User-Agent` header, which its docs
+  require. Spaces around a pasted key are removed at the save, also for the
+  CAPTCHA secret and the MapKit token
+  (`packages/api/src/utils/sanitize-setting.ts`). A "replace" import keeps the
+  email service and Cloudflare account ID when the file names none
+  (`packages/api/src/routers/backup.ts`). `/api/health` reports email as
+  `configured` only when the chosen service's key, a from address and, for
+  Cloudflare, the account ID are saved (`apps/server/src/lib/health.ts`); a site
+  with a key but no from address now says `missing`. The sign-in settings and
+  the Inbox use the same rule.
+- The GDPR and ISO 27001 documents list Brevo and Cloudflare Email Sending as
+  processors and suppliers (`docs/gdpr-audit.md`,
+  `docs/iso27001-gap-analysis.md`).
+- Docs search: the exported index leaves out the word list Orama builds for
+  page addresses (`page_id`), which search never reads, so the index stays
+  under its 300,000 byte limit with the new guide text
+  (`apps/docs/src/lib/search-index.ts`). In the order of results, a title that
+  holds the first word of a search counts with each heading under it, and a
+  page whose headings together hold every word comes before a page that only
+  mentions them; Troubleshooting and the API reference, which are lists of
+  separate topics, are left out of that rule
+  (`apps/docs/src/lib/search-rank.ts`).
 - The live page's first JavaScript download fell from 337,500 to about 159,800 bytes
   gzip, and the static page's from 192,924 to about 105,700, both measured on local
   builds (the total moves by a few bytes between builds). The privacy banner,
@@ -775,7 +832,7 @@ The version you run is at the bottom of the editor. This page follows
   `/api/auth/sign-in/magic-link` and `/api/auth/magic-link/*` and needs
   `magic_link_enabled` to be exactly `"true"`.
 - Change email is two-step and returns 400 "Email delivery is not
-  configured…" without a Resend key. Password reset sets
+  configured…" when email is not set up. Password reset sets
   `revokeSessionsOnPasswordReset`. The admin is created with
   `emailVerified = true`.
 - `BETTER_AUTH_SECRET` fails closed: empty, or under 32 characters / a
@@ -882,9 +939,9 @@ The version you run is at the bottom of the editor. This page follows
   honored).
 - Email: `ContactNotificationProps` has `whereMet` and `blockTitle` in
   place of `subject` (phone and company removed); the footer links to
-  the GitHub repo; Resend sends time out after 10s and throw
+  the GitHub repo; a send times out after 10s and throws
   `Failed to send email (<status>): <message>` without the API key. An
-  unset `email_provider` means Resend; other providers never send.
+  unset `email_provider` means Resend.
 - UI: `Alert` no longer defaults to `role="alert"`; the sidebar shortcut
   is Cmd+B / Ctrl+B (ignored in editable fields, disabled below md);
   `SidebarMenuButton` sets `aria-current="page"`; Switch/Checkbox disabled
@@ -953,6 +1010,15 @@ The version you run is at the bottom of the editor. This page follows
 
 #### Fixed
 
+- Design pages scroll to the card named in the address once the loaded form is
+  drawn (`components/admin/appearance/design-form.tsx`). The cards' own
+  `scroll-mt-20` is gone, because the shell already sets `scroll-padding-top`.
+- `useSettingsForm().discard(onUndo)` runs a callback when its Undo takes
+  effect, so a page can bring back what it keeps outside the form;
+  `StickySaveBar` calls `onDiscard` without the click event. A disabled
+  `ChoiceGroup` keeps the arrow keys and Space from scrolling the page.
+- Docs: callout text has a 26px line, so inline code on neighbouring lines no
+  longer touches (`apps/docs/src/app/global.css`).
 - A bad link or over-long legal text in the choice not in use no longer fails or cuts
   the Branding save, and stays in its box until you fix it or discard it.
 - An embed block stored with an unknown type, such as `constructor`, no longer stops

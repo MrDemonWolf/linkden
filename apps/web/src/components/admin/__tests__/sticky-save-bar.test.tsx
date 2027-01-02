@@ -23,6 +23,13 @@ const describedBy = (element: HTMLElement) =>
 	document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent;
 
 describe("the save bar's states", () => {
+	it("hands the press event to nobody: the form's `discard` would take it for its `onUndo`", () => {
+		const onDiscard = vi.fn();
+		render(<StickySaveBar {...base} onDiscard={onDiscard} />);
+		fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+		expect(onDiscard.mock.calls).toEqual([[]]);
+	});
+
 	it.each([
 		["bar", StickySaveBar],
 		["footer", SaveStatus],

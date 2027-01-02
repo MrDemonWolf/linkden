@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { emailErrors } from "@/components/admin/settings/email-section";
+import { emailErrors as errorsOf, parse } from "@/app/admin/settings/email/email-form";
+
+const emailErrors = (v: { emailApiKey: string; emailFrom: string }) =>
+	errorsOf({ ...parse({}), ...v });
 
 // A stored API key with a blank From address used to save cleanly and then send
 // as noreply@example.com, which no provider accepts — "Email settings saved"

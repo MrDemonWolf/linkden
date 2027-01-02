@@ -1,9 +1,16 @@
 import { DEFAULT_RETENTION } from "@linkden/validators/retention";
+import { EMAIL_SERVICE_IDS, EMAIL_SERVICES } from "@/app/admin/settings/email/email-services";
 
 // Starting points for the owner's own legal texts: the owner's words to visitors,
 // not LinkDen's voice. Every square bracket is a note to the owner. A line that
 // starts with Check says when to keep it. Facts about the software in here have to
 // follow the code: retention, the daily job, cookies, what a message stores.
+
+/** Each service LinkDen can send with, as the owner can leave it in the sentence. */
+const SERVICE_CHOICES = EMAIL_SERVICE_IDS.map((id) => {
+	const { name, policyFacts, policyUrl } = EMAIL_SERVICES[id];
+	return `${name}, ${policyFacts} (${policyUrl})`;
+}).join("; or ");
 
 export const PRIVACY_POLICY_TEMPLATE = `Last updated: [Add today's date]
 
@@ -18,7 +25,7 @@ If you send a message
 If this site has a contact form, it asks for your first name, last name and email address, and you can add a message. Some forms also ask where you met the owner. The owner gets what you send, with the form's name if it has one, and can use it to reply.
 LinkDen doesn't save your IP address with your message.
 Messages can be kept in this site's inbox, with the time they arrived. Once a message there is more than ${DEFAULT_RETENTION.contactsDays} days old, the next daily cleanup deletes it. The owner can delete it sooner.
-[Check: keep this line only if messages are emailed to you] Messages are emailed to the owner through Resend (https://resend.com/legal/privacy-policy). If an email can't be sent, the message is kept in the inbox. The owner keeps emailed messages for [Add how long you keep them].
+[Check: keep this line only if messages are emailed to you] Messages are emailed to the owner, with your name and email address, through [Add the one you use: ${SERVICE_CHOICES}]. If an email can't be sent, the message is kept in the inbox. The owner keeps emailed messages for [Add how long you keep them].
 [Check: keep this line only if your form has a spam check] The form uses a spam check from [Add the name of the service]. It loads in your browser, that service sees your IP address, and it may set cookies.
 
 Content from other sites

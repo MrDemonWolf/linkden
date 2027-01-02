@@ -129,17 +129,29 @@ To start from a template:
 
 For example, the template has this line:
 
-> [Check: keep this line only if messages are emailed to you] Messages are emailed to the owner through Resend (https://resend.com/legal/privacy-policy). If an email can't be sent, the message is kept in the inbox. The owner keeps emailed messages for [Add how long you keep them].
+> [Check: keep this line only if messages are emailed to you] Messages are emailed to the owner, with your name and email address, through [Add the one you use: Resend, which keeps emails in the United States for 30 days (https://resend.com/legal/privacy-policy); or Brevo, which hosts data in the EU and keeps its email logs until the owner's time limit there, or with no time limit if none is set (https://www.brevo.com/legal/privacypolicy/); or Cloudflare, which can keep a copy for about 7 days and a log for up to 30 days, in the places its policy names (https://www.cloudflare.com/privacypolicy/)]. If an email can't be sent, the message is kept in the inbox. The owner keeps emailed messages for [Add how long you keep them].
 
-If messages are emailed to you and you keep them for a year, it becomes:
+Keep only the service you chose under **Settings → Email**. If that is Resend and you keep the emails for a year, the line becomes:
 
-> Messages are emailed to the owner through Resend (https://resend.com/legal/privacy-policy). If an email can't be sent, the message is kept in the inbox. The owner keeps emailed messages for one year.
+> Messages are emailed to the owner, with your name and email address, through Resend, which keeps emails in the United States for 30 days (https://resend.com/legal/privacy-policy). If an email can't be sent, the message is kept in the inbox. The owner keeps emailed messages for one year.
 
-If they aren't emailed to you, delete the whole line.
+With Brevo, the part after "through" is:
+
+> Brevo, which hosts data in the EU and keeps its email logs until the owner's time limit there, or with no time limit if none is set (https://www.brevo.com/legal/privacypolicy/).
+
+Brevo keeps its email logs with no time limit unless you [set one](/docs/guide/contact-form#set-up-brevo). It is clearer to say only what is true for your account. If you set six months, replace "until the owner's time limit there, or with no time limit if none is set" with "for six months". Keep the link.
+
+With Cloudflare, it is:
+
+> Cloudflare, which can keep a copy for about 7 days and a log for up to 30 days, in the places its policy names (https://www.cloudflare.com/privacypolicy/).
+
+Check these facts in the service's own policy, because they can change.
+
+If messages aren't emailed to you, delete the whole line.
 
 The editor counts the parts you still have to finish. If you change a text, or switch to it, and it still has square brackets when you save, LinkDen asks first, because people who open the text would see them. It doesn't ask when you save something else, such as a new logo.
 
-The text doesn't change when you change a setting. Read it again after you turn on email for messages, a spam check or the privacy banner, or turn one off. Do the same when nightly copies go on or off, and when you start to keep your own copies.
+The text doesn't change when you change a setting. Read it again after you turn on email for messages, a spam check or the privacy banner, or turn one off. Do the same when nightly copies go on or off, and when you start to keep your own copies. If you switch to another email service, change the service's name and facts in the text yourself.
 
 Keep the line about nightly copies unless **Settings → Data** says that nightly copies are off. A warning there doesn't mean they're off, and "No nightly copy to show yet" doesn't either. LinkDen tries again the next day, and Cloudflare deletes each earlier copy about 30 days after it's made. If nightly copies were turned off less than a month ago, say that earlier copies can still be there.
 

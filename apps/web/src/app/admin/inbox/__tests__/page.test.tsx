@@ -410,6 +410,23 @@ describe("Accept messages", () => {
 		expect(accept()).not.toHaveAccessibleDescription(/email/);
 	});
 
+	it.each([
+		["", "Email isn't set up, so new messages show up here."],
+		["••••••", "New messages go to your email."],
+	])(
+		"asks for the key of the chosen service, not for Resend's: %s",
+		async (brevo_api_key, note) => {
+			Object.assign(server.settings, EMAIL_ONLY, { email_provider: "brevo", brevo_api_key });
+			renderInbox();
+			await row("Sam");
+			await waitFor(() =>
+				expect(accept()).toHaveAccessibleDescription(
+					`Visitors can write to you. Takes effect right away. ${note} Email settings`,
+				),
+			);
+		},
+	);
+
 	it("promises no delivery while a spam protection key is missing", async () => {
 		const noSecret = { captcha_provider: "turnstile", captcha_site_key: "0x1" };
 		// A restored backup has neither secret.

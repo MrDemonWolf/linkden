@@ -141,10 +141,12 @@ export const LOGIN_BG_MODES = ["default", "preset", "custom"] as const;
 export const CAPTCHA_PROVIDERS = ["none", ...ACTIVE_CAPTCHA_PROVIDERS] as const;
 export const EMAIL_PROVIDERS = [
 	"resend",
+	"brevo",
+	"cloudflare",
+	// Never built, kept because saved rows and old backups may name them: LinkDen sends with none.
 	"sendgrid",
 	"mailgun",
 	"smtp",
-	"cloudflare",
 	"none",
 ] as const;
 export const CONTACT_DELIVERY_MODES = ["email", "database", "both"] as const;
@@ -247,7 +249,16 @@ export const SETTING_REGISTRY: Record<string, SettingMeta> = {
 	magic_link_enabled: { kind: "boolean" },
 	// Email
 	email_provider: enumOf(EMAIL_PROVIDERS),
+	/** The Resend key. Each service has a key of its own, so none reaches another service. */
 	email_api_key: { kind: "apiKey", maxLength: 512, secret: true },
+	brevo_api_key: { kind: "apiKey", maxLength: 512, secret: true },
+	cloudflare_email_token: { kind: "apiKey", maxLength: 512, secret: true },
+	/** Goes into the path of Cloudflare's API address, so nothing but an ID may pass. */
+	cloudflare_account_id: {
+		kind: "opaque",
+		maxLength: 32,
+		validate: (v) => v === "" || /^[0-9a-f]{32}$/i.test(v),
+	},
 	email_from: { kind: "emailFrom", maxLength: 254 },
 	contact_delivery: enumOf(CONTACT_DELIVERY_MODES),
 	// System

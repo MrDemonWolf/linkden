@@ -12,7 +12,7 @@
 // IPv6 collapsed to its /64 so address rotation inside one allocation shares a
 // bucket:
 //   - RL_AUTH (10 req/60s): login, 2FA, contact form — generous for real users
-//   - RL_STRICT (5 req/60s): password reset and change, magic link, signup, Reset LinkDen — tight to prevent abuse
+//   - RL_STRICT (5 req/60s): password reset and change, magic link, signup, Reset LinkDen, test email — tight to prevent abuse
 //   - RL_UPLOAD (20 req/60s): image uploads — higher since admin may batch-upload
 //   - RL_PUBLIC (60 req/60s): view/click tracking, vCard download — unauthenticated traffic
 //   - RL_SIGNIN (30 req/60s, optional): one shared bucket per auth route (per
@@ -430,6 +430,8 @@ const TRPC_LIMITS = new Map<string, Limiter>([
 	["public.trackClick", (env) => env.RL_PUBLIC],
 	// It checks the current password, and auth.api has no limit of its own.
 	["danger.resetEverything", (env) => env.RL_STRICT],
+	// Every call sends an email, and the services count them.
+	["settings.sendTestEmail", (env) => env.RL_STRICT],
 ]);
 const trpcBodyLimit = countedBodyLimit(TRPC_BODY_LIMIT);
 const backupBodyLimit = countedBodyLimit(BACKUP_BODY_LIMIT);

@@ -60,6 +60,14 @@ describe("search index", () => {
 		expect(found.some(({ url }) => url.startsWith(SETTINGS_PAGE))).toBe(true);
 	});
 
+	it("leaves out the word list of the page address, which search only groups by", async () => {
+		const { frequencies, fieldLengths } = JSON.parse(index).index;
+		expect(frequencies.page_id).toEqual({});
+		expect(fieldLengths.page_id).toEqual({});
+		const pagesFound = (await searchIn(index)("email")).filter(({ type }) => type === "page");
+		expect(pagesFound.length).toBeGreaterThan(1);
+	});
+
 	it("keeps only titles and headings of the design system, the changelog and the API reference", () => {
 		for (const { url, structuredData } of pages) {
 			if (!/^\/docs\/(design-system|changelog|reference\/api)/.test(url)) continue;

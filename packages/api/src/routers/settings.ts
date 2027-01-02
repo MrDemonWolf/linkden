@@ -26,6 +26,7 @@ import {
 } from "../utils/captcha-write";
 import { sanitizeSetting } from "../utils/sanitize-setting";
 import {
+	assertEmailSwitchAllowed,
 	assertMagicLinkAllowed,
 	buildMaskedSettingsMap,
 	buildSettingsMap,
@@ -33,6 +34,7 @@ import {
 	settingUpsertStmt,
 	upsertSetting,
 } from "../utils/settings";
+import { sendTestEmail } from "../utils/test-email";
 
 // ─── Settings Router ───────────────────────────────────────────────────────
 // Settings are key-value pairs stored in site_settings. The key whitelist
@@ -74,6 +76,7 @@ export const settingsRouter = router({
 			}
 			const sanitizedValue = sanitizeSetting(input.key, input.value);
 			await assertAddressesAllowed([{ key: input.key, value: sanitizedValue }]);
+			await assertEmailSwitchAllowed([{ key: input.key, value: sanitizedValue }]);
 			await assertMagicLinkAllowed([{ key: input.key, value: sanitizedValue }]);
 			// One key alone can only turn the spam check off.
 			captchaRead([{ key: input.key, value: sanitizedValue }]);
@@ -101,6 +104,7 @@ export const settingsRouter = router({
 				.filter(({ key, value }) => !(isSecretKey(key) && value === SECRET_MASK))
 				.map(({ key, value, was }) => ({ key, value: sanitizeSetting(key, value), was }));
 			await assertAddressesAllowed(entries);
+			await assertEmailSwitchAllowed(entries);
 			await assertMagicLinkAllowed(entries);
 			const read = captchaRead(entries);
 			await runBatch([
@@ -111,4 +115,7 @@ export const settingsRouter = router({
 
 			return { success: true };
 		}),
+
+	/** No input on purpose: it goes to the signed-in account's own address and nowhere else. */
+	sendTestEmail: protectedProcedure.mutation(({ ctx }) => sendTestEmail(ctx.session.user.email)),
 });

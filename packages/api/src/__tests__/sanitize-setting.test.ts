@@ -129,8 +129,12 @@ describe("sanitizeSetting", () => {
 		}
 	});
 
-	it("apiKey: strips control characters and clamps", () => {
+	it("apiKey: strips control characters and the spaces around a key, and clamps", () => {
 		expect(sanitizeSetting("email_api_key", "re_\x00live\x1f")).toBe("re_live");
+		expect(sanitizeSetting("email_api_key", " \u00a0re_live \n")).toBe("re_live");
+		expect(sanitizeSetting("email_api_key", "   ")).toBe("");
+		// Spaces in front must not push the end of a full-length key over the limit.
+		expect(sanitizeSetting("mapkit_token", `  ${"t".repeat(512)}`)).toBe("t".repeat(512));
 		expect(sanitizeSetting("mapkit_token", "t".repeat(600))).toHaveLength(512);
 	});
 

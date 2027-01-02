@@ -45,19 +45,114 @@ In the normal setup the form works without a CAPTCHA. With [static publishing](#
 
 Open **Settings → Email**:
 
-1. Paste your **Resend** API key. Resend is the email service LinkDen supports.
-2. Set the from address. It must use a domain you verified in Resend.
-3. Under **New messages**, choose where they go:
+1. Under **Email service**, choose **Resend**, **Brevo** or **Cloudflare**. [Set up an email service](#set-up-an-email-service) helps you choose and says what to do there first.
+2. Paste the key from that service. Cloudflare calls it a token, and also needs your account ID.
+3. Set the from address. The service must be able to send from it.
+4. Under **New messages**, choose where they go:
    - **Inbox only** is the default.
    - **Email only** sends you an email. If it can't be sent, the message is kept in your Inbox.
    - **Inbox and email** does both.
-4. Select **Save changes**.
+5. Select **Save changes**.
+6. Select **Send a test email**. It goes to the address you sign in with. If it fails, LinkDen says what to check.
 
 The email has the visitor's name, email and message, where you met (if the form asks) and the form's title. [Message alerts](/docs/guide/email-templates) shows how it looks.
 
 ### 4. Send yourself a message
 
 If you use static publishing, select **Publish** first and wait for it to finish. Then select **View page**, fill in the form and send it. Opening the form doesn't prove that messages arrive, so check your Inbox or your email.
+
+## Set up an email service [#set-up-an-email-service]
+
+LinkDen doesn't send email by itself. It uses one service, and you choose which. That service sends every email from LinkDen: password resets, sign-in links, changes of your sign-in email, message alerts and test emails.
+
+- **Resend** sends from a domain you own and verify.
+- **Brevo** can send from one address you verify, or from a whole domain.
+- **Cloudflare** is in beta. It sends from a domain that uses Cloudflare DNS.
+
+Free plans can have a daily limit. Password resets and sign-in links count toward the same limit as message alerts. On a busy day, alerts can use it up, and then a password reset isn't sent until the limit starts again.
+
+The limits and steps below were checked on January 1, 2027. The services can change them, so each part links to the service's own page.
+
+### Resend [#set-up-resend]
+
+1. Make an account at [Resend](https://resend.com).
+2. Add your [domain in Resend](https://resend.com/domains) and verify it. Resend shows you the records to add where you manage your domain.
+3. Make an [API key](https://resend.com/api-keys) in Resend. Permission to send emails is enough. The key has `re_` at the start. Copy it right away, because Resend shows it only once.
+4. In **Settings → Email**, choose **Resend**. Paste the key into **Resend API key**.
+5. Set a from address on the domain you verified. Save, then select **Send a test email**.
+
+**Free plan:** 100 emails a day and 3,000 a month. See [Resend's current limits](https://resend.com/docs/knowledge-base/account-quotas-and-limits).
+
+**What goes through it:** every email from LinkDen. Resend gets your email address and the text of each email. For a message alert, that includes the visitor's name, email address and message.
+
+### Brevo [#set-up-brevo]
+
+1. Make an account at [Brevo](https://www.brevo.com). Brevo must approve your account before it sends.
+2. Verify your [from address or domain](https://account.brevo.com/senders) in Brevo. A domain you own works best. If you verify only one address, or use a free one such as Gmail, Brevo can send from an address at `brevosend.com` instead, and the emails can land in spam.
+3. Make an [API key](https://app.brevo.com/settings/keys/api) in Brevo. It has `xkeysib-` at the start. An SMTP key won't work. Copy it right away, because Brevo shows it only once.
+4. In Brevo's security settings, [turn off blocking of unknown IP addresses](https://help.brevo.com/hc/en-us/articles/5740111683858) for API keys. An IP address is a computer's address on the internet, and LinkDen's can change. If Brevo blocks new ones, emails can work at first and stop later. With blocking off, the key works from anywhere, so keep it private.
+5. In Brevo, open **Settings → Transactional emails → Retention rules**. Choose how long to keep the logs, and choose not to store previews. Do this before you send the test email, because the choice about previews covers only emails sent after you save it.
+6. In **Settings → Email**, choose **Brevo**. Paste the key into **Brevo API key**.
+7. Set a from address that you verified in Brevo. Save, then select **Send a test email**.
+
+**Free plan:** 300 emails a day, once Brevo approves your account. See [Brevo's current plans](https://www.brevo.com/pricing/).
+
+**What goes through it:** every email from LinkDen. Brevo gets your email address and the text of each email. For a message alert, that includes the visitor's name, email address and message.
+
+**Why set a limit for the logs:** without one, Brevo keeps its email logs, and the previews, which are copies of the emails. The copies can show your visitors' messages and your links for signing in and resetting your password. See [Brevo's page about retention](https://help.brevo.com/hc/en-us/articles/4415743225746).
+
+**Tracking:** Brevo tracks opens and can change links to count clicks. That can include the links in password resets and sign-in emails. The emails go to you, so this is about what you open, not your visitors.
+
+Brevo reads text such as `{{name}}` as a blank to fill in. LinkDen breaks up such text so a visitor can't use it. In the subject or the plain text, you may see an extra space between the brackets.
+
+### Cloudflare [#set-up-cloudflare]
+
+Cloudflare Email Sending is in **beta**. You need to set it up even if your LinkDen site already runs on Cloudflare. Your domain must use Cloudflare DNS, which means you manage its records in Cloudflare.
+
+<Callout type="warn" title="Do you already send email from this domain?">
+
+A DMARC record tells other mail services what to do with emails they can't confirm are from you. If your domain has no DMARC record, Cloudflare adds a strict one (`p=reject`). Your other emails from this domain, such as your normal mail or a newsletter, can then bounce.
+
+Before you add the domain, open it in Cloudflare and go to **DNS → Records**. Look for a TXT record named `_dmarc`.
+
+- **There is one:** Cloudflare leaves it as it is.
+- **There is none:** ask the person who set up your other email what it needs. Or add a TXT record with the name `_dmarc` and the content `v=DMARC1; p=none;`. It blocks nothing, and Cloudflare then doesn't add its strict one.
+
+If Cloudflare has already added the strict one, you can change `p=reject` to `p=none` in the same place. See [Cloudflare's page about domains](https://developers.cloudflare.com/email-service/configuration/domains/).
+
+</Callout>
+
+1. In Cloudflare, open [Email Sending](https://dash.cloudflare.com/?to=/:account/email-service/sending) and select **Onboard Domain**. Choose your domain and select **Done**. This is often ready within 15 minutes, but can take up to 24 hours.
+2. On the Workers Free plan, verify the address you sign in to LinkDen with. Open **Compute → Email Service → Email Routing → Destination Addresses** and add it. Then open the email from Cloudflare and select **Verify email address**.
+3. Make a token with one permission, **Email Sending: Edit**. Use it only for LinkDen, because this permission also lets a token manage your sending domains.
+   - Open [API tokens](https://dash.cloudflare.com/profile/api-tokens) and select **Create token**. Give it a name, such as LinkDen.
+   - Select **Start from scratch**, then **Start with an Account policy**. Choose the account that has your domain.
+   - Find **Email Sending** in the list of permissions and set it to **Edit**.
+   - Select **Continue to summary**, then **Create token**. Copy the token right away, because Cloudflare shows it only once.
+4. Copy your account ID. Open [dash.cloudflare.com](https://dash.cloudflare.com/). The ID is the 32 letters and numbers after `dash.cloudflare.com/` in the address bar.
+5. In **Settings → Email**, choose **Cloudflare**. Paste the token into **Cloudflare API token** and the ID into **Cloudflare account ID**. You can paste the whole address there.
+6. Set a from address on the domain you added. Save, then select **Send a test email**.
+
+**Workers Free plan:** Cloudflare sends only to addresses you verified in your account. LinkDen only emails you, so this is enough. Emails to those addresses don't count toward Cloudflare's daily limit. If you change the address you sign in with, verify the new one first, or password resets can't reach you. See [Cloudflare's current limits](https://developers.cloudflare.com/email-service/platform/limits/).
+
+**What goes through it:** every email from LinkDen. Cloudflare gets your email address and the text of each email. For a message alert, that includes the visitor's name, email address and message.
+
+**Turn off the email preview.** For new sending domains, Cloudflare keeps a full copy of each sent email for about seven days. Anyone who can open it in your Cloudflare account can see the links for signing in and resetting your password. Open **Compute → Email Service → Email Sending**, select your domain, open **Settings** and turn off **Enable email preview**.
+
+### Switch to another service [#switch-email-service]
+
+1. Set up the new service first, with the steps above.
+2. In **Settings → Email**, choose it. Add its key, and the account ID for Cloudflare.
+3. Check the from address. All three services share this one field, and the new service must be able to send from it.
+4. Save, then select **Send a test email**.
+
+LinkDen doesn't save the switch until the new service has everything it needs. Until you save, email still goes through the old one. Each service keeps its own key in LinkDen, so you can switch back later.
+
+Then change the service's name, and what it says about that service, in your [privacy policy](/docs/guide/appearance#privacy-policy-and-terms). The old service can still have the emails it sent before.
+
+### About the test email [#test-email]
+
+The button shows once the saved service has everything it needs. The test uses what is saved, so save your changes first. It goes only to the address you sign in with. You can send up to 5 a minute. If it fails, see [Email doesn't send or arrive](/docs/self-hosting/troubleshooting#email-does-not-arrive).
 
 ## What happens to a message [#how-it-works]
 
@@ -70,7 +165,7 @@ If an email can't be sent, the message is kept in your Inbox. The visitor sees t
 
 If someone sends the same message again within 15 minutes, your Inbox keeps it once. The repeat isn't emailed and doesn't count toward the [daily limit](#daily-limit). With **Email only**, every message is emailed and counted.
 
-The daily cleanup deletes Inbox messages once they are more than 365 days old. It can't reach emailed copies, so clear those from your mailbox yourself. If someone asks what you have about them, see [When someone asks about their data](/docs/guide/connections#visitor-data-requests).
+The daily cleanup deletes Inbox messages once they are more than 365 days old. It can't reach emailed copies, so clear those from your mailbox yourself. Your email service can keep a copy for a while too. If someone asks what you have about them, see [When someone asks about their data](/docs/guide/connections#visitor-data-requests).
 
 ### Daily limit
 

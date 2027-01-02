@@ -37,6 +37,9 @@ describe("public snapshot projection", () => {
 			settings: {
 				...raw.settings,
 				email_api_key: "PRIVATE_KEY",
+				brevo_api_key: "PRIVATE_BREVO_KEY",
+				cloudflare_email_token: "PRIVATE_CLOUDFLARE_TOKEN",
+				cloudflare_account_id: "PRIVATE_ACCOUNT_ID",
 				wallet_signer_key: "PRIVATE_SIGNER",
 			},
 			session: { token: "PRIVATE_SESSION" },

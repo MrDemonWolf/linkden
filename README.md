@@ -26,8 +26,8 @@ contact form and contact card.
 - **Social links** - More than 50 networks, shown as circles or
   rounded squares.
 - **Inbox** - Messages from your contact form, with optional email
-  alerts through Resend and an optional CAPTCHA from Turnstile,
-  reCAPTCHA or hCaptcha.
+  alerts through Resend, Brevo or Cloudflare and an optional CAPTCHA
+  from Turnstile, reCAPTCHA or hCaptcha.
 - **Contact card and Apple Wallet** - Visitors can save your details to
   their phone. With your own Apple signing keys, you can also download a
   signed Wallet pass from the editor and share it yourself.
@@ -107,7 +107,7 @@ need to adapt it.
 | Auth         | Better Auth 1.7                                          |
 | Database     | Drizzle ORM 0.45, Cloudflare D1                          |
 | File storage | Cloudflare R2                                            |
-| Email        | React Email templates, Resend delivery                   |
+| Email        | React Email templates, Resend, Brevo or Cloudflare       |
 | Docs         | Fumadocs 16                                              |
 | Hosting      | Cloudflare Workers, OpenNext, Alchemy                    |
 | Tooling      | Bun 1.3.14, Turborepo 2, TypeScript 6, Biome 2           |

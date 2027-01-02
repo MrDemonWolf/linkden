@@ -1,6 +1,6 @@
 ---
 title: Message alerts
-description: Preview the email LinkDen sends you for each contact form message, and turn it on with your own Resend key.
+description: Preview the email LinkDen sends you for each contact form message, and turn it on with Resend, Brevo or Cloudflare.
 ---
 
 LinkDen can email you each time a visitor sends a message. This page shows that email. Sign-in links and password resets are separate emails and aren't shown here.
@@ -23,10 +23,11 @@ Change the text to see how the email looks. This doesn't send anything, and it d
 ## Turn it on [#setting-up-email-delivery]
 
 1. Open **Settings → Email**.
-2. Paste your **Resend** API key. Resend is the email service LinkDen supports.
-3. Set a from address on a domain you verified in Resend.
+2. Under **Email service**, choose **Resend**, **Brevo** or **Cloudflare**. [Set up an email service](/docs/guide/contact-form#set-up-an-email-service) has the steps for each one.
+3. Paste its key, and the account ID for Cloudflare. Then set a from address that the service can send from.
 4. Under **New messages**, choose **Email only** or **Inbox and email**.
 5. Select **Save changes**.
+6. Select **Send a test email** to check the service.
 
 Then send yourself a message from your page to check that it arrives. When you test again, change the words. With **Inbox and email**, the same message sent again within 15 minutes counts once, so it isn't emailed a second time.
 

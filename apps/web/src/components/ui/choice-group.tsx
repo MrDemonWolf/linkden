@@ -69,6 +69,12 @@ function ChoiceGroup<T extends string>({
 					onBlur={(event) => {
 						if (!event.currentTarget.contains(event.relatedTarget)) onBlur?.();
 					}}
+					onKeyDown={(event) => {
+						// Locked, the keys of the choice would scroll the page instead.
+						if (props.disabled && (event.key === " " || event.key.startsWith("Arrow"))) {
+							event.preventDefault();
+						}
+					}}
 					className={cn("grid gap-3", COLUMNS[columns], className)}
 					{...props}
 				>

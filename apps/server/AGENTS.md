@@ -11,7 +11,8 @@ Read [auth guidance](../../packages/auth/AGENTS.md) for authentication, [API gui
   worker. Server and OG share `@linkden/validators/rate-limit`, which collapses IPv6 to /64. A Hono `/trpc/*` middleware parses
   the batch like tRPC does and spends one token per `public.submitContact` (RL_AUTH) /
   `trackView` / `trackClick` (RL_PUBLIC) / `danger.resetEverything` (RL_STRICT, because it checks the
-  current password and `auth.api` has no limit of its own) call; batches are capped at 20
+  current password and `auth.api` has no limit of its own) / `settings.sendTestEmail` (RL_STRICT, because every call
+  sends an email) call; batches are capped at 20
   (`maxBatchSize`, keep ≥ the web client's `maxItems`) and oversize/undecodable batches get 400. `packages/api` must not add
   a second limiter on the same bindings. Better Auth's own limiter is explicitly on
   (`rateLimit: { enabled: true }`, in-memory per isolate) and stacks on top.

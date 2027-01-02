@@ -286,6 +286,18 @@ describe("public.getSetupStatus", () => {
 		// A provider without a transport can't send.
 		await setSettings({ email_provider: "sendgrid" });
 		expect((await caller.public.getSetupStatus()).emailConfigured).toBe(false);
+		// Another service needs its own key.
+		for (const [email_provider, own] of [
+			["brevo", { brevo_api_key: "xkeysib-live" }],
+			["cloudflare", { cloudflare_email_token: "cf-live", cloudflare_account_id: "a".repeat(32) }],
+		] as const) {
+			await setSettings({ email_provider });
+			expect((await caller.public.getSetupStatus()).emailConfigured, email_provider).toBe(false);
+			await setSettings({ ...own });
+			status = await caller.public.getSetupStatus();
+			expect(status.emailConfigured, email_provider).toBe(true);
+			expect(JSON.stringify(status)).not.toMatch(/xkeysib|cf-live|aaaa/);
+		}
 	});
 
 	it("sends only the legal link or text in use", async () => {

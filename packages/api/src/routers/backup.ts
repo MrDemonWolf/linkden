@@ -321,8 +321,10 @@ export const backupRouter = router({
 			if (data.settings) {
 				let entries: { key: string; value: string }[] = [];
 				// Exports never carry secrets, so a replace must not delete them —
-				// that would silently break CAPTCHA, email and wallet signing.
-				const keepKeys = [...SECRET_SETTING_KEYS];
+				// that would silently break CAPTCHA, email and wallet signing. The email
+				// service stays too unless the file names one: without it, email would move to
+				// Resend, maybe with a key that is not Resend's.
+				const keepKeys = [...SECRET_SETTING_KEYS, "email_provider", "cloudflare_account_id"];
 				// Run the same registry-driven sanitization pipeline as settings.update —
 				// otherwise a crafted backup can plant unvalidated values (e.g. a
 				// non-#RRGGBB custom color that downstream inline styling relies on).

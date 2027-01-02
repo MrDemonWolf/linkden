@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentProps, type ReactNode, type RefObject, useState } from "react";
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useState } from "react";
 import { LoadError } from "@/components/admin/load-error";
 import { LoadingRegion, SettingsSkeleton } from "@/components/admin/skeleton-rows";
 import { StickySaveBar } from "@/components/admin/sticky-save-bar";
@@ -51,6 +51,10 @@ export function DesignForm({
 	children: ReactNode;
 }) {
 	const [discards, setDiscards] = useState(0);
+	// A link to a card, such as #contact-card, is followed before the cards are drawn.
+	useEffect(() => {
+		document.getElementById(location.hash.slice(1))?.scrollIntoView?.();
+	}, []);
 	const handleDiscard = () => {
 		setDiscards((count) => count + 1);
 		bar.onDiscard();

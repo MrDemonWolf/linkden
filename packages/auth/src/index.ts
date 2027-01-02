@@ -2,7 +2,7 @@ import { waitUntil } from "cloudflare:workers";
 import { db } from "@linkden/db";
 import { readSettings } from "@linkden/db/settings-read";
 import {
-	createResendEmailService,
+	createEmailService,
 	EMAIL_TRANSPORT_SETTING_KEYS,
 	resolveEmailTransport,
 } from "@linkden/email";
@@ -14,25 +14,24 @@ import { type AuthEmail, authSecretProblem, createAuthOptions } from "./auth-opt
 export { authSecretProblem } from "./auth-options";
 
 /**
- * The same rule as the contact notification (resolveEmailTransport): Resend
- * only, with a key and a sender. Another provider's key is never sent to
- * Resend's API.
+ * The same rule as the contact notification (resolveEmailTransport): the chosen
+ * service, with its own key and a sender.
  */
 async function getEmailTransport() {
 	return resolveEmailTransport(await readSettings(db, EMAIL_TRANSPORT_SETTING_KEYS));
 }
 
-// Single Resend path (via packages/email) for every auth email. With no usable
+// One path (via packages/email) for every auth email. With no usable
 // transport it throws: createAuthOptions logs the reason, takes the unsent link back and
 // answers the same (the change-email flow checks isEmailConfigured up front instead).
 async function sendAuthEmail({ to, subject, html, text }: AuthEmail): Promise<void> {
 	const transport = await getEmailTransport();
 	if (!transport) {
 		throw new Error(
-			"email delivery is not configured (Settings › Email: Resend API key and sender). Use `bun reset:password` to recover access without email.",
+			"email delivery is not configured (Settings › Email: service, key and sender). Use `bun reset:password` to recover access without email.",
 		);
 	}
-	await createResendEmailService(transport.apiKey, transport.from).send({
+	await createEmailService(transport).send({
 		to,
 		subject,
 		html,

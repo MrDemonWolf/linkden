@@ -1,3 +1,4 @@
+import { components } from "@orama/orama";
 import type { AdvancedIndex, AdvancedOptions } from "fumadocs-core/search/server";
 
 type StructuredData = AdvancedIndex["structuredData"];
@@ -25,9 +26,22 @@ export function searchable(url: string, data: StructuredData): StructuredData {
 // addresses and breadcrumbs by default, which nobody searches and which add about 40 KB.
 const schema = { content: "string", page_id: "string", tags: "enum[]" } as const;
 
-/** Options for the exported index. Nothing sorts it, so the sort data is left out too. */
+const index = components.index.createIndex();
+
+/**
+ * Options for the exported index. Nothing sorts it, so the sort data is left out too. Search never
+ * looks for words in `page_id` and groups by the stored value, so its word list (about 17 KB with
+ * gzip) is left out as well.
+ */
 export const indexOptions = {
 	language: "english",
 	sort: { enabled: false },
 	schema,
+	components: {
+		index: {
+			...index,
+			insert: (...args: Parameters<typeof index.insert>) =>
+				args[2] === "page_id" ? undefined : index.insert(...args),
+		},
+	},
 } satisfies Omit<AdvancedOptions, "indexes"> & { schema: typeof schema };

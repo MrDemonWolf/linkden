@@ -394,17 +394,16 @@ describe("rate limits", () => {
 		expect(await res.json()).toEqual(TRPC_LIMITED);
 	});
 
-	it("limits danger.resetEverything with RL_STRICT", async () => {
-		const strict = limiter(false);
-		const res = await call(
-			"/trpc/danger.resetEverything",
-			post({}),
-			envWith({ RL_STRICT: strict }),
-		);
-		expect(res.status).toBe(429);
-		expect(await res.json()).toEqual(TRPC_LIMITED);
-		expect(strict.limit).toHaveBeenCalledOnce();
-	});
+	it.each(["danger.resetEverything", "settings.sendTestEmail"])(
+		"limits %s with RL_STRICT",
+		async (procedure) => {
+			const strict = limiter(false);
+			const res = await call(`/trpc/${procedure}`, post({}), envWith({ RL_STRICT: strict }));
+			expect(res.status).toBe(429);
+			expect(await res.json()).toEqual(TRPC_LIMITED);
+			expect(strict.limit).toHaveBeenCalledOnce();
+		},
+	);
 
 	it("rejects batches above the size cap before running anything", async () => {
 		const pub = limiter();

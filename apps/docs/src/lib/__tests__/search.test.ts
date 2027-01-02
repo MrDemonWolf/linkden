@@ -13,6 +13,8 @@ describe("search results", () => {
 		expect(searchTerms("Emails not sending")).toBe("Email send");
 		expect(searchTerms("how to")).toBe("how to");
 		expect(searchTerms("dns")).toBe("dns");
+		expect(searchTerms("Installation")).toBe("Install");
+		expect(searchTerms("configuration")).toBe("configuration");
 		expect(searchTerms("address")).toBe("address");
 		expect(searchTerms("import links")).toBe("import links");
 		expect(searchTerms("emails not sending?")).toBe("email send");
@@ -35,6 +37,51 @@ describe("search results", () => {
 			...mention,
 			...system,
 		]);
+	});
+
+	it("puts words spread over a page's headings after one heading, and before text", () => {
+		const mention = [page("/docs/a", "First"), text("/docs/a", "cloudflare email")];
+		const spread = [
+			page("/docs/b", "Second"),
+			heading("/docs/b#x", "<mark>Cloudflare</mark>"),
+			heading("/docs/b#y", "Set up an <mark>email</mark> service"),
+		];
+		const together = [page("/docs/c", "Third"), heading("/docs/c#x", "Cloudflare email")];
+		expect(rankResults([...mention, ...spread, ...together], "cloudflare email")).toEqual([
+			...together,
+			...spread,
+			...mention,
+		]);
+	});
+
+	it("does not join the headings of a page that lists separate subjects", () => {
+		const mention = [page("/docs/a", "First"), text("/docs/a", "email setup")];
+		for (const url of ["/docs/self-hosting/troubleshooting", "/docs/reference/api"]) {
+			const list = [
+				page(url, "Second"),
+				heading(`${url}#x`, "<mark>Setup</mark> is closed"),
+				heading(`${url}#y`, "<mark>Email</mark> doesn't arrive"),
+			];
+			expect(rankResults([...mention, ...list], "email setup")).toEqual([...mention, ...list]);
+			expect(rankResults([...mention, ...list], "setup closed")[0]).toBe(list[0]);
+		}
+	});
+
+	it("reads a heading together with a title that holds the first word", () => {
+		const spread = [
+			page("/docs/a", "Contact form"),
+			heading("/docs/a#x", "Cloudflare"),
+			heading("/docs/a#y", "Daily limit"),
+		];
+		const guide = [
+			page("/docs/b", "Cloudflare guide"),
+			heading("/docs/b#x", "Costs and limits"),
+			heading("/docs/b#y", "Deploy settings"),
+		];
+		const deploy = [page("/docs/c", "Deploy your page"), heading("/docs/c#x", "Cloudflare token")];
+		const first = (query: string) => rankResults([...spread, ...guide, ...deploy], query)[0];
+		expect(first("cloudflare limit")).toBe(guide[0]);
+		expect(first("deploy cloudflare")).toBe(deploy[0]);
 	});
 
 	it("wants every word, and only at the start of a word", () => {

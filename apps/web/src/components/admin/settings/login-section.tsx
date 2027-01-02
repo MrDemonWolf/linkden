@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveEmailTransport } from "@linkden/api/utils/email";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import Link from "next/link";
@@ -16,7 +17,6 @@ import { useVisibleErrors } from "@/hooks/use-visible-errors";
 import { authClient } from "@/lib/auth-client";
 import { notify } from "@/lib/notify";
 import { trpc } from "@/utils/trpc";
-import { isEmailSetUp } from "./email-section";
 import {
 	type AccountFailure,
 	accountFailure,
@@ -39,14 +39,8 @@ const NOT_CHECKED = "Couldn't check your email settings. Choose Try again under 
 
 function emailState(saved: Record<string, string> | undefined, isError: boolean): EmailState {
 	if (!saved) return isError ? "unknown" : "loading";
-	return isEmailSetUp({
-		emailProvider: saved.email_provider ?? "",
-		// A saved key comes back as a mask, so "not empty" is all there is to know.
-		emailApiKey: saved.email_api_key ?? "",
-		emailFrom: saved.email_from ?? "",
-	})
-		? "ready"
-		: "missing";
+	// A saved key comes back as a mask, and all this asks is whether there is one.
+	return resolveEmailTransport(saved) ? "ready" : "missing";
 }
 
 /**

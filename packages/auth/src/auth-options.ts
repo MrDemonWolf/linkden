@@ -121,7 +121,7 @@ const ACCOUNT_CHANGES = new Map([
 ]);
 
 export const EMAIL_NOT_CONFIGURED_MESSAGE =
-	"Email isn't set up yet. Add a Resend API key under Settings, Email.";
+	"Email isn't set up yet. Choose an email service under Settings, Email.";
 
 export type AuthEmail = { to: string; subject: string; html: string; text: string };
 
@@ -143,7 +143,7 @@ export interface AuthOptionsDeps {
 	 * unsent link is then taken back. Password reset and magic link answer the same either way.
 	 */
 	sendEmail: (email: AuthEmail) => Promise<void>;
-	/** Whether auth email can be delivered at all (Resend provider, API key and sender set). */
+	/** Whether auth email can be delivered at all (see `resolveEmailTransport`). */
 	isEmailConfigured: () => Promise<boolean>;
 	/**
 	 * Keep work going after the answer (waitUntil on Workers). Without it auth emails are awaited,

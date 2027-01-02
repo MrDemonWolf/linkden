@@ -8,6 +8,7 @@ import {
 } from "@linkden/validators/settings-registry";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { splitSender } from "./email";
 import { stripHtml } from "./sanitize";
 
 // Empty values are allowed; anything else follows the same rule as block
@@ -16,12 +17,11 @@ function isValidUrl(url: string): boolean {
 	return !url || imageUrlSchema.safeParse(url).success;
 }
 
-/** `address` or `Name <address>`, the two forms Resend accepts and the settings form allows. */
+/** `address` or `Name <address>`, the two forms the settings form allows. */
 function isValidSender(value: string): boolean {
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: a header value must not hold any
 	if (/[\x00-\x1f\x7f]/.test(value)) return false;
-	const address = value.match(/<([^>]*)>\s*$/)?.[1] ?? value;
-	return z.email().safeParse(address.trim()).success;
+	return z.email().safeParse(splitSender(value).email).success;
 }
 
 function sanitizeCss(css: string): string {
@@ -100,8 +100,14 @@ export function sanitizeSetting(key: string, value: string): string {
 			// No real key contains the mask character: a mask glued to a pasted
 			// key (from any client, or a backup) must never be stored.
 			if (value.includes(SECRET_MASK[0] as string)) throw bad(`Invalid value for ${key}`);
-			// biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally strips control characters
-			return value.replace(/[\x00-\x1f\x7f]/g, "").slice(0, meta.maxLength ?? 512);
+			// Trimmed, so a key of only spaces is no key.
+			return (
+				value
+					// biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally strips control characters
+					.replace(/[\x00-\x1f\x7f]/g, "")
+					.trim()
+					.slice(0, meta.maxLength ?? 512)
+			);
 		case "boolean":
 			if (value !== "true" && value !== "false") throw bad(`${key} must be "true" or "false"`);
 			return value;

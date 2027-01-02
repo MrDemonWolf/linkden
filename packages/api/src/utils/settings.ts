@@ -1,10 +1,15 @@
 import { db } from "@linkden/db";
 import { siteSettings, user } from "@linkden/db/schema/index";
-import { EMAIL_TRANSPORT_SETTING_KEYS, resolveEmailTransport } from "@linkden/email/transport";
 import { maskSecret, SECRET_MASK } from "@linkden/validators/settings-registry";
 import { TRPCError } from "@trpc/server";
 import { inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import {
+	EMAIL_KEY_SETTINGS,
+	EMAIL_TRANSPORT_SETTING_KEYS,
+	emailServiceOf,
+	resolveEmailTransport,
+} from "./email";
 
 /**
  * Build an atomic upsert statement for a single site setting. Single round-trip
@@ -60,6 +65,41 @@ export async function buildSettingsMap(keys?: readonly string[]): Promise<Record
 	return toSettingsMap(await settingsQuery(keys));
 }
 
+export const EMAIL_NOT_SET_UP =
+	"Email isn't set up. Choose an email service and add its key and a from address under Settings, Email.";
+
+const KEY_NAMES = {
+	resend: "Resend API key",
+	brevo: "Brevo API key",
+	cloudflare: "Cloudflare API token",
+} as const;
+
+/**
+ * Refuse a switch to a service that can't send yet: password resets would stop without
+ * a word. The saved service may still lose its key, which is how an owner turns email off.
+ */
+export async function assertEmailSwitchAllowed(
+	entries: ReadonlyArray<{ key: string; value: string }>,
+): Promise<void> {
+	const changes = toSettingsMap(entries);
+	if (changes.email_provider === undefined) return;
+	const service = emailServiceOf(changes);
+	// An old name that never sends stays writable.
+	if (!service) return;
+	const stored = await buildSettingsMap(EMAIL_TRANSPORT_SETTING_KEYS);
+	if (service === emailServiceOf(stored)) return;
+	const after = { ...stored, ...changes };
+	if (resolveEmailTransport(after)) return;
+	throw new TRPCError({
+		code: "BAD_REQUEST",
+		message: !after[EMAIL_KEY_SETTINGS[service]]
+			? `Paste your ${KEY_NAMES[service]}. LinkDen can't send email without it.`
+			: after.email_from
+				? "Enter your account ID. Email can't be sent without one."
+				: "Enter a from address. Email can't be sent without one.",
+	});
+}
+
 /**
  * Validate explicit enablement against the settings that will survive this write.
  * `surviving` lists the stored keys the write keeps; omit it when it deletes none.
@@ -75,10 +115,7 @@ export async function assertMagicLinkAllowed(
 		: EMAIL_TRANSPORT_SETTING_KEYS;
 	const transport = resolveEmailTransport({ ...(await buildSettingsMap(keys)), ...changes });
 	if (!transport || transport.apiKey === SECRET_MASK) {
-		throw new TRPCError({
-			code: "BAD_REQUEST",
-			message: "Email isn't set up. Add a Resend API key and a from address under Settings, Email.",
-		});
+		throw new TRPCError({ code: "BAD_REQUEST", message: EMAIL_NOT_SET_UP });
 	}
 	const [admin] = await db.select({ twoFactorEnabled: user.twoFactorEnabled }).from(user).limit(1);
 	if (admin?.twoFactorEnabled) {

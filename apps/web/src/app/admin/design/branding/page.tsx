@@ -441,7 +441,7 @@ export default function DesignBrandingPage() {
 					}
 				/>
 
-				<div id="privacy-banner" className="scroll-mt-20">
+				<div id="privacy-banner">
 					<SectionCard
 						icon={ShieldCheck}
 						title="Privacy banner"
@@ -465,7 +465,7 @@ export default function DesignBrandingPage() {
 					</SectionCard>
 				</div>
 
-				<div id="contact-card" className="scroll-mt-20">
+				<div id="contact-card">
 					<SectionCard
 						icon={Contact}
 						title="Contact card"

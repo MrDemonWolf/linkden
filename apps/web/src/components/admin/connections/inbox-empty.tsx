@@ -1,9 +1,9 @@
 "use client";
 
+import { resolveEmailTransport } from "@linkden/api/utils/email";
 import { env } from "@linkden/env/web";
 import { ArrowUpRight, Inbox } from "lucide-react";
 import { EmptyState } from "@/components/admin/empty-state";
-import { isEmailSetUp } from "@/components/admin/settings/email-section";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -30,11 +30,7 @@ export function contactFormState(
 
 /** Without this, a message that should only go to email is stored in the Inbox. */
 export const canSendEmail = (settings: Readonly<Record<string, string | undefined>>) =>
-	isEmailSetUp({
-		emailProvider: settings.email_provider ?? "",
-		emailApiKey: settings.email_api_key ?? "",
-		emailFrom: settings.email_from ?? "",
-	});
+	resolveEmailTransport(settings) !== null;
 
 /** For email only, while email can't be sent. */
 export const EMAIL_NOT_SET_UP = "Email isn't set up, so new messages show up here.";

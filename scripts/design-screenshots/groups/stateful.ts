@@ -508,7 +508,7 @@ async function email(ctx: CaptureContext): Promise<void> {
 			await ctx.prepare(page, { settleMs: 300 });
 			await ctx.shot(card(page, "Sending email"), {
 				name: `secret-input-saved-${scheme}`,
-				description: `Sending email card with a saved Resend API key: SecretInput shows the mask and the Saved hint, ${scheme}`,
+				description: `Sending email card with Resend chosen and its key saved: the status line, the Send a test email button, the three service tiles, SecretInput with the mask and the Saved hint, and the from address, ${scheme}`,
 			});
 			if (scheme === "dark") {
 				// Focus selects the mask; typing replaces it.

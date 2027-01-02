@@ -1,5 +1,6 @@
 "use client";
 
+import type { EmailServiceId } from "@linkden/api/utils/email";
 import { Inbox, Mail } from "lucide-react";
 import { useRef, useState } from "react";
 import { LoadError } from "@/components/admin/load-error";
@@ -10,12 +11,35 @@ import { StickySaveBar } from "@/components/admin/sticky-save-bar";
 import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
 import { FormField } from "@/components/ui/form-field";
 import { useSettingsForm } from "@/hooks/use-settings-form";
-import { DELIVERY_ITEMS, type EmailState, parse, serialize, validate } from "./email-form";
+import {
+	chooseService,
+	DELIVERY_ITEMS,
+	type Drafts,
+	type EmailState,
+	hiddenFields,
+	parse,
+	serialize,
+	serviceOf,
+	validate,
+} from "./email-form";
+import { EMAIL_SERVICES } from "./email-services";
+import { TestEmail } from "./test-email";
 
 export default function EmailSettingsPage() {
 	const root = useRef<HTMLFormElement>(null);
-	const form = useSettingsForm<EmailState>({ parse, serialize, validate, root });
+	const form = useSettingsForm<EmailState>({
+		parse,
+		serialize,
+		validate,
+		heldBack: hiddenFields,
+		root,
+	});
 	const [isRetrying, setIsRetrying] = useState(false);
+	// Out of the form, so what was typed for a service that is not chosen is never sent.
+	const [drafts, setDrafts] = useState<Drafts>({});
+	const [saves, setSaves] = useState(0);
+	/** The service before the first change on this visit. It outlives the save. */
+	const [firstService, setFirstService] = useState<EmailServiceId | "old" | null>(null);
 	const retry = async () => {
 		setIsRetrying(true);
 		await form.refetch();
@@ -38,6 +62,29 @@ export default function EmailSettingsPage() {
 		);
 	}
 
+	const saved = form.saved ?? state;
+	const service = serviceOf(state);
+	const choose = (next: EmailServiceId) => {
+		const chosen = chooseService(state, saved, drafts, next);
+		setState(chosen.state);
+		setDrafts(chosen.drafts);
+		setFirstService((first) => first ?? serviceOf(saved) ?? "old");
+	};
+	const save = async () => {
+		// Enter can submit with nothing unsaved, and so can Try again once the old value is typed back.
+		// A running save always counts as unsaved. The press that started it clears the drafts.
+		const hasEdits = form.isDirty && !form.isSaving;
+		const isRetry = form.saveError !== null;
+		if (!(await form.save())) return;
+		if (hasEdits) setDrafts({});
+		if (hasEdits || isRetry) setSaves((count) => count + 1);
+	};
+	const discard = () => {
+		form.discard(() => setDrafts(drafts));
+		setDrafts({});
+	};
+	const isNewService = firstService !== null && service !== null && firstService !== service;
+
 	return (
 		<form
 			ref={root}
@@ -45,20 +92,30 @@ export default function EmailSettingsPage() {
 			className="space-y-6"
 			onSubmit={(event) => {
 				event.preventDefault();
-				void form.save();
+				void save();
 			}}
 		>
 			<SectionCard
 				icon={Mail}
 				title="Sending email"
-				description="LinkDen uses Resend to send password resets, sign-in links and message alerts."
+				description="LinkDen uses an email service to send password resets, sign-in links and message alerts."
 			>
 				<EmailSection
 					state={state}
-					saved={form.saved ?? state}
+					saved={saved}
 					onChange={(patch) => setState({ ...state, ...patch })}
 					errors={errors}
 					touch={touch}
+					onChoose={choose}
+					isSaving={form.isSaving}
+					policyService={
+						!isNewService || !saved.hasPolicyText
+							? null
+							: firstService === "old"
+								? "your old email service"
+								: EMAIL_SERVICES[firstService].name
+					}
+					test={<TestEmail key={saves} isDirty={form.isDirty} />}
 				/>
 			</SectionCard>
 			<SectionCard
@@ -105,8 +162,8 @@ export default function EmailSettingsPage() {
 				saveError={form.saveError}
 				changedElsewhere={form.changedElsewhere}
 				announce={form.blurError}
-				onSave={form.save}
-				onDiscard={form.discard}
+				onSave={save}
+				onDiscard={discard}
 			/>
 		</form>
 	);

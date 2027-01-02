@@ -26,6 +26,14 @@ export const FIRST_RESULTS = [
 	["schedule a link", "/docs/guide/blocks"],
 	["gdpr", "/docs/guide/connections"],
 	["windows", "/docs/getting-started/installation"],
+	["brevo", "/docs/guide/contact-form"],
+	["cloudflare email", "/docs/guide/contact-form"],
+	["test email", "/docs/guide/contact-form"],
+	["cloudflare limits", "/docs/self-hosting/cloudflare"],
+	["deploy to cloudflare", "/docs/self-hosting/deploy"],
+	["local development", "/docs/getting-started/configuration"],
+	["nightly backup", "/docs/guide/export-import"],
+	["installation", "/docs/getting-started/installation"],
 ] as const;
 
 /** Bytes the first search may download, compressed as GitHub Pages does. */

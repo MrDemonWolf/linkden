@@ -181,7 +181,7 @@ export function BrandingSection({
 
 	return (
 		<>
-			<div id="site-name-and-logo" className="scroll-mt-20">
+			<div id="site-name-and-logo">
 				<SectionCard
 					icon={Palette}
 					title="Site name and logo"
@@ -232,7 +232,7 @@ export function BrandingSection({
 				</SectionCard>
 			</div>
 
-			<div id="footer" className="scroll-mt-20">
+			<div id="footer">
 				<SectionCard icon={PanelBottom} title="Footer">
 					<div className="space-y-6">
 						<div className="space-y-2">
@@ -315,7 +315,7 @@ export function BrandingSection({
 				</SectionCard>
 			</div>
 
-			<div id="privacy-policy-and-terms" className="scroll-mt-20">
+			<div id="privacy-policy-and-terms">
 				<SectionCard
 					icon={Scale}
 					title="Privacy policy and terms"

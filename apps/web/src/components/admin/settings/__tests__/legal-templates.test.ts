@@ -2,6 +2,7 @@ import { stripHtml } from "@linkden/api/utils/sanitize";
 import { DEFAULT_RETENTION } from "@linkden/validators/retention";
 import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
 import { describe, expect, it } from "vitest";
+import { EMAIL_SERVICE_IDS, EMAIL_SERVICES } from "@/app/admin/settings/email/email-services";
 import {
 	countBlanks,
 	hasOtherBrackets,
@@ -16,7 +17,19 @@ const finish = (text: string) =>
 
 describe("the legal templates", () => {
 	it("has the right parts", () => {
-		expect(TEXTS.map(countBlanks)).toEqual([15, 7]);
+		expect(TEXTS.map(countBlanks)).toEqual([16, 7]);
+	});
+
+	it("offers every email service in one blank, and names none outside it", () => {
+		const line = PRIVACY_POLICY_TEMPLATE.split("\n").find((text) =>
+			text.includes("emailed to the"),
+		);
+		const blank = line?.match(/through (\[Add [^\]]*\])\./)?.[1] ?? "";
+		for (const id of EMAIL_SERVICE_IDS) {
+			const { name, policyUrl, policyFacts } = EMAIL_SERVICES[id];
+			expect(blank).toContain(`${name}, ${policyFacts} (${policyUrl})`);
+		}
+		expect(finish(PRIVACY_POLICY_TEMPLATE)).not.toMatch(/Resend|Brevo/);
 	});
 
 	it.each(TEXTS)("a finished text reads cleanly", (text) => {

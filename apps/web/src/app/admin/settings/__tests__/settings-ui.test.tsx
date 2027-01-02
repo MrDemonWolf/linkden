@@ -1,10 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { SECRET_MASK } from "@linkden/validators/settings-registry";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ getAll: vi.fn(), updateBulk: vi.fn() }));
+const api = vi.hoisted(() => ({ getAll: vi.fn(), updateBulk: vi.fn(), sendTestEmail: vi.fn() }));
 vi.mock("@/utils/trpc", () => ({
 	trpc: {
 		publication: {
@@ -18,6 +18,7 @@ vi.mock("@/utils/trpc", () => ({
 		settings: {
 			getAll: { queryOptions: () => ({ queryKey: ["settings"], queryFn: api.getAll }) },
 			updateBulk: { mutationOptions: () => ({ mutationFn: api.updateBulk }) },
+			sendTestEmail: { mutationOptions: () => ({ mutationFn: () => api.sendTestEmail() }) },
 		},
 	},
 }));
@@ -47,14 +48,18 @@ beforeEach(() => {
 	vi.mocked(toast.info).mockClear();
 	vi.mocked(toast.success).mockClear();
 	api.getAll.mockReset();
+	api.sendTestEmail.mockReset();
 	api.updateBulk.mockReset().mockResolvedValue({ success: true });
 });
 afterEach(cleanup);
 
-const KEYS_SAVED =
-	"Your key and from address are saved. LinkDen hasn't tested them. To check them, choose Inbox and email below, save, then send a message from your page. This works only while Accept messages is on in the Inbox and your page has a contact form.";
-const KEYS_SAVED_SENDS =
-	"Your key and from address are saved. LinkDen hasn't tested them. To check them, send a message from your page. This works only while Accept messages is on in the Inbox and your page has a contact form.";
+const KEYS_SAVED = "Your key and from address are saved. Send a test email to check them.";
+const RESEND_SAVED = { email_api_key: SECRET_MASK, email_from: "me@example.com" };
+const ACCOUNT_ID = "0123456789abcdef0123456789abcdef";
+const tile = (name: string) => screen.getByRole("radio", { name });
+const type = (label: string, value: string) =>
+	fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const pressSave = () => fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
 describe("supported Settings controls", () => {
 	it.each(["resend", ""])(
@@ -66,59 +71,425 @@ describe("supported Settings controls", () => {
 				"It has re_ at the start.",
 			);
 			expect(screen.getByLabelText("From address")).toBeTruthy();
-			expect(screen.queryByText(/Cloudflare Email Workers|coming soon/i)).toBeNull();
-			expect(screen.queryByRole("button", { name: "Use Resend" })).toBeNull();
+			expect(tile("Resend")).toBeChecked();
+			expect(screen.queryByLabelText(/^Brevo API|^Cloudflare A/)).toBeNull();
+			expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
 			expect(api.updateBulk).not.toHaveBeenCalled();
 		},
 	);
 
-	it("keeps a legacy provider on an unrelated email save until the admin explicitly switches", async () => {
-		api.getAll.mockResolvedValue({ email_provider: "cloudflare", email_from: "old@example.com" });
+	it("keeps an old service on an unrelated save until another one is chosen", async () => {
+		const old = { email_api_key: SECRET_MASK, email_from: "old@example.com" };
+		api.getAll.mockResolvedValue({ ...old, email_provider: "sendgrid" });
 		renderPage(<EmailSettingsPage />);
-		fireEvent.change(await screen.findByLabelText("From address"), {
-			target: { value: "new@example.com" },
-		});
-		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		const words = "LinkDen can't send with the email service saved here.";
+		await screen.findByText(`${words} Choose one below.`);
+		for (const radio of screen.getAllByRole("radio", { name: /^(Resend|Brevo|Cloudflare)$/ })) {
+			expect(radio).not.toBeChecked();
+		}
+		expect(screen.queryByLabelText(/API key$|API token$/)).toBeNull();
+		expect(screen.queryByText(/^Email isn't set up|^Your key and from/)).toBeNull();
+		type("From address", "new@example.com");
+		pressSave();
 		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
 		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
 			{ key: "email_from", value: "new@example.com" },
 		]);
-		// Discard stays while it saves. Save changes is called "Saving…" by then.
 		await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
-		fireEvent.click(screen.getByRole("button", { name: "Use Resend" }));
-		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+		fireEvent.click(tile("Resend"));
+		expect(screen.getByText(`${words} Save your changes to switch to Resend.`)).toBeTruthy();
+		// Nobody knows whose key is saved, so it is not used, and not removed either.
+		const key = screen.getByLabelText("Resend API key");
+		expect(key).toHaveValue("");
+		expect(key).toHaveAccessibleDescription(
+			"The key saved earlier may be from another service, so LinkDen won't use it. Paste a key from Resend. It has re_ at the start.",
+		);
+		pressSave();
+		await waitFor(() =>
+			expect(key).toHaveAccessibleDescription(
+				/Paste your Resend API key\. LinkDen can't send email without it\.$/,
+			),
+		);
+		expect(api.updateBulk).toHaveBeenCalledTimes(1);
+		type("Resend API key", "re_new");
+		pressSave();
 		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(2));
-		expect(api.updateBulk.mock.calls[1]?.[0]).toEqual([{ key: "email_provider", value: "resend" }]);
+		expect(api.updateBulk.mock.calls[1]?.[0]).toEqual([
+			{ key: "email_provider", value: "resend" },
+			{ key: "email_api_key", value: "re_new" },
+		]);
 	});
 
-	it("keeps the warning about the saved service until the change is saved", async () => {
-		const saved = { email_api_key: SECRET_MASK, email_from: "me@example.com" };
-		api.getAll.mockResolvedValue({ ...saved, email_provider: "cloudflare" });
+	it("refuses a switch without the new service's key, then sends only that service's fields", async () => {
+		api.getAll.mockResolvedValue(RESEND_SAVED);
 		renderPage(<EmailSettingsPage />);
-		const words = "LinkDen can't send with the email service saved here.";
-		const use = await screen.findByRole("button", { name: "Use Resend" });
-		expect(use).toHaveAccessibleDescription(`${words} Switch to Resend.`);
-		const pressUse = () => {
-			use.focus();
-			fireEvent.click(use);
-			expect(use).toHaveFocus();
-			expect(use).toHaveAttribute("aria-disabled", "true");
-			expect(use).toHaveAccessibleDescription(`${words} Save your changes to switch to Resend.`);
-			expect(screen.queryByText(/^Email isn't set up|^Your key and from/)).toBeNull();
-		};
-		pressUse();
-		fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-		expect(use).toHaveAccessibleDescription(`${words} Switch to Resend.`);
-		expect(use).not.toHaveAttribute("aria-disabled", "true");
+		await screen.findByText(KEYS_SAVED);
+		type("Resend API key", "re_half");
+		fireEvent.click(tile("Brevo"));
+		expect(screen.queryByLabelText("Resend API key")).toBeNull();
+		expect(screen.getByText("Email still goes through Resend until you save.")).toBeTruthy();
+		expect(screen.getByLabelText("From address")).toHaveAccessibleDescription(
+			/This address was set up for Resend\. Check that Brevo can send from it too\.$/,
+		);
+		pressSave();
+		await waitFor(() =>
+			expect(screen.getByLabelText("Brevo API key")).toHaveAccessibleDescription(
+				/Paste your Brevo API key\. LinkDen can't send email without it\.$/,
+			),
+		);
+		expect(api.updateBulk).not.toHaveBeenCalled();
+		type("Brevo API key", "xkeysib-new");
+		pressSave();
+		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
+			{ key: "email_provider", value: "brevo" },
+			{ key: "brevo_api_key", value: "xkeysib-new" },
+		]);
+	});
 
-		pressUse();
+	it("keeps a typed key while another tile is looked at, and drops it on Discard", async () => {
+		api.getAll.mockResolvedValue(RESEND_SAVED);
+		renderPage(<EmailSettingsPage />);
+		await screen.findByText(KEYS_SAVED);
+		fireEvent.click(tile("Brevo"));
+		type("Brevo API key", "xkeysib-once");
+		fireEvent.click(tile("Cloudflare"));
+		type("Cloudflare API token", "token");
+		type("Cloudflare account ID", `https://dash.cloudflare.com/${ACCOUNT_ID}/home`);
+		expect(screen.getByLabelText("Cloudflare account ID")).toHaveValue(ACCOUNT_ID);
+		fireEvent.click(tile("Brevo"));
+		expect(screen.getByLabelText("Brevo API key")).toHaveValue("xkeysib-once");
+		fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+		expect(tile("Resend")).toBeChecked();
+		fireEvent.click(tile("Brevo"));
+		expect(screen.getByLabelText("Brevo API key")).toHaveValue("");
+		type("Brevo API key", "xkeysib-hidden");
+		fireEvent.click(tile("Cloudflare"));
+		expect(screen.getByLabelText("Cloudflare API token")).toHaveValue("");
+		type("Cloudflare API token", "token");
+		type("Cloudflare account ID", ACCOUNT_ID);
+		pressSave();
+		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
+			{ key: "email_provider", value: "cloudflare" },
+			{ key: "cloudflare_email_token", value: "token" },
+			{ key: "cloudflare_account_id", value: ACCOUNT_ID },
+		]);
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
+		fireEvent.click(tile("Brevo"));
+		expect(screen.getByLabelText("Brevo API key")).toHaveValue("");
+	});
+
+	it("brings back a key typed for a tile not chosen with the Undo of Discard", async () => {
+		api.getAll.mockResolvedValue(RESEND_SAVED);
+		renderPage(<EmailSettingsPage />);
+		await screen.findByText(KEYS_SAVED);
+		fireEvent.click(tile("Cloudflare"));
+		type("Cloudflare API token", "token");
+		fireEvent.click(tile("Brevo"));
+		type("Brevo API key", "xkeysib-once");
+		fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+		expect(tile("Resend")).toBeChecked();
+		const undo = vi.mocked(toast.success).mock.lastCall?.[1]?.action as unknown as {
+			onClick: () => void;
+		};
+		await act(async () => undo.onClick());
+		expect(screen.getByLabelText("Brevo API key")).toHaveValue("xkeysib-once");
+		fireEvent.click(tile("Cloudflare"));
+		expect(screen.getByLabelText("Cloudflare API token")).toHaveValue("token");
+	});
+
+	it("keeps a typed key when Enter or Try again finds nothing unsaved", async () => {
+		api.getAll.mockResolvedValue(RESEND_SAVED);
+		renderPage(<EmailSettingsPage />);
+		await screen.findByText(KEYS_SAVED);
+		fireEvent.click(tile("Brevo"));
+		type("Brevo API key", "xkeysib-once");
+		fireEvent.click(tile("Resend"));
+		expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+		const form = screen.getByLabelText("From address").closest("form") as HTMLFormElement;
+		await act(async () => void fireEvent.submit(form));
+		expect(api.updateBulk).not.toHaveBeenCalled();
+		fireEvent.click(tile("Brevo"));
+		expect(screen.getByLabelText("Brevo API key")).toHaveValue("xkeysib-once");
+		fireEvent.click(tile("Resend"));
+
+		// A failed save whose old value is typed back is clean too, and Try again still answers.
+		api.updateBulk.mockRejectedValueOnce(new Error("offline"));
+		type("From address", "new@example.com");
+		pressSave();
+		const retry = await screen.findByRole("button", { name: "Try again" });
+		type("From address", RESEND_SAVED.email_from);
+		let arrive = () => {};
+		api.getAll.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					arrive = () => resolve(RESEND_SAVED);
+				}),
+		);
+		fireEvent.click(retry);
+		// Enter while that runs joins it, and is no edit either.
+		await waitFor(() => expect(tile("Resend")).toHaveAttribute("aria-disabled", "true"));
+		fireEvent.submit(form);
+		await act(async () => arrive());
+		await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
+		fireEvent.click(tile("Brevo"));
+		expect(screen.getByLabelText("Brevo API key")).toHaveValue("xkeysib-once");
+	});
+
+	it("keeps the service tiles locked while a save runs, so the saved key and typed ones stay", async () => {
+		api.getAll.mockResolvedValue(RESEND_SAVED);
+		renderPage(<EmailSettingsPage />);
+		await screen.findByText(KEYS_SAVED);
+		fireEvent.click(tile("Cloudflare"));
+		type("Cloudflare API token", "token");
+		fireEvent.click(tile("Brevo"));
+		type("Brevo API key", "xkeysib-new");
+		const requests: Array<{ arrive: () => void; fail: () => void }> = [];
+		api.updateBulk.mockImplementation(
+			() =>
+				new Promise((resolve, reject) => {
+					requests.push({
+						arrive: () => {
+							api.getAll.mockResolvedValue({
+								...RESEND_SAVED,
+								email_provider: "brevo",
+								brevo_api_key: SECRET_MASK,
+							});
+							resolve({ success: true });
+						},
+						fail: () => reject(new Error("offline")),
+					});
+				}),
+		);
+		const pickDuringSave = async (count: number) => {
+			tile("Brevo").focus();
+			fireEvent.click(screen.getByRole("button", { name: /^(Save changes|Try again)$/ }));
+			await waitFor(() => expect(requests).toHaveLength(count));
+			fireEvent.click(tile("Cloudflare"));
+			expect(tile("Brevo")).toBeChecked();
+			expect(tile("Cloudflare")).toHaveAttribute("aria-disabled", "true");
+			expect(tile("Brevo")).toHaveFocus();
+		};
+
+		// A failed save drops nothing that was typed.
+		await pickDuringSave(1);
+		await act(async () => requests[0]?.fail());
+		await waitFor(() => expect(tile("Brevo")).not.toHaveAttribute("aria-disabled"));
+		expect(tile("Brevo")).toHaveFocus();
+		fireEvent.click(tile("Cloudflare"));
+		expect(screen.getByLabelText("Cloudflare API token")).toHaveValue("token");
+		fireEvent.click(tile("Brevo"));
+
+		await pickDuringSave(2);
+		await act(async () => requests[1]?.arrive());
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
+		expect(tile("Brevo")).toHaveFocus();
+		fireEvent.click(tile("Cloudflare"));
+		expect(tile("Cloudflare")).toBeChecked();
+		fireEvent.click(tile("Brevo"));
+		expect(screen.getByLabelText("Brevo API key")).toHaveValue(SECRET_MASK);
+		expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+	});
+
+	it("never sends a typed key whose service another tab switched off", async () => {
+		api.getAll.mockResolvedValue({
+			...RESEND_SAVED,
+			email_provider: "brevo",
+			brevo_api_key: SECRET_MASK,
+		});
+		const client = renderPage(<EmailSettingsPage />);
+		await screen.findByLabelText("Brevo API key");
+		type("Brevo API key", "xkeysib-hidden");
+		api.getAll.mockResolvedValue({ ...RESEND_SAVED, brevo_api_key: SECRET_MASK });
+		await act(() => client.invalidateQueries({ queryKey: ["settings"] }));
+		await screen.findByLabelText("Resend API key");
+		type("From address", "new@example.com");
+		pressSave();
+		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
+			{ key: "email_from", value: "new@example.com" },
+		]);
+		fireEvent.click(tile("Brevo"));
+		expect(screen.getByLabelText("Brevo API key")).toHaveValue("xkeysib-hidden");
+	});
+
+	it("goes back to a service whose key is still saved", async () => {
+		api.getAll.mockResolvedValue({
+			...RESEND_SAVED,
+			email_provider: "brevo",
+			brevo_api_key: SECRET_MASK,
+		});
+		renderPage(<EmailSettingsPage />);
+		await screen.findByText(KEYS_SAVED);
+		fireEvent.click(tile("Resend"));
+		expect(screen.getByLabelText("Resend API key")).toHaveAccessibleDescription(
+			"This key was saved earlier. Check that it is from Resend, or paste a new one.",
+		);
+		pressSave();
+		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([{ key: "email_provider", value: "resend" }]);
+	});
+
+	it("says token, not key, for Cloudflare, and shows its warning and its limit", async () => {
+		const cloudflare = {
+			email_provider: "cloudflare",
+			email_from: "me@example.com",
+			cloudflare_account_id: ACCOUNT_ID,
+		};
+		api.getAll.mockResolvedValue(cloudflare);
+		const client = renderPage(<EmailSettingsPage />);
+		await screen.findByText(/^Email isn't set up\./);
+		const guide = screen.getByRole("link", { name: /^the LinkDen guide/ });
+		expect(guide).toHaveAttribute("href", expect.stringMatching(/contact-form#set-up-cloudflare$/));
+		expect(guide.closest("p")).toHaveTextContent(/a rule that makes other mail from it bounce\.$/);
+		const limit =
+			/^On the Workers Free plan, Cloudflare sends only to addresses you verified there\./;
+		expect(screen.getByText(limit)).toBeTruthy();
+
+		api.getAll.mockResolvedValue({ ...cloudflare, cloudflare_email_token: SECRET_MASK });
+		await act(() => client.invalidateQueries({ queryKey: ["settings"] }));
+		await screen.findByText(/^Your token, account ID and from address are saved\./);
+		expect(screen.getByText(limit)).toBeTruthy();
+		expect(screen.queryByRole("link", { name: /^the LinkDen guide/ })).toBeNull();
+		const token = screen.getByLabelText("Cloudflare API token");
+		expect(token).toHaveAccessibleDescription("Saved. Paste a new token to replace it.");
+		type("Cloudflare API token", "");
+		expect(token).toHaveAccessibleDescription(/^Saving now removes the token\./);
+	});
+
+	it.each([
+		["Resend", ["https://resend.com/domains", "https://resend.com/api-keys"]],
+		[
+			"Brevo",
+			[
+				"https://account.brevo.com/senders",
+				"https://app.brevo.com/settings/keys/api",
+				"https://help.brevo.com/hc/en-us/articles/5740111683858",
+			],
+		],
+		[
+			"Cloudflare",
+			[
+				"https://dash.cloudflare.com/?to=/:account/email-service/sending",
+				"https://dash.cloudflare.com/profile/api-tokens",
+				"https://dash.cloudflare.com/",
+			],
+		],
+	])("lists the steps to connect %s, one link each", async (name, hrefs) => {
+		api.getAll.mockResolvedValue({});
+		renderPage(<EmailSettingsPage />);
+		await screen.findByLabelText("From address");
+		fireEvent.click(tile(name));
+		const steps = within(screen.getByRole("list", { name: `Connect ${name}` }));
+		const links = steps.getAllByRole("listitem").map((step) => within(step).getByRole("link"));
+		expect(links.map((link) => link.getAttribute("href"))).toEqual(hrefs);
+		for (const link of links) expect(link).toHaveAccessibleName(/\(opens in new tab\)$/);
+	});
+
+	it("reminds of the privacy policy from the switch until after the save, when a text is in use", async () => {
+		const policy = { branding_pp_mode: "text", branding_pp_text: "Our policy" };
+		const reminder = () => screen.queryByText(/^Your privacy policy may still name Resend\./);
+		api.getAll.mockResolvedValue({ ...RESEND_SAVED, ...policy });
+		renderPage(<EmailSettingsPage />);
+		await screen.findByText(KEYS_SAVED);
+		expect(reminder()).toBeNull();
+		fireEvent.click(tile("Brevo"));
+		expect(reminder()).toBeTruthy();
+		expect(screen.getByRole("link", { name: "Design, Branding" })).toHaveAttribute(
+			"href",
+			"/admin/design/branding#privacy-policy-and-terms",
+		);
+		type("Brevo API key", "xkeysib-new");
 		api.updateBulk.mockImplementation(async () => {
-			api.getAll.mockResolvedValue({ ...saved, email_provider: "resend" });
+			api.getAll.mockResolvedValue({
+				...RESEND_SAVED,
+				...policy,
+				email_provider: "brevo",
+				brevo_api_key: SECRET_MASK,
+			});
 			return { success: true };
 		});
-		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		pressSave();
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
 		await screen.findByText(KEYS_SAVED);
-		expect(screen.queryByRole("button", { name: "Use Resend" })).toBeNull();
+		expect(reminder()).toBeTruthy();
+		cleanup();
+
+		api.getAll.mockResolvedValue({ ...RESEND_SAVED, ...policy, branding_pp_mode: "url" });
+		renderPage(<EmailSettingsPage />);
+		await screen.findByText(KEYS_SAVED);
+		fireEvent.click(tile("Brevo"));
+		expect(reminder()).toBeNull();
+	});
+
+	describe("the test email", () => {
+		const button = () => screen.queryByRole("button", { name: /^(Send a test email|Sending…)$/ });
+
+		it("is there only once the saved service is complete, and waits for a save", async () => {
+			api.getAll.mockResolvedValue({ email_from: "me@example.com" });
+			const client = renderPage(<EmailSettingsPage />);
+			await screen.findByLabelText("From address");
+			expect(button()).toBeNull();
+			api.getAll.mockResolvedValue(RESEND_SAVED);
+			await act(() => client.invalidateQueries({ queryKey: ["settings"] }));
+			await waitFor(() => expect(button()).toBeTruthy());
+			type("From address", "new@example.com");
+			expect(button()).toHaveAttribute("aria-disabled", "true");
+			expect(button()).toHaveAccessibleDescription(
+				"Save or discard your changes first. The test uses what is saved.",
+			);
+			fireEvent.click(button() as HTMLElement);
+			expect(api.sendTestEmail).not.toHaveBeenCalled();
+		});
+
+		it("shows it is busy, then the answer until the next save", async () => {
+			api.getAll.mockResolvedValue(RESEND_SAVED);
+			let answer = (_: unknown) => {};
+			api.sendTestEmail.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+			renderPage(<EmailSettingsPage />);
+			await waitFor(() => expect(button()).toBeTruthy());
+			fireEvent.click(button() as HTMLElement);
+			await waitFor(() => expect(button()).toHaveAttribute("aria-busy", "true"));
+			fireEvent.click(button() as HTMLElement);
+			const message = "Resend refused the key. Paste a new one.";
+			await act(async () => answer({ result: "failed", message }));
+			expect((await screen.findByText(message)).closest('[role="status"]')).toHaveClass(
+				"text-destructive",
+			);
+			expect(api.sendTestEmail).toHaveBeenCalledTimes(1);
+			type("Resend API key", "re_new");
+			expect(screen.getByText(message)).toBeTruthy();
+			pressSave();
+			await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
+			expect(screen.queryByText(message)).toBeNull();
+
+			const sent = "Sent to me@example.com. Check your inbox and spam folder.";
+			api.sendTestEmail.mockResolvedValue({ result: "sent", message: sent });
+			fireEvent.click(button() as HTMLElement);
+			expect((await screen.findByText(sent)).closest('[role="status"]')).not.toHaveClass(
+				"text-destructive",
+			);
+		});
+
+		it("says when LinkDen itself refuses", async () => {
+			api.getAll.mockResolvedValue(RESEND_SAVED);
+			api.sendTestEmail.mockRejectedValue(
+				Object.assign(new Error("Too many requests. Wait a minute and try again."), {
+					data: { httpStatus: 429 },
+				}),
+			);
+			renderPage(<EmailSettingsPage />);
+			await waitFor(() => expect(button()).toBeTruthy());
+			fireEvent.click(button() as HTMLElement);
+			expect(
+				await screen.findByText(
+					"Couldn't send the test email. Too many requests. Wait a minute and try again.",
+				),
+			).toBeTruthy();
+		});
 	});
 
 	it("saves only CAPTCHA changes while retaining hidden legacy MapKit configuration", async () => {
@@ -185,27 +556,19 @@ describe("supported Settings controls", () => {
 		[{}, NOT_SET_UP],
 		[{ email_from: "me@example.com" }, NOT_SET_UP],
 		[{ email_api_key: SECRET_MASK }, NOT_SET_UP],
-		[{ email_api_key: SECRET_MASK, email_from: "me@example.com" }, KEYS_SAVED],
-		...["both", "email"].map((contact_delivery): [Record<string, string>, string] => [
-			{ email_api_key: SECRET_MASK, email_from: "me@example.com", contact_delivery },
-			KEYS_SAVED_SENDS,
-		]),
+		[RESEND_SAVED, KEYS_SAVED],
+		[{ ...RESEND_SAVED, email_provider: "brevo" }, NOT_SET_UP],
+		[{ ...RESEND_SAVED, email_provider: "brevo", brevo_api_key: SECRET_MASK }, KEYS_SAVED],
 	])("says whether email is set up, from what is saved (%j)", async (saved, words) => {
 		api.getAll.mockResolvedValue(saved);
 		renderPage(<EmailSettingsPage />);
 		expect(await screen.findByText(words)).toBeTruthy();
-		fireEvent.change(screen.getByLabelText("Resend API key"), { target: { value: "re_typed" } });
+		fireEvent.change(screen.getByLabelText(/API key$/), { target: { value: "typed" } });
 		expect(screen.getByText(words)).toBeTruthy();
-		// How to connect Resend is for before it is connected.
-		const steps = screen.queryByRole("link", { name: /^Resend/ });
+		// How to connect a service is for before it is connected.
+		const steps = screen.queryByRole("list", { name: /^Connect/ });
 		if (words === NOT_SET_UP) expect(steps).toBeTruthy();
 		else expect(steps).toBeNull();
-		// Not from the choice that is pressed and not saved yet.
-		if (words === KEYS_SAVED_SENDS) {
-			fireEvent.click(screen.getByRole("radio", { name: /^Inbox only/ }));
-			expect(screen.getByRole("radio", { name: /^Inbox only/ })).toBeChecked();
-			expect(screen.getByText(words)).toBeTruthy();
-		}
 	});
 
 	it("says when a key is not a Resend key", async () => {
@@ -248,8 +611,8 @@ describe("supported Settings controls", () => {
 	it("keeps the email form on the spacing scale", async () => {
 		api.getAll.mockResolvedValue({});
 		renderPage(<EmailSettingsPage />);
-		const link = await screen.findByRole("link", { name: /^Resend/ });
-		expect(link.closest("p")?.parentElement).toHaveClass("space-y-4");
+		const status = await screen.findByText(NOT_SET_UP);
+		expect(status.parentElement).toHaveClass("space-y-4");
 	});
 
 	it("names the card for what it holds", async () => {
@@ -287,7 +650,7 @@ describe("supported Settings controls", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() =>
 			expect(group).toHaveAccessibleDescription(
-				/Add an API key and from address above, or choose Inbox only\.$/,
+				/Finish setting up email above, or choose Inbox only\.$/,
 			),
 		);
 		expect(api.updateBulk).not.toHaveBeenCalled();

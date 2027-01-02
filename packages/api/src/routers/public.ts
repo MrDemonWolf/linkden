@@ -1,6 +1,6 @@
 import { db } from "@linkden/db";
 import { block, contactSubmission, socialNetwork, user } from "@linkden/db/schema/index";
-import { createResendEmailService, renderContactEmail } from "@linkden/email";
+import { createEmailService, renderContactEmail } from "@linkden/email";
 import { env } from "@linkden/env/server";
 import { socialBrandMap } from "@linkden/ui/social-brands";
 import {
@@ -63,9 +63,7 @@ const CONTACT_SETTING_KEYS = [
 	"captcha_provider",
 	"captcha_secret_key",
 	"contact_delivery",
-	"email_provider",
-	"email_api_key",
-	"email_from",
+	...EMAIL_TRANSPORT_SETTING_KEYS,
 ] as const;
 
 /** Plain-text field: tags stripped, blank → null. */
@@ -152,7 +150,7 @@ async function notifyAdmin(
 					siteUrl,
 				});
 				sending = true;
-				await createResendEmailService(transport.apiKey, transport.from).send({
+				await createEmailService(transport).send({
 					to: admin.email,
 					// Reply in a mail app answers the visitor.
 					replyTo: s.email,

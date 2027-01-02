@@ -5,8 +5,8 @@ Read the [root guidance](../../AGENTS.md) first. This file applies to `packages/
 The single-admin constraint is owned by [the database](../db/AGENTS.md). Login UI and proxy behavior follow [web guidance](../../apps/web/AGENTS.md); ingress limits follow [server guidance](../../apps/server/AGENTS.md).
 
 - **Auth options live in `createAuthOptions`** (`packages/auth/src/auth-options.ts`); never
-  configure `betterAuth` inline in `index.ts` (it only wires env, D1, Resend and secret
-  validation). Tests build instances from the same factory.
+  configure `betterAuth` inline in `index.ts` (it only wires env, D1, the email
+  service and secret validation). Tests build instances from the same factory.
   - `BETTER_AUTH_SECRET` fails closed: empty, or (on any non-loopback `BETTER_AUTH_URL`) under
     32 characters / a placeholder → Better Auth is never built, `/api/auth/*`, `/trpc/*`,
     `/api/upload`, `/api/admin/*` answer 503 and `/api/health` reports `auth: "misconfigured"`.
@@ -37,8 +37,8 @@ The single-admin constraint is owned by [the database](../db/AGENTS.md). Login U
     `databaseHooks`, by request path (`ACCOUNT_CHANGES`). An address that only starts a change,
     such as `/change-email`, does not belong there.
   - Change email is two-step (confirm from the current address, then verify the new one) and
-    returns 400 when no Resend key is configured. The second link changes the address whoever
-    opens it and signs nobody in (Better Auth 1.7; `change-email.test.ts` pins it with 2FA on and
+    returns 400 when email is not set up (`resolveEmailTransport`). The second link changes the
+    address whoever opens it and signs nobody in (Better Auth 1.7; `change-email.test.ts` pins it with 2FA on and
     off). `databaseHooks.session.create` stays as a backstop: with 2FA on, `/verify-email` and a
     magic link issued before 2FA cannot create a session. Password reset revokes every session, and a password
     change always revokes every other one (before-hook).

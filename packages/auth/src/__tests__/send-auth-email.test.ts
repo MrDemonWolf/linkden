@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { siteSettings, verification } from "@linkden/db/schema/index";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EMAIL, PASSWORD } from "./auth-test-utils";
 
 // The other auth tests capture mail at createAuthOptions. This one goes through
@@ -70,4 +70,61 @@ it("takes the reset link back when email is not set up", async () => {
 	} finally {
 		logged.mockRestore();
 	}
+});
+
+describe.each([
+	["https://api.brevo.com/v3/smtp/email", { email_provider: "brevo", brevo_api_key: "xkeysib-x" }],
+	[
+		`https://api.cloudflare.com/client/v4/accounts/${"a".repeat(32)}/email/sending/send`,
+		{
+			email_provider: "cloudflare",
+			cloudflare_email_token: "cf-x",
+			cloudflare_account_id: "a".repeat(32),
+		},
+	],
+])("through %s", (api, own) => {
+	const settings = {
+		...own,
+		email_from: "LinkDen <hello@example.com>",
+		// Left over from before the switch. It must not be used.
+		email_api_key: "re_test",
+		magic_link_enabled: "true",
+	};
+	const headers = new Headers({ origin: "http://localhost:3000" });
+
+	it.each([
+		["password reset", () => auth.api.requestPasswordReset({ body: { email: EMAIL } })],
+		["sign-in link", () => auth.api.signInMagicLink({ body: { email: EMAIL }, headers })],
+	])("sends a %s, and takes the link back when the service refuses", async (_name, ask) => {
+		await db.delete(siteSettings);
+		await db.delete(verification);
+		await db
+			.insert(siteSettings)
+			.values(Object.entries(settings).map(([key, value]) => ({ key, value })));
+		const fetchMock = vi.fn(
+			async (_url: string, _init: RequestInit) => new Response("{}", { status: 200 }),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		await ask();
+		await Promise.all(background);
+		expect(fetchMock).toHaveBeenCalledOnce();
+		expect(fetchMock.mock.calls[0]?.[0]).toBe(api);
+		expect(JSON.stringify(fetchMock.mock.calls[0]?.[1])).toContain(EMAIL);
+		expect(JSON.stringify(fetchMock.mock.calls[0]?.[1])).not.toContain("re_test");
+		expect(await db.select().from(verification)).toHaveLength(1);
+
+		await db.delete(verification);
+		fetchMock.mockImplementation(async () => new Response("{}", { status: 403 }));
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			await ask();
+			await Promise.all(background);
+			expect(logged).toHaveBeenCalledExactlyOnceWith(
+				expect.stringContaining("not sent: Failed to send email (403)"),
+			);
+		} finally {
+			logged.mockRestore();
+		}
+		expect(await db.select().from(verification)).toHaveLength(0);
+	});
 });

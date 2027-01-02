@@ -133,12 +133,29 @@ If it's still old, open your browser's developer tools, find the service workers
 
 ## Email doesn't send or arrive [#email-does-not-arrive]
 
-1. Open **Settings → Email**. Check your Resend key, and that the from address uses a domain you verified in Resend.
-2. Look in your spam folder.
+1. Open **Settings → Email** and select **Send a test email**. If the button isn't there, email isn't set up. [Set up an email service](/docs/guide/contact-form#set-up-an-email-service) has the steps.
+2. If the test was sent, look in your inbox and your spam folder. If it failed, find what it says in the table below.
 3. For contact form messages, look at **New messages** in the same place, then in your Inbox. A message is kept there if its email can't be sent.
 4. When you test again, change the words. With **Inbox and email**, the same message sent again within 15 minutes counts once, so it isn't emailed a second time.
 
-Email sign-in links need working email and don't work while two-factor sign-in is on. If you restored a backup that used a different email service, LinkDen can't send until you set up Resend.
+| What the test says | What to do |
+| --- | --- |
+| **Resend refused the key. Paste a new one.** | Make a new API key in Resend and paste it. |
+| **Resend refused the key or the from address. Check both in Resend.** | Check that the key is active and that the from address uses a domain you verified in Resend. |
+| **Brevo refused the key or blocked LinkDen's IP address. Check both in Brevo.** | Check the key. Use an API key, not an SMTP key. Then [turn off blocking of unknown IP addresses](/docs/guide/contact-form#set-up-brevo) in Brevo. |
+| **Brevo hasn't approved your account, or it is out of credits.** | Look for a message about your account in Brevo, and check how many emails you have left. |
+| **Cloudflare refused the send. Check the token's permission, your domain, and that your sign-in address is verified.** | The token needs the **Email Sending: Edit** permission. Your domain must be added to Email Sending. On the Workers Free plan, the address you sign in with must be [verified in Cloudflare](/docs/guide/contact-form#set-up-cloudflare). |
+| **Cloudflare couldn't send the email. Try again later.** | If you've just added your domain, Cloudflare may still be setting it up. That can take up to 24 hours. It can also mean that Cloudflare has stopped sending to your address because an earlier email bounced. |
+| **Your email service's limit is reached. Try again later.** | You may have used up your plan's daily limit, or sent too many at once. Check your account at the service. |
+| **Resend couldn't send the email. Try again later.** or **Brevo couldn't send the email. Try again later.** | The service didn't answer in time or had a problem. Check the from address there, then try again. |
+
+LinkDen also keeps the reason in its activity log as `settings.test_email_failed`, with the service's status number when it gave one. The editor doesn't show this log.
+
+If Brevo worked for weeks and then stopped, check its blocking of unknown IP addresses first.
+
+Email sign-in links need working email and don't work while two-factor sign-in is on.
+
+**After you restore a backup:** it can change your email service, but it never brings that service's key. Open **Settings → Email**, add the key for the service shown there, and send a test email. If LinkDen says it can't send with the email service saved there, choose Resend, Brevo or Cloudflare and paste its key.
 
 ## An image won't upload or show [#uploads-or-previews-fail]
 

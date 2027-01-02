@@ -380,7 +380,7 @@ function SaveSurface({
 						variant="ghost"
 						disabled={isSaving}
 						{...FOCUS_ON_RELEASE}
-						onClick={onDiscard}
+						onClick={() => onDiscard()}
 					>
 						Discard
 					</Button>

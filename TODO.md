@@ -9,7 +9,7 @@ Release notes live in [`CHANGELOG.md`](./CHANGELOG.md).
 - [ ] GitHub → repo → Settings → Environments → `production` → add **secrets** (skip any that already exist): `CLOUDFLARE_API_TOKEN` (perms: Workers Scripts:Edit, Workers Routes:Edit, D1:Edit, R2:Edit, Zone:Read, DNS:Edit, SSL and Certificates:Edit), `CLOUDFLARE_ACCOUNT_ID`, `ALCHEMY_PASSWORD`, `ALCHEMY_STATE_TOKEN` (same as wolfathon), `BETTER_AUTH_SECRET` (`openssl rand -base64 32`), and `BETTER_AUTH_URL`, `NEXT_PUBLIC_SERVER_URL` and `CORS_ORIGIN`, all three set to `https://linkden.mrdemonwolf.workers.dev` for now
 - [ ] Same page → **variables**: `NEXT_PUBLIC_SITE_URL=https://linkden.mrdemonwolf.workers.dev` for now. While `SITE_DOMAIN` is **empty** the site runs on workers.dev, and the deploy refuses auth, CORS and API URLs that differ from this one
 - [ ] Same page → **Deployment branches and tags** → allow only `main`
-- [ ] Resend: create API key + verify sending domain (needed for password reset)
+- [ ] Your email service (Resend, Brevo or Cloudflare): verify your sending domain + create an API key or token (needed for password reset)
 
 ## When the redesign PR merges (#76, staging)
 
@@ -23,7 +23,7 @@ Release notes live in [`CHANGELOG.md`](./CHANGELOG.md).
 
 - [ ] `bun dev:server` + `bun dev:web` → `/admin/setup` locally → create your account, import LinkStack export (Settings → Data → Import)
 - [ ] Walk `/admin/links` on your phone through a tunnel ([`docs/dev-tunnel-testing.md`](./docs/dev-tunnel-testing.md)). Add a Featured link, a Header, an Image block
-- [ ] Settings → Email → paste Resend key → send yourself a password reset to prove it
+- [ ] Settings → Email → choose your email service → paste its key (and the account ID for Cloudflare) → set the from address → save → **Send a test email** to prove it
 
 ## Cutover day (15 min, reversible)
 

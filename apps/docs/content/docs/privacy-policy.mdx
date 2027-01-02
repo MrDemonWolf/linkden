@@ -4,7 +4,7 @@ description: What this documentation site and the LinkDen software do with data,
 ---
 
 
-**Last updated:** December 2026
+**Last updated:** January 2027
 
 <Callout className="text-base" style={{ "--callout-color": "var(--color-fd-primary)" }}>
 
@@ -67,7 +67,10 @@ If the GitHub publishing workflow is on, GitHub handles the approved files and k
 ## Contact forms, email and content from other sites [#contact-forms-email-and-external-content]
 
 - **Contact forms:** a message goes to the Inbox, to the owner's email or both. If the email can't be sent, the message is kept in the Inbox. The form refuses a message unless the consent box is checked. Limits on requests, an optional spam check and a daily limit protect the form. The hosting provider can still handle a request that is refused.
-- **Resend:** when email is set up, password resets, email changes, sign-in links and message alerts go through Resend, which receives the address and the content of each email. With no email set up, nothing is sent. See [Resend's Privacy Policy](https://resend.com/legal/privacy-policy).
+- **Email service:** when email is set up, password resets, email changes, sign-in links, message alerts and test emails go through one service, which the owner chooses. It receives the owner's email address and the content of each email. For a message alert, that includes the visitor's name, email address and message, the answer to "Where did we meet?" if the form asks, and the form's title if it has one. With no email set up, nothing is sent. What the service keeps, as of January 2027, depends on which one it is:
+  - **Resend** keeps emails and their delivery records in the United States. On its Free, Pro and Scale plans, it keeps them for 30 days. See [Resend's Privacy Policy](https://resend.com/legal/privacy-policy).
+  - **Brevo** hosts data in the EU, and its terms say it may sometimes handle data outside the European Economic Area. Its help pages say it keeps email logs and copies of the emails with no time limit, unless the owner sets one or chooses not to store the copies. Even without a copy, the log can show the visitor's name, because the name is in the subject of a message alert. Brevo tracks opens and can change links to count clicks. These emails go to the owner, so that tracking is about the owner, not the visitor. See [Brevo's Privacy Policy](https://www.brevo.com/legal/privacypolicy/).
+  - **Cloudflare** can keep a full copy of each sent email for about seven days. This is on for new sending domains, and the owner can turn it off. Its activity log shows emails for up to 30 days. We didn't find where Cloudflare keeps this data, so the owner needs to check. See [Cloudflare's Privacy Policy](https://www.cloudflare.com/privacypolicy/).
 - **Spam check (CAPTCHA):** Turnstile, reCAPTCHA or hCaptcha loads from its own service when the owner sets one up. To check the result, LinkDen also sends that service the visitor's IP address when it has it, and doesn't save it.
 - **Embeds:** YouTube, Spotify, SoundCloud or another site receives the visitor's IP address and browser details when its embed loads, and may set cookies. With the privacy banner on, embeds wait until the visitor loads one. If **Embedded media** is on too, the visitor can also allow them all at once. With the banner off, they load without asking.
 - **Images from other sites:** a photo, banner, image, link picture, browser tab icon or the logo on the sign-in page can have an address on another site. The visitor's browser gets it from that site without asking the visitor, and that site sees the visitor's IP address and browser details. Static publishing doesn't change this for an address it keeps.

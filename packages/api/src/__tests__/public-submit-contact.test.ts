@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 // public.submitContact end to end against the in-memory libsql database: the
 // form gate, honeypot, fail-closed CAPTCHA wiring (remoteip from
 // cf-connecting-ip), sanitising, the optional connect fields and every delivery
-// mode. Resend is mocked at the @linkden/email boundary; CAPTCHA siteverify goes
+// mode. The email service is mocked at the @linkden/email boundary; CAPTCHA siteverify goes
 // through a stubbed global fetch.
 vi.mock("@linkden/env/server", () => ({ env: { CORS_ORIGIN: "https://links.example.com" } }));
 vi.mock("@linkden/db", async () => {
@@ -13,9 +13,9 @@ vi.mock("@linkden/db", async () => {
 	return { db };
 });
 const send = vi.fn(async () => {});
-const createResendEmailService = vi.fn(() => ({ send }));
+const createEmailService = vi.fn(() => ({ send }));
 vi.mock("@linkden/email", () => ({
-	createResendEmailService,
+	createEmailService,
 	renderContactEmail: vi.fn(async () => ({ subject: "New", html: "<p>hi</p>", text: "hi" })),
 }));
 
@@ -82,7 +82,7 @@ beforeEach(async () => {
 	await db.delete(siteSettings);
 	await setSettings({ contact_form_enabled: "true" });
 	send.mockReset();
-	createResendEmailService.mockClear();
+	createEmailService.mockClear();
 	stubSiteverify({ success: true, hostname: "links.example.com", action: "contact" });
 });
 
@@ -239,7 +239,11 @@ describe("public.submitContact delivery", () => {
 	it("email: sends to the admin and stores nothing on success", async () => {
 		await setSettings({ contact_delivery: "email", ...email });
 		await caller.public.submitContact(validInput);
-		expect(createResendEmailService).toHaveBeenCalledWith("re_live", "site@example.com");
+		expect(createEmailService).toHaveBeenCalledWith({
+			provider: "resend",
+			apiKey: "re_live",
+			from: "site@example.com",
+		});
 		expect(send).toHaveBeenCalledWith({
 			to: "owner@example.com",
 			replyTo: "ada@example.com",
@@ -306,6 +310,39 @@ describe("public.submitContact delivery", () => {
 		}
 	});
 
+	const services = [
+		[{ email_provider: "brevo", brevo_api_key: "xkeysib-live" }, { apiKey: "xkeysib-live" }],
+		[
+			{
+				email_provider: "cloudflare",
+				cloudflare_email_token: "cf-live",
+				cloudflare_account_id: "0123456789abcdef0123456789abcdef",
+			},
+			{ apiKey: "cf-live", accountId: "0123456789abcdef0123456789abcdef" },
+		],
+	] as const;
+
+	it.each(services)("sends through the chosen service with its own key: %o", async (own, keys) => {
+		await setSettings({ contact_delivery: "email", ...email, ...own });
+		await caller.public.submitContact(validInput);
+		expect(createEmailService).toHaveBeenCalledExactlyOnceWith({
+			provider: own.email_provider,
+			from: email.email_from,
+			...keys,
+		});
+		expect(send).toHaveBeenCalledOnce();
+		expect(await rows()).toHaveLength(0);
+
+		send.mockRejectedValueOnce(new Error("Failed to send email (402): not_enough_credits"));
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		await caller.public.submitContact(validInput);
+		logged.mockRestore();
+		expect(await rows()).toHaveLength(1);
+		expect(await db.select().from(auditLog)).toMatchObject([
+			{ action: "contact.email_failed", details: expect.stringContaining("not_enough_credits") },
+		]);
+	});
+
 	it("email: an unconfigured transport falls back to the Inbox", async () => {
 		await setSettings({ contact_delivery: "email" });
 		await caller.public.submitContact(validInput);
@@ -313,10 +350,10 @@ describe("public.submitContact delivery", () => {
 		expect(await rows()).toHaveLength(1);
 	});
 
-	it("never sends a non-Resend provider's key to Resend", async () => {
+	it("sends nothing for a service LinkDen can't send with", async () => {
 		await setSettings({ contact_delivery: "email", email_provider: "sendgrid", ...email });
 		await caller.public.submitContact(validInput);
-		expect(createResendEmailService).not.toHaveBeenCalled();
+		expect(createEmailService).not.toHaveBeenCalled();
 		expect(await rows()).toHaveLength(1);
 	});
 });
