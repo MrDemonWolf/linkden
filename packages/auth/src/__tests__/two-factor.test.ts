@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	cookieHeader,
 	EMAIL,
+	enableTotp,
 	PASSWORD,
 	setupAdmin,
 	signInCookie,
@@ -15,10 +16,7 @@ import {
 // challenged → TOTP or a backup code completes it.
 
 async function enable(auth: TestAuth, cookie: string) {
-	const res = await auth.api.enableTwoFactor({
-		body: { password: PASSWORD },
-		headers: new Headers({ cookie }),
-	});
+	const res = await enableTotp(auth, cookie);
 	expect(res.totpURI).toMatch(/^otpauth:\/\/totp\/LinkDen:/);
 	expect(res.backupCodes.length).toBeGreaterThan(0);
 	return res;
@@ -107,6 +105,35 @@ describe("two-factor authentication", () => {
 			query: { disableCookieCache: true },
 		});
 		expect(session?.user.email).toBe(EMAIL);
+	});
+
+	it("locks the second factor after 5 wrong codes, even for the right code", async () => {
+		const { db, auth } = await setupAdmin();
+		const { totpURI } = await enableAndVerify(auth);
+		const right = totpFromURI(totpURI);
+		const wrong = right === "000000" ? "111111" : "000000";
+
+		const { cookie } = await passwordChallenge(auth);
+		for (let i = 0; i < 5; i++) {
+			await expect(
+				auth.api.verifyTOTP({ body: { code: wrong }, headers: new Headers({ cookie }) }),
+			).rejects.toThrow();
+		}
+		// A fresh challenge doesn't reset it: the account is locked.
+		const { cookie: fresh } = await passwordChallenge(auth);
+		await expect(
+			auth.api.verifyTOTP({ body: { code: right }, headers: new Headers({ cookie: fresh }) }),
+		).rejects.toThrow();
+		// The security guide promises one hour.
+		const [row] = await db.select().from(twoFactor);
+		const minutes = ((row?.lockedUntil?.getTime() ?? 0) - Date.now()) / 60_000;
+		expect(minutes).toBeGreaterThan(58);
+		expect(minutes).toBeLessThanOrEqual(60);
+	});
+
+	it("keeps Better Auth's own limiter on", async () => {
+		const { auth } = await setupAdmin();
+		expect(auth.options.rateLimit).toEqual({ enabled: true });
 	});
 
 	it("accepts a backup code (once) when the authenticator is unavailable", async () => {

@@ -72,6 +72,13 @@ describe("public.getPage profile name", () => {
 		const page = await caller.public.getPage();
 		expect(page.profile?.name).toBe("Nathan Dev");
 	});
+
+	it("shows no photo when only the account has an image", async () => {
+		await db.update(user).set({ image: "https://example.com/me.png" });
+		expect((await caller.public.getPage()).profile?.image).toBeNull();
+		await setSettings({ avatar_url: "https://example.com/ada.png" });
+		expect((await caller.public.getPage()).profile?.image).toBe("https://example.com/ada.png");
+	});
 });
 
 describe("public.getPage blocks", () => {
@@ -90,6 +97,27 @@ describe("public.getPage blocks", () => {
 		expect(page.blocks.map((b) => b.id).sort()).toEqual(["live", "window"]);
 	});
 
+	it("sends only what the page draws", async () => {
+		await seedBlock("a", {
+			scheduledEnd: new Date(Date.now() + 86_400_000),
+			socialIcons: "x",
+			config: '{"description":"Hi","email":"me@ex.com"}',
+		});
+		const [sent] = (await caller.public.getPage()).blocks;
+		expect(Object.keys(sent!).sort()).toEqual([
+			"config",
+			"embedType",
+			"embedUrl",
+			"icon",
+			"id",
+			"position",
+			"title",
+			"type",
+			"url",
+		]);
+		expect(JSON.parse(sent!.config!)).toEqual({ description: "Hi" });
+	});
+
 	it("orders tied positions deterministically by creation time", async () => {
 		await seedBlock("second", { position: 1, createdAt: new Date(2_000) });
 		await seedBlock("first", { position: 1, createdAt: new Date(1_000) });
@@ -103,6 +131,19 @@ describe("public.getPage settings", () => {
 	it("reads only registered, non-secret settings", () => {
 		expect(PUBLIC_PAGE_SETTING_KEYS.filter((k) => !getSettingMeta(k))).toEqual([]);
 		expect(PUBLIC_PAGE_SETTING_KEYS.filter((k) => isSecretKey(k))).toEqual([]);
+	});
+
+	it("sends null for a legal text of only spaces", async () => {
+		await setSettings({
+			branding_pp_mode: "text",
+			branding_pp_text: " \n ",
+			branding_tos_mode: "text",
+			branding_tos_text: "   ",
+		});
+		expect((await caller.public.getPage()).settings).toMatchObject({
+			brandingPpText: null,
+			brandingTosText: null,
+		});
 	});
 
 	it("exposes the CAPTCHA provider and site key, never the secret", async () => {
@@ -149,6 +190,42 @@ describe("public.getPage settings", () => {
 		const page = await caller.public.getPage();
 		expect(page.settings.consentPrivacyUrl).toBe("https://ex.com/cookies");
 	});
+
+	it("sends an address saved with a password without it, to the page and to the login", async () => {
+		const stored = "https://ada:secret@example.com/x";
+		const addresses = [
+			"avatar_url",
+			"banner_custom_url",
+			"seo_og_image",
+			"branding_link",
+			"branding_logo_url",
+			"branding_favicon_url",
+			"branding_pp_url",
+			"branding_tos_url",
+			"consent_privacy_url",
+		];
+		await setSettings({
+			...Object.fromEntries(addresses.map((key) => [key, stored])),
+			banner_mode: "custom",
+		});
+		const page = await caller.public.getPage();
+		const status = await caller.public.getSetupStatus();
+		expect(JSON.stringify([page, status])).not.toContain("secret");
+		expect(page.profile?.image).toBe("https://example.com/x");
+		expect(page.settings).toMatchObject({
+			brandingLink: "https://example.com/x",
+			brandingPpUrl: "https://example.com/x",
+			consentPrivacyUrl: "https://example.com/x",
+		});
+		expect(status.branding).toMatchObject({
+			logoUrl: "https://example.com/x",
+			ppUrl: "https://example.com/x",
+			tosUrl: "https://example.com/x",
+		});
+		// The saved text stays, for the owner to correct.
+		const saved = await db.select().from(siteSettings);
+		expect(saved.filter((row) => row.value === stored)).toHaveLength(addresses.length);
+	});
 });
 
 describe("public.getPage footer vCard, branding link, language", () => {
@@ -168,6 +245,20 @@ describe("public.getPage footer vCard, branding link, language", () => {
 
 		await setSettings({ vcard_enabled: "false" });
 		expect((await caller.public.getPage()).settings.vcardDownloadAvailable).toBe(false);
+	});
+
+	it("goes by the first visible card, as the download does", async () => {
+		await setSettings({ vcard_enabled: "true" });
+		await seedBlock("empty", { type: "vcard", config: "{}", position: 0 });
+		await seedBlock("filled", { type: "vcard", config: '{"fullName":"Ada"}', position: 1 });
+		expect((await caller.public.getPage()).settings.vcardDownloadAvailable).toBe(false);
+	});
+
+	it("never passes a stored theme on in a shape the page can't use", async () => {
+		for (const theme of ['{"anything":1}', "not json", "[]", "7"]) {
+			await setSettings({ theme });
+			expect((await caller.public.getPage()).theme, theme).toBeNull();
+		}
 	});
 
 	it("passes the footer branding link and the page language through", async () => {
@@ -195,6 +286,62 @@ describe("public.getSetupStatus", () => {
 		// A provider without a transport can't send.
 		await setSettings({ email_provider: "sendgrid" });
 		expect((await caller.public.getSetupStatus()).emailConfigured).toBe(false);
+		// Brevo needs its own key, and Cloudflare none.
+		await setSettings({ email_provider: "brevo" });
+		expect((await caller.public.getSetupStatus()).emailConfigured).toBe(false);
+		await setSettings({ brevo_api_key: "xkeysib-live" });
+		status = await caller.public.getSetupStatus();
+		expect(status.emailConfigured).toBe(true);
+		expect(JSON.stringify(status)).not.toContain("xkeysib");
+		await setSettings({ email_provider: "cloudflare" });
+		expect((await caller.public.getSetupStatus()).emailConfigured).toBe(true);
+		await setSettings({ email_from: "" });
+		expect((await caller.public.getSetupStatus()).emailConfigured).toBe(false);
+	});
+
+	it("sends only the legal link or text in use", async () => {
+		const legal = {
+			branding_pp_url: "https://ex.com/privacy",
+			branding_pp_text: "Privacy draft",
+			branding_tos_url: "https://ex.com/terms",
+			branding_tos_text: "Terms draft",
+		};
+		await setSettings({ ...legal, branding_pp_mode: "url", branding_tos_mode: "text" });
+		expect((await caller.public.getSetupStatus()).branding).toMatchObject({
+			ppMode: "url",
+			ppUrl: legal.branding_pp_url,
+			ppText: null,
+			tosMode: "text",
+			tosUrl: null,
+			tosText: legal.branding_tos_text,
+		});
+		// Unset and unknown modes read as a link.
+		await setSettings({ branding_pp_mode: "legacy", branding_tos_mode: "url" });
+		const status = await caller.public.getSetupStatus();
+		expect(status.branding).toMatchObject({ ppMode: "url", tosMode: "url" });
+		expect(JSON.stringify(status)).not.toContain("draft");
+	});
+
+	it("sends null for a site name or legal text of only spaces", async () => {
+		await setSettings({
+			branding_site_name: "  ",
+			branding_pp_mode: "text",
+			branding_pp_text: " \n ",
+			branding_tos_mode: "text",
+			branding_tos_text: "   ",
+		});
+		expect((await caller.public.getSetupStatus()).branding).toMatchObject({
+			siteName: null,
+			ppText: null,
+			tosText: null,
+		});
+	});
+
+	it("does not return the retired login logo and background settings", async () => {
+		await setSettings({ branding_login_bg_custom_url: "https://img.example.com/old-login.png" });
+		const status = await caller.public.getSetupStatus();
+		expect(JSON.stringify(status)).not.toContain("old-login.png");
+		expect(Object.keys(status.branding).filter((key) => key.startsWith("login"))).toEqual([]);
 	});
 
 	it("offers magic link only when it is on, email works and 2FA is off", async () => {
@@ -210,5 +357,20 @@ describe("public.getSetupStatus", () => {
 		} finally {
 			await db.update(user).set({ twoFactorEnabled: false });
 		}
+	});
+});
+
+describe("first run", () => {
+	it("reports no profile until the admin exists, so / redirects to the setup wizard", async () => {
+		const admins = await db.select().from(user);
+		await db.delete(user);
+		try {
+			const page = await caller.public.getPage();
+			expect(page.profile).toBeNull();
+			expect((await caller.public.getSetupStatus()).completed).toBe(false);
+		} finally {
+			await db.insert(user).values(admins);
+		}
+		expect((await caller.public.getPage()).profile).not.toBeNull();
 	});
 });

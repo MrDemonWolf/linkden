@@ -1,327 +1,348 @@
 "use client";
 
-import { MAX_BACKUP_CONTACTS, MAX_BLOCKS, MAX_IMPORT_CONTACTS } from "@linkden/validators/blocks";
-import { DEFAULT_RETENTION } from "@linkden/validators/retention";
+import { DEFAULT_RETENTION, NIGHTLY_COPY_DAYS } from "@linkden/validators/retention";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowDownUp, Clock, Database } from "lucide-react";
+import { ArrowDownUp, Clock, Database, Info, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/admin/confirm-dialog";
-import { SectionCard, SectionHeader } from "@/components/admin/section-header";
+import { useEffect, useId, useState } from "react";
+import { SectionCard } from "@/components/admin/section-header";
 import { DangerConfirmDialog } from "@/components/admin/settings/danger-confirm-dialog";
-import { DataSection } from "@/components/admin/settings/data-section";
+import {
+	BackupSection,
+	dataWrite,
+	useDialogBackup,
+	useWaitReason,
+	VersionSection,
+	WRAPS,
+} from "@/components/admin/settings/data-section";
+import { LinkListExport } from "@/components/admin/settings/link-list-export";
 import { MigrationSection } from "@/components/admin/settings/migration-section";
+import { mutationErrorMessage } from "@/components/admin/settings/mutation-error";
+import { NightlyCopy } from "@/components/admin/settings/nightly-copy";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { FormField, SettingList } from "@/components/ui/form-field";
+import { PasswordInput } from "@/components/ui/password-input";
+import { useSaveEffect } from "@/hooks/use-save-effect";
+import { requestDiscard } from "@/hooks/use-unsaved-changes";
 import { authClient } from "@/lib/auth-client";
+import { notify } from "@/lib/notify";
 import { trpc } from "@/utils/trpc";
 
-/** "12 blocks, 34 settings, 5 social links" — only the parts the file carries. */
-function describeImport(data: {
-	blocks?: unknown[];
-	settings?: Record<string, string>;
-	socialNetworks?: unknown[];
-	contactSubmissions?: unknown[];
-}): string {
-	const parts: string[] = [];
-	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-	if (data.blocks?.length) parts.push(plural(data.blocks.length, "block", "blocks"));
-	const settingCount = Object.keys(data.settings ?? {}).length;
-	if (settingCount) parts.push(plural(settingCount, "setting", "settings"));
-	if (data.socialNetworks?.length)
-		parts.push(plural(data.socialNetworks.length, "social link", "social links"));
-	if (data.contactSubmissions?.length)
-		parts.push(plural(data.contactSubmissions.length, "message", "messages"));
-	if (parts.length === 0) return "This file carries no data — nothing";
-	return parts.join(", ");
-}
+// The numbers the daily job and the backup bucket really use.
+const RETENTION: { label: string; time: string; help?: string }[] = [
+	{ label: "Messages", time: `${DEFAULT_RETENTION.contactsDays} days` },
+	{
+		label: "Activity log",
+		time: `${DEFAULT_RETENTION.auditDays} days`,
+		help: "A list of changes such as deletes and restores, kept for troubleshooting. You can't open it in the editor.",
+	},
+	{
+		label: "Old visit and click records",
+		time: `${DEFAULT_RETENTION.analyticsDays} days`,
+		help: "From earlier versions of LinkDen. This version doesn't record visits or clicks.",
+	},
+	{ label: "Nightly copies", time: `About ${NIGHTLY_COPY_DAYS} days` },
+];
 
-// A real export is a few hundred KB; refuse anything far larger before the
-// tab reads and parses it into memory.
-const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
-// The backup router's caps: over the first two the import is refused outright,
-// so say so before asking for confirmation. Only the newest
-// MAX_IMPORT_CONTACTS messages are written per restore.
-const MAX_IMPORT_BLOCKS = MAX_BLOCKS;
-const MAX_IMPORT_MESSAGES = MAX_BACKUP_CONTACTS;
-const RESTORED_MESSAGES = MAX_IMPORT_CONTACTS;
+const NIGHTLY_COPIES_STAY = `Nightly copies in your Cloudflare account can still have this data. Cloudflare deletes each one about ${NIGHTLY_COPY_DAYS} days after it's made.`;
 
-// Derived from the policy the daily cron actually enforces — never retyped.
-const RETENTION = [
-	["Page views & link clicks", `${DEFAULT_RETENTION.analyticsDays} days`],
-	["Contact-form messages", `${DEFAULT_RETENTION.contactsDays} days`],
-	["Audit log", `${DEFAULT_RETENTION.auditDays} days`],
-] as const;
+/** The paragraphs that apply, as `DangerConfirmDialog` takes them. */
+const paragraphs = (...parts: (string | false)[]) => parts.filter(Boolean).join("\n\n");
 
 export default function DataSettingsPage() {
 	const qc = useQueryClient();
-	const router = useRouter();
-	const versionCheck = useQuery(trpc.version.checkUpdate.queryOptions());
-	// "Check for updates" bypasses the server's hours-long cache (it keeps a
-	// 60-second floor, so repeated clicks still make one GitHub call).
-	const [checkingUpdates, setCheckingUpdates] = useState(false);
-	const onCheckUpdates = async () => {
-		setCheckingUpdates(true);
-		try {
-			const fresh = await qc.fetchQuery({
-				...trpc.version.checkUpdate.queryOptions({ force: true }),
-				staleTime: 0,
-			});
-			qc.setQueryData(trpc.version.checkUpdate.queryOptions().queryKey, fresh);
-		} catch {
-			toast.error("Couldn't check for updates");
-		} finally {
-			setCheckingUpdates(false);
-		}
-	};
-	const exportData = useQuery({ ...trpc.backup.export.queryOptions(), enabled: false });
-	const importData = useMutation(trpc.backup.import.mutationOptions());
-	type ImportPayload = Parameters<typeof importData.mutateAsync>[0]["data"];
-	const fileInputRef = useRef<HTMLInputElement>(null);
-
-	const invalidateSettings = () =>
-		qc.invalidateQueries({ queryKey: trpc.settings.getAll.queryOptions().queryKey });
-
-	const handleExport = async () => {
-		try {
-			const result = await exportData.refetch();
-			if (result.data) {
-				const blob = new Blob([JSON.stringify(result.data, null, 2)], {
-					type: "application/json",
-				});
-				const url = URL.createObjectURL(blob);
-				const a = document.createElement("a");
-				a.href = url;
-				a.download = `linkden-backup-${new Date().toISOString().slice(0, 10)}.json`;
-				a.click();
-				URL.revokeObjectURL(url);
-				toast.success("Export downloaded");
-			}
-		} catch {
-			toast.error("Failed to export");
-		}
-	};
-
-	// Import overwrites blocks, settings and social links by id/key. Picking the
-	// file used to be the point of no return; it now only parses and asks.
-	const [pendingImport, setPendingImport] = useState<ImportPayload | null>(null);
-
-	const clearFileInput = () => {
-		if (fileInputRef.current) fileInputRef.current.value = "";
-	};
-
-	const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-		const file = e.target.files?.[0];
-		if (!file) return;
-		if (file.size > MAX_IMPORT_BYTES) {
-			toast.error("That file is too large to be a LinkDen export (max 10 MB).");
-			clearFileInput();
-			return;
-		}
-		try {
-			const text = await file.text();
-			const parsed = JSON.parse(text);
-			if (!parsed.data) {
-				toast.error("Invalid LinkDen export file.");
-				clearFileInput();
-				return;
-			}
-			const { blocks, contactSubmissions } = parsed.data as {
-				blocks?: unknown[];
-				contactSubmissions?: unknown[];
-			};
-			if ((blocks?.length ?? 0) > MAX_IMPORT_BLOCKS) {
-				toast.error(
-					`This backup has more than ${MAX_IMPORT_BLOCKS} blocks, the most a page can hold.`,
-				);
-				clearFileInput();
-				return;
-			}
-			if ((contactSubmissions?.length ?? 0) > MAX_IMPORT_MESSAGES) {
-				toast.error(
-					`This backup has more than ${MAX_IMPORT_MESSAGES} messages. Remove older ones from the file and try again.`,
-				);
-				clearFileInput();
-				return;
-			}
-			setPendingImport(parsed.data as ImportPayload);
-		} catch {
-			toast.error("Failed to read the file. Make sure it is valid JSON.");
-			clearFileInput();
-		}
-	};
-
-	const runImport = async (data: ImportPayload) => {
-		setPendingImport(null);
-		try {
-			const result = await importData.mutateAsync({ mode: "merge", data });
-			// A restore can rewrite blocks, social links and messages too, not just
-			// settings — drop every cached query rather than list them.
-			qc.invalidateQueries();
-			// Settings are skipped for the same reasons rows are (unknown key, value
-			// the sanitizer rejects), so they belong in the same count.
-			const invalid =
-				result.skipped.blocks + result.skipped.socialNetworks + result.skipped.settings;
-			// Valid messages past the per-restore cap that aren't already stored.
-			const olderMessages = result.skipped.contactSubmissions ?? 0;
-			const notes = [
-				invalid > 0 && `${invalid} invalid item${invalid === 1 ? " was" : "s were"} skipped`,
-				olderMessages > 0 &&
-					`${olderMessages} older message${olderMessages === 1 ? "" : "s"} over the ${RESTORED_MESSAGES}-per-restore limit ${olderMessages === 1 ? "was" : "were"} not imported`,
-			].filter(Boolean);
-			if (notes.length > 0) {
-				toast.warning("Imported with notes", { description: `${notes.join(". ")}.` });
-			} else {
-				toast.success("Import successful");
-			}
-		} catch {
-			toast.error("Failed to import. Make sure the file is a LinkDen export.");
-		}
-		clearFileInput();
-	};
-
-	// ─── Danger zone ─────────────────────────────────────────────────────
-	const deleteAllContent = useMutation(trpc.danger.deleteAllContent.mutationOptions());
-	const resetEverything = useMutation(trpc.danger.resetEverything.mutationOptions());
-	const [deleteContentOpen, setDeleteContentOpen] = useState(false);
-	const [resetDialogOpen, setResetDialogOpen] = useState(false);
-
-	const handleDeleteAllContent = async () => {
-		try {
-			await deleteAllContent.mutateAsync();
-			toast.success("All content removed");
-			qc.invalidateQueries();
-			setDeleteContentOpen(false);
-		} catch {
-			toast.error("Failed to delete content");
-		}
-	};
-
-	const handleResetEverything = async () => {
-		try {
-			await resetEverything.mutateAsync();
-			await authClient.signOut();
-			toast.success("LinkDen reset — restarting setup");
-			router.push("/admin/setup");
-		} catch {
-			toast.error("Failed to reset");
-		}
-	};
 
 	return (
 		<div className="space-y-6">
-			<SectionCard
-				icon={Database}
-				title="Backup & version"
-				description="Export or import your data and check for updates"
-			>
-				<DataSection
-					onExport={handleExport}
-					onImport={handleImport}
-					isExporting={exportData.isFetching}
-					isImporting={importData.isPending}
-					fileInputRef={fileInputRef}
-					versionCheck={versionCheck.data ?? null}
-					isCheckingUpdates={checkingUpdates}
-					onCheckUpdates={onCheckUpdates}
-				/>
+			<SectionCard icon={Database} title="Backup">
+				<SettingList>
+					<div>
+						<BackupSection />
+					</div>
+					<LinkListExport />
+					<NightlyCopy />
+				</SettingList>
 			</SectionCard>
 
 			<SectionCard
 				icon={ArrowDownUp}
-				title="Migration"
-				description="Import data from other link-in-bio platforms"
+				title="Move from another service"
+				description="Your links are added below the blocks you have. Nothing is removed."
 			>
-				<MigrationSection onImportComplete={invalidateSettings} />
+				{/* The import can change blocks, profile and theme. */}
+				<MigrationSection onImportComplete={() => void qc.invalidateQueries()} />
 			</SectionCard>
 
 			<SectionCard
 				icon={Clock}
-				title="Retention"
-				description="A daily job prunes old rows and unreferenced images automatically"
+				title="How long data is kept"
+				description="Older items and unused images are deleted once a day."
 			>
-				<dl className="divide-y divide-dashed divide-border text-xs">
-					{RETENTION.map(([label, days]) => (
-						<div key={label} className="flex items-center justify-between py-2">
-							<dt className="text-muted-foreground">{label}</dt>
-							<dd className="font-mono tabular-nums">{days}</dd>
+				<dl className="divide-y divide-border text-ui">
+					{RETENTION.map(({ label, time, help }) => (
+						<div
+							key={label}
+							className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0"
+						>
+							<dt className="min-w-0 grow basis-36">{label}</dt>
+							<dd className="text-end tabular-nums">{time}</dd>
+							{help && <dd className="basis-full text-helper text-muted-foreground">{help}</dd>}
 						</div>
 					))}
 				</dl>
 			</SectionCard>
 
-			{/* Danger zone last, on purpose. */}
-			<Card className="border-destructive/40 bg-destructive/5">
-				<SectionHeader icon={AlertTriangle} title="Danger zone" variant="muted" />
-				<CardContent className="space-y-3 pt-0">
-					<div className="grid grid-cols-[1fr_auto] items-center gap-3">
-						<div className="min-w-0">
-							<div className="text-xs font-medium">Delete all content</div>
-							<div className="text-micro text-muted-foreground">
-								removes blocks + analytics · keeps account
-							</div>
-						</div>
-						<Button size="sm" variant="outline" onClick={() => setDeleteContentOpen(true)}>
-							Delete
-						</Button>
-					</div>
-					<div className="grid grid-cols-[1fr_auto] items-center gap-3 border-t border-dashed border-destructive/30 pt-3">
-						<div className="min-w-0">
-							<div className="text-xs font-medium">Reset everything</div>
-							<div className="text-micro text-muted-foreground">
-								full wipe · returns to setup wizard · images no longer used are deleted at the next
-								daily cleanup
-							</div>
-						</div>
-						<Button size="sm" variant="destructive" onClick={() => setResetDialogOpen(true)}>
-							Reset…
-						</Button>
-					</div>
-				</CardContent>
-			</Card>
+			<SectionCard icon={Info} title="Version">
+				<VersionSection />
+			</SectionCard>
 
-			<DangerConfirmDialog
-				open={deleteContentOpen}
-				onOpenChange={setDeleteContentOpen}
-				title="Delete all content?"
-				description="This permanently removes every block, analytics row, and form submission. Your account, settings, and theme stay intact. This cannot be undone."
-				confirmWord="DELETE"
-				confirmLabel="Delete content"
-				isPending={deleteAllContent.isPending}
-				onConfirm={handleDeleteAllContent}
-			/>
-			<DangerConfirmDialog
-				open={resetDialogOpen}
-				onOpenChange={setResetDialogOpen}
-				title="Reset LinkDen completely?"
-				description="This wipes all content, analytics, settings, social links, AND your user account. You will be signed out and the setup wizard will start fresh. Uploaded images that nothing uses any more are deleted at the next daily cleanup (backups don't contain images). This cannot be undone."
-				confirmWord="RESET"
-				confirmLabel="Reset everything"
-				isPending={resetEverything.isPending}
-				onConfirm={handleResetEverything}
-			/>
-
-			<ConfirmDialog
-				open={pendingImport !== null}
-				onOpenChange={(open) => {
-					if (!open) {
-						setPendingImport(null);
-						clearFileInput();
-					}
-				}}
-				title="Restore this backup?"
-				description={
-					pendingImport
-						? `${describeImport(pendingImport)} will be written over your current values. Blocks, settings and social links with matching ids are replaced; nothing else is deleted.`
-						: ""
-				}
-				confirmLabel="Restore"
-				isPending={importData.isPending}
-				onConfirm={() => {
-					if (pendingImport) void runImport(pendingImport);
-				}}
-			/>
+			{/* Last, on purpose. */}
+			<SectionCard icon={Trash2} title="Delete">
+				<SettingList>
+					<DeleteContent />
+					<ResetLinkDen />
+				</SettingList>
+			</SectionCard>
 		</div>
+	);
+}
+
+function DeleteRow({
+	title,
+	text,
+	onOpen,
+	children,
+}: {
+	title: string;
+	text: string;
+	onOpen: () => void;
+	children: React.ReactNode;
+}) {
+	// A restore can go on after its dialog was closed, and would put the deleted things back.
+	const waitReason = useWaitReason("delete");
+	const reasonId = useId();
+	return (
+		<div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+			<div className="min-w-0 space-y-1">
+				<h3 className="text-ui font-medium">{title}</h3>
+				<p className="text-helper text-muted-foreground">{text}</p>
+				{waitReason && (
+					<p id={reasonId} className="text-helper">
+						{waitReason}
+					</p>
+				)}
+			</div>
+			<Button
+				variant="destructive"
+				className={WRAPS}
+				disabled={waitReason !== null}
+				focusableWhenDisabled={waitReason !== null}
+				aria-describedby={waitReason ? reasonId : undefined}
+				onClick={async () => {
+					if (await requestDiscard()) onOpen();
+				}}
+			>
+				{title}…
+			</Button>
+			{children}
+		</div>
+	);
+}
+
+function DeleteContent() {
+	const qc = useQueryClient();
+	const [isOpen, setIsOpen] = useState(false);
+	const backup = useDialogBackup(isOpen);
+	const remove = useMutation({
+		...trpc.danger.deleteAllContent.mutationOptions(),
+		meta: dataWrite("delete"),
+	});
+	// Not known yet counts as static: every sentence below is then still true.
+	const mayBeStatic = useSaveEffect().mode !== "direct";
+	const status = useQuery({
+		...trpc.publication.status.queryOptions(),
+		meta: { skipErrorToast: true },
+		retry: false,
+	});
+	const [openedAt, setOpenedAt] = useState<number | null>(null);
+	// An answer from before this opening may be old, so it is never used.
+	const publishingNow =
+		openedAt !== null &&
+		status.isSuccess &&
+		status.dataUpdatedAt >= openedAt &&
+		!status.data.recoveryRequired &&
+		status.data.current?.status === "publishing";
+
+	return (
+		<DeleteRow
+			title="Delete page content"
+			text="Deletes blocks, messages, old visit and click records and the saved copies of your page that publishing doesn't need. Keeps your account, settings, theme and social links."
+			onOpen={() => {
+				setOpenedAt(Date.now());
+				setIsOpen(true);
+				void status.refetch();
+			}}
+		>
+			<DangerConfirmDialog
+				open={isOpen}
+				onOpenChange={setIsOpen}
+				title="Delete page content?"
+				description=""
+				warning={
+					mayBeStatic
+						? `${
+								publishingNow
+									? "LinkDen shows a version as publishing. Wait until it finishes, then delete."
+									: "If a version is publishing or being recovered, wait until it finishes, then delete."
+							} Deleting before then can leave publishing paused until you reset LinkDen, which also deletes your account.`
+						: undefined
+				}
+				warningLink={
+					mayBeStatic
+						? {
+								label: "How to recover publishing",
+								href: "https://mrdemonwolf.github.io/linkden/docs/self-hosting/cloudflare#recover-publishing",
+							}
+						: undefined
+				}
+				removes={[
+					"All blocks",
+					"All messages",
+					"Old visit and click records",
+					"Scheduled publishing, and any version waiting to publish",
+					"All saved copies of your page, except those listed under Kept",
+				]}
+				keeps={[
+					"Your account",
+					"Settings and theme",
+					"Social links",
+					"The saved copy of the last version LinkDen checked and found live, if there is one. It can include scheduled blocks.",
+					"The saved copy of any version that is publishing or being recovered. A publish that was cut off counts as publishing for a day.",
+				]}
+				note={paragraphs(
+					mayBeStatic &&
+						"If you publish a static page, this doesn't take it down. To update it, publish again after you delete.",
+					mayBeStatic &&
+						"Deleting doesn't restart paused publishing. The guide linked above shows how to recover it, and what to do if a publish stopped but still shows as publishing. Recovery needs the last version LinkDen checked and found live to have the same target and public address as the interrupted one. If it doesn't, or if there is no such version, only Reset LinkDen starts publishing again.",
+					NIGHTLY_COPIES_STAY,
+				)}
+				{...backup}
+				confirmWord="DELETE"
+				confirmLabel="Delete page content"
+				pendingLabel="Deleting…"
+				errorMessage={(error) =>
+					mutationErrorMessage(
+						error,
+						"Couldn't delete the page content. Reload this page, then try again.",
+					)
+				}
+				onConfirm={async () => {
+					await remove.mutateAsync();
+					notify.success("Page content deleted");
+					void qc.invalidateQueries();
+				}}
+			/>
+		</DeleteRow>
+	);
+}
+
+/** The API's words for a wrong password. */
+const WRONG_PASSWORD = "That isn't your current password.";
+
+function ResetLinkDen() {
+	const router = useRouter();
+	const [isOpen, setIsOpen] = useState(false);
+	const backup = useDialogBackup(isOpen);
+	const reset = useMutation({
+		...trpc.danger.resetEverything.mutationOptions(),
+		meta: dataWrite("delete"),
+	});
+	const mayBeStatic = useSaveEffect().mode !== "direct";
+	const [password, setPassword] = useState("");
+	const [isRefused, setIsRefused] = useState(false);
+	const passwordId = useId();
+	// The field says why, so the focus goes there.
+	useEffect(() => {
+		if (isRefused) document.getElementById(passwordId)?.focus();
+	}, [isRefused, passwordId]);
+
+	return (
+		<DeleteRow
+			title="Reset LinkDen"
+			text="Deletes everything, including your account, then starts setup again."
+			onOpen={() => {
+				setPassword("");
+				setIsRefused(false);
+				setIsOpen(true);
+			}}
+		>
+			<DangerConfirmDialog
+				open={isOpen}
+				onOpenChange={(open) => {
+					setIsOpen(open);
+					if (!open) setPassword("");
+				}}
+				title="Reset LinkDen?"
+				description=""
+				removes={[
+					"Your account",
+					"Blocks and messages",
+					"Old visit and click records",
+					"Settings and theme, including your saved keys for email, spam protection and Wallet",
+					"Social links",
+					"Scheduled publishing, and any version waiting to publish",
+					"All saved copies of your page, including versions that never finished publishing",
+					"Activity log",
+				]}
+				note={paragraphs(
+					"The backup doesn't include your account or your saved keys. Make sure you have your keys somewhere else first.",
+					mayBeStatic &&
+						"If you publish a static page, this doesn't take it down. To replace it, publish again after setup.",
+					"You'll be signed out and setup will start again. The daily cleanup deletes unused images once they are at least 24 hours old.",
+					NIGHTLY_COPIES_STAY,
+				)}
+				{...backup}
+				confirmWord="RESET"
+				confirmLabel="Reset LinkDen"
+				pendingLabel="Resetting…"
+				isReady={password !== ""}
+				errorMessage={(error) => {
+					const text = mutationErrorMessage(
+						error,
+						"Couldn't reset LinkDen. Reload this page, then try again.",
+					);
+					if (text === WRONG_PASSWORD) setIsRefused(true);
+					return text;
+				}}
+				fieldError={WRONG_PASSWORD}
+				onConfirm={async () => {
+					setIsRefused(false);
+					await reset.mutateAsync({ password });
+					// The account is gone by now, so a failure here changes nothing.
+					await authClient.signOut().catch(() => undefined);
+					notify.success("LinkDen was reset. Starting setup…");
+					router.push("/admin/setup");
+				}}
+			>
+				<FormField
+					id={passwordId}
+					label="Current password"
+					error={isRefused ? WRONG_PASSWORD : undefined}
+				>
+					{(control) => (
+						<PasswordInput
+							{...control}
+							name="password"
+							autoComplete="current-password"
+							value={password}
+							onChange={(event) => {
+								setPassword(event.target.value);
+								setIsRefused(false);
+							}}
+						/>
+					)}
+				</FormField>
+			</DangerConfirmDialog>
+		</DeleteRow>
 	);
 }

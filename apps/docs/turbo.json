@@ -1,0 +1,19 @@
+{
+	"$schema": "https://turbo.build/schema.json",
+	"extends": ["//"],
+	"tasks": {
+		"build": {
+			"inputs": [
+				"$TURBO_EXTENDS$",
+				"$TURBO_ROOT$/CHANGELOG.md",
+				"$TURBO_ROOT$/version.json",
+				"$TURBO_ROOT$/apps/web/src/index.css",
+				"$TURBO_ROOT$/packages/ui/src/den-scene.css",
+				"$TURBO_ROOT$/packages/ui/src/den-scene.tsx",
+				"$TURBO_ROOT$/packages/ui/src/themes.ts",
+				"$TURBO_ROOT$/packages/ui/brand/app-icon-rounded.svg"
+			],
+			"outputs": ["$TURBO_EXTENDS$", "out/**"]
+		}
+	}
+}

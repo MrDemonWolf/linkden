@@ -1,303 +1,384 @@
 ---
-title: Cloudflare Deployment
-description: Deploy LinkDen on Cloudflare Workers and D1 — the recommended hosting option.
+title: Cloudflare guide
+description: How LinkDen runs on Cloudflare, plus updates, static publishing, costs and undoing a deploy.
 ---
 
-# ☁️ Cloudflare Deployment
+To put LinkDen online for the first time, follow [Deploy your page](/docs/self-hosting/deploy). This page has the details behind those steps and everything that comes later.
 
-Deploy LinkDen to Cloudflare's **free tier** with two Workers, a D1 database, and two R2 buckets. LinkDen was built for this. One command provisions everything.
+LinkDen runs in your own Cloudflare account. It uses two Workers, small programs that Cloudflare runs: one for your page and the editor, one for the API. Your content is in a database, which Cloudflare calls D1. Your images are in a storage bucket, and nightly copies are in a private one of their own. Cloudflare calls that storage R2.
 
-### ⚡ TL;DR
-1. Get a free Cloudflare account → create an API token.
-2. Fill in `.env` with your token, account ID, Alchemy state settings, and secrets.
-3. Run `bun ship`. *(Deploy everything in one shot.)*
-4. Copy the real URLs from the output → update `.env` → run `bun ship` again.
-5. Set `SITE_DOMAIN` to your hostname, point the URLs at it, `bun ship` once more.
-6. Go to `/admin/setup` and create your account. Done.
+## Two ways to serve your page [#serving-modes]
 
----
+Most sites use the direct setup, which is the default. Static publishing is optional and stays off until you set it up. The `LINKDEN_SERVING_MODE` variable chooses between them.
 
-## ✅ Step 0 — Prerequisites
+| | Direct (`legacy`) | Static (`split`) |
+|---|---|---|
+| **When a change shows** | As soon as you save | After you select **Publish** and the new version is checked |
+| **Your page** | Built from your saved content on each visit | Ready-made files, served without LinkDen's Workers |
+| **The editor** | On the same address as your page | On an address of its own |
+| **Setup** | [Deploy your page](/docs/self-hosting/deploy) | [Static publishing](#split-deployment-and-public-publication) |
 
-Before you start, make sure you have:
+`legacy` is only the setting's name. It's the normal way to run LinkDen.
 
-- [ ] A [Cloudflare account](https://dash.cloudflare.com/sign-up) (free tier is fine)
-- [ ] [Bun](https://bun.sh) installed (`bun --version` should work)
-- [ ] [Node.js](https://nodejs.org) 24 installed (the deploy runs Alchemy under Node via `tsx`; Bun crashes on it)
-- [ ] The repo cloned and dependencies installed:
+## Before you deploy [#before-deploying]
 
-```bash
-git clone https://github.com/mrdemonwolf/linkden.git
-cd linkden
-bun install
-```
+- Install the Bun version named in `package.json`, and Node.js 24. Alchemy, the deploy tool, runs on Node.
+- Check that you're using the right Cloudflare account, resource names and address. If the account already has Workers, databases or buckets with LinkDen's names, look at them first. A deploy takes over resources that match.
+- Look at your plan's limits. LinkDen may not fit the free plan, and this guide can't tell you what your bill will be. See [Workers Free and Paid](#workers-free-and-paid).
+- For a test copy, use a separate database, bucket and address, so a mistake can't reach your live site.
+- If you deploy from GitHub, protect the `production` environment and limit it to the `main` branch. The workflow files don't do that for you.
 
----
+## Deploy settings [#configure-deployment]
 
-## 🔑 Step 1 — Create a Cloudflare API Token
+A deploy reads `packages/infra/.env`, or the values you set in GitHub. It ignores `apps/web/.env` and `apps/server/.env`. The example file starts with addresses for your own computer, so replace them.
 
-LinkDen uses Alchemy (IaC) to provision your Workers, D1 database, R2 buckets, custom domain, and routes automatically. It needs an API token to do that.
+Set `BETTER_AUTH_SECRET`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ALCHEMY_PASSWORD` and your [state store](#alchemy-state) settings, and keep them private. Make a different random value for each secret:
 
-- [ ] Log in to the [Cloudflare dashboard](https://dash.cloudflare.com).
-- [ ] Click your profile icon (top right) → **My Profile**.
-- [ ] Go to **API Tokens** → **Create Token** → **Custom token**.
-- [ ] Add the following permissions:
-
-  | Resource | Permission |
-  |----------|-----------|
-  | Account → Workers Scripts | Edit |
-  | Account → D1 | Edit |
-  | Account → Workers R2 Storage | Edit |
-  | Zone → Workers Routes | Edit |
-  | Zone → Zone | Read |
-  | Zone → DNS | Edit |
-  | Zone → SSL and Certificates | Edit |
-
-  The Zone permissions are what let Alchemy attach your custom domain and the `/api/*` and `/trpc/*` routes. If you only ever deploy to `workers.dev`, the Account permissions alone are enough.
-
-- [ ] Under **Account Resources**, select your account. Under **Zone Resources**, select the zone that will host your site (or all zones).
-- [ ] Click **Continue to summary** → **Create Token**.
-- [ ] **Copy the token immediately** — it's only shown once.
-
-> 💡 **Where's my Account ID?** Find it on the main Cloudflare dashboard in the right sidebar, or run `npx wrangler whoami`.
-
----
-
-## ⚙️ Step 2 — Configure `.env`
-
-Create a `.env` file in the **project root** (not inside `apps/`):
-
-```bash
-# ── Cloudflare ─────────────────────────────────────────────
-CLOUDFLARE_API_TOKEN=paste-your-token-here
-CLOUDFLARE_ACCOUNT_ID=paste-your-account-id-here
-
-# ── Alchemy (deploy state) ──────────────────────────────────
-ALCHEMY_PASSWORD=paste-a-random-secret-here
-ALCHEMY_STATE_TOKEN=paste-your-state-worker-token-here
-# ALCHEMY_STAGE=prod
-
-# ── App URLs ────────────────────────────────────────────────
-# Use placeholder values for now — you'll get real URLs after first deploy.
-# Your subdomain is your Cloudflare account name (shown in the dashboard).
-NEXT_PUBLIC_SERVER_URL=https://linkden-api.<your-subdomain>.workers.dev
-CORS_ORIGIN=https://linkden.<your-subdomain>.workers.dev
-NEXT_PUBLIC_SITE_URL=https://linkden.<your-subdomain>.workers.dev
-
-# ── Better Auth ─────────────────────────────────────────────
-BETTER_AUTH_SECRET=paste-a-random-secret-here
-BETTER_AUTH_URL=https://linkden-api.<your-subdomain>.workers.dev
-
-# ── Custom domain (leave unset until you are ready) ────────
-# SITE_DOMAIN=links.yourdomain.com
-
-# ── First-run guard (recommended on a public deploy) ───────
-# SETUP_TOKEN=paste-a-random-secret-here
-
-# ── Apple Wallet (optional — skip if you don't need Wallet passes) ──
-# One line each: base64 of the PEM file (raw PEM also works) — see the Apple Wallet guide.
-# WALLET_SIGNER_CERT=base64-of-signer_cert.pem
-# WALLET_SIGNER_KEY=base64-of-signer_key.pem
-# WALLET_WWDR_CERT=base64-of-AppleWWDRCAG4.cer
-# WALLET_SIGNER_KEY_PASSPHRASE=only-if-the-key-is-encrypted
-# WALLET_TEAM_ID=ABC12DEF34
-# WALLET_PASS_TYPE_ID=pass.com.yourname.linkden
-```
-
-**Generate a secret** (once each for `ALCHEMY_PASSWORD`, `BETTER_AUTH_SECRET` and `SETUP_TOKEN`):
 ```bash
 openssl rand -base64 32
 ```
 
-> 🛡️ **The deploy checks these before it touches anything.** `bun ship` refuses to run while a required value is empty, while `BETTER_AUTH_SECRET` is shorter than 32 characters (or is Better Auth's public default), while a URL is not `https://`, while `CORS_ORIGIN` is more than a bare origin, or (once `SITE_DOMAIN` is set) while `BETTER_AUTH_URL`, `CORS_ORIGIN` or `NEXT_PUBLIC_SITE_URL` differ from `https://SITE_DOMAIN`. `apps/web/.env` and `apps/server/.env` are dev-only and never read by a deploy.
+Limit the Cloudflare token to the account and domain you use. [The permissions it needs](/docs/self-hosting/environment-variables#cloudflare-token-permissions) are in the settings list.
 
-### About the Alchemy state store
+With your own domain:
 
-Alchemy keeps a record of which Cloudflare resources it created. LinkDen's `packages/infra/alchemy.run.ts` points that record at a **shared `alchemy-state` Worker** (a `CloudflareStateStore`) that the MrDemonWolf apps all use, authenticated by `ALCHEMY_STATE_TOKEN`. `ALCHEMY_PASSWORD` encrypts the secrets inside that state.
+```bash
+LINKDEN_SERVING_MODE=legacy
+SITE_DOMAIN=links.example.com
+BETTER_AUTH_URL=https://links.example.com
+CORS_ORIGIN=https://links.example.com
+NEXT_PUBLIC_SERVER_URL=https://links.example.com
+NEXT_PUBLIC_SITE_URL=https://links.example.com
+```
 
-That shared worker is specific to the MrDemonWolf account. As a third-party self-hoster you have two options:
+Without one, leave `SITE_DOMAIN` out. Your page and the editor both run on the web Worker's `workers.dev` address, so use **that address** for all four values:
 
-1. **Deploy your own `alchemy-state` worker** in your account (see the [Alchemy docs for `CloudflareStateStore`](https://alchemy.run/state-store)) and set `ALCHEMY_STATE_TOKEN` to the token you gave it, or
-2. **Switch the `stateStore`** in `packages/infra/alchemy.run.ts` to something local, for example the default file-system store, by removing the `stateStore` option. Then `ALCHEMY_STATE_TOKEN` is not needed and state lives in `packages/infra/.alchemy/` (keep it out of git, but do not lose it: it is how Alchemy knows what it already deployed).
+```bash
+LINKDEN_SERVING_MODE=legacy
+# SITE_DOMAIN unset
+BETTER_AUTH_URL=https://linkden.<workers-subdomain>.workers.dev
+CORS_ORIGIN=https://linkden.<workers-subdomain>.workers.dev
+NEXT_PUBLIC_SERVER_URL=https://linkden.<workers-subdomain>.workers.dev
+NEXT_PUBLIC_SITE_URL=https://linkden.<workers-subdomain>.workers.dev
+```
 
-`ALCHEMY_STAGE` separates deployments of the same app. It defaults to `prod`; set it to `dev` for a throwaway staging copy. Every resource of a non-`prod` stage gets the stage as a name suffix (`linkden-db-dev`, `linkden-images-dev`, `linkden-backups-dev`, `linkden-api-dev`, `linkden-dev`), so a staging deploy — and `ALCHEMY_STAGE=dev bun run destroy` — can never touch the production database, buckets, or Workers.
+Look up the subdomain in your Cloudflare account. It isn't always your account name.
 
-### Upgrading a deploy made before 0.5.0
+Don't use the API Worker's own `linkden-api` address for any of these. Browsers treat it as a different site, so your sign-in wouldn't stick. (`workers.dev` is on the Public Suffix List.) On `workers.dev`, the web Worker passes `/api/*` and `/trpc/*` to the API Worker over a private connection called a service binding. With `SITE_DOMAIN`, Cloudflare sends those paths straight to the API Worker.
 
-Before 0.5.0 the D1 database and R2 bucket had no fixed names, so Alchemy generated them: a GitHub Actions deploy created **`linkden-database-runner`** and **`linkden-images-runner`** (a local `bun ship` used your login name instead of `runner`). 0.5.0 pins the names to `linkden-db` / `linkden-images` and moves state to the `prod` stage. On its own that would create a brand-new, empty database and bucket, put the public page back on the Welcome screen, and reopen `/admin/setup` to anyone — so **before you deploy 0.5.0 over an existing install**, set two variables to the names you already have (Cloudflare dashboard → Storage & Databases → D1 / R2):
+Before it changes anything, the deploy checks your addresses and your sign-in secret. It stops if one is missing, if the secret is weak, if an address isn't HTTPS, or if the addresses don't match. It can't check your Cloudflare token first. If the token lacks a permission, the deploy stops later with an error, and some things may already have been made. Read the error, correct the token and check your account before you deploy again. The full list is in [Environment variables](/docs/self-hosting/environment-variables).
+
+### Alchemy state
+
+Alchemy keeps a record of what it made in your account. That record is its state, and the place it's kept is the state store.
+
+If you host your own copy, you need a state store of your own. The shared one named in the code belongs to MrDemonWolf, and you can't use it. The deploy stops until you choose one.
+
+Pick one of these. Whichever you use, keep the state store and `ALCHEMY_PASSWORD`. Later deploys need both.
+
+#### Keep the state on your computer [#local-alchemy-state]
+
+Use this if you always deploy from the same computer. Add this line to `packages/infra/.env`:
+
+```bash
+LINKDEN_STATE_STORE=local
+```
+
+Leave `ALCHEMY_STATE_TOKEN` out. If both are set, or neither, the deploy stops before it changes anything. Alchemy then keeps its state in `packages/infra/.alchemy`. Git ignores that folder, so back it up with `ALCHEMY_PASSWORD` after each deploy. A deploy from another computer won't have it, and a deploy from GitHub stops if you use this setting.
+
+#### Use a shared store [#shared-alchemy-state]
+
+You need this one to deploy from GitHub or from several computers. These guides don't have the steps, so expect to work some of it out yourself. If this is your first deploy, [keep the state on your computer](#local-alchemy-state) instead. The [Alchemy state store documentation](https://alchemy.run/state-store) explains how to set one up. Compare it with the Alchemy version installed here before you change anything, because the examples on the website can differ. Leave `LINKDEN_STATE_STORE` out and set `ALCHEMY_STATE_TOKEN` to the token of your store. The `stateStore` option in `packages/infra/alchemy.run.ts` names the Worker it uses.
+
+#### Stages [#alchemy-stage]
+
+`ALCHEMY_STAGE` is `prod` unless you change it. Any other stage adds its name to the end of every resource name, which gives you a separate copy. Check the names and the stage before you deploy or delete anything.
+
+- **The name** has only lowercase letters, digits and single hyphens. It can't start with `api` or `public`, because LinkDen uses those names for its own Workers.
+- **The address** has to be its own, with the stage name in it. A stage called `test` can use `test.example.com` in `SITE_DOMAIN` and the four URLs. Or leave `SITE_DOMAIN` out and use the stage's `workers.dev` address. Never use the address of your live site.
+- **Another stage never takes over** a database, a bucket or an address that already exists. The deploy stops instead. This also happens when the first deploy of a stage stopped halfway: its new database is there, but the deploy has no record of it. In Cloudflare, check that the name of the database ends with your stage, such as `linkden-db-test`, delete that database and deploy again.
+
+If you deployed another stage with an older version, look at its database, buckets and addresses in Cloudflare before you delete it. An older version could share them with your live site.
+
+## Deploy and claim your site [#deploy-and-initialize]
+
+```bash
+bun run deploy
+```
+
+This changes your live Cloudflare account. It creates or updates the Workers, database and buckets, and applies any new database migrations. There's no preview step.
+
+1. When the deploy is done, open your site right away: the `Site ->` address for your own domain, or the `Web ->` address for `workers.dev`. Until it has an account, `/` sends visitors to `/admin/setup`. Make your account there.
+2. Open `/api/health` on the same address to check that the API and database respond.
+3. Turn on two-factor sign-in under **Settings → Account** and save the backup codes.
+4. Sign out, then sign in with your password and a code. Reload to check that you stay signed in.
+
+There's no setup code. The first person to create an account owns the site, even if they stop before the last step, and the database allows only one account.
+
+## Update LinkDen
+
+To upgrade to a newer version, follow these steps in order.
+
+1. Read the [changelog](/docs/changelog) for anything you need to do first.
+2. [Make a full copy of your database](/docs/self-hosting/nightly-copies#copy-by-hand). To undo a bad update, you need a copy from before it.
+3. If you deploy from your computer: in your `linkden` folder, get the new code and deploy it. Use the same settings file and state store as last time. Each command runs only if the one before it worked:
+
+   ```bash
+   git pull --ff-only && bun install --frozen-lockfile && bun run deploy
+   ```
+
+   If you deploy from GitHub, don't run this. Bring the new code into your repository's `main` (on a fork, select **Sync fork** on its GitHub page). The deploy starts when its checks pass.
+
+4. Sign in and check your page.
+
+**If Git says that your local changes would be overwritten,** you changed a file that the update changes too. An older version of this guide had you delete the `stateStore` lines in `packages/infra/alchemy.run.ts`. If that's your only change, run `git checkout -- packages/infra/alchemy.run.ts`, add `LINKDEN_STATE_STORE=local` to `packages/infra/.env` and start step 3 again. Your state in `packages/infra/.alchemy` stays. The checkout throws away your edits to that file, so copy any others first.
+
+### From a version before 0.5.0 [#upgrading-a-deploy-made-before-050]
+
+Older deploys may have used generated names for the database and image bucket. Find the names in your Cloudflare account, then set them before you update:
 
 ```bash
 LINKDEN_DB_NAME=linkden-database-runner
 LINKDEN_IMAGES_BUCKET=linkden-images-runner
 ```
 
-In GitHub Actions these are **variables** on the `production` environment (next to `SITE_DOMAIN`). The overrides apply to the **`prod` stage only**: any other stage ignores them (with a warning), so a staging deploy can never adopt your production data. The `prod` stage then adopts your existing resources by name, runs any pending migrations against them, and nothing is re-created. The old `runner` (or `<login>`) stage's state is simply left behind. Do **not** try to keep the old stage by setting `ALCHEMY_STAGE` to it instead: in the same stage Alchemy treats the new name as a rename, which creates the new resource and deletes the old one.
+**Don't skip this.** Without it, the deploy makes a new, empty database. Your home page then goes back to setup, and anyone could claim your site.
 
-> 💡 **What's my subdomain?** It's the account name shown in the Cloudflare dashboard sidebar (e.g. `myname` → `linkden-api.myname.workers.dev`). You can also find it after the first deploy in the command output.
+Export the database and list your uploaded images before you change these names or the state store. The two settings only work on the `prod` stage. Don't delete an old stage to fix a name.
 
----
+### From 0.5.0 [#upgrading-from-050]
 
-## 🚀 Step 3 — First Deploy
+- Export the database first. The new migrations change saved data; see [Migration history](#migration-history).
+- On `workers.dev`, set `BETTER_AUTH_URL`, `NEXT_PUBLIC_SERVER_URL` and `CORS_ORIGIN` to the web Worker's address, the same as `NEXT_PUBLIC_SITE_URL`. The 0.5.0 guide used the `linkden-api` address for two of them, and the deploy now refuses it.
 
-```bash
-bun ship
-```
+### Migration history
 
-This single command:
-1. Creates your **D1 database** (`linkden-db`) and runs schema migrations.
-2. Creates the **R2 buckets** `linkden-images` (uploads) and `linkden-backups` (daily D1 exports, 30-day expiry).
-3. Deploys the **API Worker** (`linkden-api`).
-4. Deploys the **Web Worker** (`linkden`) with a service binding to the API.
+A migration is a numbered SQL file that changes the database. Alchemy records each one it has applied in the `d1_migrations` table by its **full filename**. Don't rename a file that has been applied, and keep the Drizzle snapshots that go with them.
 
-At the end, the terminal prints your **real Worker URLs**, like:
-```
-Web    -> https://linkden.myname.workers.dev
-Server -> https://linkden-api.myname.workers.dev
-```
+The history runs from `0000` to `0015`. The latest ones are:
 
----
+| Migration | Change |
+|-----------|--------|
+| `0010_drop_social_icons_blocks` | Data only: deletes old `social_icons` blocks and their click records |
+| `0011_relative_image_paths` | Data only: turns full upload addresses in image settings and block `thumbnail`/`src` into `/api/images/…` paths |
+| `0012_parallel_gertrude_yorkes` | Adds the `contact_quota` table for the daily contact form limit |
+| `0013_publication_revisions`–`0015_publication_approvals` | Add the static publishing tables, their guard triggers and approval columns |
 
-## 🔄 Step 4 — Update URLs and Redeploy
+In those places, `0011` shortens every `http(s)` address that contains `/api/images/`, whatever site it's on. It changes nothing in links, text or custom CSS. If one of your images is on another LinkDen site, its address gets shortened too and the image stops showing, so write those addresses down before you update.
 
-> **This step is required.** Workers need to know their own URLs to handle auth and CORS correctly.
+Test an update on a separate copy, and test restoring a backup, before you do it on your live site. An update that works on your computer doesn't prove it will work there.
 
-1. Copy the URLs from the Step 3 output.
-2. Update `.env` with the real URLs (replace the placeholder `<your-subdomain>` values):
+## Commands for your live site [#terminal-sign-in]
+
+Some steps in these guides use Wrangler, Cloudflare's command-line tool. `bun install` puts it in your `linkden` folder. These commands work on your live Cloudflare account, so sign in first. A Cloudflare token in `packages/infra/.env` isn't enough, because Wrangler doesn't read that file. From the main `linkden` folder, run:
 
 ```bash
-NEXT_PUBLIC_SERVER_URL=https://linkden-api.myname.workers.dev
-CORS_ORIGIN=https://linkden.myname.workers.dev
-NEXT_PUBLIC_SITE_URL=https://linkden.myname.workers.dev
-BETTER_AUTH_URL=https://linkden-api.myname.workers.dev
+./apps/server/node_modules/.bin/wrangler login
+./apps/server/node_modules/.bin/wrangler whoami
 ```
 
-3. Run deploy again:
+The first command opens your browser, where you approve access. The second lists your accounts. Check that the one LinkDen runs in is there. If it lists more than one, choose the right one with its ID. Do this again in each new terminal window:
 
 ```bash
-bun ship
+export CLOUDFLARE_ACCOUNT_ID=your-account-id
 ```
 
-> ⚠️ **Admin login does not work on `workers.dev`.** The web and API Workers sit on two different `workers.dev` origins, and the session cookie cannot cross them, so `/admin` redirects back to the login page. The public page and `/api/health` work fine, which is what a `workers.dev` deploy is for (staging). For a working admin, finish Step 5.
+You stay signed in on this computer. To sign out later, run the first command with `logout` in place of `login`.
 
----
+`--remote` in a command means your live database or bucket, not a copy on your computer.
 
-## 🌐 Step 5 — Custom Domain (Recommended)
+### Find the database name [#database-name]
 
-With a custom domain LinkDen runs **same-origin**: the web app owns the hostname and the API is routed under it.
+Some commands need the name of your site's database. Each stage has its own database, so look the name up every time instead of guessing it. In the Cloudflare dashboard, open **Workers & Pages**, then the API Worker of the site you want to change. It's called `linkden-api`, or `linkden-api-<stage>` on another stage. Open its bindings. The database name next to `DB` is the one to use.
 
-| What | Where |
-|------|-------|
-| Web Worker `linkden` | Custom Domain on `SITE_DOMAIN` |
-| API Worker `linkden-api` | Routes `SITE_DOMAIN/api/*` and `SITE_DOMAIN/trpc/*` |
+On a normal deploy that's `linkden-db`. The name is different on another stage (`linkden-db-test` on a stage called `test`), after you put a restored copy live, and on some sites first deployed before 0.5.0.
 
-Routes are matched before the custom-domain Worker, so `/api/*` and `/trpc/*` reach the API and everything else reaches Next.js. No CORS, no cookie domain tricks.
+Put that name where a command says `your-database-name`. If you forget, the command stops with an error and changes nothing. If Wrangler then suggests creating a database, don't.
 
-1. The domain must be a zone in your Cloudflare account, and the hostname must **not** already have a DNS record (Cloudflare creates it for you and refuses to overwrite an existing one).
-2. Set `SITE_DOMAIN` and point every URL at it:
+## Static publishing [#split-deployment-and-public-publication]
+
+With static publishing, visitors get ready-made files, and the editor lives on its own address. You select **Publish** when you want your saved changes to go out.
+
+This is an advanced setup. It changes where your site's traffic goes, so plan it and test it on a separate copy first.
+
+**If you host your own copy, keep the normal setup unless you're ready to change code.** The publishing workflow only runs in the GitHub repository `MrDemonWolf/linkden`. **Publish** can't work in your own repository until you put its name in these places instead:
+
+- `.github/workflows/publish-public.yml`, two times
+- `apps/public/runner-config.ts`
+- `packages/api/src/utils/publication-dispatch.ts`
+- The tests `apps/public/__tests__/runner-config.test.ts` and `packages/api/src/__tests__/publication-dispatch.test.ts`. The workflow only publishes from a commit whose checks passed.
+
+### Turn it on [#turn-on-static-publishing]
+
+**Do this last.** First fill in the publishing settings [on the API](/docs/self-hosting/environment-variables#public-publisher-api-bindings) and [in GitHub](/docs/self-hosting/environment-variables#public-publisher-environments), publish with the `staging` target and check that page at its own address. Once you switch over, LinkDen no longer serves your page itself. Visitors only get what you've published.
+
+Next, get your real address ready. Fill in `public-production` in GitHub with your real address, and check in Cloudflare that the `linkden-public-production` Worker exists. Publishing doesn't create it for you. In your deploy settings, change `PUBLICATION_TARGET` to `production` and `PUBLIC_SITE_URL` to your real address. Don't deploy yet.
+
+In the same settings, set `LINKDEN_SERVING_MODE=split`, with different addresses in `ADMIN_SITE_URL` and `PUBLIC_SITE_URL`, and leave `SITE_DOMAIN` out. Sign-in, CORS and API addresses use the editor's address. Your page's details use the public one. [Custom domain](/docs/self-hosting/custom-domain#split-public-profile-and-private-admin) has a full example.
+
+In this setup the API has no public address. To let visitors use your contact form, set `PUBLIC_CONTACT_URL`. It opens one HTTPS address ending in `/api/contact`, on a hostname other than the editor's. LinkDen checks that messages come from your page's address, refuses requests that carry sign-in details, and still applies the CAPTCHA, size limits, rate limits and daily limit.
+
+Before you move your real address over, check that:
+
+- Only the people you choose can reach the editor's address
+- The other Worker addresses, including version previews, are closed
+- The contact form works, and you know how to switch it off in a hurry
+- Your page still loads when the API is off
+
+A successful build doesn't prove any of these. Test each one in your Cloudflare account.
+
+Then deploy, connect your real address to `linkden-public-production` if it isn't connected yet, and select **Publish** right away. The staging publish doesn't count here: until this publish is done, your real address has no page. If you use the **Deploy** workflow, it can stop with `public page did not return 2xx` for the same reason. The new version is already live by then, so go on and publish.
+
+Don't share a Wallet pass you downloaded while the staging address was set. Its QR code can open the staging page.
+
+### Publish a new version [#publish-public-revisions]
+
+Select **Publish** in the editor's header. LinkDen takes a copy of your saved page, builds the files with your uploaded images and share image, puts them live and then checks the live page. If the build fails, visitors keep seeing the last published version. If something fails while the new version goes live, LinkDen tries to put back the last version it checked. If it can't, for example on your first publish, the editor says it can't tell which version is live. See [Recover a stuck publish](#recover-publishing).
+
+- Drafts and changes you haven't saved stay out.
+- Wait a minute between versions. You can publish 20 times a day.
+- Scheduled blocks are included. If you turn on the publishing schedule, LinkDen looks for due blocks every five minutes. It uses the copy you published, so later edits wait until you publish again. Without the schedule, publish again when a block is due.
+
+The workflow runs in a GitHub environment, `public-staging` or `public-production`. It needs your opt-in (`PUBLICATION_RUNNER_APPROVED`) and the exact commit on `main` to build with, and that commit's checks must have passed. Only one publish runs at a time for each target. Protect both environments, then set the [publishing variables](/docs/self-hosting/environment-variables#public-publisher-environments).
+
+`bun run build:public` only writes files on your computer. It doesn't put anything online. LinkDen doesn't record visits or clicks on a published page either.
+
+### Recover a stuck publish [#recover-publishing]
+
+If the editor says LinkDen can't tell which version is live, a publish was cut off before it finished. Publishing stays paused until you recover it.
+
+Use the same steps if the workflow run has stopped but the editor still shows a version as publishing. If the run is still active, wait for it to finish.
+
+1. In GitHub, open the **Publish public revision** workflow. Check that the interrupted run has stopped. Don't start another one while it's active.
+2. Run the workflow again with **recover** as the operation. Use the same `revision`, `source_digest` and target as the interrupted run; its log lists them. For `renderer_source_id`, use the commit that's set as `PUBLICATION_RENDERER_SOURCE_ID` now. It must be the latest commit on `main`.
+3. When it finishes, check the status in the editor and open your page.
+
+Recovery puts back the last version that was checked and live, then checks it again. It doesn't build a new version from your drafts. Recovery needs the last version LinkDen checked and found live to have the same target and public address as the interrupted run. If it doesn't, for example because you changed the target or address, or if there is no such version, for example on your first publish, recovery can't finish. Publishing then stays paused until you reset LinkDen, which also deletes your account.
+
+Deleting page content while a version is publishing can also pause publishing. Wait until the interrupted run has stopped, then recover it in the same way. The interrupted version's saved copy stays until then. To remove it afterwards, use [Delete old versions](#prune-publication-revisions), which removes only copies that aren't marked `in_use`. If the recovered version is itself the last one LinkDen checked and found live, its copy stays. Deleting page content again would also delete any blocks and messages you added since. Don't delete page content while a recovery is running: that recovery can't finish. Wait for its workflow to stop, then run the recovery again.
+
+### Delete old versions [#prune-publication-revisions]
+
+LinkDen keeps up to 100 versions. Each publish request adds a row to the `publication_revision` table, and every row counts: ones you started, scheduled ones, failed ones and ones that never began. They don't expire. **Delete page content** under **Settings → Data** removes the ones publishing no longer needs, together with all your blocks and messages. To remove only old versions, use the steps below. At 100, you can't publish until you make room, and scheduled changes stop too. The page that's live stays up.
+
+These steps delete finished versions, old ones that never started, and old ones that were cut off, when nothing uses them. **You can't undo this.** The live files on Cloudflare don't change.
+
+[Sign in to Cloudflare](#terminal-sign-in) first and [look up your site's database name](#database-name). Run everything from the main `linkden` folder, in one terminal window. Start with this line, with that name in place of `your-database-name`:
 
 ```bash
-SITE_DOMAIN=links.yourdomain.com
-BETTER_AUTH_URL=https://links.yourdomain.com
-NEXT_PUBLIC_SERVER_URL=https://links.yourdomain.com
-CORS_ORIGIN=https://links.yourdomain.com
-NEXT_PUBLIC_SITE_URL=https://links.yourdomain.com
+DB=your-database-name
 ```
 
-3. Run `bun ship` one more time. The deploy log shows the custom domain and two routes being created.
+1. Open the publishing status in the editor's header and wait until nothing is publishing. If it says publishing is paused, [recover it](#recover-publishing) first.
 
-See the [Custom Domain guide](/docs/self-hosting/custom-domain) for DNS details and rollback.
+2. Export the database, because the delete in step 4 can't be undone. **Your site can't use the database while the export runs.** Wrangler says so and asks `Ok to proceed?`, so type `y`. If you type `n`, it says `Not exporting.` and makes no file. Go on only when it says that the file was downloaded successfully. Its name starts with `before-prune-` and has the UTC date and time in it, to the second, so a later export doesn't replace it. The file holds password hashes, saved keys and private messages, so keep it private, never commit it, and delete it when you no longer need it.
 
----
+   ```bash
+   (umask 077 && ./apps/server/node_modules/.bin/wrangler d1 export "$DB" --remote --output="before-prune-$(date -u +%F-%H%M%S).sql")
+   ```
 
-## 👤 Step 6 — Create Your Admin Account
+3. List the versions. This only reads.
 
-1. Open `https://links.yourdomain.com/admin/setup`.
-2. Fill in your email and password. If you set `SETUP_TOKEN`, paste it into the **Setup token** field.
-3. Click **Create Account**.
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 execute "$DB" --remote --command "
+   SELECT r.revision, r.status, r.request_kind,
+     datetime(r.created_at / 1000, 'unixepoch') AS created_utc,
+     EXISTS (
+       SELECT 1 FROM publication_state s
+       WHERE r.revision IN (s.current_revision, s.last_good_revision, s.approval_revision, s.recovery_revision)
+     ) AS in_use
+   FROM publication_revision r
+   ORDER BY r.created_at;"
+   ```
 
-> **First user is admin.** Registration permanently locks after this — no one else can sign up. Until you finish this step, anyone who reaches `/admin/setup` first could claim the install, which is what `SETUP_TOKEN` prevents.
+   `in_use` is `1` for the current version, the last one that was checked and live (used to go back), the copy that scheduled changes use, and any version being recovered. Keep these.
 
----
+4. Delete the versions that aren't in use. This keeps every row marked `in_use`, and any `draft` or `publishing` row that is a day old or newer. An older `draft` row that a newer request replaced can never start, and a publishing run ends after 20 minutes, so older ones are safe to remove.
 
-## 🤖 Deploying from GitHub Actions
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 execute "$DB" --remote --command "
+   DELETE FROM publication_revision
+   WHERE (
+       status IN ('published', 'failed')
+       OR (status = 'draft' AND created_at < (unixepoch() - 86400) * 1000)
+       OR (status = 'publishing' AND started_at < (unixepoch() - 86400) * 1000)
+     )
+     AND NOT EXISTS (
+       SELECT 1 FROM publication_state s
+       WHERE publication_revision.revision IN (s.current_revision, s.last_good_revision, s.approval_revision, s.recovery_revision)
+     );"
+   ```
 
-The repo ships `.github/workflows/deploy.yml`, which runs the same `bun run deploy` after CI passes on a **push** to this repository's `main` (a fork's pull request never deploys, even from a branch named `main`). A running deploy is never cancelled by a newer one.
+5. Run the query from step 3 again and check that the `in_use` rows are still there. Then publish.
 
-Put the values from Step 2 into the repo's **`production` environment**:
+On your live database, never change `publication_state`, and never delete a version marked `in_use`. Publishing and recovery read both. **Delete page content** keeps the last version LinkDen checked and found live, any version being recovered, and any unfinished version that started publishing no more than a day ago. A copy it keeps doesn't expire later. The next delete, or these steps, remove it once nothing uses it. **Reset LinkDen** clears all versions, along with your account and everything else.
 
-- **Secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ALCHEMY_PASSWORD`, `ALCHEMY_STATE_TOKEN`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CORS_ORIGIN`, `NEXT_PUBLIC_SERVER_URL`, plus the optional `WALLET_*` and `SETUP_TOKEN`.
-- **Variables:** `SITE_DOMAIN`, `NEXT_PUBLIC_SITE_URL`, and `LINKDEN_DB_NAME` / `LINKDEN_IMAGES_BUCKET` for pre-0.5.0 installs.
+## Nightly copies [#nightly-copies]
 
-A **preflight** step lists any missing secret or variable by name, and the deploy refuses empty, weak or mismatched auth values (same rules as above). Every deploy's job summary records a **D1 Time Travel bookmark** taken just before the deploy (see **Rollback** below), and a smoke test probes the web app afterwards.
+Every night, LinkDen tries to save a copy of its database to a private bucket in your Cloudflare account. [Nightly copies and restore](/docs/self-hosting/nightly-copies) says what a copy holds, how to restore one and how to make one yourself.
 
-A separate `backup-db.yml` workflow exports D1 to `linkden-backups` daily. It only runs once the `production` environment secrets are set; run it once by hand (`workflow_dispatch`) and check that `linkden-backups/d1/<date>.sql` exists.
+## Deploy from GitHub [#github-deployment-and-backups]
 
-> 🔐 **Recommended GitHub settings:** give the `production` environment a required reviewer and a `main`-only deployment branch policy, keep the Alchemy secrets on the environment (not the repository), and require approval for workflows from external contributors.
+`.github/workflows/deploy.yml` deploys when you push to this repository's `main` and its checks pass. It uses the `production` environment and never cancels a deploy that's running. It won't deploy a commit when a newer one on `main` has already passed its checks, so running an old one again can't put old code back. That still holds while the newer one's checks run again, or if they fail the second time. To fill it in, open your repository on GitHub, then **Settings → Environments → production**, and use the names in the [settings list](/docs/self-hosting/environment-variables). Add `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CORS_ORIGIN`, `NEXT_PUBLIC_SERVER_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ALCHEMY_PASSWORD`, `ALCHEMY_STATE_TOKEN`, any `WALLET_*` values, `PUBLICATION_GITHUB_TOKEN` and the `CF_ACCESS_*` values as secrets, if you use them. These are variables: `NEXT_PUBLIC_SITE_URL`, `SITE_DOMAIN`, `LINKDEN_DB_NAME`, `LINKDEN_IMAGES_BUCKET`, `LINKDEN_SERVING_MODE`, `ADMIN_SITE_URL`, `PUBLIC_SITE_URL`, `PUBLIC_CONTACT_URL`, `PUBLICATION_ENABLED`, `PUBLICATION_TARGET`, `PUBLICATION_RENDERER_SOURCE_ID` and `PUBLICATION_SCHEDULER_ENABLED`. The workflow doesn't read any other name. It ignores `ALCHEMY_STAGE` and always deploys your live site (`prod`). The workflow checks your settings, notes a point you can restore the database to, deploys, then tests the live site. Any of those can fail, so read the result.
 
----
+GitHub doesn't make your nightly copies. [LinkDen does](#nightly-copies). For this release there's also a workflow you can start yourself, **Copy the database by hand (fallback)**. It writes `d1/manual-<date>.sql` to the same bucket, and a second run on the same day replaces the first file. It sends the whole database through a GitHub computer, so [making the copy on your own computer](/docs/self-hosting/nightly-copies#copy-by-hand) is more private. It needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `production`, and it will be removed in a later release.
 
-## ⏪ Rollback
+## Costs and limits [#resource-use]
 
-Every deploy uploads both Workers and applies any pending migrations.
+This is the work each request causes, worked out from the code. It isn't a measured bill.
 
-- **Undo a bad code release:** `bunx wrangler rollback --name linkden-api` (API) and/or `bunx wrangler rollback --name linkden` (web). The next `bun ship` re-uploads both Workers, so nothing needs reconciling in Alchemy state.
-- **Undo a migration** (only when a migration itself has to go): restore D1 to the bookmark printed in that deploy's job summary — `bunx wrangler d1 time-travel restore <db> --bookmark=<id>` (run from the repo root; `<db>` is `LINKDEN_DB_NAME`, default `linkden-db`). This rewinds *all* data to that moment.
-- Migrations are written **additive-only** (expand, then contract in a later release), so rolling back code alone is always safe.
+| Request | What runs |
+|---------|-----------|
+| A visit to your page, direct setup | The web Worker, the API Worker over the service binding, and four D1 `SELECT`s in one batch |
+| An uploaded image, direct setup | The image handler, an R2 read if the image isn't cached, and one more step through the web Worker when it's passed on |
+| A page, file or 404, static publishing | No Workers, no D1 queries and no R2 reads |
 
----
+The last row is true only when the static site has no Worker to fall back to, doesn't run a Worker first and has Workers Cache off. Images from other sites have requests of their own.
 
-## 🛠️ Common Commands
+The editor, sign-in, contact forms, publishing, daily cleanup, the publishing schedule and nightly copies all use resources in both setups. Cloudflare counts static files separately from Workers; see [its billing page](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). Other projects in your account share the same allowances, so check your own numbers for D1 rows, CPU time and storage.
 
-| Command | What it does |
-|---------|-------------|
-| `bun ship` | Build and deploy (safe to run repeatedly; applies pending migrations) |
-| `bun run destroy` | ⚠️ Tears down the Workers. On `prod` it refuses unless `LINKDEN_CONFIRM_DESTROY_PROD=yes`, and keeps D1/R2 (`delete: false`) once a deploy from this version has recorded it. Staging: `ALCHEMY_STAGE=<stage> bun run destroy` |
-| `bunx wrangler tail linkden-api` | Stream live API logs |
-| `bunx wrangler tail linkden` | Stream live web logs |
-| `bun db:generate` | Generate a migration from schema changes (contributors only) |
-| `bun reset:password -- --email <you> --remote` | Reset the admin password on production (prompted, never on the command line) |
+### Estimate your traffic [#estimating-traffic]
 
----
+In the direct setup, 10,000 uncached visits in a month run the web Worker 10,000 times, the API Worker 10,000 times and 40,000 `SELECT`s. D1 bills by rows read, not by query, and the number of rows depends on your content. Images, editor use and forms add to that. With static publishing, the same 10,000 visits run no Workers and read nothing from the database.
 
-## 💰 Cost Check
+To estimate CPU, use the CPU time Cloudflare reports. Response time on your own computer includes waiting for the network, so it can't tell you whether you'd fit the limit. Cloudflare's [pricing](https://developers.cloudflare.com/workers/platform/pricing/) treats the step from the web Worker to the API Worker as a subrequest, so don't count it as a second billed request.
 
-For a typical single-user LinkDen instance, you will stay **100% within Cloudflare's free tier**:
+### Workers Free and Paid
 
-| Resource | Free Tier Limit | Typical Usage |
-|----------|----------------|---------------|
-| Workers requests | 100,000 / day | ~100s / day |
-| D1 reads | 5,000,000 / day | ~1,000s / day |
-| D1 writes | 100,000 / day | ~10s / day |
-| R2 storage | 10 GB | Depends on uploads |
-| R2 requests | 10,000,000 / month | Low |
+Nothing LinkDen uses (D1, R2, rate limits, the daily job and service bindings) is documented as needing Workers Paid. If you send email through Cloudflare, the free plan sends only to [addresses you verified there](/docs/guide/contact-form#set-up-cloudflare). On the free plan, the `alchemy-state` Worker must use a SQLite-backed Durable Object, and you need to turn on R2 separately. Static files that skip the Worker don't use up your Workers requests.
 
----
+The free plan allows [10 ms of CPU for each run and 100,000 Worker requests a day](https://developers.cloudflare.com/workers/platform/limits/). Drawing your page, drawing share images at `/og`, signing Wallet passes, the daily cleanup and the nightly copy may need more CPU than that. LinkDen doesn't promise nightly copies on the free plan. If the daily job is cut off, **Settings → Data** warns you. The paid plan starts at 30 seconds of CPU for each request and gives the daily job more room. Both plans allow 128 MB of memory.
 
-## 🧯 Troubleshooting
+Check CPU use and the size of the finished Workers on your own site before you rely on the free plan for everything. [D1](https://developers.cloudflare.com/d1/platform/limits/) and [R2](https://developers.cloudflare.com/r2/pricing/) have limits of their own.
 
-### "Missing CORS_ORIGIN" or auth errors after deploy
-You skipped Step 4. Update `.env` with the real URLs and run `bun ship` again.
+## Undo a deploy [#rollback]
 
-### Admin redirects to login in a loop
-You are on `workers.dev`, where web and API are different origins. Set `SITE_DOMAIN` (Step 5) so both run on one hostname.
+Before a big change, save a database export, the code and Worker versions you're running, and the D1 bookmark. Practice restoring on a separate copy.
 
-### "Registration is closed" on `/admin/setup`
-An account already exists. Go to `/admin/login` instead. If you've lost access, run this from the repo root (you are prompted for the new password; add `--disable-2fa` if you also lost your authenticator and backup codes):
+- **Going back to older code doesn't undo database changes.** Check that the old version works with the current database. New migrations only add things, and anything old is removed in a later release. But `0002`, `0008` and `0010` removed data or columns, and `0011` changed stored upload addresses.
+- **If you deploy from GitHub, undo the change in a new commit on `main`.** Running an older deploy again stops with "Superseded" once a newer commit has passed its checks, even if you've run those checks again since.
+- **D1 Time Travel rewinds the whole database,** so anything newer is lost. Read [Cloudflare's guide](https://developers.cloudflare.com/d1/reference/time-travel/) and check the database and bookmark first.
+- **If a deploy stops during a database change, don't run it again first.** On GitHub, open the summary of the run that failed first and use its bookmark. The bookmark of a later run already holds the half-finished change. If you deploy from your computer, there's no bookmark, so go back to a time just before the first deploy that failed.
+- **Static publishing has its own way back.** If a publish fails while it goes live, LinkDen tries to put back the last version that was checked and live. If it can't, or if a publish was cut off, [recover it](#recover-publishing).
+- **Deleting content in the editor doesn't take down a published page.** Resetting the database doesn't either. Publish again to replace the page, or turn the static site off in Cloudflare.
 
-```bash
-bun reset:password -- --email you@example.com --remote
-```
+If you're not sure what went wrong, start with [Troubleshooting](/docs/self-hosting/troubleshooting) before you change anything in Cloudflare.
 
-### "Invalid setup token" on `/admin/setup`
-`SETUP_TOKEN` is set on the API Worker. Paste the same value into the **Setup token** field.
+## Remove LinkDen [#remove-linkden]
 
-### API answers 503 "authentication is misconfigured"
-`BETTER_AUTH_SECRET` is empty, shorter than 32 characters, or a placeholder. `/api/health` reports `"auth": "misconfigured"`. Set a real secret (`openssl rand -base64 32`) and redeploy. Changing it signs everyone out.
+To uninstall LinkDen, take the site down first and then delete its data. **You can't undo either.**
 
-### Worker returns 500 on all routes
-Run `bunx wrangler tail linkden-api` to see the error; errors are logged as JSON with the request path (never query strings or tokens).
+These steps remove your live site (the `prod` stage). First check that `ALCHEMY_STAGE` in `packages/infra/.env` is `prod` or not there. On another stage, the same command also deletes that stage's database and tries to delete its buckets.
 
-### D1 binding not found
-Re-run `bun ship`. Alchemy adopts the existing `linkden-db` / `linkden-images` by their pinned names (`adopt: true`) and re-binds them. If your resources have other names (a pre-0.5.0 install), set `LINKDEN_DB_NAME` / `LINKDEN_IMAGES_BUCKET` first. Do **not** run `bun run destroy` to "start fresh".
+1. [Download a backup](/docs/guide/export-import) and keep the originals of your images, if you may want them later.
+2. If you deploy from GitHub, first put the same `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ALCHEMY_PASSWORD` and `ALCHEMY_STATE_TOKEN` in `packages/infra/.env` on your computer.
 
-More in the [Troubleshooting guide](/docs/self-hosting/troubleshooting).
+   In your `linkden` folder, with the settings file and state store you deploy with, run this. It takes your page and the editor offline:
+
+   ```bash
+   LINKDEN_CONFIRM_DESTROY_PROD=yes bun run destroy
+   ```
+
+3. In the Cloudflare dashboard, delete the database `linkden-db` and the buckets `linkden-images` and `linkden-backups`. The command normally keeps them, so your account, messages and saved keys are still there until you do. Check each name first: yours can differ if you set `LINKDEN_DB_NAME` or `LINKDEN_IMAGES_BUCKET`. Cloudflare may ask you to empty a bucket before you delete it.
+4. With static publishing, also delete the Worker `linkden-public-production`. Until then your published page stays online.
+5. Delete the Cloudflare token you made for LinkDen, then `packages/infra/.env` and any copies of the database on your computer.

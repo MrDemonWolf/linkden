@@ -19,7 +19,8 @@ architecture decisions the maintainer should make deliberately.
 
 LinkDen is **ahead** of the scaffold in many places: biome lint/format (scaffold ships none),
 security headers/CSP in `next.config.ts`, real scoped PWA manifest, a hand-written service
-worker, `peerDependencies` for React in the UI lib, `@types/node` 25 (scaffold: 22),
+worker, `peerDependencies` for React in the UI lib, `@types/node` 24 to match `.node-version`
+(scaffold: 22),
 dev-friendly auth cookies (`secure` derived from URL scheme), and a standalone `apps/docs`.
 
 ---
@@ -64,11 +65,24 @@ Two deviations from the plan:
   forks drizzle-orm's optional-peer resolution into two nominally-incompatible copies
   (`shouldInlineParams` private-field clash), breaking `server` + `web` typecheck. Kept at
   baseline; it was the lowest-value bump anyway.
-- **Added `overrides: { "drizzle-orm": "0.45.2" }`** to root `package.json`. Bun hashes a
+- **Added a root `overrides` entry for `drizzle-orm`** (now `0.45.4`; keep it equal to the
+  version in the catalog range) in `package.json`. Bun hashes a
   separate drizzle-orm peer-variant per package; bumping trpc/hono in `@linkden/api` shifted
   its variant so it no longer matched `@linkden/db`, reintroducing the same clash in the web
   graph. The override forces one shared instance. (This also newly-exposed a latent web-tsc
   break that CI never caught — web isn't typechecked.)
+
+### Forced versions (`overrides` in `package.json`)
+
+| Package | Why | Take it out when |
+|---|---|---|
+| `drizzle-orm` | One shared copy, see above | Bun gives every package the same copy without it |
+| `mdast-util-to-markdown` | Exact version set in the security upgrade of 2026-10-07 (841200c), which gives no reason for it | `bun install` and the docs build are clean without it |
+| `compression`, `undici`, `vite`, `ws` | Set in the same security upgrade (841200c) | `bun audit` lists nothing new without it |
+| `cross-spawn`, `body-parser`, `qs`, `systeminformation`, `ip-address`, `fast-uri`, `fast-xml-parser`, `postcss-selector-parser`, `semver`, `sharp`, `glob`, `terser`, `parse5`, `hast-util-raw`, `domutils` | A published fix that the packages using them do not all ask for yet, set on 2026-12-29 (f57e941) | `bun audit` lists nothing new without it |
+
+Take out one at a time, with the pinned Bun, and run the build after it: some force a different major
+version from the one a package asks for. Add a row here when you add an override.
 
 ## Batch B — structural convention
 
@@ -85,6 +99,9 @@ cross-workspace deps (`@cloudflare/workers-types`, `@tailwindcss/postcss`, `@trp
 - **`apps/docs` stays off the catalog.** Its fumadocs stack is version-locked — bumping `zod`
   `4.3.6`→`4.4.3` broke fumadocs-mdx's generated `.source` types. Docs keeps its own pins. (The
   scaffold doesn't even emit a docs app, so there's no format mandate here.)
+  **Updated 2026-12-23:** docs `zod` is pinned to `4.6.7`, the version the catalog resolves to.
+  The type break happens when docs and `fumadocs-mdx` resolve different `zod` copies, so after
+  any bump check that `bun.lock` has no nested `fumadocs-mdx/zod` entry.
 - **`packages/ui` React stays in `peerDependencies` as explicit ranges** (not `catalog:`) — the
   correct shape for a shared component lib, and `catalog:` in peerDeps is unreliable.
 
@@ -123,26 +140,24 @@ cross-workspace deps (`@cloudflare/workers-types`, `@tailwindcss/postcss`, `@trp
 
 ## Local dev (how to run it)
 
-`bun dev` (Alchemy) is currently blocked by an **expired Cloudflare OAuth token** — Alchemy's
-`D1StateStore` tries to reach the remote `alchemy-state` D1 and fails with `invalid_grant`. That's
-an environment/auth issue, unrelated to this work; re-auth Cloudflare (e.g. `bunx wrangler login`
-/ refresh the Alchemy token) to restore `bun dev` and `bun ship`.
+`bun dev` (Alchemy) needs a state store: `ALCHEMY_STATE_TOKEN` for the shared `alchemy-state`
+Worker, or `LINKDEN_STATE_STORE=local`.
 
 To run locally **without** Cloudflare, use the standalone dev path (miniflare, all local):
 - `bun dev:server` → Wrangler dev on :3000 (local D1/R2/rate-limits)
 - `bun dev:web` → Next dev on :3001
-- First run only: seed the local D1 —
-  `cd apps/server && for f in ../../packages/db/src/migrations/*.sql; do bunx wrangler d1 execute linkden-db --local --file="$f" --yes; done`
+- First run only: apply the migrations with
+  `bun run --cwd apps/server wrangler d1 migrations apply linkden-db --local`.
 
 ## Ignore / LinkDen already ahead
 
 Alchemy IaC (scaffold uses it too), security headers, real PWA manifest, biome, React
-`peerDependencies`, `@types/node` 25, dark-theme manifest, dev-safe auth cookies, standalone
+`peerDependencies`, `@types/node` 24, dark-theme manifest, dev-safe auth cookies, standalone
 `apps/docs`, `node --watch` macOS-26 workaround, `wrangler.jsonc` for local standalone dev,
 exact-pinned `next`.
 
 ## LinkDen-internal follow-ups surfaced (not scaffold drift)
 
-- `apps/web/public/sw.js` is a real service worker but **never registered** → inert dead code.
-  Either register it in the admin layout or delete it.
+- `apps/web/public/sw.js` is registered in production by `SwRegister` in the root layout
+  (**DONE**). In development, `SwRegister` removes an old LinkDen worker instead.
 - `packages/ui` was escaping typechecking (now fixed above).

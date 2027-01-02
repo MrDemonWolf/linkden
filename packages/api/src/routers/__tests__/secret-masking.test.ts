@@ -22,6 +22,11 @@ const admin = appRouter.createCaller({
 const anon = appRouter.createCaller({ session: null, headers: new Headers() } as never);
 
 const API_KEY = "re_live_123";
+const EMAIL_KEYS = {
+	email_api_key: API_KEY,
+	brevo_api_key: "xkeysib-live-123",
+} as const;
+const EMAIL_KEY_NAMES = Object.keys(EMAIL_KEYS) as (keyof typeof EMAIL_KEYS)[];
 const SIGNER_KEY = "-----BEGIN PRIVATE KEY-----\nSECRETPEMBODY\n-----END PRIVATE KEY-----";
 
 async function stored(key: string) {
@@ -32,32 +37,42 @@ async function stored(key: string) {
 describe("secret settings never leave the server and survive a masked re-save", () => {
 	beforeEach(async () => {
 		await db.delete(siteSettings);
-		await db.insert(siteSettings).values([
-			{ key: "email_api_key", value: API_KEY },
-			{ key: "wallet_signer_key", value: SIGNER_KEY },
-			{ key: "email_from", value: "old@example.com" },
-		]);
+		await db
+			.insert(siteSettings)
+			.values([
+				...EMAIL_KEY_NAMES.map((key) => ({ key, value: EMAIL_KEYS[key] })),
+				{ key: "wallet_signer_key", value: SIGNER_KEY },
+				{ key: "email_from", value: "old@example.com" },
+			]);
 	});
 
 	it("masks secrets in settings.get / getAll and wallet.getConfig", async () => {
 		const all = await admin.settings.getAll();
-		expect(all.email_api_key).toBe(SECRET_MASK);
-		const one = await admin.settings.get({ key: "email_api_key" });
+		const one = [];
+		for (const key of EMAIL_KEY_NAMES) {
+			expect(all[key]).toBe(SECRET_MASK);
+			one.push(await admin.settings.get({ key }));
+		}
 		const wallet = await admin.wallet.getConfig();
+		expect(wallet.wallet_signer_key).toBe(SECRET_MASK);
+		expect(wallet).not.toHaveProperty("email_from");
+		expect(wallet).not.toHaveProperty("email_api_key");
 		for (const payload of [all, one, wallet]) {
 			const text = JSON.stringify(payload);
-			expect(text).not.toContain(API_KEY);
+			for (const key of Object.values(EMAIL_KEYS)) expect(text).not.toContain(key);
 			expect(text).not.toContain("SECRETPEMBODY");
 		}
 	});
 
 	it("ignores a re-submitted mask in update and updateBulk", async () => {
 		await admin.settings.updateBulk([
-			{ key: "email_api_key", value: SECRET_MASK },
+			...EMAIL_KEY_NAMES.map((key) => ({ key, value: SECRET_MASK })),
 			{ key: "email_from", value: "new@example.com" },
 		]);
-		await admin.settings.update({ key: "email_api_key", value: SECRET_MASK });
-		expect(await stored("email_api_key")).toBe(API_KEY);
+		for (const key of EMAIL_KEY_NAMES) {
+			await admin.settings.update({ key, value: SECRET_MASK });
+			expect(await stored(key)).toBe(EMAIL_KEYS[key]);
+		}
 		expect(await stored("email_from")).toBe("new@example.com");
 	});
 
@@ -65,7 +80,7 @@ describe("secret settings never leave the server and survive a masked re-save", 
 		const exported = JSON.stringify(await admin.backup.export());
 		const page = JSON.stringify(await anon.public.getPage());
 		for (const text of [exported, page]) {
-			expect(text).not.toContain(API_KEY);
+			for (const key of Object.values(EMAIL_KEYS)) expect(text).not.toContain(key);
 			expect(text).not.toContain("SECRETPEMBODY");
 		}
 	});

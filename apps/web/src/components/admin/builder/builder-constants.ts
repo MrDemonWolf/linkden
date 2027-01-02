@@ -20,55 +20,65 @@ import {
 
 export type { BlockType };
 
+/** In the order of the block picker: main content, structure, contact. */
 export const BLOCK_TYPES: ReadonlyArray<{
 	type: BlockType;
 	label: string;
 	icon: LucideIcon;
 	description: string;
 }> = [
-	{ type: "link", label: "Link", icon: LinkIcon, description: "A clickable link button" },
-	{ type: "header", label: "Header", icon: Type, description: "A text header/divider" },
-	{ type: "embed", label: "Embed", icon: Code, description: "YouTube, Spotify, or other embed" },
+	{ type: "link", label: "Link", icon: LinkIcon, description: "A button that opens a web page." },
+	{ type: "image", label: "Image", icon: Image, description: "A picture, with a caption or link." },
+	{
+		type: "embed",
+		label: "Embed",
+		icon: Code,
+		description: "A video, playlist or page from another site.",
+	},
+	{ type: "header", label: "Heading", icon: Type, description: "A title for a group of blocks." },
+	{ type: "text", label: "Text", icon: AlignLeft, description: "A short paragraph." },
+	{ type: "divider", label: "Divider", icon: Minus, description: "A line, dots or empty space." },
 	{
 		type: "connect",
-		label: "Connect With Me",
+		label: "Contact form",
 		icon: Users,
-		description: "Contact form with presets",
+		description: "Visitors send you a message.",
 	},
-	{ type: "vcard", label: "vCard", icon: Contact, description: "Download contact card button" },
+	{
+		type: "vcard",
+		label: "Contact card",
+		icon: Contact,
+		description: "Visitors save your details to their phone.",
+	},
 	{
 		type: "location",
 		label: "Location",
 		icon: MapPin,
-		description: "Show your location on a map",
+		description: "An address, with a map link if you want one.",
 	},
-	{
-		type: "image",
-		label: "Image",
-		icon: Image,
-		description: "Photo with optional caption and link",
-	},
-	{ type: "text", label: "Text", icon: AlignLeft, description: "A short paragraph" },
-	{ type: "divider", label: "Divider", icon: Minus, description: "Line or spacing" },
 ];
 
-// Config a freshly added block starts with (handleAddBlock sends it on create).
-// An image block is valid with an empty `src` — the renderer skips it until the
-// user uploads a picture.
+/** "Contact form" for `connect`. A retired type shows its stored name. */
+export function blockTypeLabel(type: string): string {
+	return BLOCK_TYPES.find((t) => t.type === type)?.label ?? type.replaceAll("_", " ");
+}
+
+// Config a freshly added block starts with (sent on create). An image or text
+// block is valid while empty: the page skips it until it has a picture or words.
 export const DEFAULT_BLOCK_CONFIG: Record<BlockType, object> = {
 	link: {},
 	header: {},
 	embed: {},
 	connect: {
 		preset: "contact",
-		buttonText: "Contact Me",
+		buttonText: "Contact me",
 		buttonEmoji: "",
-		successMessage: "Thanks for reaching out!",
+		successMessage: "Thanks. Your message was sent.",
 	},
-	vcard: { buttonText: "Download Contact", buttonEmoji: "" },
+	vcard: { buttonText: "Save contact", buttonEmoji: "" },
 	location: { address: "", linkType: "none" },
 	image: { src: "", alt: "", aspect: "16:9" },
-	text: { body: "Write something here." },
+	text: { body: "" },
 	divider: { style: "line", size: "md" },
 };
 
@@ -103,8 +113,8 @@ export function generateId() {
 	return crypto.randomUUID();
 }
 
-// Editor metadata for the embed URL field, derived from the shared provider
-// registry so patterns/labels never drift from the public renderer + validation.
+// Editor metadata for the embed address field, derived from the shared provider
+// registry so patterns and labels never drift from the public renderer.
 export const EMBED_URL_PATTERNS: Record<
 	string,
 	{ pattern: RegExp; placeholder: string; label: string }
@@ -125,22 +135,21 @@ export const EMBED_URL_PATTERNS: Record<
 /**
  * Editor message for the shared provider check (`validateEmbedUrl` in
  * @linkden/validators), so the editor and the block schema can't drift into
- * two rules. `custom` is left to the http(s) URL check, which has the clearer
- * message.
+ * two rules. A custom value that is no web address is left to the URL check,
+ * which has the clearer message.
  */
 export function validateEmbedUrl(type: string, url: string): string | null {
-	if (!url || !type || type === "custom") return null;
+	if (!url || !type || isValidEmbedUrl(type, url)) return null;
+	if (type === "custom") {
+		return URL.canParse(url) ? "Use an https:// address for a custom embed." : null;
+	}
 	const provider = EMBED_PROVIDER_MAP[type];
-	if (!provider || isValidEmbedUrl(type, url)) return null;
-	return `This doesn't look like a ${provider.label} URL`;
+	return provider
+		? `That isn't a ${provider.label} link. Check it, or choose another service.`
+		: null;
 }
 
 export function blockTypeIcon(type: string) {
 	const found = BLOCK_TYPES.find((t) => t.type === type);
 	return found ? found.icon : LinkIcon;
 }
-
-// One chip tint for every block type. The per-type rainbow (blue/violet/
-// emerald/amber/pink/sky) was the only place in the admin using raw palette
-// classes; the block icon already carries the type.
-export const TYPE_CHIP = "bg-primary/10 text-primary";

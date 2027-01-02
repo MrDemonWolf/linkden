@@ -1,27 +1,26 @@
-"use client";
-
 // ─── Embed Block ───────────────────────────────────────────────────────────
 // Security model for embedded content:
 //   - Known providers (YouTube, Spotify, SoundCloud) are parsed and rewritten
 //     to their official embed endpoints. This guarantees a safe origin since
 //     the URL is constructed from a regex match, not passed through raw.
 //   - Custom embeds must use https: protocol — javascript:, data:, and http:
-//     are rejected. The iframe also has sandbox="allow-scripts allow-same-origin"
-//     which restricts the embed from navigating the top frame, submitting forms,
-//     or accessing APIs it shouldn't.
+//     are rejected. The iframe's sandbox keeps the embed from navigating the top
+//     frame and submitting forms. A link the visitor presses may open a tab, which
+//     leaves the sandbox so that the site there works.
 //   - In preview mode, no iframe is rendered at all — just a placeholder div.
 //
 // Privacy: loading the iframe sends the visitor's IP and this page to the
 // provider and runs its scripts. With the consent banner on, the iframe waits
-// for consent — the visitor allowed "Embedded media" (the `functional`
-// category) or clicks "Load" on this embed. With the banner off, it loads
-// straight away as before.
+// (EmbedGate) for consent — the visitor allowed "Embedded media" (the
+// `functional` category) or clicks "Load" on this embed. With the banner off,
+// it is in the page straight away.
 
-import { getReadableTextColor } from "@linkden/ui/color-contrast";
-import { getEmbedSrc } from "@linkden/validators/embed";
-import { useEffect, useState } from "react";
-import { hasConsent, onConsentChange } from "./consent-banner";
-import { usePreview } from "./preview-context";
+import { EMBED_PROVIDER_MAP, getEmbedSrc } from "@linkden/validators/embed";
+import { safeHttpUrl } from "@/lib/safe-url";
+import { classFor } from "./action-button";
+import { EmbedGate } from "./embed-gate";
+import { palette } from "./page-colors";
+import { english } from "./page-direction";
 
 interface EmbedBlockProps {
 	block: {
@@ -31,14 +30,13 @@ interface EmbedBlockProps {
 		embedUrl: string | null;
 	};
 	config: Record<string, unknown>;
-	colorMode: "light" | "dark";
-	themeColors?: {
-		muted?: string;
-		mutedFg?: string;
-		primary?: string;
-	};
-	/** The consent banner is on, so the iframe waits for consent (default true). */
-	consentRequired?: boolean;
+	/** Heading level of the title (headingLevels). */
+	level?: number;
+	isPreview?: boolean;
+	/** The privacy banner is on, so the player waits. */
+	gated: boolean;
+	/** The banner offers this choice (consentOffered), so a saved answer counts. */
+	consentStored: boolean;
 }
 
 const aspectRatioClasses: Record<string, string> = {
@@ -54,120 +52,127 @@ const maxWidthClasses: Record<string, string> = {
 	full: "max-w-full",
 };
 
-const PROVIDER_NAMES: Record<string, string> = {
-	youtube: "YouTube",
-	spotify: "Spotify",
-	soundcloud: "SoundCloud",
-};
-
-function hostOf(src: string): string {
-	try {
-		return new URL(src).hostname;
-	} catch {
-		return "a third-party site";
-	}
-}
-
-/** Whether third-party embeds may load right now (see the privacy note above). */
-function useEmbedConsent(required: boolean): [boolean, () => void] {
-	// Banner off: no gate, render the iframe from the server HTML on. Otherwise
-	// SSR and the first client render agree on "not yet" and the effect reads
-	// the stored choice, so hydration never mismatches.
-	const [allowed, setAllowed] = useState(!required);
-	useEffect(() => {
-		if (!required) return;
-		if (hasConsent("functional", true)) setAllowed(true);
-		// Follow every choice, not just a grant: choosing "Essential only" later
-		// must unmount the third-party iframe and restore the click-to-load card.
-		return onConsentChange((consent) => setAllowed(Boolean(consent.functional)));
-	}, [required]);
-	return [allowed || !required, () => setAllowed(true)];
-}
+/** Whether the block draws its title, as a heading (headingLevels counts it). */
+export const showsEmbedTitle = (block: EmbedBlockProps["block"], config: Record<string, unknown>) =>
+	config.showTitle !== false &&
+	!!block.title?.trim() &&
+	!!getEmbedSrc(block.embedType, block.embedUrl);
 
 export function EmbedBlock({
 	block,
 	config,
-	colorMode,
-	themeColors,
-	consentRequired = true,
+	level = 2,
+	isPreview,
+	gated,
+	consentStored,
 }: EmbedBlockProps) {
-	const { isPreview } = usePreview();
-	const [consented, loadNow] = useEmbedConsent(consentRequired);
-	const aspectRatio = (config.aspectRatio as string) || "16:9";
-	const maxWidth = (config.maxWidth as string) || "full";
-	const showTitle = config.showTitle !== false;
-
 	const src = getEmbedSrc(block.embedType, block.embedUrl);
-
 	if (!src) return null;
 
-	const placeholderStyle: React.CSSProperties = {
-		backgroundColor: themeColors?.muted || (colorMode === "dark" ? "#1f2937" : "#f3f4f6"),
-		color: themeColors?.mutedFg || (colorMode === "dark" ? "#9ca3af" : "#6b7280"),
-		transition: "background-color 0.5s ease, color 0.5s ease",
-	};
-	const providerName = block.embedType ? PROVIDER_NAMES[block.embedType] : undefined;
-	const primary = themeColors?.primary || "#2563eb";
+	const ratioClass = classFor(aspectRatioClasses, config.aspectRatio) ?? "aspect-video";
+	const provider = block.embedType ? EMBED_PROVIDER_MAP[block.embedType]?.label : undefined;
+	const blockTitle = block.title?.trim();
+	const frameTitle = blockTitle || provider || "Embedded content";
+	const titleLang = blockTitle || provider ? undefined : "en";
+	const showTitle = showsEmbedTitle(block, config);
+	const address = safeHttpUrl(block.embedUrl) ?? src;
+	const site = provider ?? new URL(address).hostname;
+	const Heading = `h${level}` as "h2";
+
+	const frame = (
+		<iframe
+			src={src}
+			className="h-full w-full"
+			allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+			allowFullScreen
+			loading="lazy"
+			// YouTube requires a Referer to identify the site that embeds its player.
+			referrerPolicy="strict-origin-when-cross-origin"
+			title={frameTitle}
+			lang={titleLang}
+			sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+		/>
+	);
+	const box = `min-w-0 overflow-hidden rounded-2xl ${ratioClass}`;
 
 	return (
-		<div className={`ld-embed-block mx-auto ${maxWidthClasses[maxWidth] || "max-w-full"}`}>
-			{showTitle && block.title && (
-				<h3
+		<div
+			className={`ld-embed-block mx-auto min-w-0 w-full ${classFor(maxWidthClasses, config.maxWidth) ?? "max-w-full"}`}
+		>
+			{showTitle && (
+				<Heading
 					className="mb-2 text-sm font-medium"
-					style={{
-						color: themeColors?.mutedFg || (colorMode === "dark" ? "#d1d5db" : "#374151"),
-						transition: "color 0.5s ease",
-					}}
+					style={{ color: palette.mutedFg, transition: "color 0.5s ease" }}
 				>
-					{block.title}
-				</h3>
+					<span dir="auto">{block.title}</span>
+				</Heading>
 			)}
-			<div
-				className={`overflow-hidden rounded-lg ${
-					aspectRatioClasses[aspectRatio] || "aspect-video"
-				}`}
-			>
-				{isPreview ? (
+			{isPreview ? (
+				<div className={box}>
 					<div
 						className="flex h-full w-full items-center justify-center text-xs"
-						style={placeholderStyle}
+						style={{
+							backgroundColor: palette.muted,
+							color: palette.mutedFg,
+							transition: "background-color 0.5s ease, color 0.5s ease",
+						}}
 					>
-						{block.embedType ? `${block.embedType} embed` : "Embed"}
+						{provider && block.embedType !== "custom" ? `${provider} embed` : "Embed"}
 					</div>
-				) : consented ? (
-					<iframe
-						src={src}
-						className="h-full w-full"
-						allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-						allowFullScreen
-						loading="lazy"
-						title={block.title || "Embedded content"}
-						sandbox="allow-scripts allow-same-origin"
-					/>
-				) : (
-					<div
-						className="flex h-full w-full flex-col items-center justify-center gap-3 p-4 text-center"
-						style={placeholderStyle}
-					>
-						<p className="text-small">
-							{providerName ? `This ${providerName} content` : "This content"} loads from{" "}
-							{hostOf(src)}, which receives your IP address.
-						</p>
-						<button
-							type="button"
-							onClick={loadNow}
-							className="min-h-11 rounded-lg px-4 py-2 text-small font-medium hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2"
-							style={{
-								backgroundColor: primary,
-								color: getReadableTextColor(primary),
-								outlineColor: primary,
-							}}
-						>
-							Load {providerName ?? "embed"}
-						</button>
-					</div>
-				)}
-			</div>
+				</div>
+			) : gated ? (
+				<EmbedGate
+					frame={frame}
+					title={frameTitle}
+					titleLang={titleLang}
+					ratioClass={ratioClass}
+					stored={consentStored}
+					loadLabel={`Load ${provider ?? "embed"}`}
+				>
+					<p className="min-w-0 w-full text-small">
+						<span {...english}>
+							{provider ? `This ${provider} content` : "This content"} loads from{" "}
+							{new URL(src).hostname}, which receives your IP address.
+						</span>
+					</p>
+				</EmbedGate>
+			) : (
+				<div className={box} data-ld-print="hide">
+					{frame}
+				</div>
+			)}
+			{/* Always there, so nothing moves when the player opens: a blocked player has no other way on. */}
+			<a
+				href={address}
+				target="_blank"
+				rel="noopener noreferrer"
+				data-ld-print="hide"
+				className="mt-1 inline-flex min-h-6 max-w-full items-center rounded-sm text-small underline underline-offset-2 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
+				style={{ color: palette.mutedFg, outlineColor: palette.ring }}
+			>
+				<span className="min-w-0">
+					<span {...english}>Open on {site}</span>
+					{blockTitle && (
+						<span className="sr-only">
+							{": "}
+							<span dir="auto">{blockTitle}</span>
+						</span>
+					)}
+					<span className="sr-only" lang="en">
+						{" (opens in new tab)"}
+					</span>
+				</span>
+			</a>
+			{!isPreview && (
+				<p data-ld-print="only">
+					{blockTitle && !showTitle && (
+						<>
+							<span dir="auto">{blockTitle}</span>{" "}
+						</>
+					)}
+					<span dir="ltr">{blockTitle && !showTitle ? `(${address})` : address}</span>
+				</p>
+			)}
 		</div>
 	);
 }

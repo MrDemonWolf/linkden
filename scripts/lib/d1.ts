@@ -2,26 +2,66 @@
 // production D1 through wrangler, the local D1 files, Better Auth's password
 // hashing and terminal prompts. The SQL itself lives in ./reset-sql.ts.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
+export function fail(message: string): never {
+	console.error(`Error: ${message}`);
+	process.exit(1);
+}
+
+/** The value of `--name value` or `--name=value`; throws when the flag has none. */
 export function getArg(args: string[], name: string): string | undefined {
 	const flag = `--${name}`;
 	const inline = args.find((a) => a.startsWith(`${flag}=`));
-	if (inline) return inline.slice(flag.length + 1);
 	const index = args.indexOf(flag);
-	if (index === -1 || index + 1 >= args.length) return undefined;
-	return args[index + 1];
+	if (!inline && index === -1) return undefined;
+	const value = inline ? inline.slice(flag.length + 1) : args[index + 1];
+	if (!value?.trim() || (!inline && value.startsWith("--"))) {
+		throw new Error(`${flag} needs a value.`);
+	}
+	return value;
+}
+
+/** Stops at a flag the script doesn't know or one given twice, before it chooses a database. */
+export function checkFlags(args: string[], known: Record<string, "string" | "boolean">): void {
+	const options = Object.fromEntries(Object.entries(known).map(([name, type]) => [name, { type }]));
+	const { tokens } = parseArgs({
+		args,
+		options,
+		strict: true,
+		allowPositionals: false,
+		tokens: true,
+	});
+	const seen = new Set<string>();
+	for (const token of tokens) {
+		if (token.kind !== "option") continue;
+		if (seen.has(token.name))
+			throw new Error(`--${token.name} is there twice. Nothing was changed.`);
+		seen.add(token.name);
+	}
+}
+
+/** A named production database without `--remote` would silently hit the local ones. */
+export function requireRemoteForTarget(args: string[]): void {
+	if (args.includes("--remote")) return;
+	for (const flag of ["--db", "--confirm-db"]) {
+		if (args.some((a) => a === flag || a.startsWith(`${flag}=`))) {
+			throw new Error(`${flag} only works with --remote. Nothing was changed.`);
+		}
+	}
 }
 
 /**
  * The production D1 name: `--db`, else LINKDEN_DB_NAME (pre-0.5.0 installs keep
- * their generated name, the same variable alchemy.run.ts and backup-db.yml
- * honour), else `linkden-db`.
+ * their generated name, the same variable alchemy.run.ts honours), else
+ * `linkden-db`.
  */
 export function resolveDbName(args: string[]): string {
 	return getArg(args, "db")?.trim() || process.env.LINKDEN_DB_NAME?.trim() || "linkden-db";
@@ -35,9 +75,9 @@ const WRANGLER_BIN = path.join(REPO_ROOT, "apps/server/node_modules/.bin/wrangle
  * Run `wrangler d1 execute <db> --remote …` from the repo root. Not from
  * apps/server: its wrangler.jsonc pins database_id "local" for `wrangler dev`,
  * so wrangler would ask the API for a database with id "local" and fail. With
- * no config in cwd wrangler resolves the database by name (as backup-db.yml
- * does). Needs CLOUDFLARE_API_TOKEN (+ CLOUDFLARE_ACCOUNT_ID) or `wrangler login`.
- * Throws on a non-zero exit.
+ * no config in cwd wrangler resolves the database by name. Needs
+ * CLOUDFLARE_API_TOKEN (+ CLOUDFLARE_ACCOUNT_ID) or `wrangler login`. Throws on
+ * a non-zero exit.
  */
 export function wranglerRemote(dbName: string, args: string[], capture = false): string {
 	if (!existsSync(WRANGLER_BIN)) {
@@ -54,6 +94,29 @@ export function wranglerRemote(dbName: string, args: string[], capture = false):
 		// With --json wrangler reports the failure on stdout, which we captured.
 		const stdout = (error as { stdout?: string }).stdout?.trim();
 		throw new Error(`wrangler d1 execute failed${stdout ? `:\n${stdout}` : "."}`);
+	}
+}
+
+const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+/**
+ * Run statements as one `--file` import: the database returns to its original
+ * state if any of them fails, and their text stays out of the process list.
+ */
+export function wranglerRemoteFile(dbName: string, statements: string[]): void {
+	// The file can hold a password hash. Without a listener, Ctrl-C (or closing
+	// the terminal) kills this process before `finally` can delete it. Wrangler
+	// gets the same signal and exits, so wranglerRemote still throws.
+	const keepAlive = () => {};
+	for (const signal of INTERRUPTS) process.on(signal, keepAlive);
+	const dir = mkdtempSync(path.join(tmpdir(), "linkden-d1-"));
+	const file = path.join(dir, "statements.sql");
+	try {
+		writeFileSync(file, `${statements.join(";\n")};\n`, { mode: 0o600 });
+		wranglerRemote(dbName, ["--yes", "--file", file]);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+		for (const signal of INTERRUPTS) process.off(signal, keepAlive);
 	}
 }
 

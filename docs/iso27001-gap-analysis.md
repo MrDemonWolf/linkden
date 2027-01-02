@@ -15,19 +15,90 @@ LinkDen has a solid set of **baseline technical controls** in place (authenticat
 
 ---
 
+## Status Update (2026-12-23)
+
+This update records what changed for the current release, checked against the source tree. Where it differs from the 2026-10-08 update, this one applies. It is a code review of the application repository: it is not an ISMS audit, and it does not show how a deployed instance or its GitHub and Cloudflare accounts are configured. No status here means certification or conformity.
+
+The 2026-03-31 assessment below cites `CLAUDE.md` as evidence. That file has since been replaced by `AGENTS.md`; the original wording is kept.
+
+### Controls changed since the original assessment
+
+| Control | Original (2026-03-31) | Now | Evidence and remaining gap |
+|---------|-----------------------|-----|----------------------------|
+| A.5.7 Threat intelligence | ❌ Not Implemented | 🟡 Partial | CI checks dependencies against published advisories (see A.8.8). No threat intelligence process. |
+| A.5.15 Access control | 🟡 Partial | 🟡 Partial | Admin pages are gated on a session cookie before they load (`apps/web/src/proxy.ts`); the API still validates the session itself (`packages/api/src/index.ts`). No written access control policy. |
+| A.5.17 Authentication information | 🟡 Partial | 🟡 Partial | Secrets saved in settings are left out of the JSON export (`packages/api/src/routers/backup.ts`) but are plaintext in D1. Revised 2027-01-01: this covers the Resend and Brevo keys the owner has saved; Cloudflare Email Sending stores none (`packages/validators/src/settings-registry.ts`). Revised 2026-12-24: the nightly copy is a full SQL copy and contains them, with the password hash, session tokens, two-factor records and all messages (`packages/db/src/database-dump.ts`). LinkDen does not encrypt it. It relies on Cloudflare's storage encryption and on who can open the bucket. |
+| A.5.18 Access rights / A.8.11 Data masking | 🟡 Partial | 🟡 Partial | The Wallet signing certificate and key are now masked in API responses (`packages/api/src/routers/wallet.ts`, `packages/validators/src/settings-registry.ts`). No access review process. Stored values are still plaintext. |
+| A.5.19 / A.5.20 Suppliers | ❌ Not Implemented | ❌ Not Implemented | Revised 2026-12-24: GitHub also belongs in supplier scope. It runs the opt-in publication workflow (`.github/workflows/publish-public.yml`) and, only when someone starts it by hand, a full database copy (`.github/workflows/backup-db.yml`, kept for one release). Revised 2027-01-01: the chosen email service (Resend, Brevo or Cloudflare Email Sending, which is in beta) is in scope too. See the processor register in `docs/gdpr-audit.md`. |
+| A.5.21 ICT supply chain / A.8.8 Technical vulnerabilities | ❌ Not Implemented | 🟡 Partial | CI runs OSV-Scanner and generates a CycloneDX SBOM, and workflow actions are pinned to commits (`.github/workflows/ci.yml`). Since 2026-12-30 the scan blocks a merge. Three advisories in build and deploy tools (two in esbuild's development server, one in glob 14) are ignored until 2027-03-31 in `osv-scanner.toml`, each with its reason. Since 2026-12-29 `.github/dependabot.yml` asks for weekly update pull requests for Bun packages and workflow actions; it takes effect once it is on the default branch. No documented process for handling advisories. |
+| A.5.33 Protection of records | 🟡 Partial | 🟡 Partial | Retention periods are enforced daily (`packages/db/src/retention.ts`) and D1 is copied nightly (`apps/server/src/lib/nightly-copy.ts`). Publication revisions have no automatic expiry. No written records policy. |
+| A.5.37 Operating procedures / A.8.32 Change management | 🟡 Partial / ❌ Not Implemented | 🟡 Partial | Application deploys run after CI passes and record a D1 restore point (`.github/workflows/deploy.yml`); deployment and rollback are documented (`apps/docs/content/docs/self-hosting/cloudflare.mdx`). If the restore point can't be read, the deploy stops. It is skipped with a warning only when no database has the configured name, which is expected on a first deploy. No written change approval process. |
+| A.8.2 Privileged access rights | 🟡 Partial | 🟡 Partial | Revised 2026-12-24: changing the password always revokes the other sessions, on the server, and a password reset revokes all of them. There is no session cookie cache, so a revoked session stops at once (`packages/auth/src/auth-options.ts`). No screen lists or revokes individual sessions. |
+| A.8.5 Secure authentication | ✅ Implemented | 🟡 Partial | See "First-run exposure" below. New since 2026-10-08: two-factor sign-in locks for an hour after 5 consecutive wrong codes, and the magic-link endpoint gives the same answer whether or not mail delivery fails (`packages/auth/src/auth-options.ts`). |
+| A.8.9 Configuration management | 🟡 Partial | 🟡 Partial | See "Second production path" below. No written hardening baseline beyond `AGENTS.md`. |
+| A.8.10 Information deletion | ❌ Not Implemented | 🟡 Partial | The daily job deletes old analytics rows, messages, audit entries, expired sessions and verification tokens (`packages/db/src/retention.ts`). Revised 2026-12-24: "Delete page content" also deletes the saved copies in `publication_revision`, except the last version LinkDen checked and found live, one being recovered and an unfinished one whose publishing started no more than a day ago. "Reset LinkDen" removes them all (`packages/api/src/routers/danger.ts`). No visitor self-service. |
+| A.8.15 Logging | 🟡 Partial | 🟡 Partial | Revised 2026-12-24: an `audit_log` covers settings, block and message deletion, "Delete page content", imports, exports, Wallet changes, nightly copies and publish requests (`packages/api/src/utils/audit.ts`), and since 2026-12-30 changes of the password, the sign-in email and two-factor sign-in (`packages/auth/src/auth-options.ts`). A full reset empties the log and leaves no entry. Audit write failures do not stop the action. |
+| A.8.21 Network services / A.8.26 Application security | 🟡 Partial | 🟡 Partial | The web app sends a Content-Security-Policy, X-Frame-Options, Referrer-Policy and Permissions-Policy (`apps/web/next.config.ts`), and published static pages get their own policy (`apps/public/security.ts`). The web app's `script-src` still allows `unsafe-inline`. No written security requirements. |
+| A.8.28 Secure coding | 🟡 Partial | 🟡 Partial | The password reset script now builds SQL through an escaping helper with tests (`scripts/lib/reset-sql.ts`). HTML stripping is still regex-based, repeated until stable, on top of output escaping (`packages/api/src/utils/sanitize.ts`). No written coding standard. |
+| A.8.29 Security testing | ❌ Not Implemented | 🟡 Partial | CI runs tests for auth gating, secret masking, request guards, rate limits and two-factor sign-in (`packages/api/src/__tests__/auth-gating.test.ts`, `packages/api/src/routers/__tests__/secret-masking.test.ts`, `apps/server/src/__tests__/request-guards.test.ts`, `apps/server/src/__tests__/rate-limit.test.ts`, `packages/auth/src/__tests__/two-factor.test.ts`). No SAST and no penetration test. |
+
+A.5.30 and A.8.13 (backup) and A.8.16 (monitoring) are unchanged from the 2026-10-08 update. A.8.10 was ✅ for automated deletion there and is 🟡 here because publication revisions have no automatic expiry.
+
+### First-run exposure (A.8.5)
+
+The optional `SETUP_TOKEN` was removed on 2026-10-30. Until an account exists, the first person to create one on a public instance owns the site, even if they stop before the last step. After that, further sign-ups are refused by the API and by a database trigger (`apps/server/src/index.ts`, `packages/db/src/migrations/0007_single_admin_trigger.sql`). The only mitigation is procedural: create the account right after the first deploy, as the security guide says (`apps/docs/content/docs/guide/security.mdx`). The same exposure returns after a factory reset.
+
+### Second production path (A.8.9)
+
+The deploy workflow only deploys commits pushed to `main` that passed CI (`.github/workflows/deploy.yml`). It is not the only way to change production:
+
+- **Static publication (opt-in, not deployed):** `.github/workflows/publish-public.yml` can activate a new version of the public site. The API Worker starts it when the admin publishes, or from a five-minute schedule when that is enabled (`packages/api/src/utils/publication-dispatch.ts`, `apps/server/src/index.ts`, `packages/infra/alchemy.run.ts`). Anyone allowed to run workflows in the GitHub repository can also start it by hand, and its recovery operation, which restores the last good version, can only be started that way. It runs from `main` only and requires a successful CI run for that commit.
+- **Extra credentials:** the path adds `PUBLICATION_GITHUB_TOKEN`, held by the API Worker, and `CLOUDFLARE_PUBLICATION_TOKEN`, held by GitHub. Both need an owner, limited permissions and rotation. No rotation procedure is documented.
+- **Operator machine:** a person with the deployment credentials can also run `bun run deploy` directly.
+
+Publication history stops accepting new requests at 100 stored revisions (`packages/db/src/migrations/0015_publication_approvals.sql`). Making room is a manual operator task.
+
+### Risk register status
+
+| # | Status (2026-12-23) | Note |
+|---|---------------------|------|
+| R1 | 🔴 Open | Secrets are still plaintext in D1 and are also in the nightly copies. Revised 2027-01-01: they can include a Brevo key. |
+| R2 | 🟡 Reduced | 365-day retention and an audit log exist. Reads of messages are not logged. |
+| R3 | 🟡 Reduced | Revised 2026-12-24: nightly copy to R2 by the API Worker, deleted after about 30 days. Settings warns when one fails or is not made. A restore is tested automatically against Cloudflare's local database engine. The restore steps remove old sessions and the old publishing approval, and set a new password before the copy goes live. The copies stay in the same Cloudflare account, leave out images and stop above about 12 MB of content; they are not promised on Workers Free. No restore from a real deploy is recorded. |
+| R4 | 🟡 Reduced | OSV-Scanner runs in CI and blocks a merge since 2026-12-30. |
+| R5 | 🟡 Reduced | `apps/web/src/proxy.ts` gates admin pages on the presence of a session cookie; the API validates it. |
+| R6 | 🟡 Unchanged | Type, size and file-signature checks (`apps/server/src/lib/upload-validation.ts`). No virus scanning. |
+| R7 | 🟡 Reduced | Wallet keys are masked in API responses, but plaintext in D1 when saved in settings. |
+| R8 | 🟡 Reduced | Health endpoint, structured error logs and deploy smoke tests. No external alerting. |
+| R9 (new) | 🔴 Open, not scored | An unclaimed new instance can be taken over by whoever creates the first account. |
+| R10 (new) | 🔴 Open, not scored | Access to a nightly copy, the backup bucket or the manual copy workflow exposes live credentials and all messages. Fewer places since 2026-12-24: no nightly GitHub run. |
+| R11 (new) | 🟡 Open while publication is enabled, not scored | A leaked publication token could start a publication or change the published site. |
+
+R9 to R11 still need the owner to score them and choose a treatment.
+
+### Roadmap status
+
+| Status | Items |
+|--------|-------|
+| Done | 2 (mask Wallet keys), 6 (automated D1 backup), 7 (retention, at 365 days for analytics), 12 (CSP header), 13 (admin route gate, as `apps/web/src/proxy.ts`) |
+| Partly done | 3 (audit log; publish requests are covered since 2026-12-24, reads of messages are not), 4 (health and structured logs; no alerting), 5 (OSV-Scanner blocks since 2026-12-30; weekly Dependabot updates set up on 2026-12-29), 8 (no infra password committed; secret rotation not documented), 22 (CI-gated deploys and rollback guide; no approval process) |
+| Open | 1, 9, 10, 11, 14, 15, 16, 17, 18, 19, 20, 21 |
+
+---
+
 ## Status Update (2026-10-08)
 
-The analysis below is the original 2026-03-31 assessment, kept as written. Technological controls that have changed since, per a code review on 2026-10-08:
+The analysis below is the original 2026-03-31 assessment, kept as written. Technological controls that have changed since, per a code review on 2026-10-08. Text marked "Revised 2026-12-23" was wrong or out of date and has been corrected:
 
 | Control | Was | Now | Evidence |
 |---------|-----|-----|----------|
-| A.5.17 Authentication information | 🟡 Partial | 🟡 Partial | `BETTER_AUTH_SECRET` fails closed (auth routes 503 when empty/short/placeholder) and deploys refuse a weak secret (`packages/infra/deploy-config.ts`). Passwords use Better Auth's scrypt, including `bun reset:password`. App secrets in `site_settings` are masked and excluded from backups but still plaintext at rest. No infra password is committed (`packages/infra/.env` is untracked). |
+| A.5.17 Authentication information | 🟡 Partial | 🟡 Partial | `BETTER_AUTH_SECRET` fails closed (auth routes 503 when empty/short/placeholder) and deploys refuse a weak secret (`packages/infra/deploy-config.ts`). Passwords use Better Auth's scrypt, including `bun reset:password`. Revised 2026-12-23: app secrets in `site_settings` are masked and left out of the JSON export, but are plaintext in D1 and in the nightly copies. No infra password is committed (`packages/infra/.env` is untracked). |
 | A.8.3 Information access restriction | ✅ (with exception) | ✅ Implemented | `getPage` no longer returns the admin email and reads only `PUBLIC_PAGE_SETTING_KEYS`. The wallet pass download is session-gated (`/api/admin/wallet-pass`). |
-| A.8.5 Secure authentication | ✅ Implemented | ✅ Implemented | TOTP 2FA with backup codes and a login step; magic link limited to the admin and refused while 2FA is on; password reset revokes every session; per-call Cloudflare rate limits plus a global `RL_SIGNIN` bucket; optional `SETUP_TOKEN` for the first signup; same-origin checks on writes. |
-| A.8.9 Configuration management | 🟡 Partial | 🟡 Partial | Deploy env validated before any change (`deployEnvErrors`), compatibility date pinned, prod D1/R2 `delete: false`, prod destroy needs explicit confirmation, deploys only from pushes to `main`. No written hardening baseline beyond `CLAUDE.md`. |
+| A.8.5 Secure authentication | ✅ Implemented | ✅ Implemented | TOTP 2FA with backup codes and a login step; magic link limited to the admin and refused while 2FA is on; password reset revokes every session; per-call Cloudflare rate limits plus a global `RL_SIGNIN` bucket; same-origin checks on writes. Revised 2026-12-23: now 🟡 Partial, because `SETUP_TOKEN` was removed after this review; see "First-run exposure". |
+| A.8.9 Configuration management | 🟡 Partial | 🟡 Partial | Deploy env validated before any change (`deployEnvErrors`), compatibility date pinned, prod D1/R2 `delete: false`, prod destroy needs explicit confirmation, the deploy workflow runs only for pushes to `main`. Revised 2026-12-23: the opt-in publication workflow is a second production path; see above. No written hardening baseline beyond `AGENTS.md`. |
 | A.8.10 Information deletion | ❌ Not implemented | ✅ Implemented (automated); 🔴 no visitor self-service | Daily retention cron (analytics 365d, contacts 365d, audit 180d, expired sessions and verification tokens), orphan image sweep, atomic factory reset. |
 | A.8.12 Data leakage prevention | 🟡 Partial | 🟡 Partial | No admin email on public endpoints; tRPC errors carry no stacks; logs are path-only with Drizzle params stripped; Workers invocation logs (full URLs) are off. |
-| A.5.30 ICT readiness for BC / A.8.13 Information backup | ❌ Not implemented (A.5.30) | 🟡 Partial | Nightly D1 export to R2 (30-day expiry, refuses empty dumps), D1 Time Travel bookmark before every deploy, documented restore and rollback runbooks. No RTO/RPO defined. |
+| A.5.30 ICT readiness for BC / A.8.13 Information backup | ❌ Not implemented (A.5.30) | 🟡 Partial | Revised 2026-12-24: nightly D1 copy by the API Worker (about 30-day expiry, refuses a copy without an account), D1 Time Travel bookmark before every deploy, documented restore and rollback runbooks. No RTO/RPO defined. |
 | A.8.15 Logging | 🟡 Partial | 🟡 Partial | Structured JSON error logs and an `audit_log` (no IP/UA) for admin actions; the retention cron reports failed steps. No log retention policy beyond Cloudflare's defaults. |
 | A.8.16 Monitoring activities | ❌ Not implemented | 🟡 Partial | `/api/health` (D1, version, auth state), deploy smoke tests, Workers observability for errors and failed cron runs. No external alerting. |
 
@@ -77,12 +148,12 @@ The analysis below is the original 2026-03-31 assessment, kept as written. Techn
 | A.5.12 | Classification of information | ❌ Not Implemented | None | No data classification scheme. Data includes public (link pages), internal (settings), confidential (API keys, contact PII). | 🟡 Medium |
 | A.5.15 | Access control | 🟡 Partial | `protectedProcedure` middleware, signup lock, 2FA | No access control policy document. Client-side auth redirect only — no edge middleware. No session revocation UI. | 🟡 Medium |
 | A.5.16 | Identity management | 🟡 Partial | Better Auth handles user lifecycle | Single user — lifecycle management is minimal. No offboarding procedure documented. | 🟢 Low |
-| A.5.17 | Authentication information | 🟡 Partial | bcrypt/scrypt for passwords, BETTER_AUTH_SECRET as Worker secret | Application-level secrets (Resend API key, CAPTCHA secret) stored as **plaintext in D1 `site_settings` table**. Default infra password `please-change-this` in `packages/infra/.env`. | 🔴 High |
+| A.5.17 | Authentication information | 🟡 Partial | bcrypt/scrypt for passwords, BETTER_AUTH_SECRET as Worker secret | Application-level secrets (Resend API key, CAPTCHA secret) stored as **plaintext in D1 `site_settings` table**. Revised 2027-01-01: also the Brevo API key. Default infra password `please-change-this` in `packages/infra/.env`. | 🔴 High |
 | A.5.18 | Access rights | 🟡 Partial | Single admin role | No formal access rights review process. Wallet cert/key not masked in API response. | 🟡 Medium |
-| A.5.19 | IS in supplier relationships | ❌ Not Implemented | None | No supplier security requirements defined or assessed for Cloudflare, Resend, Apple, CAPTCHA providers. | 🟡 Medium |
+| A.5.19 | IS in supplier relationships | ❌ Not Implemented | None | No supplier security requirements defined or assessed for Cloudflare, Resend, Apple, CAPTCHA providers. Revised 2027-01-01: or for Brevo or Cloudflare Email Sending. | 🟡 Medium |
 | A.5.20 | IS in supplier agreements | ❌ Not Implemented | None | No DPAs or security agreements documented or executed for any third-party processor. | 🔴 High |
 | A.5.21 | ICT supply chain | ❌ Not Implemented | None | No software supply chain risk management. No dependency scanning (no Dependabot, Snyk, `npm audit` in CI). | 🟡 Medium |
-| A.5.22 | Supplier service monitoring | ❌ Not Implemented | None | No process to monitor Cloudflare, Resend, or other supplier service delivery or changes. | 🟢 Low |
+| A.5.22 | Supplier service monitoring | ❌ Not Implemented | None | No process to monitor Cloudflare, Resend, or other supplier service delivery or changes. Revised 2027-01-01: this includes Brevo and Cloudflare Email Sending, a beta product. | 🟢 Low |
 | A.5.23 | Cloud services security | 🟡 Partial | Cloudflare Workers/D1/R2 used appropriately | No formal cloud security policy or exit strategy documented. No assessment of Cloudflare's security posture. | 🟡 Medium |
 | A.5.24 | Incident management planning | ❌ Not Implemented | None | No incident response plan or procedure. No defined incident classification criteria. | 🔴 High |
 | A.5.25 | Assessment of IS events | ❌ Not Implemented | None | No monitoring or alerting to detect potential IS events. No triage process. | 🔴 High |
@@ -140,7 +211,7 @@ The analysis below is the original 2026-03-31 assessment, kept as written. Techn
 | A.8.20 | Network security | ✅ Implemented | CORS locked to `CORS_ORIGIN`; Cloudflare network protections; rate limiting | No explicit network segmentation (serverless model). | ✅ |
 | A.8.21 | Security of network services | 🟡 Partial | HSTS, X-Content-Type-Options | CSP explicitly marked TODO in `next.config.ts`. Missing comprehensive security headers. | 🟡 Medium |
 | A.8.23 | Web filtering | N/A | Not applicable — no corporate browsing in scope | Exclude from SoA. | N/A |
-| A.8.24 | Use of cryptography | 🟡 Partial | TLS (Cloudflare), bcrypt/scrypt passwords, BETTER_AUTH_SECRET as Worker secret | No cryptography policy. Application secrets (Resend API key, CAPTCHA secret) stored as plaintext in D1. `packages/infra/.env` default password. | 🔴 High |
+| A.8.24 | Use of cryptography | 🟡 Partial | TLS (Cloudflare), bcrypt/scrypt passwords, BETTER_AUTH_SECRET as Worker secret | No cryptography policy. Application secrets (Resend API key, CAPTCHA secret) stored as plaintext in D1. Revised 2027-01-01: also the Brevo API key. `packages/infra/.env` default password. | 🔴 High |
 | A.8.25 | Secure development lifecycle | 🟡 Partial | Zod input validation, HTML stripping, URL sanitization, TypeScript strict mode | No formal SSDLC policy. Regex-based `stripHtml()` acknowledged as limited. No SAST/DAST. No security-focused code review checklist. | 🟡 Medium |
 | A.8.26 | Application security requirements | 🟡 Partial | Input validation, auth protection, rate limiting built in | No formal AppSec requirements specification. CSP missing. | 🟡 Medium |
 | A.8.27 | Secure system architecture | 🟡 Partial | Cloudflare-native architecture with separation of concerns | No threat model documented. No architecture security review. | 🟡 Medium |
@@ -198,7 +269,7 @@ The analysis below is the original 2026-03-31 assessment, kept as written. Techn
 
 | # | Action | Control | Effort |
 |---|--------|---------|--------|
-| 1 | **Encrypt or migrate application secrets** (Resend API key, CAPTCHA secret) out of `site_settings` DB into Cloudflare Worker secrets or encrypted at-rest values | A.5.17, A.8.24 | Medium |
+| 1 | **Encrypt or migrate application secrets** (email service keys for Resend and Brevo, CAPTCHA secret) out of `site_settings` DB into Cloudflare Worker secrets or encrypted at-rest values | A.5.17, A.8.24 | Medium |
 | 2 | **Mask wallet signing cert/key in `wallet.getConfig` API response** — apply same `------` masking as other secrets | A.8.11 | Low |
 | 3 | **Add structured audit logging** for all admin actions (settings changes, data deletion, backup import) | A.8.15 | Medium |
 | 4 | **Integrate monitoring/error tracking** — Sentry for Workers + Cloudflare Analytics | A.8.16, A.5.25 | Low |
@@ -212,7 +283,7 @@ The analysis below is the original 2026-03-31 assessment, kept as written. Techn
 | # | Action | Control | Effort |
 |---|--------|---------|--------|
 | 9 | **Write and publish Information Security Policy** | A.5.1, Clause 5.2 | Low |
-| 10 | **Execute DPAs with Cloudflare and Resend** | A.5.20 | Low |
+| 10 | **Execute DPAs with Cloudflare and the chosen email service** (Resend, Brevo or Cloudflare Email Sending) | A.5.20 | Low |
 | 11 | **Document incident response procedure** | A.5.24–5.26 | Medium |
 | 12 | **Implement CSP header** in `next.config.ts` | A.8.21 | Medium |
 | 13 | **Add Next.js `middleware.ts`** for edge-level auth enforcement | A.5.15, A.8.5 | Low |

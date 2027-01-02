@@ -14,7 +14,7 @@ const { appRouter } = await import("../routers/index");
 
 // The only paths an anonymous visitor may call. Anything new outside these
 // needs a deliberate change here.
-const PUBLIC_PATHS = [/^public\./, /^version\./, /^healthCheck$/];
+const PUBLIC_PATHS = [/^public\./];
 const isPublic = (path: string) => PUBLIC_PATHS.some((re) => re.test(path));
 
 const anonymous = appRouter.createCaller({ session: null, headers: new Headers() } as never);
@@ -31,7 +31,19 @@ const protectedPaths = paths.filter((p) => !isPublic(p));
 
 describe("protected procedures", () => {
 	it("covers the admin routers", () => {
-		for (const prefix of ["blocks.", "settings.", "forms.", "analytics.", "backup.", "danger."]) {
+		for (const prefix of [
+			"blocks.",
+			"settings.",
+			"forms.",
+			"analytics.",
+			"backup.",
+			"danger.",
+			"version.",
+			"vcard.",
+			"wallet.",
+			"social.",
+			"publication.",
+		]) {
 			expect(
 				protectedPaths.some((p) => p.startsWith(prefix)),
 				prefix,

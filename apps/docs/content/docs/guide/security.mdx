@@ -1,91 +1,134 @@
 ---
 title: Security
-description: How LinkDen protects your data with input sanitization, secure setup, and authentication.
+description: Lock down sign-in before you share your site, and get back in if you lose access.
 ---
 
-# Security
+LinkDen checks what people send it, limits how often they can try and allows only one account. You still look after your Cloudflare account, your passwords and your backups.
 
-LinkDen includes built-in protections against common web attacks. Most security measures work automatically -- this page explains what's covered and what you can configure.
+## Create your account right away [#protect-first-time-setup]
 
-## First-User-Is-Admin
+The first person to create an account at `/admin/setup` owns the site, even if they stop before the last step. There's no setup code, and until an account exists, your home page and `/admin/login` send every visitor there. **Create your account right after your first deploy.**
 
-LinkDen uses a simple, secure setup model:
+After that, nobody else can sign up. They get "Registration is closed" (403), and the database refuses a second account even if that check fails.
 
-1. Navigate to `/admin/setup` after deployment to create your admin account.
-2. The first user to register becomes the admin.
-3. After the first user is created, registration is permanently locked -- the API returns **403 "Registration is closed"** for any subsequent signup attempts, and a database trigger refuses a second account even if that check were bypassed.
-4. If you visit `/admin/login` before an account exists, you'll be redirected to the setup page.
+## Two-factor sign-in (2FA) [#two-factor-sign-in]
 
-**Until you create the account, the setup page is open to whoever reaches it first.** On a public deploy, set the optional `SETUP_TOKEN` secret: the first signup must then present the same value (the wizard's **Setup token** field), otherwise it gets **403 "Invalid setup token"**. See [Environment Variables](/docs/self-hosting/environment-variables#cloudflare-deployment).
+Two-factor sign-in asks for a code from an app on your phone after your password. Turn it on before you share your site.
 
-## File Upload Restrictions
+1. Open **Settings → Account**, find **Two-factor sign-in** and select **Turn on**.
+2. Enter your password and select **Continue**.
+3. Scan the QR code with an authenticator app, or type the key. Enter the code it shows and select **Turn on**.
+4. Save your backup codes somewhere other than your phone. Check **I saved these codes** and select **Done**.
+5. Sign out and back in to check that it works.
 
-Image uploads are validated server-side:
+It isn't on until that first code works. Each backup code works once. To replace them, open **Settings → Account** and select **Get new codes**. The old ones stop working. You can choose to trust a device for 30 days.
 
-- **Max file size:** 5 MB — enforced from the `Content-Length` header **before** the body is buffered, so oversized uploads are rejected without loading them into memory.
-- **Allowed extensions:** jpg, jpeg, png, gif, webp, ico
-- **Allowed MIME types:** image/jpeg, image/png, image/gif, image/webp, image/x-icon, image/vnd.microsoft.icon
-- **Magic-byte check:** the file's actual signature must match the claimed extension — an HTML or script file renamed to `.png` is rejected even if its client MIME says `image/png`.
+Turning it on doesn't sign out devices that are already signed in. To sign them out, change your password.
 
-Uploads that fail validation are rejected with descriptive error messages (400 for invalid type or content mismatch, 413 for oversized files). When you replace an image during an edit, only the intermediate upload you never saved is deleted right away; the image your live page shows is never deleted on replace, so discarding the edit keeps it. A daily retention sweep removes images no longer referenced by any setting or block once they are 24 hours old.
+Five wrong codes in a row lock two-factor sign-in for an hour. Wait, then start again with your password.
 
-Images are served from `/api/images/<purpose>/<id>.<ext>` only: any other path is a 404 without touching storage, and served images are cached at the edge.
+## Email sign-in links [#email-sign-in-links]
 
-## Settings Key Allowlist
+You can sign in with a link sent to your email instead of your password. Turn it on under **Settings → Account**. It needs working email, and two-factor sign-in must be off; LinkDen won't turn it on otherwise, even from a restored backup.
 
-The settings API only accepts known setting keys, and every value is checked against that key's rule (length, URL, colour, enum, or a JSON schema) before it is stored. Backup imports, the wallet editor and the vCard editor go through the same gate. Secret settings (email API key, CAPTCHA secret, MapKit token, wallet signing key) are masked when read back and are never included in backups.
+A link only works for your account, lasts 10 minutes and never makes a new account. While four links still work, LinkDen sends no new one, so if no new email comes, use the newest one you have. When you turn links off, any you haven't used stop working.
 
-## Input Sanitization
+Each link works once. Some mail services open links to check them, which uses the link up. If yours says it no longer works or sends you back to the sign-in page, ask for a new one or use your password. If it keeps happening, turn links off.
 
-LinkDen sanitizes all user-provided content on the server side before saving it. This protects against stored XSS attacks even if someone bypasses frontend validation.
+## When you change your password or email [#when-you-change-your-password-or-email]
 
-**What gets sanitized:**
+- **Changing your password** signs out every other device.
+- **Resetting a forgotten password** signs out every device.
+- **Changing your email** takes two confirmations: one at your current address, then one at the new address.
+- **While two-factor sign-in is on,** an emailed link can't sign you in on its own.
 
-- **Text fields** (profile name, bio, titles, etc.) -- HTML tags are stripped and length limits are enforced. Text such as `x < 5` or `<jane@corp.com>` that is not a tag is kept as written.
-- **URLs** -- Validated to ensure they use `http://` or `https://` protocols. Dangerous protocols like `javascript:` are rejected.
-- **Colors** -- Must match `#RRGGBB` hex format.
-- **Custom CSS** -- Script tags, `expression()` calls, `javascript:` URLs, `@import` directives, `data:` URLs, and backslash escape sequences are blocked.
-- **Contact form submissions** -- All text fields are stripped of HTML before storage.
-- **Embed URLs** -- Validated against platform-specific patterns (e.g., YouTube, Spotify, SoundCloud).
+## Locked out or forgot your password [#account-recovery]
 
-## Authentication
+If email is set up, select **Forgot password?** on the sign-in page. A reset link works once, for 1 hour. While four links still work, LinkDen sends no new one. If no new email comes, use the newest one you have. If you have none, wait an hour and ask again, or use the terminal as shown below.
 
-LinkDen uses [Better Auth](https://www.better-auth.com/) for authentication with email and password.
+Without email, use the terminal. [Sign in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in) there first, and [look up your site's database name](/docs/self-hosting/cloudflare#database-name). Then run this in your `linkden` folder with your own sign-in email, and with that name in place of `your-database-name`:
 
-- Sessions are signed with `BETTER_AUTH_SECRET`. The secret fails closed: if it is empty, or (outside localhost) shorter than 32 characters or a placeholder, sign-in, the admin API and uploads answer **503** and `/api/health` reports `"auth": "misconfigured"`. Deploys refuse such a secret up front.
-- **Two-factor (TOTP)** with backup codes. Once enabled, password sign-in asks for a code (or a backup code); you can trust a device for 30 days.
-- **Magic link** (optional) is only for the admin address, refused while 2FA is on, never creates an account, and links expire after 10 minutes. It is refused entirely unless **Settings → Account** has it switched on.
-- Resetting the password signs out every session. Changing the email needs a confirmation from the current address and then a verification link at the new one.
-- All admin routes require a valid session. Public routes are limited to page data, contact submissions, analytics tracking, vCard downloads, and setup status.
-- The Apple Wallet pass download (`/api/admin/wallet-pass`) needs a session; there is no public pass URL.
+```bash
+bun run reset:password -- --email you@example.com --remote --db your-database-name
+```
 
-## Same-origin writes and CORS
+It asks for the new password, so the password never ends up in your command history. It signs out every device. The command doesn't read `packages/infra/.env`, so always name the database of your live site. If it says the password was reset but you still can't sign in, check that name. For a copy on your computer, leave out both `--remote` and `--db your-database-name`.
 
-The API checks the request origin against `CORS_ORIGIN`. On top of CORS, every `POST` to `/trpc/*` and `/api/upload` must come from `CORS_ORIGIN` or the API's own origin (with a `Sec-Fetch-Site` fallback); anything else gets **403**. Request bodies are capped before parsing: 64 KB for `/api/auth/*`, 1 MB for `/trpc/*`, 16 MB for backup import.
+### Lost your phone? [#lost-phone]
 
-Make sure `CORS_ORIGIN` matches your frontend URL exactly (including protocol, no trailing slash).
+Sign in with a backup code. If you've lost those too, add `--disable-2fa` to the command. It resets your password, signs out every device and turns off two-factor sign-in. Turn it on again afterwards and save the new backup codes.
 
-## Logging
+## How your data is protected
 
-The API logs one line per request with the method, **path only**, status and duration. Query strings (which can carry magic-link and verification tokens) are never logged, the password-reset token in the path is redacted, Cloudflare's own invocation logs (which record full URLs) are turned off, and SQL parameters (which can hold visitor data) are stripped from logged errors. API error responses never include stack traces or internal messages.
+- **Your keys stay on the server.** The editor never shows a saved key again, and **Download backup** leaves them out. [Nightly copies](/docs/self-hosting/nightly-copies), and full copies you make yourself, hold the whole database with your saved keys in it, so keep them private. Don't put a key in a `NEXT_PUBLIC_*` value, because anyone can read those.
+- **The Wallet pass is only for you.** You must be signed in to download it, it has no public address and browsers don't keep a copy.
+- **Logs leave out private details.** They have page paths without the rest of the address. Reset links and database values are hidden, and errors don't show how the server works inside. Cloudflare's own request logs are turned off when you deploy.
+- **CAPTCHA services get some visitor data.** They need it to check your contact form. See [Contact form](/docs/guide/contact-form).
 
-## CAPTCHA
+---
 
-The contact form supports optional CAPTCHA via **Cloudflare Turnstile**, **Google reCAPTCHA (v2 checkbox)** or **hCaptcha**. The widget renders on your public page with the site key; the secret key never leaves the server. Verification fails closed: a missing secret, a provider timeout, a token issued for another hostname, or (for Turnstile) a wrong action all reject the submission. See [Contact Form](/docs/guide/contact-form) for setup details.
+The rest of this page is for people who deploy LinkDen or work on its code.
 
-## Rate Limiting
+## Development sign-in [#local-development-login]
 
-When deployed to Cloudflare Workers, LinkDen uses **Cloudflare Rate Limiting** bindings. Limits are counted per client IP (IPv6 addresses share a bucket per /64):
+On your own computer you can skip the password. It's off unless you turn it on:
 
-| Binding | Limit | Protects |
-|---------|-------|----------|
-| `RL_AUTH` | 10 / 60s | Sign-in, two-factor, contact form submissions |
-| `RL_STRICT` | 5 / 60s | Password reset, magic link (send and verify), sign-up, wallet pass download |
-| `RL_UPLOAD` | 20 / 60s | `/api/upload` |
-| `RL_PUBLIC` | 60 / 60s | Page-view and click tracking, vCard download |
-| `RL_SIGNIN` | 30 / 60s | A single shared bucket for all sign-in, two-factor and password-reset attempts, so the admin account can't be brute-forced from many addresses |
-| `RL_OG` | 10 / 60s | Open Graph image rendering (web worker) |
+- Put `DEV_LOGIN="true"` in `apps/server/.dev.vars`, which git ignores.
+- Set `NEXT_PUBLIC_DEV_LOGIN=true` for the web app to show its button.
+- Use plain HTTP on your own computer for both the sign-in address in your settings and the page you open.
 
-tRPC limits apply **per procedure call**: a batched request spends one token for every `submitContact`, `trackView` or `trackClick` inside it, batches are capped at 20 calls, and malformed batches are rejected. Better Auth's own per-route limiter also runs on top (for example 3 sign-in attempts per 10 seconds).
+The server checks the request's address, `Host`, `Origin` or `Referer`, and proxy headers. If the server is set to anything other than development, or the request comes through a tunnel or a public address, sign-in is refused. Better Auth's check against forged first sign-ins still runs. A deploy never includes `DEV_LOGIN`.
 
-Thresholds are configured in `packages/infra/alchemy.run.ts` (production) and `apps/server/wrangler.jsonc` (local) and apply automatically on deployment. **No additional configuration is needed.** Cloudflare's limiter is not active in local development.
+Keep these servers on your own computer. The web app also hides the button and the filled-in test details on any other address.
+
+## Uploads and media
+
+Only you can upload, while you're signed in. A file can be up to **5 MB** (exactly 5 MiB), plus **16 KiB** for the form data around it.
+
+The API needs a valid `Content-Length` above zero. It turns away a request that says it's too big, and also counts the bytes that arrive, so a false size doesn't get past the limit.
+
+It takes `jpg`, `jpeg`, `png`, `gif`, `webp` and `ico` files. The file's type and its first bytes must match its name. A wrong file gets a 400 error, one that's too big gets 413 and a missing size gets 411.
+
+An upload returns a path such as `/api/images/<purpose>/<id>.<ext>`. LinkDen saves that path rather than a full address, so images keep working when your site moves. Image fields take a path like that or an `http(s)` address. Migration `0011` changed older full addresses to paths, and your page shortens any that are left.
+
+If you upload an image and replace it before you save, LinkDen deletes the first one if nothing uses it. Saved images stay until you save the change. A daily cleanup deletes images that nothing uses once 24 hours have passed since their upload. So an older image can be deleted at the first cleanup after you remove it from your page. A cached copy can last longer. Backups list your images but don't contain them.
+
+Static publishing copies only the images your page uses. It doesn't open up your whole storage bucket, and it can't fix every old address on another site.
+
+## Validation and secrets
+
+LinkDen only saves settings it knows, and checks each one's length, address, color, choice or structure. It checks a block's type and settings together. Backups, Wallet passes and contact cards go through the same checks.
+
+Text fields drop HTML tags but keep ordinary text such as `x < 5`. Addresses must start with `http://` or `https://`. Publishing also refuses addresses with a username, spaces or control characters. Custom CSS is cleaned, and in the preview it can't load files from other sites or change the editor.
+
+## Origin checks and body limits
+
+Requests that change something at `/trpc/*` and `/api/upload` can't come from another website. If the request has an `Origin` header, it must be your editor's address or the API's own. If it has none, the `Sec-Fetch-Site` header must be `same-origin` or `none`. A request with neither, such as one from a script, passes this check, but anything private still needs a sign-in. CORS is a separate check. Set `CORS_ORIGIN` to the editor's exact address.
+
+The server counts the bytes it receives before it reads them:
+
+| Request | Limit |
+| --- | --- |
+| Sign-in | 64 KiB |
+| Normal API calls, including a batch that mixes backup and other calls | 1 MiB |
+| Batches with only `backup.*` calls, while signed in (the editor sends these on their own) | 16 MiB |
+| Public contact form address | 64 KiB |
+| Upload | 5 MiB + 16 KiB |
+
+One batch can have up to 20 calls. Cloudflare rate limits cover sign-in, uploads, the contact form, contact cards and share images, and IPv6 addresses are grouped by /64. Limited calls in a batch each count. Better Auth has a limit of its own. These slow down abuse; they don't cap your bill. A test copy without the rate limit settings doesn't have Cloudflare's limits.
+
+Sign-in attempts from everyone share one limit of 30 a minute. If someone keeps trying to sign in to your site, you can get "Too many attempts. Wait a minute and try again." too. Devices that are already signed in keep working. If it doesn't stop and your site has its own domain, block the addresses it comes from with a Cloudflare WAF rule. The rule only covers your domain. Unless you use static publishing, your site also answers at its `workers.dev` addresses, which the rule doesn't protect.
+
+## Public and private addresses [#public-and-private-ingress]
+
+In the direct setup, your site's public addresses serve your page, take contact messages and download contact cards. LinkDen used to record visits and clicks. Those old API calls now return `NOT_FOUND`.
+
+With static publishing, the API is private and only the editor can reach it. You can open one public address, `POST /api/contact`. It refuses sign-in details, accepts messages only from your page's exact address and needs a CAPTCHA. It shares the limit of **100 messages per UTC day** with every other form. A message counts even if its email fails.
+
+Before you switch to static publishing, check your Access policies, close the other Worker addresses and test the public one. The code can't prove those account settings for you. See [Static publishing](/docs/self-hosting/cloudflare#split-deployment-and-public-publication).
+
+## Logging and private downloads [#logging-and-private-downloads]
+
+The API logs each request's path, never its query string. It hides the token in a reset link and the values in a database error. Error replies leave out stack traces and unexpected server details. Worker invocation logs are off in the deploy settings.
+
+Wallet pass downloads need a signed-in session and are sent as private, `no-store` responses.

@@ -1,0 +1,226 @@
+[
+	{
+		"group": "stateful",
+		"name": "account-two-factor-on-dark",
+		"width": 1584,
+		"height": 1000,
+		"bytes": 35272,
+		"description": "Sign-in and security with two-factor sign-in on and its Turn off button (dark)"
+	},
+	{
+		"group": "stateful",
+		"name": "account-two-factor-on-light",
+		"width": 1584,
+		"height": 1000,
+		"bytes": 40304,
+		"description": "Sign-in and security with two-factor sign-in on and its Turn off button (light)"
+	},
+	{
+		"group": "stateful",
+		"name": "block-row-feature-hidden-light",
+		"width": 1520,
+		"height": 544,
+		"bytes": 22288,
+		"description": "Block rows with contact cards and messages turned off: the chips Messages are off (a link to the Inbox) and Contact cards are off (a link to Branding)"
+	},
+	{
+		"group": "stateful",
+		"name": "inbox-load-older-light",
+		"width": 864,
+		"height": 570,
+		"bytes": 27644,
+		"description": "Inbox list footer with 56 messages: the last rows, Load older messages, Showing 50 of n and when messages are deleted"
+	},
+	{
+		"group": "stateful",
+		"name": "login-backup-code-dark",
+		"width": 904,
+		"height": 1382,
+		"bytes": 47598,
+		"description": "Enter your code with a backup code: the Backup code field, Don't ask for a code on this device for 30 days, Sign in and Use your app instead (dark)"
+	},
+	{
+		"group": "stateful",
+		"name": "login-backup-code-light",
+		"width": 904,
+		"height": 1382,
+		"bytes": 54624,
+		"description": "Enter your code with a backup code: the Backup code field, Don't ask for a code on this device for 30 days, Sign in and Use your app instead (light)"
+	},
+	{
+		"group": "stateful",
+		"name": "public-stacked-dark",
+		"width": 1440,
+		"height": 900,
+		"bytes": 20254,
+		"description": "Public page at 1440px with page_layout stacked: profile card above one max-w-2xl block column (dark)"
+	},
+	{
+		"group": "stateful",
+		"name": "public-stacked-light",
+		"width": 1440,
+		"height": 900,
+		"bytes": 21238,
+		"description": "Public page at 1440px with page_layout stacked: profile card above one max-w-2xl block column (light)"
+	},
+	{
+		"group": "stateful",
+		"name": "secret-input-saved-dark",
+		"width": 1584,
+		"height": 1422,
+		"bytes": 67552,
+		"description": "Sending email card with Resend chosen and its key saved: the status line, the Send a test email button, the three service tiles, the How to set up Resend link, SecretInput with the mask and the Saved hint, and the from address, dark"
+	},
+	{
+		"group": "stateful",
+		"name": "secret-input-saved-light",
+		"width": 1584,
+		"height": 1422,
+		"bytes": 76822,
+		"description": "Sending email card with Resend chosen and its key saved: the status line, the Send a test email button, the three service tiles, the How to set up Resend link, SecretInput with the mask and the Saved hint, and the from address, light"
+	},
+	{
+		"group": "stateful",
+		"name": "state-pill-failed-dark",
+		"width": 838,
+		"height": 112,
+		"bytes": 6440,
+		"description": "StatePill reading Publishing failed beside Share and View page; publication.status rewritten in the capture browser (no publication target on the stack), dark"
+	},
+	{
+		"group": "stateful",
+		"name": "state-pill-failed-light",
+		"width": 838,
+		"height": 112,
+		"bytes": 7312,
+		"description": "StatePill reading Publishing failed beside Share and View page; publication.status rewritten in the capture browser (no publication target on the stack), light"
+	},
+	{
+		"group": "stateful",
+		"name": "state-pill-failed-menu-dark",
+		"width": 670,
+		"height": 732,
+		"bytes": 28934,
+		"description": "StatePill popover titled Publishing failed: what it means, the live version, See drafts, Check status and Publish; publication.status rewritten in the capture browser, dark"
+	},
+	{
+		"group": "stateful",
+		"name": "state-pill-failed-menu-light",
+		"width": 670,
+		"height": 732,
+		"bytes": 33650,
+		"description": "StatePill popover titled Publishing failed: what it means, the live version, See drafts, Check status and Publish; publication.status rewritten in the capture browser, light"
+	},
+	{
+		"group": "stateful",
+		"name": "state-pill-published-dark",
+		"width": 752,
+		"height": 112,
+		"bytes": 5456,
+		"description": "StatePill reading Published beside Share and View page; publication.status rewritten in the capture browser (no publication target on the stack), dark"
+	},
+	{
+		"group": "stateful",
+		"name": "state-pill-published-light",
+		"width": 752,
+		"height": 112,
+		"bytes": 6188,
+		"description": "StatePill reading Published beside Share and View page; publication.status rewritten in the capture browser (no publication target on the stack), light"
+	},
+	{
+		"group": "stateful",
+		"name": "state-pill-published-menu-dark",
+		"width": 670,
+		"height": 696,
+		"bytes": 22368,
+		"description": "StatePill popover titled Published: what it means, the live version, See drafts, Check status and Publish; publication.status rewritten in the capture browser, dark"
+	},
+	{
+		"group": "stateful",
+		"name": "state-pill-published-menu-light",
+		"width": 670,
+		"height": 696,
+		"bytes": 25980,
+		"description": "StatePill popover titled Published: what it means, the live version, See drafts, Check status and Publish; publication.status rewritten in the capture browser, light"
+	},
+	{
+		"group": "stateful",
+		"name": "theme-isolation-dark",
+		"width": 1440,
+		"height": 930,
+		"bytes": 49772,
+		"description": "Page → Profile with the Sunset preset saved: the editor unchanged, the page preview in Sunset (dark)"
+	},
+	{
+		"group": "stateful",
+		"name": "theme-isolation-light",
+		"width": 1440,
+		"height": 930,
+		"bytes": 56418,
+		"description": "Page → Profile with the Sunset preset saved: the editor unchanged, the page preview in Sunset (light)"
+	},
+	{
+		"group": "stateful",
+		"name": "toast-success-dark",
+		"width": 776,
+		"height": 174,
+		"bytes": 3034,
+		"description": "Success toast after saving Settings → Email: a green check icon and \"Changes saved\" on a plain surface, dark"
+	},
+	{
+		"group": "stateful",
+		"name": "toast-success-light",
+		"width": 776,
+		"height": 174,
+		"bytes": 3332,
+		"description": "Success toast after saving Settings → Email: a green check icon and \"Changes saved\" on a plain surface, light"
+	},
+	{
+		"group": "stateful",
+		"name": "two-factor-enable-dark",
+		"width": 960,
+		"height": 692,
+		"bytes": 26760,
+		"description": "Turn on two-factor sign-in, step 1 of 3: Current password, Cancel and Continue (dark)"
+	},
+	{
+		"group": "stateful",
+		"name": "two-factor-enable-light",
+		"width": 960,
+		"height": 692,
+		"bytes": 33642,
+		"description": "Turn on two-factor sign-in, step 1 of 3: Current password, Cancel and Continue (light)"
+	},
+	{
+		"group": "stateful",
+		"name": "two-factor-verify-dark",
+		"width": 960,
+		"height": 1280,
+		"bytes": 40324,
+		"description": "Step 2 of 3 in the same dialog: the QR code and the key (placeholders), Copy key and Code from the app (dark)"
+	},
+	{
+		"group": "stateful",
+		"name": "two-factor-verify-light",
+		"width": 960,
+		"height": 1280,
+		"bytes": 45462,
+		"description": "Step 2 of 3 in the same dialog: the QR code and the key (placeholders), Copy key and Code from the app (light)"
+	},
+	{
+		"group": "stateful",
+		"name": "wallet-pass-back",
+		"width": 746,
+		"height": 824,
+		"bytes": 23746,
+		"description": "Pass back: organization name and three back fields, with the Front of the pass button under it"
+	},
+	{
+		"group": "stateful",
+		"name": "wallet-pass-front-with-back",
+		"width": 746,
+		"height": 824,
+		"bytes": 25172,
+		"description": "Pass front with back fields saved, and the Back of the pass button under it"
+	}
+]

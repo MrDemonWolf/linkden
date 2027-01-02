@@ -1,57 +1,64 @@
 "use client";
 
 import { ImageUploadField } from "@/components/admin/image-upload-field";
+import { FieldGroup } from "@/components/admin/settings/field-group";
+import { CROP_PRESETS } from "@/lib/image-crop-presets";
 
-type SlotKey = "logoUrl" | "iconUrl" | "thumbnailUrl" | "stripUrl";
+export type PassImage = "logoUrl" | "iconUrl" | "thumbnailUrl" | "stripUrl";
 
-interface Props {
-	logoUrl: string;
-	iconUrl: string;
-	thumbnailUrl: string;
-	stripUrl: string;
-	onChange: (key: SlotKey, url: string) => void;
-	/** Which slots to render (default: all). Lets the strip live on its own tab. */
-	slots?: SlotKey[];
-}
-
-const SLOT_DEFS = [
-	{ key: "logoUrl", label: "Logo", hint: "160 × 50", purpose: "wallet_logo", aspectRatio: "logo" },
-	{ key: "iconUrl", label: "Icon", hint: "29 × 29", purpose: "wallet_icon", aspectRatio: "square" },
-	{
-		key: "thumbnailUrl",
-		label: "Thumbnail",
-		hint: "90 × 90",
-		purpose: "wallet_thumbnail",
-		aspectRatio: "square",
+const SLOTS = {
+	logoUrl: {
+		label: "Logo",
+		hint: "At the top of the pass, wide and low.",
+		purpose: "wallet_logo",
+		aspectRatio: "logo",
+		previewFit: "contain",
 	},
-	{
-		key: "stripUrl",
-		label: "Strip",
-		hint: "375 × 144",
+	iconUrl: {
+		label: "Icon",
+		hint: "Square, for the Lock Screen and notifications. It isn't in the preview. Without one, your logo is used.",
+		purpose: "wallet_icon",
+		aspectRatio: "logo",
+		previewFit: "contain",
+	},
+	thumbnailUrl: {
+		label: "Thumbnail",
+		hint: "Square, beside the main field. Your photo works well.",
+		purpose: "wallet_thumbnail",
+		aspectRatio: "logo",
+		previewFit: "cover",
+	},
+	stripUrl: {
+		label: "Strip image",
+		hint: "A wide picture behind the main field. Wallet may leave it out, so check a downloaded pass.",
 		purpose: "wallet_strip",
 		aspectRatio: "banner",
+		previewFit: "cover",
 	},
-] as const;
+} as const;
 
-export function PassImageSlots({ slots, onChange, ...urls }: Props) {
-	const defs = SLOT_DEFS.filter((d) => !slots || slots.includes(d.key));
+export function PassImageSlots({
+	slots,
+	values,
+	onChange,
+}: {
+	slots: readonly PassImage[];
+	values: Record<PassImage, string>;
+	onChange: (slot: PassImage, url: string) => void;
+}) {
 	return (
-		<div
-			className={
-				defs.length === 1 ? "grid grid-cols-1 gap-4" : "grid grid-cols-2 gap-4 sm:grid-cols-4"
-			}
-		>
-			{defs.map((d) => (
+		<FieldGroup columns={slots.length > 1 ? 2 : 1}>
+			{slots.map((slot) => (
 				<ImageUploadField
-					key={d.key}
-					label={d.label}
-					hint={d.hint}
-					value={urls[d.key]}
-					purpose={d.purpose}
-					aspectRatio={d.aspectRatio}
-					onUploadComplete={(url) => onChange(d.key, url)}
+					key={slot}
+					id={`wallet-${slot}`}
+					{...SLOTS[slot]}
+					// The size stays on one line.
+					hint={`${SLOTS[slot].hint} Saved at ${CROP_PRESETS[SLOTS[slot].purpose].dimensions.replaceAll(" ", "\u00a0")} pixels.`}
+					value={values[slot]}
+					onUploadComplete={(url) => onChange(slot, url)}
 				/>
 			))}
-		</div>
+		</FieldGroup>
 	);
 }

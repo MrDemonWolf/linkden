@@ -1,8 +1,9 @@
-import { hexToRgb } from "@linkden/ui/color-contrast";
+import { MAX_UPLOAD_BYTES } from "@linkden/validators/uploads";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { hasSessionCookie } from "@/lib/admin-routes";
+import { familyCoverage, supportedName, supportedText } from "@/lib/og-glyphs";
 import {
 	canonicalOgSearch,
 	normalizeOgAvatar,
@@ -10,8 +11,10 @@ import {
 	type OgContent,
 	ogAllowedOrigins,
 	ogContentFromPage,
+	ogDrawsAvatar,
 	ogRateLimitKey,
 } from "@/lib/og-params";
+import { loadOgFonts, OG_IMAGE_SIZE, renderOgTemplate } from "@/lib/og-template";
 import { getPublicPage } from "@/lib/public-page";
 import { apiFetch } from "@/lib/server-api";
 
@@ -56,12 +59,6 @@ async function allowOgRender(req: NextRequest): Promise<boolean> {
 	return (await limiter.limit({ key: ogRateLimitKey(req.headers) })).success;
 }
 
-function darken(hex: string, amount: number): string {
-	const rgb = hexToRgb(hex) ?? { r: 99, g: 102, b: 241 };
-	const f = 1 - amount;
-	return `rgb(${Math.round(rgb.r * f)}, ${Math.round(rgb.g * f)}, ${Math.round(rgb.b * f)})`;
-}
-
 /** The colo's Workers cache (a Worker's own responses never reach the CDN cache). */
 function edgeCache(): Cache | undefined {
 	const c = (globalThis as { caches?: { default?: Cache } }).caches;
@@ -77,28 +74,76 @@ function waitUntil(promise: Promise<unknown>) {
 	}
 }
 
-const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
-
 /**
  * The avatar as a data: URL, read through the API service binding. Satori
  * would otherwise fetch the /api/images URL itself, and a Worker's fetch to its
  * own zone skips the zone's Routes (lib/server-api.ts) — it would hit this web
- * worker, not the API. "" (initials fallback) on any failure or a format the
- * renderer can't decode (it has no WebP support).
+ * worker, not the API. An empty `src` (initials fallback) on any failure or a
+ * format the renderer can't decode (it has no WebP support). `retry` marks a
+ * failure that may pass, so its card is not kept.
  */
-async function avatarDataUrl(src: string): Promise<string> {
-	if (!src) return "";
+async function avatarDataUrl(src: string): Promise<{ src: string; retry: boolean }> {
+	if (!src) return { src: "", retry: false };
 	try {
 		const res = await apiFetch(new URL(src).pathname);
 		const type = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
-		if (!res.ok || !/^image\/(png|jpeg|gif)$/.test(type)) return "";
+		if (!res.ok || !/^image\/(png|jpeg|gif)$/.test(type))
+			return { src: "", retry: res.status === 429 || res.status >= 500 };
 		const bytes = await res.arrayBuffer();
-		if (bytes.byteLength > AVATAR_MAX_BYTES) return "";
-		return `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+		if (bytes.byteLength > MAX_UPLOAD_BYTES) return { src: "", retry: false };
+		return {
+			src: `data:${type};base64,${Buffer.from(bytes).toString("base64")}`,
+			retry: false,
+		};
 	} catch {
-		return "";
+		return { src: "", retry: true };
 	}
 }
+
+type OgFonts = Awaited<ReturnType<typeof loadOgFonts>>;
+let ogFonts: OgFonts | undefined;
+let ogFaces: ReadonlySet<number>[] | undefined;
+
+/**
+ * The card fonts, read from the Worker's static assets (public/og-fonts) so they
+ * add nothing to the Worker script. Kept per isolate: Satori caches its parsed
+ * fonts against this array. `undefined` on any failure, and the renderer then
+ * uses its bundled Geist face. The next render tries again.
+ *
+ * Development reads them from disk instead (`next dev` runs in apps/web): under
+ * `bun dev` the ASSETS binding exists but serves an old or missing build, and the
+ * request's own origin is wrong behind an HTTPS tunnel.
+ */
+async function cardFonts(): Promise<OgFonts | undefined> {
+	if (ogFonts) return ogFonts;
+	try {
+		if (process.env.NODE_ENV === "development") {
+			const { readFile } = await import("node:fs/promises");
+			// The comment keeps the bundler from tracing the whole project into the build.
+			const folder = `${/* turbopackIgnore: true */ process.cwd()}/public/og-fonts`;
+			ogFonts = await loadOgFonts(
+				async (file) => new Uint8Array(await readFile(`${folder}/${file}`)).buffer,
+			);
+			return ogFonts;
+		}
+		const assets: { fetch(url: string): Promise<Response> } | undefined =
+			getCloudflareContext().env.ASSETS;
+		ogFonts = await loadOgFonts(async (file) => {
+			const res = await assets?.fetch(`https://assets.local/og-fonts/${file}`);
+			if (!res?.ok) throw new Error(`Share image font unavailable: ${file}`);
+			return res.arrayBuffer();
+		});
+		return ogFonts;
+	} catch (error) {
+		console.error("Share image fonts could not be loaded; using the bundled face.", error);
+		return undefined;
+	}
+}
+
+/** The avatar by path only: the page names it on the site's address, this route on the request's. */
+const cardKey = ({ params, avatar }: OgContent) =>
+	canonicalOgSearch(params, avatar && new URL(avatar).pathname);
+const sameCard = (a: OgContent, b: OgContent) => cardKey(a) === cardKey(b);
 
 export async function GET(req: NextRequest) {
 	const { searchParams } = req.nextUrl;
@@ -106,14 +151,13 @@ export async function GET(req: NextRequest) {
 	// The avatar is fetched by the image renderer, so an arbitrary URL would turn
 	// this route into an open image proxy (and an SSRF vector). Only images this
 	// deployment serves are allowed (same-origin, the API or the site origin);
-	// everything else renders the initials fallback. Only the profile template
-	// draws it, so it is not part of any other template's canonical URL.
+	// everything else renders the initials fallback. Only templates that draw it
+	// have it in their canonical URL.
 	const allowedOrigins = ogAllowedOrigins(origin);
 	const params = normalizeOgParams(searchParams);
-	const avatar =
-		params.template === "profile"
-			? normalizeOgAvatar(searchParams.get("avatar"), origin, allowedOrigins)
-			: "";
+	const avatar = ogDrawsAvatar(params.template)
+		? normalizeOgAvatar(searchParams.get("avatar"), origin, allowedOrigins)
+		: "";
 	const canonicalSearch = canonicalOgSearch(params, avatar);
 	if (searchParams.toString() !== canonicalSearch) {
 		const canonicalUrl = new URL(req.nextUrl);
@@ -152,370 +196,27 @@ export async function GET(req: NextRequest) {
 		// API down: generic card, not cached, so the real one renders next time.
 		if (!page) cacheable = false;
 		content = ogContentFromPage(page, params.template, origin, allowedOrigins);
+		// The card is the stored one, so it is only kept under an address that names it: a card
+		// kept under an old address would come back with that address.
+		if (!sameCard(content, { params, avatar })) cacheable = false;
 	}
-	const { template, name, bio, theme } = content.params;
-	const avatarSrc = await avatarDataUrl(content.avatar);
+	const [avatarImage, fonts] = await Promise.all([avatarDataUrl(content.avatar), cardFonts()]);
+	// A card in the fallback face, or missing its avatar for now, must not be kept for a week.
+	if (!fonts || avatarImage.retry) cacheable = false;
 
-	const width = 1200;
-	const height = 630;
-	const darkTheme = darken(theme, 0.3);
-
-	const templates: Record<string, React.ReactElement> = {
-		minimal: (
-			<div
-				style={{
-					display: "flex",
-					flexDirection: "column",
-					alignItems: "center",
-					justifyContent: "center",
-					width: "100%",
-					height: "100%",
-					backgroundColor: "#fafafa",
-					fontFamily: "sans-serif",
-					position: "relative",
-				}}
-			>
-				{/* Subtle decorative dots */}
-				<div style={{ display: "flex", position: "absolute", top: 40, left: 40, opacity: 0.06 }}>
-					{Array.from({ length: 8 }).map((_, i) => (
-						<div key={i} style={{ display: "flex", flexDirection: "column", marginRight: 24 }}>
-							{Array.from({ length: 5 }).map((_, j) => (
-								<div
-									key={j}
-									style={{
-										width: 6,
-										height: 6,
-										borderRadius: "50%",
-										backgroundColor: "#000",
-										marginBottom: 24,
-									}}
-								/>
-							))}
-						</div>
-					))}
-				</div>
-				<div
-					style={{
-						display: "flex",
-						width: 56,
-						height: 4,
-						borderRadius: 2,
-						backgroundColor: theme,
-						marginBottom: 32,
-					}}
-				/>
-				<div
-					style={{
-						fontSize: 64,
-						fontWeight: 700,
-						color: "#111",
-						letterSpacing: -2,
-					}}
-				>
-					{name}
-				</div>
-				{bio && (
-					<div
-						style={{
-							fontSize: 26,
-							color: "#666",
-							marginTop: 16,
-							maxWidth: 700,
-							textAlign: "center",
-							lineHeight: 1.4,
-						}}
-					>
-						{bio}
-					</div>
-				)}
-				<div
-					style={{
-						display: "flex",
-						position: "absolute",
-						bottom: 40,
-						fontSize: 16,
-						color: "#aaa",
-						letterSpacing: 2,
-					}}
-				>
-					LINKDEN
-				</div>
-			</div>
-		),
-
-		gradient: (
-			<div
-				style={{
-					display: "flex",
-					flexDirection: "column",
-					alignItems: "center",
-					justifyContent: "center",
-					width: "100%",
-					height: "100%",
-					background: `linear-gradient(135deg, ${theme} 0%, ${darkTheme} 50%, #0f0f23 100%)`,
-					fontFamily: "sans-serif",
-					position: "relative",
-					overflow: "hidden",
-				}}
-			>
-				{/* Decorative circle */}
-				<div
-					style={{
-						display: "flex",
-						position: "absolute",
-						top: -120,
-						right: -120,
-						width: 400,
-						height: 400,
-						borderRadius: "50%",
-						backgroundColor: "rgba(255,255,255,0.06)",
-					}}
-				/>
-				<div
-					style={{
-						display: "flex",
-						position: "absolute",
-						bottom: -80,
-						left: -80,
-						width: 300,
-						height: 300,
-						borderRadius: "50%",
-						backgroundColor: "rgba(255,255,255,0.04)",
-					}}
-				/>
-				<div
-					style={{
-						fontSize: 76,
-						fontWeight: 800,
-						color: "#fff",
-						letterSpacing: -2,
-						textShadow: "0 4px 20px rgba(0,0,0,0.3)",
-					}}
-				>
-					{name}
-				</div>
-				{bio && (
-					<div
-						style={{
-							fontSize: 28,
-							color: "rgba(255,255,255,0.85)",
-							marginTop: 16,
-							maxWidth: 700,
-							textAlign: "center",
-							lineHeight: 1.4,
-						}}
-					>
-						{bio}
-					</div>
-				)}
-			</div>
-		),
-
-		bold: (
-			<div
-				style={{
-					display: "flex",
-					width: "100%",
-					height: "100%",
-					backgroundColor: "#0a0a0a",
-					fontFamily: "sans-serif",
-					position: "relative",
-					overflow: "hidden",
-				}}
-			>
-				{/* Left accent bar */}
-				<div
-					style={{
-						display: "flex",
-						position: "absolute",
-						left: 0,
-						top: 0,
-						width: 8,
-						height: "100%",
-						background: `linear-gradient(180deg, ${theme}, ${darkTheme})`,
-					}}
-				/>
-				{/* Bottom accent line */}
-				<div
-					style={{
-						display: "flex",
-						position: "absolute",
-						bottom: 0,
-						left: 0,
-						width: "100%",
-						height: 3,
-						background: `linear-gradient(90deg, ${theme}, transparent)`,
-					}}
-				/>
-				{/* Corner accent */}
-				<div
-					style={{
-						display: "flex",
-						position: "absolute",
-						top: 0,
-						right: 0,
-						width: 200,
-						height: 200,
-						background: `linear-gradient(225deg, ${theme}22, transparent)`,
-					}}
-				/>
-				<div
-					style={{
-						display: "flex",
-						flexDirection: "column",
-						justifyContent: "center",
-						padding: "0 80px 0 60px",
-						flex: 1,
-					}}
-				>
-					<div
-						style={{
-							fontSize: 20,
-							fontWeight: 600,
-							color: theme,
-							letterSpacing: 3,
-							textTransform: "uppercase",
-							marginBottom: 16,
-						}}
-					>
-						LINKS
-					</div>
-					<div
-						style={{
-							fontSize: 72,
-							fontWeight: 800,
-							color: "#fff",
-							letterSpacing: -2,
-							lineHeight: 1.1,
-						}}
-					>
-						{name}
-					</div>
-					{bio && (
-						<div
-							style={{
-								fontSize: 26,
-								color: "rgba(255,255,255,0.6)",
-								marginTop: 20,
-								maxWidth: 700,
-								lineHeight: 1.4,
-							}}
-						>
-							{bio}
-						</div>
-					)}
-				</div>
-			</div>
-		),
-
-		profile: (
-			<div
-				style={{
-					display: "flex",
-					alignItems: "center",
-					justifyContent: "center",
-					width: "100%",
-					height: "100%",
-					background: `linear-gradient(160deg, #f0f0f0 0%, #e8e8e8 100%)`,
-					fontFamily: "sans-serif",
-				}}
-			>
-				<div
-					style={{
-						display: "flex",
-						flexDirection: "column",
-						alignItems: "center",
-						backgroundColor: "#fff",
-						borderRadius: 28,
-						padding: "56px 80px",
-						boxShadow: "0 8px 40px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.04)",
-					}}
-				>
-					{/* Avatar */}
-					{avatarSrc ? (
-						/* eslint-disable-next-line @next/next/no-img-element */
-						<img
-							src={avatarSrc}
-							alt=""
-							width={100}
-							height={100}
-							style={{
-								width: 100,
-								height: 100,
-								borderRadius: "50%",
-								objectFit: "cover",
-								marginBottom: 28,
-								boxShadow: `0 4px 20px ${theme}44`,
-							}}
-						/>
-					) : (
-						<div
-							style={{
-								display: "flex",
-								alignItems: "center",
-								justifyContent: "center",
-								width: 100,
-								height: 100,
-								borderRadius: "50%",
-								background: `linear-gradient(135deg, ${theme}, ${darkTheme})`,
-								color: "#fff",
-								fontSize: 42,
-								fontWeight: 700,
-								marginBottom: 28,
-								boxShadow: `0 4px 20px ${theme}44`,
-							}}
-						>
-							{name
-								.split(/\s+/)
-								.slice(0, 2)
-								.map((w) => w[0])
-								.join("")
-								.toUpperCase()}
-						</div>
-					)}
-					<div
-						style={{
-							fontSize: 48,
-							fontWeight: 700,
-							color: "#111",
-							letterSpacing: -1,
-						}}
-					>
-						{name}
-					</div>
-					{bio && (
-						<div
-							style={{
-								fontSize: 22,
-								color: "#666",
-								marginTop: 12,
-								maxWidth: 460,
-								textAlign: "center",
-								lineHeight: 1.5,
-							}}
-						>
-							{bio}
-						</div>
-					)}
-					{/* Bottom accent */}
-					<div
-						style={{
-							display: "flex",
-							width: 40,
-							height: 3,
-							borderRadius: 2,
-							backgroundColor: theme,
-							marginTop: 28,
-						}}
-					/>
-				</div>
-			</div>
-		),
+	// The renderer would send unsupported text to third parties (lib/og-glyphs.ts). Only
+	// the drawn copy is filtered: the URL and the cache key keep the stored text. A name
+	// with nothing left to draw becomes the site address.
+	if (fonts) ogFaces ??= familyCoverage(fonts);
+	const faces = fonts && ogFaces;
+	const drawn = {
+		...content.params,
+		name: supportedName(content.params.name, faces) || req.nextUrl.hostname,
+		bio: supportedText(content.params.bio, faces),
 	};
+	const element = renderOgTemplate(drawn, avatarImage.src);
 
-	const element = templates[template] ?? templates.minimal;
-
-	const response = new ImageResponse(element, { width, height });
+	const response = new ImageResponse(element, { ...OG_IMAGE_SIZE, ...(fonts && { fonts }) });
 
 	if (!cacheable) {
 		response.headers.set("Cache-Control", "private, no-store");

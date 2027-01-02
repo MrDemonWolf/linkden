@@ -36,10 +36,19 @@ function Field({
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
 				placeholder={placeholder}
-				className="w-full rounded-lg border border-fd-border bg-fd-background px-3 py-2 text-sm text-fd-foreground placeholder:text-fd-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-fd-ring transition-colors"
+				className="w-full rounded-lg border border-(--ld-control-edge) bg-fd-background px-3 py-2 text-sm text-fd-foreground placeholder:text-fd-muted-foreground pointer-coarse:min-h-11"
 			/>
 		</div>
 	);
+}
+
+/** Makes the frame as tall as the email, and keeps it so while the text or the width changes. */
+function fitFrame(frame: HTMLIFrameElement) {
+	const body = frame.contentDocument?.body;
+	if (!body) return;
+	new ResizeObserver(() => {
+		frame.style.height = `${body.offsetHeight}px`;
+	}).observe(body);
 }
 
 export function EmailPreview() {
@@ -56,10 +65,11 @@ export function EmailPreview() {
 					name: data.name,
 					email: data.email,
 					message: data.message,
+					siteUrl: "https://links.example.com",
 					whereMet: data.whereMet || undefined,
 					blockTitle: data.blockTitle || undefined,
 				});
-				const result = await render(element, { pretty: true });
+				const result = await render(element);
 				if (!cancelled) setHtml(result);
 			} catch {
 				if (!cancelled) setHtml("<p>Error rendering template</p>");
@@ -74,12 +84,13 @@ export function EmailPreview() {
 
 	return (
 		<div className="not-prose mt-6">
-			<div className="grid grid-cols-1 lg:grid-cols-[340px_1fr] gap-5">
+			<noscript>
+				<p className="text-sm text-fd-muted-foreground">This preview needs JavaScript.</p>
+			</noscript>
+			<div className="grid grid-cols-1 lg:grid-cols-[340px_1fr] gap-5" data-ld-needs-js="">
 				{/* Fields Panel */}
 				<div className="space-y-4 rounded-xl border border-fd-border bg-fd-card p-5">
-					<h3 className="text-xs font-semibold uppercase tracking-wider text-fd-muted-foreground">
-						Template Data
-					</h3>
+					<p className="text-sm font-semibold text-fd-foreground">Sample message</p>
 
 					<Field label="Name" value={data.name} onChange={(v) => setData({ ...data, name: v })} />
 					<Field
@@ -88,13 +99,13 @@ export function EmailPreview() {
 						onChange={(v) => setData({ ...data, email: v })}
 					/>
 					<Field
-						label="Where we met"
+						label="Where you met"
 						value={data.whereMet}
 						onChange={(v) => setData({ ...data, whereMet: v })}
 						placeholder="Optional"
 					/>
 					<Field
-						label="Form (block title)"
+						label="Form title"
 						value={data.blockTitle}
 						onChange={(v) => setData({ ...data, blockTitle: v })}
 						placeholder="Optional"
@@ -111,14 +122,14 @@ export function EmailPreview() {
 							value={data.message}
 							onChange={(e) => setData({ ...data, message: e.target.value })}
 							rows={4}
-							className="w-full rounded-lg border border-fd-border bg-fd-background px-3 py-2 text-sm text-fd-foreground placeholder:text-fd-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-fd-ring transition-colors resize-none"
+							className="w-full rounded-lg border border-(--ld-control-edge) bg-fd-background px-3 py-2 text-sm text-fd-foreground placeholder:text-fd-muted-foreground pointer-coarse:min-h-11 resize-none"
 						/>
 					</div>
 				</div>
 
 				{/* Preview Panel */}
 				<div className="rounded-xl border border-fd-border bg-fd-card overflow-hidden">
-					<div className="border-b border-fd-border px-4 py-2.5 text-xs font-semibold text-fd-muted-foreground uppercase tracking-wider">
+					<div className="border-b border-fd-border px-4 py-2.5 text-sm font-semibold text-fd-foreground">
 						Preview
 					</div>
 					{html ? (
@@ -127,6 +138,7 @@ export function EmailPreview() {
 							title="Email preview"
 							className="w-full border-0"
 							style={{ height: "650px" }}
+							onLoad={(event) => fitFrame(event.currentTarget)}
 							sandbox="allow-same-origin"
 						/>
 					) : (

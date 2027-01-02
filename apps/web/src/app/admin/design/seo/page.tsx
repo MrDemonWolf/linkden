@@ -1,21 +1,22 @@
 "use client";
 
+import { env } from "@linkden/env/web";
+import { resolveOgImageSettings, resolvePageMetadata } from "@linkden/validators/public-settings";
 import type { SettingKey } from "@linkden/validators/settings";
 import { useQuery } from "@tanstack/react-query";
-import { Languages, Search } from "lucide-react";
-import { QueryError } from "@/components/admin/dashboard/query-error";
+import { Languages } from "lucide-react";
+import { useRef } from "react";
+import { DesignForm, DesignLoading } from "@/components/admin/appearance/design-form";
 import { usePreviewSlot } from "@/components/admin/preview-slot";
-import { SectionCard, SectionLabel } from "@/components/admin/section-header";
+import { SectionCard } from "@/components/admin/section-header";
 import { OgPreviewCard } from "@/components/admin/settings/og-preview-card";
 import {
 	ogTemplatePreviewUrl,
 	SeoSection,
 	seoErrors,
 } from "@/components/admin/settings/seo-section";
-import { StickySaveBar } from "@/components/admin/sticky-save-bar";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/ui/form-field";
 import { Select, type SelectItem } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useSettingsForm } from "@/hooks/use-settings-form";
 import { ogThemeColor } from "@/lib/og-params";
 import { trpc } from "@/utils/trpc";
@@ -67,12 +68,13 @@ function languageItems(current: string): readonly SelectItem[] {
 }
 
 function parse(s: Record<string, string>): SeoForm {
+	const og = resolveOgImageSettings(s);
 	return {
 		seoTitle: s.seo_title ?? "",
 		seoDescription: s.seo_description ?? "",
 		seoOgImage: s.seo_og_image ?? "",
-		seoOgMode: s.seo_og_mode ?? "template",
-		seoOgTemplate: s.seo_og_template ?? "minimal",
+		seoOgMode: og.mode,
+		seoOgTemplate: og.template,
 		siteLanguage: s.site_language || "en",
 	};
 }
@@ -88,36 +90,40 @@ function serialize(f: SeoForm): Array<{ key: SettingKey; value: string }> {
 	];
 }
 
-/** Design → SEO: title, description and OG image; the preview column toggles phone ↔ social card. */
+/** Design → Sharing: search result, share image and page language. The preview opens on both. */
 export default function DesignSeoPage() {
-	const form = useSettingsForm<SeoForm>({
-		parse,
-		serialize,
-		validate: seoErrors,
-		successMessage: "SEO saved",
-		errorMessage: "Failed to save SEO",
-	});
+	const root = useRef<HTMLFormElement>(null);
+	const form = useSettingsForm<SeoForm>({ parse, serialize, validate: seoErrors, root });
 	const settingsQuery = useQuery(trpc.settings.getAll.queryOptions());
 	const { state: f, setState } = form;
 	const set = <K extends keyof SeoForm>(key: K, value: SeoForm[K]) =>
 		setState((prev) => (prev ? { ...prev, [key]: value } : prev));
 
+	const pageQuery = useQuery(trpc.public.getPage.queryOptions());
 	const saved = settingsQuery.data ?? {};
+	// The live page's fallbacks: a blank name is the account's own. The photo is the Profile photo or none.
+	const profile = {
+		name: saved.profile_name?.trim() || pageQuery.data?.profile?.name || "",
+		bio: saved.bio?.trim() || "",
+		image: saved.avatar_url || "",
+	};
+	const primaryColor = ogThemeColor({
+		customPrimary: saved.custom_primary,
+		themePreset: saved.theme_preset,
+	});
 	const ogCard = f ? (
 		<OgPreviewCard
-			title={f.seoTitle || saved.profile_name || "My Links"}
-			description={f.seoDescription || saved.bio || "Check out all my links"}
+			{...resolvePageMetadata(f, profile)}
+			siteUrl={env.NEXT_PUBLIC_SITE_URL}
 			imageUrl={
-				f.seoOgMode === "template"
+				// Without a picture of its own the page is shared with the template.
+				f.seoOgMode === "template" || !f.seoOgImage
 					? ogTemplatePreviewUrl({
 							template: f.seoOgTemplate,
-							profileName: saved.profile_name ?? "",
-							bio: saved.bio ?? "",
-							primaryColor: ogThemeColor({
-								customPrimary: saved.custom_primary,
-								themePreset: saved.theme_preset,
-							}),
-							avatarUrl: saved.avatar_url ?? "",
+							profileName: profile.name,
+							bio: profile.bio,
+							primaryColor,
+							avatarUrl: profile.image,
 						})
 					: f.seoOgImage
 			}
@@ -135,76 +141,74 @@ export default function DesignSeoPage() {
 					},
 				}
 			: undefined,
-		altView: ogCard ? { label: "Social card", node: ogCard } : undefined,
+		altView: ogCard ? { label: "Sharing", node: ogCard } : undefined,
+		altDefault: true,
 	});
 
-	// Only a load with nothing to show: a failed background refetch keeps the form.
-	if (form.isError) {
-		return <QueryError message="Couldn't load settings" onRetry={() => form.refetch()} />;
-	}
 	if (!f) {
 		return (
-			<div className="space-y-5" aria-busy="true" role="status" aria-label="Loading SEO">
-				<Skeleton className="h-64" />
-			</div>
+			<DesignLoading
+				name="sharing settings"
+				cards={3}
+				isError={form.isError}
+				refetch={() => form.refetch()}
+			/>
 		);
 	}
 
 	return (
-		<div className="space-y-5">
-			<SectionCard
-				icon={Search}
-				title="SEO & Open Graph"
-				description="How your page appears in search results and social shares"
-			>
-				<SeoSection
-					seoTitle={f.seoTitle}
-					seoDescription={f.seoDescription}
-					seoOgImage={f.seoOgImage}
-					seoOgMode={f.seoOgMode}
-					seoOgTemplate={f.seoOgTemplate}
-					onSeoTitleChange={(v) => set("seoTitle", v)}
-					onSeoDescriptionChange={(v) => set("seoDescription", v)}
-					onSeoOgImageChange={(v) => set("seoOgImage", v)}
-					onSeoOgModeChange={(v) => set("seoOgMode", v)}
-					onSeoOgTemplateChange={(v) => set("seoOgTemplate", v)}
-				/>
-
-				{/* Below lg there is no preview column, so the card stays inline here. */}
-				<div className="mt-6 space-y-3 lg:hidden">
-					<SectionLabel>Social Media Preview</SectionLabel>
-					{ogCard}
-				</div>
-			</SectionCard>
+		<DesignForm
+			root={root}
+			bar={{
+				isDirty: form.isDirty,
+				isSaving: form.isSaving,
+				errorCount: form.errorCount,
+				saveError: form.saveError,
+				changedElsewhere: form.changedElsewhere,
+				announce: form.blurError,
+				onSave: form.save,
+				onDiscard: form.discard,
+			}}
+		>
+			<SeoSection
+				fallback={resolvePageMetadata(null, profile)}
+				seoTitle={f.seoTitle}
+				seoDescription={f.seoDescription}
+				seoOgImage={f.seoOgImage}
+				seoOgMode={f.seoOgMode}
+				seoOgTemplate={f.seoOgTemplate}
+				profileName={profile.name}
+				profileBio={profile.bio}
+				primaryColor={primaryColor}
+				errors={form.visibleErrors}
+				touch={form.touch}
+				onSeoTitleChange={(v) => set("seoTitle", v)}
+				onSeoDescriptionChange={(v) => set("seoDescription", v)}
+				onSeoOgImageChange={(v) => set("seoOgImage", v)}
+				onSeoOgModeChange={(v) => set("seoOgMode", v)}
+				onSeoOgTemplateChange={(v) => set("seoOgTemplate", v)}
+			/>
 
 			<SectionCard
 				icon={Languages}
 				title="Page language"
-				description="Tells browsers, screen readers and search engines which language your page is in"
+				description="The language you write in. It helps screen readers and search. LinkDen's own words, such as Share, stay in English."
 			>
-				<div className="space-y-1.5">
-					<Label htmlFor="seo-site-language" className="text-xs">
-						Language
-					</Label>
-					<Select
-						id="seo-site-language"
-						value={f.siteLanguage}
-						onValueChange={(v) => set("siteLanguage", v)}
-						items={languageItems(f.siteLanguage)}
-					/>
-					<p className="text-micro text-muted-foreground">
-						Screen readers use it to pick the right voice and pronunciation.
-					</p>
-				</div>
+				<FormField
+					id="seo-site-language"
+					label="Language"
+					hint="Arabic and Hebrew pages also run right to left."
+				>
+					{(control) => (
+						<Select
+							{...control}
+							value={f.siteLanguage}
+							onValueChange={(v) => set("siteLanguage", v)}
+							items={languageItems(f.siteLanguage)}
+						/>
+					)}
+				</FormField>
 			</SectionCard>
-
-			<StickySaveBar
-				isDirty={form.isDirty}
-				isSaving={form.isSaving}
-				hasErrors={form.hasErrors}
-				onSave={form.save}
-				onDiscard={form.reset}
-			/>
-		</div>
+		</DesignForm>
 	);
 }

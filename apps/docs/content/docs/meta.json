@@ -1,10 +1,12 @@
 {
 	"title": "Documentation",
 	"pages": [
+		"index",
 		"getting-started",
 		"guide",
 		"self-hosting",
 		"reference",
+		"design-system",
 		"changelog",
 		"---Legal---",
 		"privacy-policy",

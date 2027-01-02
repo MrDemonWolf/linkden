@@ -13,15 +13,6 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-# Never cancel a deploy mid-flight: Alchemy applies migrations, then the API
-# worker, then the web worker, and an interrupted run would leave production on
-# a mixed release. With cancel-in-progress off, GitHub lets the running deploy
-# finish and keeps only the newest pending run (older pending ones are
-# replaced), so the latest main commit still wins.
-concurrency:
-  group: deploy
-  cancel-in-progress: false
-
 jobs:
   deploy:
     name: Deploy to Cloudflare
@@ -35,7 +26,25 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
+    # Never cancel a deploy mid-flight: Alchemy applies migrations, then the API
+    # worker, then the web worker, and an interrupted run would leave production on
+    # a mixed release. `queue: max` keeps every waiting deploy. The default keeps
+    # only the last one to arrive, so an older commit whose CI finished late would
+    # cancel a waiting newer one and then be refused below.
+    # On the job, not the workflow: a run this `if` skips must not take the place
+    # of a waiting deploy.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      # Lets the check below look up the CI runs on main.
+      actions: read
     runs-on: ubuntu-latest
+    # Only a backstop for a hung run (the GitHub default is 6 hours); keep it far
+    # above a normal deploy, because hitting it interrupts Alchemy.
+    timeout-minutes: 90
     steps:
       # Fail fast, before any install, with the list of what the `production`
       # environment is missing — instead of an opaque error deep in Alchemy.
@@ -48,12 +57,22 @@ jobs:
             NEXT_PUBLIC_SERVER_URL CORS_ORIGIN NEXT_PUBLIC_SITE_URL; do
             if [ -z "${!name// /}" ]; then missing="$missing $name"; fi
           done
+          if [ "$LINKDEN_SERVING_MODE" = "split" ]; then
+            for name in ADMIN_SITE_URL PUBLIC_SITE_URL; do
+              if [ -z "${!name// /}" ]; then missing="$missing $name"; fi
+            done
+          fi
           if [ -n "$missing" ]; then
             echo "::error title=Deploy not configured::Missing in the production environment:${missing}"
             {
               echo "### Deploy not configured"
-              echo "Set these on the \`production\` environment (secrets, except NEXT_PUBLIC_SITE_URL which is a variable):"
-              for name in $missing; do echo "- \`$name\`"; done
+              echo "Set these on the \`production\` environment as the kind named here:"
+              for name in $missing; do
+                case "$name" in
+                  NEXT_PUBLIC_SITE_URL | ADMIN_SITE_URL | PUBLIC_SITE_URL) echo "- \`$name\` (variable)" ;;
+                  *) echo "- \`$name\` (secret)" ;;
+                esac
+              done
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
@@ -68,6 +87,47 @@ jobs:
           NEXT_PUBLIC_SERVER_URL: ${{ secrets.NEXT_PUBLIC_SERVER_URL }}
           CORS_ORIGIN: ${{ secrets.CORS_ORIGIN }}
           NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+          LINKDEN_SERVING_MODE: ${{ vars.LINKDEN_SERVING_MODE }}
+          ADMIN_SITE_URL: ${{ vars.ADMIN_SITE_URL }}
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+          PUBLIC_CONTACT_URL: ${{ vars.PUBLIC_CONTACT_URL }}
+
+      # Re-running an old CI run also completes successfully, and its code would go
+      # over a database that newer migrations have changed. A newer commit whose CI
+      # never passed, in any attempt, does not count: it was never deployed. This runs
+      # after the wait for the concurrency group, so no other run deploys between it
+      # and Alchemy. Keep the script in step with deploy-docs.yml.
+      - name: Refuse a superseded commit
+        run: |
+          # Newest first, whatever their result: id, attempts, latest result, commit.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100" --jq '.workflow_runs[] | [.id, .run_attempt, .conclusion // "none", .head_sha] | @tsv') || runs=""
+          while read -r id attempt result sha; do
+            if [ -z "$sha" ]; then
+              echo "::error title=Could not check for a newer commit::Could not read the CI runs on main (see the log above), so nothing was deployed. Re-run this job."
+              exit 1
+            fi
+            if [ "$sha" = "$DEPLOY_SHA" ]; then
+              echo "No newer main commit has passed CI."
+              exit 0
+            fi
+            # A re-run hides an earlier pass, so look at the earlier attempts too.
+            while [ "$result" != "success" ] && [ "$attempt" -gt 1 ]; do
+              attempt=$((attempt - 1))
+              if ! result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt" --jq '.conclusion // "none"') || [ -z "$result" ]; then
+                echo "::error title=Could not check for a newer commit::Could not read attempt $attempt of CI run $id for $sha, so nothing was deployed. Re-run this job."
+                exit 1
+              fi
+            done
+            if [ "$result" = "success" ]; then
+              echo "::error title=Superseded::$sha is newer on main and has passed CI, so $DEPLOY_SHA was not deployed. Re-run the workflow run for the newest commit that passed CI, or push to main. To go back to older code, revert it in a new commit on main."
+              exit 1
+            fi
+          done <<< "$runs"
+          echo "::error title=Could not check for a newer commit::$DEPLOY_SHA is not among the 100 newest CI runs on main, so nothing was deployed. Push a new commit to main instead."
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
 
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -79,26 +139,21 @@ jobs:
           persist-credentials: false
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@ecf28ddc73e819eb6fa29df6b34ef8921c743461 # v2.1.3
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # Nothing from a cache runs beside production credentials.
+          no-cache: true
 
       # Alchemy runs under Node rather than Bun — Bun segfaults on the Alchemy
       # program (exit 132/SIGILL), same as wolfathon and dirework. Bun is still
       # used for installs and the turbo run.
       - name: Setup Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .node-version
 
-      - name: Cache bun install
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            bun-${{ runner.os }}-
-
+      # No cache for Bun's downloads: restoring it took longer than a cold install.
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -106,34 +161,75 @@ jobs:
       # to this bookmark if a migration in this deploy has to be undone
       # (`wrangler d1 time-travel restore <db> --bookmark=<id>`). Run from the
       # repo root, not apps/server — that wrangler.jsonc pins database_id
-      # "local". Non-fatal: the first deploy has no database yet.
+      # "local". Only a database that does not exist yet (first deploy) may skip
+      # this; any failed read stops the job before Alchemy applies migrations.
       - name: Record D1 restore point
-        continue-on-error: true
         run: |
           WRANGLER=./apps/server/node_modules/.bin/wrangler
-          if INFO=$("$WRANGLER" d1 time-travel info "$DB_NAME" --json); then
-            echo "$INFO"
-            {
-              echo "### D1 restore point (before deploy)"
-              echo "Database: \`$DB_NAME\`"
-              echo '```json'
-              echo "$INFO"
-              echo '```'
-              echo "Undo a migration: \`wrangler d1 time-travel restore $DB_NAME --bookmark=<bookmark above>\`"
-            } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::Could not read a D1 Time Travel bookmark for $DB_NAME (first deploy?)"
+          # Same trim and fallback as resolveResourceNames (packages/infra/deploy-config.ts),
+          # so this looks up the database the deploy will migrate.
+          DB_NAME="${DB_NAME#"${DB_NAME%%[![:space:]]*}"}"
+          DB_NAME="${DB_NAME%"${DB_NAME##*[![:space:]]}"}"
+          DB_NAME="${DB_NAME:-linkden-db}"
+          # Prints wrangler's output once it succeeds, after up to 3 tries.
+          d1() {
+            local out attempt
+            for attempt in 1 2 3; do
+              if out=$("$WRANGLER" d1 "$@"); then
+                printf '%s\n' "$out"
+                return 0
+              fi
+              printf 'Attempt %s of 3 failed: d1 %s\n%s\n' "$attempt" "$*" "$out" >&2
+              if [ "$attempt" -lt 3 ]; then sleep 5; fi
+            done
+            return 1
+          }
+          if ! LIST=$(d1 list --json) ||
+            ! printf '%s' "$LIST" | jq -e 'type == "array" and all(.[]; .name | type == "string" and length > 0)' > /dev/null; then
+            echo "::error title=No restore point::Could not list the D1 databases, so nothing was deployed."
+            exit 1
           fi
+          MATCHES=$(printf '%s' "$LIST" | jq --arg name "$DB_NAME" '[.[] | select(.name == $name)] | length')
+          if [ "$MATCHES" = "0" ]; then
+            echo "::warning title=No restore point::No D1 database is named $DB_NAME. This is expected only on a first deploy; otherwise check the LINKDEN_DB_NAME variable."
+            exit 0
+          fi
+          # An answer without a bookmark is no restore point.
+          if ! INFO=$(d1 time-travel info "$DB_NAME" --json) ||
+            ! printf '%s' "$INFO" | jq -e '.bookmark | strings | test("\\S")' > /dev/null; then
+            echo "::error title=No restore point::Could not read a D1 Time Travel bookmark for $DB_NAME, so nothing was deployed."
+            exit 1
+          fi
+          echo "$INFO"
+          {
+            echo "### D1 restore point (before deploy)"
+            echo "Database: \`$DB_NAME\`"
+            echo '```json'
+            echo "$INFO"
+            echo '```'
+            echo "Undo a migration: \`wrangler d1 time-travel restore $DB_NAME --bookmark=<bookmark above>\`"
+          } >> "$GITHUB_STEP_SUMMARY"
         env:
-          DB_NAME: ${{ vars.LINKDEN_DB_NAME || 'linkden-db' }}
+          DB_NAME: ${{ vars.LINKDEN_DB_NAME }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy with Alchemy
         run: bun run deploy
         env:
+          # The API reports it back to the smoke test below.
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+          # Optional public publisher. These bindings never reach the web/browser bundle.
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+          PUBLIC_CONTACT_URL: ${{ vars.PUBLIC_CONTACT_URL }}
+          PUBLICATION_ENABLED: ${{ vars.PUBLICATION_ENABLED }}
+          PUBLICATION_TARGET: ${{ vars.PUBLICATION_TARGET }}
+          PUBLICATION_RENDERER_SOURCE_ID: ${{ vars.PUBLICATION_RENDERER_SOURCE_ID }}
+          PUBLICATION_GITHUB_TOKEN: ${{ secrets.PUBLICATION_GITHUB_TOKEN }}
+          PUBLICATION_SCHEDULER_ENABLED: ${{ vars.PUBLICATION_SCHEDULER_ENABLED }}
           ALCHEMY_PASSWORD: ${{ secrets.ALCHEMY_PASSWORD }}
           # Shared across every MrDemonWolf Alchemy app — auths the shared
           # `alchemy-state` CloudflareStateStore worker. Must be the same value
@@ -147,6 +243,9 @@ jobs:
           # the web worker owns (unset = stay on workers.dev) and the public
           # site origin baked into robots/sitemap/metadataBase.
           SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
+          # Explicit owner-approved serving cutover; unset keeps the legacy layout.
+          LINKDEN_SERVING_MODE: ${{ vars.LINKDEN_SERVING_MODE }}
+          ADMIN_SITE_URL: ${{ vars.ADMIN_SITE_URL }}
           NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
           # Only for installs that deployed before 0.5.0 pinned the resource
           # names: the D1 database / R2 bucket Alchemy generated back then
@@ -162,30 +261,59 @@ jobs:
           WALLET_TEAM_ID: ${{ secrets.WALLET_TEAM_ID }}
           WALLET_PASS_TYPE_ID: ${{ secrets.WALLET_PASS_TYPE_ID }}
           WALLET_SIGNER_KEY_PASSPHRASE: ${{ secrets.WALLET_SIGNER_KEY_PASSPHRASE }}
-          # Optional: required by the first sign-up (x-setup-token) while no
-          # admin exists, so a fresh public deploy cannot be claimed by a stranger.
-          SETUP_TOKEN: ${{ secrets.SETUP_TOKEN }}
 
-      # Three probes: the API worker (/api/health — DB reachable, auth
-      # configured, version reported), the web worker (the public page renders
-      # server-side instead of the "Couldn't load this page" card) and its /og
-      # social-card route (a PNG, not a 500). Retries absorb
+      # Four probes: the API worker (/api/health: DB reachable, auth
+      # configured, version and commit reported), the web worker's build id
+      # (/BUILD_ID, the one built in this job), the public page itself and the
+      # /og social-card route (a PNG, not a 500). Retries absorb
       # propagation lag right after the upload. There is no automatic rollback
       # (a blind `wrangler rollback` could revert a release this run never
       # replaced); follow the rollback runbook in docs/self-hosting/cloudflare.
       - name: Smoke test production
         run: |
+          # Access service-token headers belong only on the approved admin
+          # origin. Never send them to the public native-assets target or
+          # follow redirects with them. This does not create an Access policy.
+          ADMIN_HEADERS=()
+          if [ "$LINKDEN_SERVING_MODE" = "split" ]; then
+            if { [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -z "$CF_ACCESS_CLIENT_SECRET" ]; } || \
+               { [ -z "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; }; then
+              echo "ERROR: both Access service-token secrets must be configured together"; exit 1
+            fi
+            if [ -n "$CF_ACCESS_CLIENT_ID" ]; then
+              if [[ "$CF_ACCESS_CLIENT_ID$CF_ACCESS_CLIENT_SECRET" =~ [[:space:]] ]]; then
+                echo "ERROR: invalid Access service-token format"; exit 1
+              fi
+              umask 077
+              ACCESS_HEADERS=$(mktemp)
+              trap 'rm -f "$ACCESS_HEADERS"' EXIT
+              printf 'CF-Access-Client-Id: %s\nCF-Access-Client-Secret: %s\n' \
+                "$CF_ACCESS_CLIENT_ID" "$CF_ACCESS_CLIENT_SECRET" > "$ACCESS_HEADERS"
+              ADMIN_HEADERS=(--header "@$ACCESS_HEADERS")
+            fi
+          fi
           # With a custom domain the API is routed under the site origin
-          # (/api/* route on the web worker's domain); otherwise probe the
-          # server's workers.dev URL directly.
-          if [ -n "$SITE_DOMAIN" ]; then
+          # (/api/* route on the web worker's domain); otherwise SERVER_URL is
+          # the web worker's own origin and its API bridge answers.
+          if [ "$LINKDEN_SERVING_MODE" = "split" ]; then
+            HEALTH_URL="${ADMIN_SITE_URL}/api/health"
+          elif [ -n "$SITE_DOMAIN" ]; then
             HEALTH_URL="https://${SITE_DOMAIN}/api/health"
           else
             HEALTH_URL="${SERVER_URL%/}/api/health"
           fi
           echo "Probing $HEALTH_URL"
-          RESPONSE=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 "$HEALTH_URL" || echo "FAILED")
-          echo "Response: $RESPONSE"
+          # The checkout that was deployed. The Worker from before can answer for a moment
+          # after the upload, often with the same version, so the commit counts too. Give
+          # the new one about a minute.
+          EXPECTED="$(jq -r .version version.json) $DEPLOY_SHA"
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            RESPONSE=$(curl -fsS "${ADMIN_HEADERS[@]}" --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 "$HEALTH_URL") || RESPONSE="FAILED"
+            echo "Response $attempt: $RESPONSE"
+            VERSION=$(echo "$RESPONSE" | jq -r '"\(.version) \(.commit)"' 2> /dev/null) || VERSION=""
+            if [ "$VERSION" = "$EXPECTED" ] || [ "$RESPONSE" = "FAILED" ]; then break; fi
+            sleep 5
+          done
           # Readiness means more than a 200: the DB must be reachable and the
           # deployed version must be reported.
           if ! echo "$RESPONSE" | grep -q '"status":"ok"'; then
@@ -194,33 +322,56 @@ jobs:
           if ! echo "$RESPONSE" | grep -q '"database":"ok"'; then
             echo "ERROR: database is not reachable"; exit 1
           fi
-          if ! echo "$RESPONSE" | grep -q '"version":"'; then
-            echo "ERROR: version missing from health response"; exit 1
+          if [ "$VERSION" != "$EXPECTED" ]; then
+            echo "ERROR: the API reports version '$VERSION', not the deployed '$EXPECTED'"; exit 1
           fi
           if ! echo "$RESPONSE" | grep -q '"email":"'; then
             echo "ERROR: email status missing from health response"; exit 1
           fi
 
+          # The web Worker is a second upload, and its old version can answer for a moment too. Every
+          # build puts its own id in this file, so wait for the one built in this job.
+          WEB_ORIGIN="${SITE_URL%/}"
+          if [ "$LINKDEN_SERVING_MODE" = "split" ]; then WEB_ORIGIN="$ADMIN_SITE_URL"; fi
+          BUILD_ID=$(cat apps/web/.open-next/assets/BUILD_ID)
+          echo "Probing $WEB_ORIGIN/BUILD_ID"
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            WEB_BUILD=$(curl -fsS "${ADMIN_HEADERS[@]}" --max-time 15 "$WEB_ORIGIN/BUILD_ID") || WEB_BUILD="FAILED"
+            if [ "$WEB_BUILD" = "$BUILD_ID" ]; then break; fi
+            sleep 5
+          done
+          if [ "$WEB_BUILD" != "$BUILD_ID" ]; then
+            echo "ERROR: the web Worker does not serve the build of this deploy"; exit 1
+          fi
+
           HOME_URL="${SITE_URL%/}/"
           echo "Probing $HOME_URL"
-          if ! curl -fsS --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 \
-            -o home.html "$HOME_URL"; then
-            echo "ERROR: public page did not return 2xx"; exit 1
+          if ! HOME_ANSWER=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 \
+            -o home.html -w '%{http_code} %{redirect_url}' "$HOME_URL"); then
+            echo "ERROR: public page did not answer"; exit 1
           fi
-          if ! grep -qi '<html' home.html; then
-            echo "ERROR: public page response is not HTML"; exit 1
-          fi
-          # PageLoadError: the web worker rendered but could not reach the API.
-          if grep -q 'load this page' home.html; then
-            echo "ERROR: public page rendered the load-error card (web -> API binding broken)"; exit 1
-          fi
+          case "$HOME_ANSWER" in
+            200*)
+              if ! grep -qi '<html' home.html; then
+                echo "ERROR: public page response is not HTML"; exit 1
+              fi
+              # Only PublicPage draws this wrapper. Never search for words here: the owner's
+              # blocks can hold the same ones.
+              if ! grep -q 'class="ld-page' home.html; then
+                echo "ERROR: the answer does not hold the public page"; exit 1
+              fi
+              ;;
+            # Nobody has set the site up yet, so / leads to the setup.
+            30?" ${HOME_URL}admin/setup") echo "The site is not set up yet." ;;
+            *) echo "ERROR: public page answered $HOME_ANSWER"; exit 1 ;;
+          esac
 
           # Social cards: /og renders a PNG in the web worker (next/og). A
           # bundling regression ships a 500 here while the page itself works.
-          OG_URL="${SITE_URL%/}/og?template=minimal&name=My%20Links&bio=&theme=%236366f1"
+          OG_URL="${WEB_ORIGIN}/og?template=minimal&name=My%20Links&bio=&theme=%236366f1"
           echo "Probing $OG_URL"
-          OG=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors --max-time 20 \
-            -o /dev/null -w '%{http_code} %{content_type}' "$OG_URL" || echo "FAILED")
+          OG=$(curl -fsS "${ADMIN_HEADERS[@]}" --retry 5 --retry-delay 5 --retry-all-errors --max-time 20 \
+            -o /dev/null -w '%{http_code} %{content_type}' "$OG_URL") || OG="FAILED"
           echo "Response: $OG"
           case "$OG" in
             "200 image/png"*) ;;
@@ -228,6 +379,11 @@ jobs:
           esac
           echo "Smoke test passed."
         env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
           SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
           SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
           SERVER_URL: ${{ secrets.NEXT_PUBLIC_SERVER_URL }}
+          LINKDEN_SERVING_MODE: ${{ vars.LINKDEN_SERVING_MODE }}
+          ADMIN_SITE_URL: ${{ vars.ADMIN_SITE_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}

@@ -10,11 +10,20 @@ build
 .source
 *.tsbuildinfo
 apps/docs/out
+.wrangler
+.open-next
 
 # Environment variables
-.env
-.env*.local
-.dev.vars
+.env*
+!.env.example
+.dev.vars*
+
+# Wallet certificates and keys (the Apple Wallet guide makes them)
+*.pem
+*.p12
+*.cer
+*.certSigningRequest
+*_base64.txt
 
 # IDEs and editors
 .vscode/*
@@ -27,6 +36,18 @@ apps/docs/out
 *.swo
 *~
 .DS_Store
+
+# Local databases
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+
+# Disposable stack state for scripts/design-screenshots (see its README)
+.shots-state
+
+# Database dumps written to the repository root (migrations stay tracked)
+/*.sql
 
 # Logs
 logs

@@ -7,7 +7,7 @@ describe("legacyAdminPath", () => {
 		["/admin/builder", "/admin/links"],
 		["/admin/social", "/admin/links/social"],
 		["/admin/appearance", "/admin/design"],
-		["/admin/analytics", "/admin/insights"],
+		["/admin/analytics", "/admin/links"],
 		["/admin/connections", "/admin/inbox"],
 		["/admin/forms", "/admin/inbox"],
 		["/admin/account", "/admin/settings"],
@@ -38,6 +38,12 @@ describe("legacyAdminPath", () => {
 		expect(legacyAdminPath("/admin/settings", "")).toBe("/admin/settings");
 	});
 
+	it.each(["constructor", "toString", "__proto__"])("treats the inherited %s as unknown", (tab) => {
+		expect(legacyAdminPath("/admin/settings", tab)).toBe("/admin/settings");
+		expect(legacyAdminRedirect("/admin/settings", tab)).toBeNull();
+		expect(legacyAdminRedirect("/admin/builder", tab)).toBe("/admin/links");
+	});
+
 	it("ignores tabs on routes that never had them", () => {
 		expect(legacyAdminPath("/admin/appearance", "seo")).toBe("/admin/design");
 		expect(legacyAdminPath("/admin/wallet", "data")).toBe("/admin/settings/wallet");
@@ -59,7 +65,7 @@ describe("legacyAdminRedirect (edge proxy)", () => {
 		["/admin/builder", "nope", "/admin/links"],
 		["/admin/social", null, "/admin/links/social"],
 		["/admin/appearance", null, "/admin/design"],
-		["/admin/analytics", null, "/admin/insights"],
+		["/admin/analytics", null, "/admin/links"],
 		["/admin/connections", null, "/admin/inbox"],
 		["/admin/forms", null, "/admin/inbox"],
 		["/admin/account", null, "/admin/settings"],

@@ -3,14 +3,13 @@
 	"pages": [
 		"blocks",
 		"appearance",
-		"analytics",
-		"connections",
-		"contact-form",
-		"email-templates",
 		"social-networks",
-		"security",
+		"contact-form",
+		"connections",
+		"email-templates",
 		"vcard",
 		"apple-wallet",
+		"security",
 		"export-import"
 	]
 }

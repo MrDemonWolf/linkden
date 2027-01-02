@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { signInFrom } from "@/app/admin/login/redirect";
 import { legacyAdminRedirect } from "@/lib/admin-redirects";
 import { hasSessionCookie, isPublicAdminRoute } from "@/lib/admin-routes";
 
@@ -18,12 +19,18 @@ import { hasSessionCookie, isPublicAdminRoute } from "@/lib/admin-routes";
  *    307 to their new route — before the auth gate, so `?from=` carries the
  *    canonical path and a legacy `?tab=` is not lost on the way to login.
  * 2. Checks for a Better Auth session cookie and redirects unauthenticated
- *    requests to /admin/login with a ?from= param so the user can return after
- *    signing in. Full session validation is still enforced server-side by tRPC
- *    protectedProcedure.
+ *    requests to /admin/login with a ?from= param (not for the editor's home) so
+ *    the user can return after signing in. Full session validation is still
+ *    enforced server-side by tRPC protectedProcedure.
  */
 export function proxy(request: NextRequest) {
 	const { pathname, searchParams } = request.nextUrl;
+	if (pathname === "/") {
+		return process.env.LINKDEN_SERVING_MODE === "split"
+			? NextResponse.redirect(new URL("/admin/links", request.url), 307)
+			: NextResponse.next();
+	}
+	if (pathname !== "/admin" && !pathname.startsWith("/admin/")) return NextResponse.next();
 
 	// Allow public admin routes through without auth check
 	if (isPublicAdminRoute(pathname)) {
@@ -38,10 +45,12 @@ export function proxy(request: NextRequest) {
 	// Check for Better Auth session cookie
 	if (!hasSessionCookie(request.cookies)) {
 		const loginUrl = new URL("/admin/login", request.url);
-		// Pathname only (admin sub-pages are path segments): the login page
-		// validates it with `safeAdminRedirect` (app/admin/login/redirect.ts) and
-		// lands there after sign-in.
-		loginUrl.searchParams.set("from", pathname);
+		// The path, and the message a link to the Inbox names. The login page
+		// validates it with `safeAdminRedirect` and lands there after sign-in. Not for the
+		// editor's home: sign-in leads there by itself, and nobody asked for a special page.
+		if (pathname !== "/admin/links") {
+			loginUrl.searchParams.set("from", signInFrom(pathname, searchParams));
+		}
 		return NextResponse.redirect(loginUrl);
 	}
 
@@ -49,5 +58,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-	matcher: ["/admin/:path*"],
+	matcher: ["/", "/admin/:path*"],
 };

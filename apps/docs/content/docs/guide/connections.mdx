@@ -1,85 +1,97 @@
 ---
 title: Inbox
-description: View and manage contact form submissions from your visitors in the Inbox.
+description: Read messages from your contact form, reply from your email app, and mark, find or delete them.
 ---
 
-# 🤝 Inbox
+<span id="at-a-glance" />Messages from your contact form arrive in the **Inbox** at `/admin/inbox`. If you chose to get them by email only, a message still lands here when its email can't be sent.
 
-When visitors fill out your contact form, their messages land in the **Inbox** at `/admin/inbox`. Think of it as a simple read-only inbox built into your admin panel — no external tools required.
+## Get messages [#prerequisites]
 
-### ⚡ TL;DR
-- Messages from your contact form appear here automatically.
-- Filter by **All**, **Unread**, or **Read**.
-- Select any message to read the full details.
-- Older messages load page by page ("Showing n of total").
-- **Select** mode marks read or deletes several messages at once.
+1. Open the **Inbox** and turn on **Accept messages** at the top. It takes effect right away. If you use static publishing, your page shows the change after you publish.
+2. Add a [contact form](/docs/guide/contact-form) to your page.
+3. If you want an email for each message, set it up under **Settings → Email**.
 
----
+When you turn off **Accept messages**, visitors can't write to you. Messages you already have stay here.
 
-## 📬 What You'll See
+## Read a message [#what-youll-see]
 
-Each connection card shows:
-- **Name** and **email** of the visitor.
-- **Message preview** (first line).
-- **Timestamp** of when it was submitted, in the timezone set under Settings → Account.
-- **Read/Unread indicator** — bold title = unread.
+Each message shows:
 
-Clicking a card opens the full message in a side panel (desktop) or a slide-up sheet (mobile).
+- The sender's **name** and **email**
+- The **first line** of the message
+- The **date and time**, in the time zone set under **Settings → Account**
 
----
+**Unread messages** have a bold title. Open a message to read all of it. On a wide screen it opens beside the list; on a phone it takes over the screen.
 
-## 🔍 Filtering
+Opening a message marks it as read. If you then choose **Mark as unread**, it stays unread.
 
-Use the filter buttons at the top of the list:
+## Find a message [#filtering]
 
 | Filter | Shows |
 |--------|-------|
-| **All** | Every submission |
-| **Unread** | Only messages you haven't opened yet |
-| **Read** | Messages you've already viewed |
+| **All** | Every message |
+| **Unread** | Messages you haven't opened |
+| **Read** | Messages you've opened |
 
-> Opening a message marks it as **read** once. If you then choose **Mark as unread**, it stays unread.
+If your page has more than one contact form, you can also show messages from one of them. The list shows the newest messages first. Select **Load older messages** at the bottom to see more.
 
-Scroll to the bottom and click **Load older messages** to see more.
+## Reply, mark or delete [#actions]
 
----
+### One message [#single-connection]
 
-## ✅ Actions
+- **Reply** opens your email app with the sender's address filled in, and you send your answer from there. LinkDen encodes the address, so a trick one can't add other people or extra headers to your reply. If nothing opens, copy the address with the button beside it.
+- **Mark as read** and **Mark as unread** change how the message shows in your list.
+- **Delete** removes the message for good. LinkDen asks first, and you can't get it back.
 
-### Single Connection
-- **Mark as read / unread** — Toggle the read state manually.
-- **Delete** — Permanently removes the connection. Cannot be undone.
+### Several messages at once [#bulk-actions]
 
-- **Reply** — Opens your mail app addressed to the visitor. The address is encoded, so a crafted email can't add extra recipients or headers.
+1. Choose **Select**, then check the messages. **Select all shown** checks only the ones loaded in the list.
+2. Choose **Mark as read**, **Mark as unread** or **Delete**. LinkDen asks before it deletes.
 
-### Bulk Actions
-1. Click **Select** in the list header and tick one or more messages.
-2. Use the toolbar that appears:
-   - **Mark read** — Marks the selected messages as read.
-   - **Delete** — Permanently deletes the selected messages (after a confirmation).
+To mark every message as read, including ones that aren't loaded yet, choose **Mark all as read**. If the list shows one form, it marks only that form's messages. LinkDen asks first, and you can't undo it.
 
-> **Warning:** Deletion is permanent. There is no recycle bin.
+## Get an email for each message [#email-notifications-optional]
 
----
+1. Open **Settings → Email** at `/admin/settings/email`.
+2. Choose your **Email service**, then add its key, if it needs one, and a from address. [Set up an email service](/docs/guide/contact-form#set-up-an-email-service) has the steps for Resend, Brevo and Cloudflare.
+3. Under **New messages**, choose **Email only** or **Inbox and email**.
+4. Select **Save changes**.
 
-## ⚙️ Prerequisites
+Then send yourself a message from your page to check that it arrives. [Message alerts](/docs/guide/email-templates) shows what the email looks like.
 
-Messages only appear here while **Accepting messages** (in the Inbox header) is on and visitors have submitted the form.
+## When someone asks about their data [#visitor-data-requests]
 
-1. Go to `/admin/inbox`.
-2. Turn on **Accepting messages** in the header.
-3. Optionally configure email at `/admin/settings/email` to get notified.
+A visitor may ask what you have about them, or ask you to correct or delete it. Privacy laws such as the GDPR can give them that right.
 
-See the [Contact Form guide](/docs/guide/contact-form) for full setup.
+- **Find it.** Look for their messages in the Inbox. If you have many, [download a backup](/docs/guide/export-import) and search the file for their email address.
+- **Send them a copy.** Copy only their own messages. Never send the whole backup, because it holds everyone's.
+- **Delete it.** Delete their messages in the Inbox.
+- **Correct it.** The editor can't change a message. If you're comfortable in a terminal, you can change it in the database instead, with the steps below.
 
----
+To correct a message:
 
-## 📧 Email Notifications (Optional)
+1. [Make a full copy of the database](/docs/self-hosting/nightly-copies#copy-by-hand). Go on only if the copy was saved.
+2. Find the message. From the main `linkden` folder, while you're [signed in to Cloudflare](/docs/self-hosting/cloudflare#terminal-sign-in), run this with [your site's database name](/docs/self-hosting/cloudflare#database-name) in place of `your-database-name` and the visitor's address in place of `visitor@example.com`. It only reads:
 
-If you'd rather get an email for each new submission than check this inbox:
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 execute your-database-name --remote --command "SELECT id, name, email, message FROM contact_submission WHERE email = 'visitor@example.com';"
+   ```
 
-1. Go to `/admin/settings/email`.
-2. Set your email provider: Resend (Cloudflare Email Workers coming soon), API key and sender address.
-3. Under **Contact-form delivery**, choose **Email only** or **Inbox and email**. In Email only mode a failed send still lands here.
+3. Go on only if it shows the message you want to change. Copy its `id`. Then run this with the same database name, that `id` in place of `message-id` and the right name in place of `New name`. It changes that one message:
 
-See [Email Templates](/docs/guide/email-templates) for what the notification looks like.
+   ```bash
+   ./apps/server/node_modules/.bin/wrangler d1 execute your-database-name --remote --command "UPDATE contact_submission SET name = 'New name' WHERE id = 'message-id';"
+   ```
+
+4. Run the command from step 2 again and check that the message is right.
+
+To correct the email address or the message itself, write `email` or `message` in place of `name` after `SET`. If you changed the address, look for the new one in step 4.
+
+If a value has an apostrophe in it, type it twice, as in `O''Brien`. Leave out double quotes, `$`, `\`, `!` and backticks, because the terminal gives them a meaning of their own.
+
+Deleting a message from the Inbox doesn't reach:
+
+- Emails in your own mailbox
+- What your email service keeps about the emails it sent. Look in your account there, or ask the service. If you switched services, check the old one too.
+- Backups you've downloaded. If you restore an older one, the message comes back, so delete it again.
+- [Nightly copies](/docs/self-hosting/nightly-copies), which Cloudflare deletes about 30 days after they're made

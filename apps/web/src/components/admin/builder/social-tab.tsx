@@ -1,79 +1,43 @@
 "use client";
 
-import { getAccessibleIconFill, isLowLuminance } from "@linkden/ui/color-contrast";
-import { socialBrands } from "@linkden/ui/social-brands";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe, Plus, Save, Search, Trash2, Undo2 } from "lucide-react";
-import { useTheme } from "next-themes";
-import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
-import { QueryError } from "@/components/admin/dashboard/query-error";
-import { SectionHeader } from "@/components/admin/section-header";
-import { SkeletonRows } from "@/components/admin/skeleton-rows";
-import { NetworkRow } from "@/components/admin/social/network-row";
-import { CATEGORY_LABELS, type NetworkDraft } from "@/components/admin/social/social-constants";
-import { buildSocialUrl } from "@/components/admin/social/social-url";
+import { type SocialBrand, socialBrands } from "@linkden/ui/social-brands";
+import type { SocialSlug } from "@linkden/validators/social";
+import { AtSign, Globe, Plus, Search } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { DesignForm, DesignLoading } from "@/components/admin/appearance/design-form";
+import { SectionCard } from "@/components/admin/section-header";
+import { addressExample, NetworkIcon, NetworkRow } from "@/components/admin/social/network-row";
+import { ADDRESS_HELP, CATEGORY_LABELS } from "@/components/admin/social/social-constants";
+import { addressError, extractSocialHandle, toAddress } from "@/components/admin/social/social-url";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
 	Dialog,
+	DialogClose,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { prefersReducedMotion } from "@/hooks/use-reduced-motion";
-import { cn, getAdminThemeColors } from "@/lib/utils";
-import { trpc } from "@/utils/trpc";
 import {
-	effectiveDraft,
-	memberSlugs,
-	missingUrlSlugs,
-	NO_SOCIAL_EDITS,
-	type SocialEdits,
-	socialChanges,
-} from "./social-drafts";
+	Empty,
+	EmptyDescription,
+	EmptyHeader,
+	EmptyMedia,
+	EmptyTitle,
+} from "@/components/ui/empty";
+import { FormField, SettingList } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { useLiveChange } from "@/hooks/use-live-change";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { useVisibleErrors } from "@/hooks/use-visible-errors";
+import { isFullUrlTemplate } from "@/lib/social-url-utils";
+import { useSocialForm } from "./social-drafts";
 
-const KNOWN_SLUGS = socialBrands.map((b) => b.slug);
-
-const URL_PLACEHOLDERS: Record<string, string> = {
-	twitter: "https://twitter.com/yourhandle",
-	x: "https://x.com/yourhandle",
-	instagram: "https://instagram.com/yourhandle",
-	facebook: "https://facebook.com/yourpage",
-	linkedin: "https://linkedin.com/in/yourhandle",
-	github: "https://github.com/yourhandle",
-	gitlab: "https://gitlab.com/yourhandle",
-	youtube: "https://youtube.com/@yourhandle",
-	tiktok: "https://tiktok.com/@yourhandle",
-	twitch: "https://twitch.tv/yourhandle",
-	discord: "https://discord.gg/yourinvite",
-	telegram: "https://t.me/yourhandle",
-	whatsapp: "https://wa.me/1234567890",
-	reddit: "https://reddit.com/user/yourhandle",
-	pinterest: "https://pinterest.com/yourhandle",
-	snapchat: "https://snapchat.com/add/yourhandle",
-	threads: "https://threads.net/@yourhandle",
-	mastodon: "https://mastodon.social/@yourhandle",
-	bluesky: "https://bsky.app/profile/yourhandle",
-	spotify: "https://open.spotify.com/artist/yourid",
-	"apple-music": "https://music.apple.com/artist/yourid",
-	soundcloud: "https://soundcloud.com/yourhandle",
-	bandcamp: "https://yourhandle.bandcamp.com",
-	"buy-me-a-coffee": "https://buymeacoffee.com/yourhandle",
-	patreon: "https://patreon.com/yourhandle",
-	kofi: "https://ko-fi.com/yourhandle",
-	behance: "https://behance.net/yourhandle",
-	dribbble: "https://dribbble.com/yourhandle",
-	medium: "https://medium.com/@yourhandle",
-	substack: "https://yourhandle.substack.com",
-	blogger: "https://yourblog.blogspot.com",
-	email: "mailto:you@example.com",
-	website: "https://yoursite.com",
-};
+const BRANDS = new Map(socialBrands.map((brand) => [brand.slug, brand]));
+const BY_NAME = [...socialBrands].sort((a, b) => a.name.localeCompare(b.name));
+const SEARCH_ID = "social-search";
 
 export interface SocialLive {
 	slug: string;
@@ -83,428 +47,393 @@ export interface SocialLive {
 	svgPath: string;
 }
 
-interface SocialTabProps {
-	onDirtyChange: (dirty: boolean) => void;
-	/** In-progress active networks for the live preview (`overrides.socialNetworks`); null once saved. */
-	onLiveChange?: (networks: SocialLive[] | null) => void;
+const isTouch = () => window.matchMedia?.("(pointer: coarse)").matches ?? false;
+
+/** After the row has been drawn, and after a menu that closes has let go of focus. */
+const focusSoon = (find: () => HTMLElement | null | undefined) =>
+	requestAnimationFrame(() => find()?.focus());
+
+const menuOf = (row: Element | null | undefined) =>
+	row?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+
+/** Where focus goes in a row. On touch not to its field: that would open the keyboard. */
+function firstControl(row: Element | null | undefined) {
+	if (!isTouch()) return row?.querySelector<HTMLElement>("input");
+	return row?.querySelector<HTMLElement>('[role="switch"]:not([data-disabled])') ?? menuOf(row);
 }
 
-export function SocialTab({ onDirtyChange, onLiveChange }: SocialTabProps) {
-	const qc = useQueryClient();
-	const { resolvedTheme } = useTheme();
+export function SocialTab({
+	onLiveChange,
+}: {
+	/** The networks that are on, in page order, for the live preview (`overrides.socialNetworks`). */
+	onLiveChange?: (networks: SocialLive[] | null) => void;
+}) {
+	const root = useRef<HTMLFormElement>(null);
+	const list = useRef<HTMLDivElement>(null);
+	const addCard = useRef<HTMLElement>(null);
+	const popup = useRef<HTMLDivElement>(null);
+	const form = useSocialForm({ root });
+	const { rows, saved } = form;
+	const [query, setQuery] = useState("");
+	const [dialog, setDialog] = useState<{ brand: SocialBrand; isOpen: boolean } | null>(null);
+	/** The network the dialog just added: it takes focus when the dialog closes. */
+	const added = useRef<SocialSlug | null>(null);
 
-	const socialsQuery = useQuery(trpc.social.list.queryOptions());
-	const updateBulk = useMutation(trpc.social.updateBulk.mutationOptions());
-
-	// Unsaved work only, layered over the saved rows (see social-drafts.ts):
-	// nothing is seeded from `social.list`, so a failed or late load can't be
-	// mistaken for "the admin cleared everything".
-	const [edits, setEdits] = useState<SocialEdits>(NO_SOCIAL_EDITS);
-	const [searchQuery, setSearchQuery] = useState("");
-	const [pendingSlug, setPendingSlug] = useState<string | null>(null);
-	const [pendingUrl, setPendingUrl] = useState("");
-
-	const pendingBrand = useMemo(
-		() => (pendingSlug ? (socialBrands.find((b) => b.slug === pendingSlug) ?? null) : null),
-		[pendingSlug],
+	const live = useMemo(
+		() =>
+			rows?.flatMap((row) => {
+				const brand = BRANDS.get(row.slug);
+				if (!brand || !row.isActive || !row.url.trim()) return [];
+				const { slug, name, hex, svgPath } = brand;
+				return [{ slug, name, url: row.url, hex, svgPath }];
+			}) ?? null,
+		[rows],
 	);
+	useLiveChange(live, onLiveChange);
 
-	const pendingUrlValid = useMemo(() => {
-		const trimmed = pendingUrl.trim();
-		if (!trimmed) return false;
-		try {
-			const u = new URL(trimmed);
-			return u.protocol === "http:" || u.protocol === "https:";
-		} catch {
-			return false;
-		}
-	}, [pendingUrl]);
-
-	const loaded = socialsQuery.isSuccess;
-	const dbRows = useMemo(() => socialsQuery.data ?? [], [socialsQuery.data]);
-
-	const draftFor = (slug: string): NetworkDraft => effectiveDraft(slug, dbRows, edits);
-
-	// Listed by membership (saved or added, not removed), never by state:
-	// switching a network off or clearing its URL keeps its row in place.
-	const listedNetworks = useMemo(() => {
-		const members = new Set(memberSlugs(KNOWN_SLUGS, dbRows, edits));
-		const list = socialBrands
-			.filter((brand) => members.has(brand.slug))
-			.map((brand) => ({ ...brand, ...effectiveDraft(brand.slug, dbRows, edits) }));
-		list.sort((a, b) => a.name.localeCompare(b.name));
-		return list;
-	}, [dbRows, edits]);
-
-	const availableNetworks = useMemo(() => {
-		const listedSlugs = new Set(listedNetworks.map((s) => s.slug));
-		let available = socialBrands.filter((s) => !listedSlugs.has(s.slug));
-
-		if (searchQuery) {
-			const q = searchQuery.toLowerCase();
-			available = available.filter(
-				(s) =>
-					s.name.toLowerCase().includes(q) ||
-					s.slug.toLowerCase().includes(q) ||
-					s.category.toLowerCase().includes(q),
-			);
-		}
-
-		return [...available].sort((a, b) => a.name.localeCompare(b.name));
-	}, [listedNetworks, searchQuery]);
-
-	const changes = useMemo(
-		() => (loaded ? socialChanges(KNOWN_SLUGS, dbRows, edits) : []),
-		[loaded, dbRows, edits],
-	);
-	const missingUrls = useMemo(
-		() => (loaded ? missingUrlSlugs(KNOWN_SLUGS, dbRows, edits) : []),
-		[loaded, dbRows, edits],
-	);
-	const socialDirty = changes.length > 0 || missingUrls.length > 0;
-
-	useEffect(() => {
-		onDirtyChange(socialDirty);
-	}, [socialDirty, onDirtyChange]);
-
-	// Only while dirty, so the saved page keeps its live (addedAt) order;
-	// unsaved edits preview alphabetically, the same order as the list below.
-	useEffect(() => {
-		onLiveChange?.(
-			socialDirty
-				? listedNetworks
-						.filter((s) => s.isActive && s.url)
-						.map(({ slug, name, url, hex, svgPath }) => ({
-							slug,
-							name,
-							url,
-							hex,
-							svgPath,
-						}))
-				: null,
-		);
-		return () => onLiveChange?.(null);
-	}, [socialDirty, listedNetworks, onLiveChange]);
-
-	const setDraft = (slug: string, update: (current: NetworkDraft) => NetworkDraft) => {
-		setEdits((prev) => ({
-			...prev,
-			drafts: { ...prev.drafts, [slug]: update(effectiveDraft(slug, dbRows, prev)) },
-		}));
-	};
-
-	const handleUrlChange = (slug: string, url: string) => {
-		setDraft(slug, (current) => ({ ...current, url }));
-	};
-
-	const handleToggle = (slug: string) => {
-		setDraft(slug, (current) => ({ ...current, isActive: !current.isActive }));
-	};
-
-	const openAddDialog = (slug: string) => {
-		setPendingSlug(slug);
-		// Re-adding a network removed this session brings its URL back.
-		setPendingUrl(draftFor(slug).url);
-	};
-
-	const closeAddDialog = () => {
-		setPendingSlug(null);
-		setPendingUrl("");
-	};
-
-	const handleConfirmAddNetwork = () => {
-		if (!pendingSlug || !pendingUrlValid) return;
-		const slug = pendingSlug;
-		// Canonical form, e.g. https://www.instagram.com/ada/ → https://instagram.com/ada.
-		const template = socialBrands.find((b) => b.slug === slug)?.urlTemplate;
-		const url = template ? buildSocialUrl(pendingUrl, template) : pendingUrl.trim();
-		const saved = dbRows.some((r) => r.slug === slug);
-		setEdits((prev) => {
-			const added = new Set(prev.added);
-			const removed = new Set(prev.removed);
-			removed.delete(slug);
-			if (!saved) added.add(slug);
-			return {
-				drafts: { ...prev.drafts, [slug]: { url, isActive: true } },
-				added,
-				removed,
-			};
-		});
-		setSearchQuery("");
-		closeAddDialog();
-		// Flush state, then scroll to new row
-		setTimeout(() => {
-			document.getElementById(`network-${slug}`)?.scrollIntoView({
-				behavior: prefersReducedMotion() ? "auto" : "smooth",
-				block: "center",
-			});
-		}, 50);
-	};
-
-	const handleRemoveNetwork = (slug: string) => {
-		setEdits((prev) => {
-			const added = new Set(prev.added);
-			const removed = new Set(prev.removed);
-			// An unsaved addition just goes away; a saved row is staged for deletion.
-			if (!added.delete(slug)) removed.add(slug);
-			return { ...prev, added, removed };
-		});
-	};
-
-	const handleDiscardSocial = () => {
-		setEdits(NO_SOCIAL_EDITS);
-	};
-
-	const handleSaveSocial = async () => {
-		if (!loaded) return;
-		if (missingUrls.length > 0) {
-			const name = socialBrands.find((b) => b.slug === missingUrls[0])?.name ?? missingUrls[0];
-			toast.error(`Enter a URL for ${name}, or remove it`);
-			return;
-		}
-		if (changes.length === 0) return;
-
-		try {
-			await updateBulk.mutateAsync(changes);
-			await qc.invalidateQueries({ queryKey: trpc.social.list.queryOptions().queryKey });
-			setEdits(NO_SOCIAL_EDITS);
-			toast.success(`${changes.length} network${changes.length > 1 ? "s" : ""} updated`);
-		} catch {
-			toast.error("Failed to save social links");
-		}
-	};
-
-	const listedCount = listedNetworks.length;
-
-	// Never show an editor (or a Save) over data that didn't load: an empty
-	// list here would look like "no links yet".
-	if (!loaded) {
+	if (!rows) {
 		return (
-			<Card>
-				<SectionHeader icon={Globe} title="Active Social Links" variant="primary" />
-				<CardContent>
-					{socialsQuery.isError ? (
-						<QueryError
-							message="Couldn't load your social links"
-							onRetry={() => socialsQuery.refetch()}
-						/>
-					) : (
-						<SkeletonRows count={3} />
-					)}
-				</CardContent>
-			</Card>
+			<DesignLoading
+				name="social links"
+				cards={2}
+				isError={form.isError}
+				refetch={() => form.refetch()}
+			/>
 		);
 	}
 
+	const available = BY_NAME.filter((brand) => !rows.some((row) => row.slug === brand.slug));
+	const words = query.trim().toLowerCase();
+	const matches = (brand: SocialBrand) =>
+		[brand.name, brand.slug, CATEGORY_LABELS[brand.category]].some((text) =>
+			text.toLowerCase().includes(words),
+		);
+	const found = available.filter(matches);
+	/** What the search finds in the list above. */
+	const inList = words
+		? BY_NAME.filter((brand) => matches(brand) && !available.includes(brand))
+		: [];
+	// "x" is also a part of Xbox and Roblox, so a whole name counts beside other results.
+	const listedMatch =
+		inList.find((brand) => [brand.name.toLowerCase(), brand.slug].includes(words)) ??
+		(found.length === 0 && inList.length === 1 ? inList[0] : undefined);
+	const searchStatus = () => {
+		const count = found.length;
+		if (listedMatch) {
+			const others = `${count} other ${count === 1 ? "network" : "networks"} found.`;
+			return `${listedMatch.name} is already in your list.${count > 0 ? ` ${others}` : ""}`;
+		}
+		if (count > 0) return words && (count === 1 ? "1 network found" : `${count} networks found`);
+		if (inList.length > 1) return "Those networks are already in your list.";
+		if (available.length === 0) return "You've added every network.";
+		return `No networks match "${query.trim()}".`;
+	};
+
+	const rowOf = (slug: SocialSlug | undefined) =>
+		slug && list.current?.querySelector(`[data-network="${slug}"]`);
+
+	const remove = (slug: SocialSlug) => {
+		const index = rows.findIndex((row) => row.slug === slug);
+		const next = (rows[index + 1] ?? rows[index - 1])?.slug;
+		form.remove(slug);
+		focusSoon(() => {
+			if (next) return firstControl(rowOf(next) || null);
+			return isTouch() ? addCard.current : document.getElementById(SEARCH_ID);
+		});
+	};
+
 	return (
-		<div className="space-y-4">
-			{/* Active Social Links */}
-			<Card className="border-t-2 border-t-primary bg-gradient-to-b from-primary/5 to-transparent">
-				<SectionHeader
-					icon={Globe}
-					title="Active Social Links"
-					count={listedCount}
-					variant="primary"
-				/>
-				<CardContent className="space-y-3">
-					{listedNetworks.length === 0 ? (
-						<div className="py-8 text-center">
-							<Globe className="mx-auto h-8 w-8 text-muted-foreground/40" />
-							<p className="mt-2 text-xs text-muted-foreground">No social links yet</p>
-							<p className="mt-1 text-micro text-muted-foreground">
-								Search below to add your first social network
-							</p>
-						</div>
+		<>
+			<DesignForm root={root} bar={form.bar}>
+				<SectionCard
+					icon={AtSign}
+					title="Your social links"
+					description={
+						rows.length > 1
+							? "Your page shows the icons in this order, starting at the top."
+							: undefined
+					}
+				>
+					{rows.length === 0 ? (
+						<Empty className="p-4">
+							<EmptyHeader>
+								<EmptyMedia variant="icon">
+									<Globe aria-hidden="true" />
+								</EmptyMedia>
+								<EmptyTitle as="h3">No social links yet</EmptyTitle>
+								<EmptyDescription>
+									They show as icons under your bio and link to your accounts. Search for a network
+									below to add one.
+								</EmptyDescription>
+							</EmptyHeader>
+						</Empty>
 					) : (
-						<ul className="space-y-2.5" aria-label="Active social networks">
-							{listedNetworks.map((social) => {
-								const draft = draftFor(social.slug);
-								const brand = socialBrands.find((b) => b.slug === social.slug)!;
+						<SettingList ref={list} role="list" aria-label="Your social links">
+							{rows.map((row, index) => {
+								const brand = BRANDS.get(row.slug);
+								const savedUrl = saved?.find((other) => other.slug === row.slug)?.url;
 								return (
-									<li
-										key={social.slug}
-										id={`network-${social.slug}`}
-										className="group relative rounded-xl transition-all"
-									>
-										<NetworkRow
-											social={brand}
-											draft={draft}
-											onUrlChange={handleUrlChange}
-											onToggle={handleToggle}
+									brand && (
+										// biome-ignore lint/a11y/useSemanticElements: SettingList is a div, and an li needs a ul
+										<div key={row.slug} role="listitem" data-network={row.slug}>
+											<NetworkRow
+												brand={brand}
+												url={row.url}
+												isActive={row.isActive}
+												isFirst={index === 0}
+												isLast={index === rows.length - 1}
+												error={form.errors[row.slug]}
+												notice={
+													row.url && row.url === savedUrl ? addressError(row.url, brand) : undefined
+												}
+												onUrlChange={(url) => form.setUrl(row.slug, url)}
+												onActiveChange={(isActive) => form.setActive(row.slug, isActive)}
+												onMove={(move) => form.move(row.slug, move)}
+												onRemove={() => remove(row.slug)}
+												onBlur={() => form.leave(row.slug)}
+											/>
+										</div>
+									)
+								);
+							})}
+						</SettingList>
+					)}
+				</SectionCard>
+
+				<section
+					ref={addCard}
+					tabIndex={-1}
+					aria-label="Add a social link"
+					className="rounded-xl focus-ring"
+				>
+					<SectionCard icon={Plus} title="Add a social link">
+						<div className="space-y-3">
+							<FormField id={SEARCH_ID} label="Search networks">
+								{(control) => (
+									<InputGroup>
+										<InputGroupAddon>
+											<Search aria-hidden="true" />
+										</InputGroupAddon>
+										<InputGroupInput
+											{...control}
+											className="-my-px h-(--control-height)"
+											type="search"
+											name="network-search"
+											autoComplete="off"
+											spellCheck={false}
+											value={query}
+											onChange={(e) => setQuery(e.target.value)}
+											onKeyDown={(e) => {
+												// Enter would save the list.
+												if (e.key === "Enter") e.preventDefault();
+											}}
 										/>
-										{!draft.url && (
-											<p className="px-2 pt-1 text-micro text-destructive sm:px-4">
-												Enter a URL, or remove {social.name}.
-											</p>
-										)}
-										<button
-											type="button"
-											onClick={() => handleRemoveNetwork(social.slug)}
-											className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm opacity-60 transition-opacity after:absolute after:-inset-3 after:content-[''] hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 md:after:-inset-1"
-											aria-label={`Remove ${social.name}`}
-										>
-											<Trash2 className="h-3 w-3" />
-										</button>
-									</li>
-								);
-							})}
-						</ul>
-					)}
+									</InputGroup>
+								)}
+							</FormField>
 
-					{socialDirty && (
-						<div className="flex gap-2 pt-2 border-t border-border/30">
-							<Button variant="ghost" size="sm" onClick={handleDiscardSocial} className="flex-1">
-								<Undo2 className="mr-1.5 h-3.5 w-3.5" />
-								Discard
-							</Button>
-							<Button
-								size="sm"
-								onClick={handleSaveSocial}
-								disabled={updateBulk.isPending || missingUrls.length > 0}
-								className="flex-1 shadow-lg shadow-primary/25"
+							{/* With only networks to add, the count is just read out. */}
+							<p
+								role="status"
+								className={
+									found.length > 0 && !listedMatch ? "sr-only" : "text-helper text-muted-foreground"
+								}
 							>
-								<Save className="mr-1.5 h-3.5 w-3.5" />
-								{updateBulk.isPending ? "Saving..." : "Save Social Links"}
-							</Button>
-						</div>
-					)}
-				</CardContent>
-			</Card>
+								{/* New for each search: the same count twice is then read out twice. */}
+								<span key={words}>{searchStatus()}</span>
+							</p>
+							{listedMatch && (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => firstControl(rowOf(listedMatch.slug) || null)?.focus()}
+								>
+									Go to {listedMatch.name}
+								</Button>
+							)}
 
-			{/* Add Social Network */}
-			<Card>
-				<SectionHeader icon={Plus} title="Add Social Network" variant="muted" />
-				<CardContent className="space-y-3">
-					<div className="relative">
-						<Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-						<Input
-							placeholder="Search networks..."
-							value={searchQuery}
-							onChange={(e) => setSearchQuery(e.target.value)}
-							className="pl-8"
-							aria-label="Search social networks to add"
-						/>
-					</div>
-
-					{availableNetworks.length === 0 ? (
-						<p className="py-4 text-center text-xs text-muted-foreground">
-							{searchQuery ? "No matching networks found" : "All networks are active"}
-						</p>
-					) : (
-						<div className="grid gap-1.5 max-h-[400px] overflow-y-auto pr-1">
-							{availableNetworks.map((network) => {
-								const { bg, fg } = getAdminThemeColors(resolvedTheme);
-								const fill = getAccessibleIconFill(network.hex, bg, fg);
-								const needsRing = isLowLuminance(network.hex);
-								return (
-									<button
-										key={network.slug}
-										type="button"
-										onClick={() => openAddDialog(network.slug)}
-										className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group/item"
+							{found.length > 0 && (
+								<div className="@container">
+									<ul
+										aria-label="Networks you can add"
+										className="-mx-2 grid @min-[500px]:grid-cols-2"
 									>
-										<div
-											className={cn(
-												"flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
-												needsRing && "ring-1 ring-border dark:ring-white/20",
-											)}
-											style={{ backgroundColor: `${network.hex}15` }}
-										>
-											<svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
-												<path d={network.svgPath} fill={fill} />
-											</svg>
-										</div>
-										<div className="min-w-0 flex-1">
-											<p className="text-xs font-medium truncate">{network.name}</p>
-											<p className="text-micro text-muted-foreground">
-												{CATEGORY_LABELS[network.category] || network.category}
-											</p>
-										</div>
-										<Plus className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover/item:opacity-100 transition-opacity" />
-									</button>
-								);
-							})}
+										{found.map((brand) => (
+											<li key={brand.slug} className="min-w-0">
+												<button
+													type="button"
+													onClick={(event) => {
+														// Safari doesn't focus a pressed button, and focus comes back to it on close.
+														event.currentTarget.focus({ preventScroll: true });
+														added.current = null;
+														setDialog({ brand, isOpen: true });
+													}}
+													aria-label={`Add ${brand.name}, ${CATEGORY_LABELS[brand.category]}`}
+													className="flex min-h-13 w-full items-center gap-3 rounded-md px-2 py-2 text-start state-layer focus-ring-inset"
+												>
+													<NetworkIcon brand={brand} />
+													<span className="min-w-0 flex-1">
+														<span className="block text-ui font-medium wrap-anywhere">
+															{brand.name}
+														</span>
+														<span className="block text-helper text-muted-foreground">
+															{CATEGORY_LABELS[brand.category]}
+														</span>
+													</span>
+													<Plus
+														className="size-4 shrink-0 text-muted-foreground"
+														aria-hidden="true"
+													/>
+												</button>
+											</li>
+										))}
+									</ul>
+								</div>
+							)}
 						</div>
-					)}
-				</CardContent>
-			</Card>
+					</SectionCard>
+				</section>
+			</DesignForm>
 
+			{/* Outside the form, or its submit would reach the page's. */}
 			<Dialog
-				open={pendingSlug !== null}
-				onOpenChange={(open) => {
-					if (!open) closeAddDialog();
+				open={dialog?.isOpen ?? false}
+				disablePointerDismissal
+				onOpenChange={(isOpen) => {
+					if (dialog) setDialog({ ...dialog, isOpen });
+				}}
+				onOpenChangeComplete={(isOpen) => {
+					if (isOpen || !added.current) return;
+					// The dialog gives focus back without a scroll, and the new row can be far above.
+					const row = rowOf(added.current);
+					if (row) row.scrollIntoView?.({ block: "nearest" });
+					form.sayAdded(added.current);
 				}}
 			>
-				<DialogContent className="sm:max-w-md">
-					<DialogHeader>
-						<DialogTitle className="flex items-center gap-3">
-							{pendingBrand &&
-								(() => {
-									const { bg, fg } = getAdminThemeColors(resolvedTheme);
-									const fill = getAccessibleIconFill(pendingBrand.hex, bg, fg);
-									const needsRing = isLowLuminance(pendingBrand.hex);
-									return (
-										<div
-											className={cn(
-												"flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-												needsRing && "ring-1 ring-border dark:ring-white/20",
-											)}
-											style={{ backgroundColor: `${pendingBrand.hex}20` }}
-										>
-											<svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
-												<path d={pendingBrand.svgPath} fill={fill} />
-											</svg>
-										</div>
-									);
-								})()}
-							<span>Add {pendingBrand?.name ?? "Network"}</span>
-						</DialogTitle>
-						<DialogDescription>
-							Enter the URL for your {pendingBrand?.name ?? "profile"}. It will appear on your
-							public page.
-						</DialogDescription>
-					</DialogHeader>
-
-					<form
-						onSubmit={(e) => {
-							e.preventDefault();
-							handleConfirmAddNetwork();
+				{dialog && (
+					<DialogContent
+						ref={popup}
+						// On touch the dialog itself: focus in the field would open the keyboard.
+						initialFocus={() =>
+							isTouch() ? popup.current : document.getElementById("add-network")
+						}
+						finalFocus={() => {
+							const row = added.current && rowOf(added.current);
+							if (!row) return true;
+							return (isTouch() ? menuOf(row) : row.querySelector<HTMLElement>("input")) ?? true;
 						}}
-						className="space-y-2"
 					>
-						<Label htmlFor="add-network-url" className="text-xs">
-							URL
-						</Label>
-						<Input
-							id="add-network-url"
-							type="url"
-							autoFocus
-							value={pendingUrl}
-							onChange={(e) => setPendingUrl(e.target.value)}
-							placeholder={pendingSlug ? (URL_PLACEHOLDERS[pendingSlug] ?? "https://") : "https://"}
-							aria-invalid={pendingUrl.length > 0 && !pendingUrlValid}
-							aria-describedby={
-								pendingUrl.length > 0 && !pendingUrlValid ? "add-network-url-error" : undefined
-							}
+						<AddNetwork
+							key={dialog.brand.slug}
+							brand={dialog.brand}
+							isOpen={dialog.isOpen}
+							savedUrl={saved?.find((row) => row.slug === dialog.brand.slug)?.url ?? ""}
+							onAdd={(url) => {
+								added.current = dialog.brand.slug;
+								form.add(dialog.brand.slug, url);
+								setQuery("");
+								setDialog({ ...dialog, isOpen: false });
+							}}
 						/>
-						{pendingUrl.length > 0 && !pendingUrlValid && (
-							<p id="add-network-url-error" role="status" className="text-xs text-destructive">
-								Enter a valid URL starting with http:// or https://
-							</p>
-						)}
-
-						<DialogFooter className="pt-2">
-							<Button type="button" variant="ghost" onClick={closeAddDialog}>
-								Cancel
-							</Button>
-							<Button type="submit" disabled={!pendingUrlValid}>
-								<Plus className="mr-1.5 h-3.5 w-3.5" />
-								Add Network
-							</Button>
-						</DialogFooter>
-					</form>
-				</DialogContent>
+					</DialogContent>
+				)}
 			</Dialog>
-		</div>
+		</>
+	);
+}
+
+/** The dialog's content: asks for a user name or an address, and shows what will be stored. */
+function AddNetwork({
+	brand,
+	isOpen,
+	savedUrl,
+	onAdd,
+}: {
+	brand: SocialBrand;
+	isOpen: boolean;
+	/** Filled in when the network was only just removed from the list. */
+	savedUrl: string;
+	onAdd: (url: string) => void;
+}) {
+	const root = useRef<HTMLFormElement>(null);
+	const start = extractSocialHandle(savedUrl, brand.urlTemplate);
+	const [text, setText] = useState(start);
+	// Typed text here counts as unsaved, so signing out doesn't close the page over it.
+	useUnsavedChanges(isOpen && text !== start);
+
+	const url = toAddress(text, brand.urlTemplate, brand.slug);
+	const error = addressError(url, brand);
+	const { visibleErrors, errorCount, blurError, touch, attempt } = useVisibleErrors(
+		{ address: error },
+		{ empty: text.trim() === "" ? ["address"] : [], root },
+	);
+	const isFullUrl = isFullUrlTemplate(brand.urlTemplate);
+	const help = ADDRESS_HELP[brand.slug];
+	const label = help?.label ?? (isFullUrl ? "Web address" : "Username or link");
+	const savesAs = error ? undefined : `Saves as ${url}`;
+
+	return (
+		<form
+			ref={root}
+			noValidate
+			className="grid gap-4"
+			onSubmit={(event) => {
+				event.preventDefault();
+				if (attempt()) onAdd(url);
+			}}
+		>
+			<DialogHeader>
+				<div className="flex items-center gap-3">
+					<NetworkIcon brand={brand} onPopover />
+					<DialogTitle>Add {brand.name}</DialogTitle>
+				</div>
+				<DialogDescription>It shows as an icon under your bio.</DialogDescription>
+			</DialogHeader>
+
+			{/* Room for the lines under the field, so the buttons don't move under the pointer. */}
+			<div
+				className={help ? "min-h-34 pointer-coarse:min-h-36" : "min-h-27 pointer-coarse:min-h-29"}
+			>
+				<FormField
+					id="add-network"
+					label={label}
+					hint={
+						help ? (
+							<>
+								<span className="block">{help.hint}</span>{" "}
+								{savesAs && <span className="block wrap-anywhere">{savesAs}</span>}
+							</>
+						) : (
+							savesAs
+						)
+					}
+					error={visibleErrors.address}
+					onBlur={() => touch("address", label)}
+				>
+					{(control) => (
+						<Input
+							{...control}
+							name="address"
+							inputMode={isFullUrl && !help ? "url" : undefined}
+							autoComplete="off"
+							autoCapitalize="none"
+							spellCheck={false}
+							placeholder={addressExample(brand)}
+							value={text}
+							onChange={(e) => setText(e.target.value)}
+						/>
+					)}
+				</FormField>
+			</div>
+
+			<span role="status" className="sr-only">
+				{errorCount > 0 ? "1 field needs fixing" : (blurError ?? "")}
+			</span>
+			<DialogFooter>
+				<DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+				<Button type="submit">Add {brand.name}</Button>
+			</DialogFooter>
+		</form>
 	);
 }

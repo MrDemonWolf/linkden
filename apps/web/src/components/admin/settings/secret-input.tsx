@@ -1,8 +1,7 @@
 "use client";
 
 import { SECRET_MASK } from "@linkden/validators/settings-registry";
-import type * as React from "react";
-import { Input } from "@/components/ui/input";
+import { Input, type InputProps } from "@/components/ui/input";
 
 /**
  * Next value of a secret field that may still hold the server's mask. The mask
@@ -18,51 +17,44 @@ export function editMaskedSecret(prev: string, next: string): string {
 	return next.replaceAll(SECRET_MASK[0] ?? "", "");
 }
 
-type SecretInputProps = Omit<React.ComponentProps<typeof Input>, "value" | "onChange"> & {
+/** The `FormField` hint for a secret: what to do with one that is already saved, else `empty`. */
+export function secretHint(value: string, empty?: string): string | undefined {
+	return value === SECRET_MASK ? "Saved. Paste a new key to replace it." : empty;
+}
+
+type SecretInputProps = Omit<InputProps, "value" | "onChange"> & {
 	value: string;
 	onValueChange: (value: string) => void;
-	/** id for the "saved" hint, wired into aria-describedby while the mask shows. */
-	hintId?: string;
 };
 
 /**
- * Input for a write-only secret (API key, CAPTCHA secret, MapKit token). The
- * server returns a saved secret as SECRET_MASK and ignores the mask on save;
- * this keeps any edit from saving the mask glued to a new value.
+ * Input for a write-only secret (API key, CAPTCHA secret). The server returns a
+ * saved secret as SECRET_MASK and ignores the mask on save; this keeps any edit
+ * from saving the mask glued to a new value. No key has a space at its ends, and one
+ * that came along with a paste would be saved as part of it. Spaces alone, pasted, dropped
+ * or typed, change nothing: only deleting the text or a Remove button empties the field.
+ * Put it in a `FormField` with `secretHint` as the hint.
  */
-export function SecretInput({
-	value,
-	onValueChange,
-	hintId,
-	onFocus,
-	type,
-	...props
-}: SecretInputProps) {
-	const masked = value === SECRET_MASK;
-	const describedBy = [props["aria-describedby"], masked ? hintId : undefined]
-		.filter(Boolean)
-		.join(" ");
+export function SecretInput({ value, onValueChange, onFocus, type, ...props }: SecretInputProps) {
 	return (
-		<>
-			<Input
-				{...props}
-				type={type}
-				value={value}
-				autoComplete={type === "password" ? "new-password" : "off"}
-				spellCheck={false}
-				aria-describedby={describedBy || undefined}
-				onFocus={(e) => {
-					// Selecting the mask makes the next keystroke or paste replace it.
-					if (e.currentTarget.value === SECRET_MASK) e.currentTarget.select();
-					onFocus?.(e);
-				}}
-				onChange={(e) => onValueChange(editMaskedSecret(value, e.target.value))}
-			/>
-			{masked && hintId && (
-				<p id={hintId} className="text-micro text-muted-foreground">
-					Saved — type or paste a new value to replace it
-				</p>
-			)}
-		</>
+		<Input
+			{...props}
+			type={type}
+			value={value}
+			autoComplete={type === "password" ? "new-password" : "off"}
+			autoCapitalize="none"
+			spellCheck={false}
+			onFocus={(event) => {
+				// Selecting the mask makes the next keystroke or paste replace it.
+				if (event.currentTarget.value === SECRET_MASK) event.currentTarget.select();
+				onFocus?.(event);
+			}}
+			onChange={(event) => {
+				const entry = editMaskedSecret(value, event.target.value);
+				// React puts the old value back in the field.
+				if (entry && !entry.trim()) return;
+				onValueChange(entry.trim());
+			}}
+		/>
 	);
 }

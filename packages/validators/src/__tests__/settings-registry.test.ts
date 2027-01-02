@@ -3,14 +3,18 @@ import { OG_TEMPLATES } from "../../../../apps/web/src/lib/og-templates";
 // Relative imports into sibling packages: these parity tests exist precisely
 // because validators can't depend on ui/web at runtime.
 import { bannerPresets } from "../../../ui/src/banner-presets";
-import { themePresets } from "../../../ui/src/themes";
+import { legacyThemePresets } from "../../../ui/src/legacy-themes";
+import { findThemePreset, themePresets } from "../../../ui/src/themes";
+import { ACTIVE_CAPTCHA_PROVIDERS, CAPTCHA_SOURCES, isCaptchaProvider } from "../captcha-origins";
 import { settingKeySchema, VALID_SETTING_KEYS } from "../settings";
 import {
 	BANNER_PRESET_IDS,
+	CAPTCHA_PROVIDERS,
 	getSettingMeta,
 	isSecretKey,
 	maskSecret,
 	OG_TEMPLATE_IDS,
+	PAGE_LAYOUTS,
 	SECRET_MASK,
 	SECRET_SETTING_KEYS,
 	SETTING_REGISTRY,
@@ -18,6 +22,7 @@ import {
 	THEME_PRESET_NAMES,
 	themePresetFromName,
 	WALLET_SETTING_KEYS,
+	withoutSettingLogins,
 } from "../settings-registry";
 import { PASS_FIELD_LIMITS, PASS_TEMPLATE_PRESETS } from "../wallet";
 
@@ -28,6 +33,15 @@ const SELF_BOUNDED = new Set(["enum", "boolean", "color", "url"]);
 const OWNED_ELSEWHERE = new Set(["vcard_data"]);
 
 describe("settings registry", () => {
+	it("offers exactly the CAPTCHA providers the page can run, plus off", () => {
+		expect(CAPTCHA_PROVIDERS).toEqual(["none", ...ACTIVE_CAPTCHA_PROVIDERS]);
+		expect(Object.keys(CAPTCHA_SOURCES)).toEqual([...ACTIVE_CAPTCHA_PROVIDERS]);
+		expect(ACTIVE_CAPTCHA_PROVIDERS.every(isCaptchaProvider)).toBe(true);
+		for (const value of ["none", "", "toString", undefined, null]) {
+			expect(isCaptchaProvider(value)).toBe(false);
+		}
+	});
+
 	it("covers every scalar setting key (no drift with VALID_SETTING_KEYS)", () => {
 		for (const key of VALID_SETTING_KEYS) {
 			expect(getSettingMeta(key), `missing registry entry for ${key}`).toBeDefined();
@@ -45,6 +59,7 @@ describe("settings registry", () => {
 
 	it("settingKeySchema rejects unknown keys", () => {
 		expect(settingKeySchema.safeParse("theme_preset").success).toBe(true);
+		expect(settingKeySchema.safeParse("page_layout").success).toBe(true);
 		expect(settingKeySchema.safeParse("vcard_data").success).toBe(false);
 		expect(settingKeySchema.safeParse("").success).toBe(false);
 	});
@@ -75,10 +90,14 @@ describe("settings registry", () => {
 		expect(getSettingMeta("default_color_mode")).toMatchObject({
 			values: ["light", "dark", "system"],
 		});
+		expect(getSettingMeta("page_layout")).toMatchObject({ kind: "enum", values: PAGE_LAYOUTS });
 	});
 
-	it("theme_preset values match themePresets names", () => {
-		expect([...THEME_PRESET_NAMES]).toEqual(themePresets.map((t) => t.name));
+	it("theme_preset values are the offered themes, then the old ones", () => {
+		expect([...THEME_PRESET_NAMES]).toEqual(
+			[...themePresets, ...legacyThemePresets].map((t) => t.name),
+		);
+		for (const id of THEME_PRESET_NAMES) expect(findThemePreset(id)?.name).toBe(id);
 	});
 
 	it("banner preset values cover every bannerPresets id", () => {
@@ -98,6 +117,7 @@ describe("settings registry", () => {
 	it("declares exactly the known secrets", () => {
 		expect([...SECRET_SETTING_KEYS].sort()).toEqual(
 			[
+				"brevo_api_key",
 				"captcha_secret_key",
 				"email_api_key",
 				"mapkit_token",
@@ -137,6 +157,7 @@ describe("opaque key validators", () => {
 
 	it("every JSON/date opaque key the readers depend on declares a validator", () => {
 		for (const key of [
+			"theme",
 			"vcard_data",
 			"consent_categories",
 			"wallet_header_fields",
@@ -165,6 +186,21 @@ describe("opaque key validators", () => {
 			'{"analytics":"yes","marketing":false,"functional":false}',
 		]) {
 			expect(validate("consent_categories", bad), bad).toBe(false);
+		}
+	});
+
+	it("theme: a shape the page can use, or blank", () => {
+		for (const good of ["", "{}", '{"preset":"ocean-blue","customColors":{"primary":"#112233"}}']) {
+			expect(validate("theme", good), good).toBe(true);
+		}
+		for (const bad of [
+			'{"anything":1}',
+			"null",
+			"[]",
+			"not json",
+			'{"customColors":{"primary":"red"}}',
+		]) {
+			expect(validate("theme", bad), bad).toBe(false);
 		}
 	});
 
@@ -212,10 +248,36 @@ describe("opaque key validators", () => {
 	});
 });
 
+describe("withoutSettingLogins", () => {
+	it("takes the login out of a web address and leaves every other value as saved", () => {
+		expect(
+			withoutSettingLogins({
+				branding_pp_url: "https://ada:secret@example.com/p",
+				avatar_url: "/api/images/avatar/abc-123.png",
+				banner_custom_url: "",
+				branding_link: "https://example.com",
+				branding_text: "mail ada@example.com",
+				bio: "https://ada:secret@example.com/p",
+				not_a_setting: "https://ada:secret@example.com/p",
+			}),
+		).toEqual({
+			branding_pp_url: "https://example.com/p",
+			avatar_url: "/api/images/avatar/abc-123.png",
+			banner_custom_url: "",
+			branding_link: "https://example.com",
+			branding_text: "mail ada@example.com",
+			bio: "https://ada:secret@example.com/p",
+			not_a_setting: "https://ada:secret@example.com/p",
+		});
+	});
+});
+
 describe("themePresetFromName", () => {
 	it("matches a free-form theme name to a preset, or returns null", () => {
 		expect(themePresetFromName("Ocean Blue")).toBe("ocean-blue");
 		expect(themePresetFromName("  blood_moon ")).toBe("blood-moon");
+		// No longer offered, but it keeps its colors.
+		expect(themePresetFromName("Hacker Terminal")).toBe("hacker-terminal");
 		expect(themePresetFromName("community-theme")).toBeNull();
 		expect(themePresetFromName("")).toBeNull();
 		expect(themePresetFromName(undefined)).toBeNull();

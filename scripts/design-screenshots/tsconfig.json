@@ -1,0 +1,10 @@
+{
+	"extends": "../../packages/config/tsconfig.base.json",
+	"compilerOptions": {
+		"lib": ["ESNext", "DOM", "DOM.Iterable"],
+		"types": ["node"],
+		"noEmit": true
+	},
+	"include": ["**/*.ts", "*.json"],
+	"exclude": ["build-themes.ts"]
+}

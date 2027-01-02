@@ -1,0 +1,789 @@
+---
+title: Layout and interaction patterns
+description: How the editor, preview, saving, Inbox, sign-in, public page and Wallet preview are laid out and behave.
+---
+
+import adminShellLight from "./images/patterns/admin-shell-light.webp";
+import adminShellDark from "./images/patterns/admin-shell-dark.webp";
+import topBarLight from "./images/patterns/top-bar-light.webp";
+import pageHeaderSubtabsLight from "./images/patterns/page-header-subtabs-light.webp";
+import sidebarCollapsedLight from "./images/patterns/admin-shell-sidebar-collapsed-light.webp";
+import shellMobileLight from "./images/patterns/admin-shell-mobile-light.webp";
+import shellMobileDark from "./images/patterns/admin-shell-mobile-dark.webp";
+import previewRailLight from "./images/patterns/preview-rail-light.webp";
+import previewRailDark from "./images/patterns/preview-rail-dark.webp";
+import previewRailSocialLight from "./images/patterns/preview-rail-social-card-light.webp";
+import previewRailSocialDark from "./images/patterns/preview-rail-social-card-dark.webp";
+import previewRailCollapsedLight from "./images/patterns/preview-rail-collapsed-light.webp";
+import previewSheetLight from "./images/patterns/mobile-preview-sheet-light.webp";
+import previewSheetDark from "./images/patterns/mobile-preview-sheet-dark.webp";
+import unsavedLight from "./images/patterns/unsaved-save-bar-light.webp";
+import unsavedDark from "./images/patterns/unsaved-save-bar-dark.webp";
+import saveBarLight from "./images/patterns/save-bar-light.webp";
+import pillUnsavedLight from "./images/patterns/state-pill-unsaved-light.webp";
+import pillPopoverLight from "./images/patterns/state-pill-popover-light.webp";
+import saveBarMobileLight from "./images/patterns/save-bar-mobile-light.webp";
+import settingsInvalidLight from "./images/patterns/settings-invalid-light.webp";
+import editorXlLight from "./images/patterns/block-editor-xl-light.webp";
+import editorXlDark from "./images/patterns/block-editor-xl-dark.webp";
+import editorLgLight from "./images/patterns/block-editor-lg-light.webp";
+import editorMobileLight from "./images/patterns/block-editor-mobile-light.webp";
+import filtersDraftsLight from "./images/patterns/block-filters-drafts-light.webp";
+import filtersHiddenLight from "./images/patterns/block-filters-hidden-light.webp";
+import addBlockLight from "./images/patterns/add-block-picker-light.webp";
+import settingsLight from "./images/patterns/settings-form-light.webp";
+import settingsDark from "./images/patterns/settings-form-dark.webp";
+import settingsMobileLight from "./images/patterns/settings-form-mobile-light.webp";
+import inboxLight from "./images/patterns/inbox-split-light.webp";
+import inboxDark from "./images/patterns/inbox-split-dark.webp";
+import inboxSelectLight from "./images/patterns/inbox-select-mode-light.webp";
+import inboxMobileLight from "./images/patterns/inbox-mobile-light.webp";
+import inboxDetailMobileLight from "./images/patterns/inbox-detail-mobile-light.webp";
+import linksEmptyLight from "./images/patterns/links-empty-light.webp";
+import linksEmptyDark from "./images/patterns/links-empty-dark.webp";
+import previewNoVisibleLight from "./images/patterns/preview-no-visible-blocks-light.webp";
+import inboxEmptyLight from "./images/patterns/inbox-empty-light.webp";
+import queryErrorLight from "./images/patterns/settings-query-error-light.webp";
+import setupAccountLight from "./images/patterns/setup-account-light.webp";
+import setupProfileLight from "./images/patterns/setup-profile-light.webp";
+import setupThemeLight from "./images/patterns/setup-theme-light.webp";
+import setupLaunchLight from "./images/patterns/setup-launch-light.webp";
+import setupAccountMobileLight from "./images/patterns/setup-account-mobile-light.webp";
+import loginLight from "./images/patterns/login-light.webp";
+import loginDark from "./images/patterns/login-dark.webp";
+import loginMobileLight from "./images/patterns/login-mobile-light.webp";
+import loginMobileDark from "./images/patterns/login-mobile-dark.webp";
+import loginForgotLight from "./images/patterns/login-forgot-light.webp";
+import loginForgotDark from "./images/patterns/login-forgot-dark.webp";
+import loginTwoFactorLight from "./images/patterns/login-two-factor-light.webp";
+import loginTwoFactorDark from "./images/patterns/login-two-factor-dark.webp";
+import publicSplitLight from "./images/overview/public-split-light.webp";
+import publicSplitDark from "./images/overview/public-split-dark.webp";
+import publicNarrowLight from "./images/patterns/public-narrow-860-light.webp";
+import publicNarrowDark from "./images/patterns/public-narrow-860-dark.webp";
+import publicMobileLight from "./images/overview/public-profile-mobile-light.webp";
+import publicMobileDark from "./images/overview/public-profile-mobile-dark.webp";
+import walletLight from "./images/patterns/wallet-settings-light.webp";
+import walletDark from "./images/patterns/wallet-settings-dark.webp";
+import walletCard from "./images/patterns/wallet-pass-card.webp";
+import walletZone from "./images/patterns/wallet-zone-highlight.webp";
+import featureHiddenLight from "./images/stateful/block-row-feature-hidden-light.webp";
+import inboxLoadOlderLight from "./images/stateful/inbox-load-older-light.webp";
+import publicStackedLight from "./images/stateful/public-stacked-light.webp";
+import publicStackedDark from "./images/stateful/public-stacked-dark.webp";
+import walletFrontWithBack from "./images/stateful/wallet-pass-front-with-back.webp";
+import walletBack from "./images/stateful/wallet-pass-back.webp";
+import twoFactorEnableLight from "./images/stateful/two-factor-enable-light.webp";
+import twoFactorEnableDark from "./images/stateful/two-factor-enable-dark.webp";
+import twoFactorVerifyLight from "./images/stateful/two-factor-verify-light.webp";
+import twoFactorVerifyDark from "./images/stateful/two-factor-verify-dark.webp";
+import accountTwoFactorOnLight from "./images/stateful/account-two-factor-on-light.webp";
+import accountTwoFactorOnDark from "./images/stateful/account-two-factor-on-dark.webp";
+import loginBackupCodeLight from "./images/stateful/login-backup-code-light.webp";
+import loginBackupCodeDark from "./images/stateful/login-backup-code-dark.webp";
+
+This page shows how the [components](/docs/design-system/components) combine into screens and flows. The [overview](/docs/design-system) names each region of the editor and the public page. Here you see how those regions behave when something is edited, saved, previewed, emptied or signed into.
+
+Every capture is the running app with the sample profile Rowan Ellis: computers at 1440 × 900, phones at 390 × 844. A few states can't exist on the sample stack without changing saved data or how it publishes: an empty block list, an empty Inbox, a failed request, first-run setup, the two-factor step and the publishing status. For those, the capture script rewrites one response inside its own browser, so the real components draw the state and the database stays as it was. The later setup steps also answer the request that creates the account there, so no user is created. The captions say when this was done.
+
+## Editor page structure
+
+`AdminShell` (`components/admin/admin-shell.tsx`) is the frame around every signed-in page of the editor. The server layout `app/admin/layout.tsx` renders it and owns the metadata. The shell holds the sign-in check, the sidebar, the top bar, the one `main#main-content` landmark, `AdminFooter` and the preview column. Below 768px a bottom tab bar takes the place of the sidebar. Below 1024px a sheet takes the place of the preview column. Pages fill the shell through `PageShell` and `DestinationHeader`. They never render a second `main` or their own right-hand column.
+
+<Screenshot
+  light={adminShellLight}
+  dark={adminShellDark}
+  alt="Page, Blocks at 1440px: a sidebar with Page, Design, Inbox and Settings, a top bar with Share and View page, the Blocks heading over the Blocks, Profile and Social links tabs, a filled Add block button, the block list in one frame, and a Preview column showing the public page."
+  caption="The shell at 1440px on /admin/links. The preview column takes its own width, with a 32px gap beside it at this width, and the work column gets the rest: 730px here, 760px at most."
+/>
+
+| Region | Value | Source |
+| --- | --- | --- |
+| Sidebar | An 80px rail from 768px, with the icon over its label. 224px from 1280px, where it can be folded to the rail. The choice is kept in the `sidebar_state` cookie for 7 days | `admin-shell.tsx`, `components/ui/sidebar.tsx` |
+| Top bar | At least 64px, `sticky top-0 z-30`, `bg-card` with a bottom border. Its contents wrap to a second line when they don't fit. In windows up to 480px tall it scrolls with the page | `admin-shell.tsx` |
+| Main | 16px side padding, 24px from `sm`, 32px from `lg`. 24px above and below, 32px from `lg` | `admin-shell.tsx` |
+| With a preview | Two columns from `lg` with a 24px gap, 32px from `xl`. The work column is 760px at most | `MainGrid` |
+| Without a preview | One column of 1120px at most, 760px on Settings | `MainGrid` |
+| Bottom tab bar (below 768px) | Fixed, 56px items, plus the bottom safe-area inset | `BottomTabBar` |
+
+A "Skip to main content" link is the first thing Tab reaches. Scroll margins in `index.css` keep a focused field clear of the top bar, the tab bar and the save bar (WCAG 2.4.11).
+
+### Top bar
+
+<Screenshot
+  light={topBarLight}
+  alt="The top bar on Design, Sharing: the breadcrumb Design then Sharing, and on the right Share and an outline View page button."
+  caption="The top bar at 2x on Design → Sharing, in a 1100px window, where the sidebar is always the rail and has no button. The breadcrumb links back to the destination. The current section is plain text."
+/>
+
+From left to right:
+
+- **Sidebar button**, from `xl` only, where the sidebar can be folded.
+- **Breadcrumb.** The destination is a link. From `md` the section follows it. Both names come from `NAV_ITEMS`, and an address that doesn't exist reads "Page not found".
+- **`StatePill`**, the publishing status. See [Save, discard and publishing status](#save-discard-and-publishing-status).
+- **Show preview**, below `lg` and only when the page registered a preview.
+- **`SharePopover`**.
+- **View page**, from `md`: a link styled as an outline `sm` button. It opens the public page in a new tab.
+- **Account menu**, below `md`, where there is no sidebar.
+
+`OfflineNotice` appears under the bar while the browser has no connection.
+
+### Page header and tabs
+
+<Screenshot
+  light={pageHeaderSubtabsLight}
+  alt="The Branding heading, its description and a line saying that the page updates as soon as you save, above a tab strip with Theme, Banner, Branding and Sharing. Branding is current, with a 2px underline over the strip's line."
+  caption="DestinationHeader on Design → Branding: the section's own name is the heading, with the destination's tabs under it."
+  maxWidth={480}
+/>
+
+Each destination's layout places the header and tabs once for all its sections. This is the Page layout, without its imports:
+
+```tsx title="apps/web/src/app/admin/links/layout.tsx"
+export const metadata = destinationMetadata("/admin/links");
+
+export default function LinksLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <PageShell>
+      <DestinationHeader />
+      {children}
+    </PageShell>
+  );
+}
+```
+
+- `NAV_ITEMS` (`components/admin/nav-list.tsx`) holds every destination with its sections, their addresses and their descriptions. The first section is the destination's own address. The sidebar, the tab bar, the breadcrumb, the header, the tabs and the browser's page titles all read it, so a name is written once.
+- `DestinationHeader` draws the section's name as the `h1`, its description, the page's actions, a line that says when visitors see a change (only on sections that change the page), and `SubTabs` when the destination has more than one section.
+- `PageShell` adds the space between a page's parts and nothing else. It has no entrance animation.
+- `SubTabs` are links in one row that never wraps. Each link is at least 44px high, or 40px from `md` with a fine pointer, and a long label can wrap inside its link. When the links don't all fit, the row scrolls, with a fade and an arrow at the side that has more. The current tab has `aria-current="page"`.
+
+### Folded sidebar
+
+<Screenshot
+  light={sidebarCollapsedLight}
+  alt="Design, Theme with the sidebar folded to a narrow rail: the wolf mark, then Page, Design, Inbox and Settings, each an icon over its label, and the owner's picture at the foot. The theme tiles and the preview fill the rest."
+  caption="The sidebar folded to its 80px rail. Every icon keeps its label, and the work column keeps its 760px limit."
+/>
+
+From 1280px the sidebar button and the keyboard shortcut fold the sidebar and open it again. The shortcut is Cmd+B on a Mac and Ctrl+B elsewhere. Between 768px and 1280px the sidebar is always the rail. Labels stay visible under the icons, so no destination depends on a tooltip.
+
+### Phone layout
+
+<Screenshot
+  light={shellMobileLight}
+  dark={shellMobileDark}
+  alt="Page, Blocks on a 390px phone: a top bar with Page, a preview button, Share and the owner's picture, the Blocks heading and tabs, Add block, the block rows, and a bottom tab bar with Page, Design, Inbox with a count, and Settings."
+  caption="Below 768px: no sidebar, a compact top bar with the account button, and four tabs at the bottom."
+  maxWidth={390}
+/>
+
+All four destinations have a tab, so nothing hides behind a menu. The current tab has a filled `accent` shape behind its icon and a semibold label in `accent-foreground`. Inbox shows its unread count, 99+ at most. The bar hides while the on-screen keyboard is open. The page leaves room for the bar and the safe-area inset at its end, so nothing hides behind it.
+
+## Preview column and phone sheet
+
+An editing page hands its preview to the shell with `usePreviewSlot` and keeps its own form state. The shell draws the same registration in the preview column and in the sheet. Pages call the hook on every render, because overrides are fresh objects each time. They never read the registration back: the state and the setter live in two separate contexts to avoid a render loop.
+
+```tsx
+import { usePreviewSlot } from "@/components/admin/preview-slot";
+
+usePreviewSlot({ overrides: { profile: { name, bio } } });
+```
+
+| Field | Purpose | Used by |
+| --- | --- | --- |
+| `overrides` | Unsaved `profile`, `settings`, `blocks` or `socialNetworks`, laid over `public.getPage` | Page (Blocks, Profile, Social links) and Design (Theme, Banner, Branding, Sharing) |
+| `focusBlockId` | The block the preview scrolls to and outlines | Page → Blocks, for the open block |
+| `mode`, `onModeChange` | Control the preview's light or dark mode | Design → Theme (follows its color mode setting) |
+| `altView`, `altDefault` | A second view beside the page | Design → Sharing (the card other apps show for a shared link) |
+| `preview` | A custom node in the place of `PagePreview` | Settings → Wallet pass |
+| `size` | `"default"` or `"wide"` | Settings → Wallet pass |
+
+<ScreenshotGrid>
+  <Screenshot
+    light={previewRailLight}
+    dark={previewRailDark}
+    alt="The preview column: the heading Preview with light and dark buttons and a Hide preview button, a status line, and a framed viewport showing the public page, with a short help text under it."
+    caption="The preview column on Page → Profile. Its controls keep the editor's normal size. Only the page inside the frame is scaled."
+  />
+  <Screenshot
+    light={previewRailSocialLight}
+    dark={previewRailSocialDark}
+    alt="The preview column on Design, Sharing, with a Sharing and Page switch in its header, then In search results with the page's address, title and description, and When shared with the card other apps show for a shared link."
+    caption="Design → Sharing registers a second view. The switch in the header, named Preview shows, goes between Sharing and Page. Captured with the address replaced in the capture browser only."
+  />
+</ScreenshotGrid>
+
+<Screenshot
+  light={previewRailCollapsedLight}
+  alt="Page, Profile with the preview hidden: a small square button with one panel icon to the right of the heading, and the Your profile form at its 760px limit."
+  caption="The preview hidden. The square button at the right brings it back. The choice is kept in this browser."
+/>
+
+| Preview column | Value |
+| --- | --- |
+| Width | 300px from `lg` and 390px from `xl`. For `size: "wide"`, 320px and 425px |
+| Position | `sticky` under the top bar, as tall as the window allows. In windows under 640px tall it scrolls with the page and the frame is 320px high. With large text the frame gives way to the words around it down to 240px, and then the part under the header scrolls, so no words are cut |
+| Header | At least 44px: the heading "Preview" or the two views, the light and dark buttons, and "Hide preview" |
+| Hidden | The collapsed button is 40px square (44px on touch), with one panel icon and a "Show preview" tooltip. The choice is stored as `admin.preview.collapsed`. The width changes over 180ms. What the column holds stays mounted |
+
+A status line above the frame says what the preview contains when that differs from what visitors see. These are the lines a person meets most:
+
+| Status line | Shown when |
+| --- | --- |
+| Includes changes you haven't saved. | A form on the page has unsaved edits |
+| Includes 2 drafts visitors can't see. | Drafts are drawn in the preview |
+| Includes unsaved changes and 2 drafts visitors can't see. | Both at once |
+| 1 block is outside its schedule. | A block is left out because of its dates |
+| Visitors won't see 1 block until it's finished. | A link without an address or a contact card without details is on |
+| All your blocks are hidden. | Blocks are saved and every one is switched off |
+| Preview only. This block is hidden. | The open block is switched off, and is drawn so it can be edited |
+| Example links. They go when you add your own. | No block is saved yet |
+| What visitors see | Nothing differs, and a save is live at once |
+
+Under the frame a short text sets the expectation: "Your page as it looks on a phone. Links, forms and embeds work there, not here."
+
+`PagePreview` draws the real `PublicPage` inside `PublicPagePreview`, which turns off the parts that only work on the live page. Do not write block markup again for the preview. Blocks come from `blocks.list`, so drafts appear before they are on the page. Everything else comes from `public.getPage`. The feature switches of the live page apply here too: a contact form is left out while messages are off, and a contact card while contact cards are off. If a request fails, `LoadError` ("Couldn't load the preview") takes the place of the frame.
+
+`PagePreviewViewport` draws the page 390px wide and scales it down to fit. It never scales it up. The frame is a plain bordered window with no phone body, clock or notch, and the page's entrance animation is off inside it. The page is `inert` and named as one picture, "Picture of your page", with a hidden text version for a screen reader. The scrolling part is outside the inert content, so the wheel still works. The page measures `.ld-page`, so a narrow preview never takes on the editor's own width. Use View page to try the page for real.
+
+### Preview sheet
+
+<Screenshot
+  light={previewSheetLight}
+  dark={previewSheetDark}
+  alt="A full-height sheet on a phone: one header row with Preview, the light and dark buttons and Close, then the scaled public page and a short help text with a View page link."
+  caption="Below 1024px the Show preview button in the top bar opens the same preview in a full-height sheet."
+  maxWidth={390}
+/>
+
+`MobilePreviewSheet` is a `BottomSheet` at `h-dvh` with square corners. One header row holds the title or the two views, the light and dark buttons and Close. It shows the same registration as the column. The sheet keeps focus inside, gives it back on closing, closes on Escape, and closes itself when the window grows past `lg`.
+
+## Save, discard and publishing status
+
+With static publishing set up, saving and publishing are separate steps. A save stores your changes, and only a verified publish means the public page changed. Without static publishing a save is live at once, and drafts stay off the page until you add them.
+
+<Screenshot
+  light={unsavedLight}
+  dark={unsavedDark}
+  alt="Design, Theme after choosing Forest: the Forest tile is selected, the preview is drawn in green, the top bar says Unsaved changes, and a bar at the foot of the work column says Unsaved changes, with Discard and Save changes."
+  caption="One unsaved edit. The preview already shows the change, and the save bar stays at the foot of the work column. Captured with a publishing status added in the capture browser only."
+/>
+
+1. **Edit.** `useSettingsForm` compares the form with what is saved. While they differ, `useUnsavedChanges(true)` adds one to a shared counter.
+2. **Signal.** The page's `StickySaveBar` appears, and the top bar says "Unsaved changes".
+3. **Save or discard.** Save checks the fields first. Then it sends only the changed settings in one `settings.updateBulk` call and says "Changes saved". Discard brings the saved values back at once, and its toast, "Changes discarded", offers Undo.
+4. **Leave.** While anything is unsaved, one shared guard asks once before the change is lost. It covers links inside the editor, Back and Forward where the browser supports it, and reloading or closing the tab. Links that open a new tab pass through.
+
+New data from the server moves the saved values and every field you have not edited. Edited fields keep what you typed.
+
+<Screenshot
+  light={saveBarLight}
+  alt="The save bar: a rounded card with a soft shadow, Unsaved changes on the left, and Discard and a filled Save changes button on the right."
+  caption="StickySaveBar at 2x."
+/>
+
+Use one `StickySaveBar` for each page, also when the page holds more than one form. Its props, words and place on the screen are in [Components](/docs/design-system/components#stickysavebar-and-publication-status).
+
+```tsx
+const form = useSettingsForm<EmailState>({ parse, serialize, validate });
+// A failed load would otherwise leave the skeleton up forever.
+if (form.isError) {
+  return <LoadError title="Couldn't load your settings" onRetry={() => form.refetch()} />;
+}
+```
+
+`validate` returns `{ field: message }`. Save is never disabled because of an error. A field shows its error after you leave it, and an attempt to save shows them all and moves focus to the first one:
+
+<Screenshot
+  light={settingsInvalidLight}
+  alt="Settings, Email with Email only chosen for new messages, an error under the field that stops the save, and the save bar saying that 1 field needs fixing, beside Discard and Save changes."
+  caption="An edit that can't be saved on Settings → Email. The field says what is wrong, the bar says it too, and Save changes stays available."
+/>
+
+<Screenshot
+  light={saveBarMobileLight}
+  alt="Design, Theme on a phone with Stacked chosen for the layout: the save bar, with its message, Discard and Save, sits just above the bottom tab bar."
+  caption="On a phone the bar sits 8px above the tab bar."
+  maxWidth={390}
+/>
+
+### Publishing status
+
+<ScreenshotGrid>
+  <Screenshot
+    light={pillUnsavedLight}
+    alt="The status in the top bar reading Unsaved changes, with an icon."
+    caption="While any form has unsaved changes."
+    maxWidth={196}
+  />
+  <Screenshot
+    light={pillPopoverLight}
+    alt="A popover titled Publishing not set up, a short explanation with a link to the hosting guide, a See drafts link, and Check status and Publish buttons."
+    caption="The popover behind the pill. Its title is the state itself. Both pictures were captured with a publishing status added in the capture browser only."
+    maxWidth={332}
+  />
+</ScreenshotGrid>
+
+`StatePill` says one thing at a time. [Components](/docs/design-system/components#stickysavebar-and-publication-status) lists every label and the order they win in. The rule behind them: never show Published because a save succeeded. Waiting, unavailable, failed and verified are four different states, and each has its own words. Publish stays disabled while there are unsaved changes, while a publish is under way, while the status can't be read, and when the page is already up to date.
+
+## Block editor
+
+Page → Blocks edits one block at a time. Where the editor opens depends on the width:
+
+| Window | Where the editor opens | Preview |
+| --- | --- | --- |
+| From 1024px | In the work column, in the place of the block list. "Back to blocks" or Escape returns to the list | Stays beside it, and scrolls to the open block |
+| Below 1024px | `BlockEditSheet`, a sheet over the list, 85% of the window's height | The Preview button in the sheet's header, then Edit to go on |
+
+The limit is set in rem, so with larger text in the browser the sheet is kept for longer. Edits in progress survive a change of width.
+
+<Screenshot
+  light={editorXlLight}
+  dark={editorXlDark}
+  alt="Page, Blocks at 1440px with a link open: Back to blocks, the heading Edit link with the block's name, a card with the Title, Address and Description fields and the Card style choice, a footer with Discard and Save changes, and the preview beside it with the open block outlined."
+  caption="At 1440px the editor takes the place of the list, and the preview stays beside it with the open block outlined."
+/>
+
+<ScreenshotGrid>
+  <Screenshot
+    light={editorLgLight}
+    alt="The same editor at 1200px, in the work column with the narrower preview beside it."
+    caption="At 1200px the arrangement is the same, with a 300px preview."
+  />
+  <Screenshot
+    light={editorMobileLight}
+    alt="A phone with a tall sheet over the block list: one header row with Edit link, a Preview button and Close, then the fields from Title to Icon, and the save footer at the bottom."
+    caption="Below 1024px the editor is a sheet with one header row."
+  />
+</ScreenshotGrid>
+
+- The page mounts one editor at a time, so an input's ID never appears twice.
+- The preview shows what you type as you type it, also for a draft or a hidden block. Its status line then says that only the preview has it.
+- `CollapsibleSection` groups what most blocks can do without: Link options, Look, Schedule and Advanced. A closed group says its current setting in its own header, so nothing has to be opened to be read. A group opens by itself when a save finds an error in it.
+- The footer has the buttons of the save bar, and a line that says what a save will do. Discard shows only after an edit, and a draft adds "Save and add to page". The footer stays at the foot of the window, and goes into the page when the window is too short for it.
+- "Delete block" is the last thing in the editor, in the destructive text color.
+- `BlockConflictDialog` asks what to keep when the block was changed somewhere else meanwhile.
+- Errors follow the rule of every form: after a field is left, or all at once on a save.
+
+### Block list, filters and drafts
+
+<Screenshot
+  light={filtersDraftsLight}
+  alt="The block list with the Drafts filter chosen: Add block, the filters with counts, a strip that offers to add the draft to the page, and one row marked Draft."
+  caption="Drafts are off the page until you add them. The strip above the list offers it for all of them at once."
+/>
+
+<Screenshot
+  light={filtersHiddenLight}
+  alt="The block list with the Hidden filter chosen and one row with a muted title, the word Hidden before its address, and its switch off."
+  caption="Hidden rows have a muted title, the word Hidden on their second line, and their switch off. Nothing else fades, because the row can still be edited."
+/>
+
+- The filters are All, Drafts, Hidden and Scheduled. A filter shows only while it has something to show, with its count. Reordering is off while a filter or a search is on, and a note says so.
+- A long list gets a "Find a block" field.
+- Every row says at most one thing about its state, in a chip: what it still needs ("Needs an address"), a feature that is off with a link to where it is turned on, its schedule, or "Draft".
+- Rows share one frame with dividers inside. They are at least 64px high, 72px on touch. A Heading block's row starts a visible section, with 12px above it and a stronger line.
+- The switch on a row is named `Show {name} on page`. The menu, `More actions for {name}`, has Edit, Duplicate, the moves and Delete.
+- The handle, `Reorder {name}`, works from the keyboard: Space or Enter picks a block up, the arrow keys move it, Space or Enter drops it, and Escape cancels.
+
+<Screenshot
+  light={featureHiddenLight}
+  alt="Four block rows. The contact form row has a chip saying messages are off, with a link to the Inbox, and the contact card row has one saying contact cards are off, with a link to Branding. Every switch is still on."
+  caption="A feature that is off leaves its blocks switched on, and the row says why they don't show. Captured after both features were turned off on the screenshot stack, then restored."
+/>
+
+<Screenshot
+  light={addBlockLight}
+  alt="The Add a block card: a field for pasting a link first, then the block types in groups, each with an icon and a short description."
+  caption="Add block opens the picker: a card under the button from 1024px, a bottom sheet below. Pasting an address is the quickest way in."
+/>
+
+A new block opens in its editor at once, as a draft.
+
+## Settings forms
+
+<Screenshot
+  light={settingsLight}
+  dark={settingsDark}
+  alt="Settings, Email at 1440px: the Email heading over the Settings tabs with Email current, and two cards, Sending email and New messages, in one column with no preview."
+  caption="Settings at 1440px. The sections are tabs, and the cards share one column of 760px at most. Of the Settings pages only Wallet pass has a preview."
+/>
+
+`SettingsShell` (`app/admin/settings/settings-shell.tsx`) draws the header and the tabs. The sections are Account, Email, Spam protection, Wallet pass and Data. They are tabs at every width, the same as in the other destinations. There is no second column of navigation.
+
+<Screenshot
+  light={settingsMobileLight}
+  alt="Settings, Email on a phone: the Email heading, a row of tabs that scrolls, with an arrow at its end, and the start of the Sending email card with three tiles for Resend, Brevo and Cloudflare."
+  caption="On a phone the row of tabs scrolls, with an arrow at the side that has more."
+  maxWidth={390}
+/>
+
+- Each section is one page with its own form and one `StickySaveBar`. While it loads it shows a skeleton in a `LoadingRegion`. A failed first load shows `LoadError`.
+- A group of fields is one `SectionCard`: a muted 16px icon, a heading and a short description. See [Components](/docs/design-system/components#cards-and-section-headers).
+- A few switches save at once and say so in a toast: "Accept messages" in the Inbox, "Allow downloads" on Wallet pass, and "Email sign-in links" on Account. Everything else waits for the save bar.
+- A stored secret uses `SecretInput` and is never shown again.
+
+## Inbox
+
+<Screenshot
+  light={inboxLight}
+  dark={inboxDark}
+  alt="The Inbox at 1440px: the heading with an Accept messages switch, All, Unread and Read filters, Select and Mark all as read, a list of messages with sender circles and times, and beside it the open message with Reply, Mark as unread and Delete."
+  caption="The list and the open message side by side. An unread row has a semibold name and a dot. The open row has an accent fill and a 3px bar at its edge."
+/>
+
+| Part | Behavior |
+| --- | --- |
+| Header | "Accept messages" turns the contact form on and off at once |
+| Toolbar | The filters All, Unread and Read. "Filter by form" when the page has more than one contact form. "Select" and "Mark all as read" |
+| List | One frame with divided rows: a circle with the sender's initials, name, time, and the start of the message |
+| Open message | Beside the list from 1024px, where the list is 360px wide, 400px from 1280px. Below 1024px it takes the place of the list, and "Back to Inbox" returns |
+| Actions | Reply is the filled button. Then "Mark as unread" and Delete. Reply opens the person's own email app |
+| Reading | Opening a message marks it read. It stays open when it no longer matches the filter |
+| Paging | 50 messages at a time, "Load older messages" and "Showing 50 of 56" |
+| Time | Times follow the time zone set in Settings → Account |
+
+<Screenshot
+  light={inboxLoadOlderLight}
+  alt="The end of the message list: two older messages with a date, then a Load older messages button, the line Showing 50 of 56 and a note that messages are deleted after 365 days, with a link to download a backup."
+  caption="The end of a long list. Captured with 52 extra sample messages imported, then removed."
+  maxWidth={434}
+/>
+
+<Screenshot
+  light={inboxSelectLight}
+  alt="The Inbox while selecting: a bar with Select all shown, the number selected, Mark as read, Mark as unread, Delete and Done, and a checkbox in the place of every sender circle, with two checked."
+  caption="Selecting. The checkbox takes the place of the sender circle, so nothing in a row moves. Escape ends it, and Delete asks first."
+/>
+
+<ScreenshotGrid>
+  <Screenshot
+    light={inboxMobileLight}
+    alt="The Inbox on a phone: the heading, Accept messages, the filters and the message rows above the tab bar."
+    caption="On a phone the list has the whole width."
+  />
+  <Screenshot
+    light={inboxDetailMobileLight}
+    alt="A message on a phone: Back to Inbox, the sender with a circle and address, Reply, Mark as unread and Delete, then the message."
+    caption="The open message takes the place of the list. It is a page, not a sheet."
+  />
+</ScreenshotGrid>
+
+## Empty, loading, and error states
+
+Every list and form has an empty, a loading and an error state, built from the same few pieces. Each one says what happened and what to do next. None of them has an illustration. The drawn scenes belong to the [full-page errors](#full-page-errors).
+
+<Screenshot
+  light={linksEmptyLight}
+  dark={linksEmptyDark}
+  alt="Page, Blocks with no blocks: Add your first link, with the field for pasting an address and the block types in the page itself, and a preview with example links and the line Example links. They go when you add your own."
+  caption="No blocks yet. The picker is already open in the page, so the next step is the page's content. Captured with the block list emptied in the capture browser only."
+/>
+
+<Screenshot
+  light={previewNoVisibleLight}
+  alt="The preview with the line All your blocks are hidden above the profile and an empty page."
+  caption="Blocks saved but none visible: the real empty page, never example links. Captured with every block hidden in the capture browser only."
+  maxWidth={404}
+/>
+
+<Screenshot
+  light={inboxEmptyLight}
+  alt="The Inbox with no messages: the heading with Accept messages, and No messages yet, New messages show up here, with a View page button."
+  caption="An empty Inbox. Select and Mark all as read are gone with the messages. Captured with an empty message list in the capture browser only."
+/>
+
+<Screenshot
+  light={queryErrorLight}
+  alt="Settings, Email with the tabs in place, and where the form would be a message that the settings couldn't load, with a Try again button."
+  caption="A failed first load shows LoadError with Try again, never a skeleton that stays. Captured by failing settings.getAll in the capture browser only."
+/>
+
+| State | Component | Words in the app |
+| --- | --- | --- |
+| Nothing yet | `EmptyState` with one action | "No messages yet", "No contact form yet" |
+| No blocks yet | The block picker itself | "Add your first link" |
+| A filter matches nothing | `EmptyState` with a way back | "No unread messages" and "Show all messages" |
+| A feature is off | `EmptyState` with the switch | "Messages are off" and "Turn on messages" |
+| Loading | `SkeletonRows`, or a skeleton in a `LoadingRegion` | A label for screen readers that names what loads |
+| Load failed | `LoadError` | "Couldn't load your messages", "Couldn't load the preview", with "Try again" |
+| Preview with no saved blocks | Example links | "Example links. They go when you add your own." |
+| Preview with nothing visible | The real empty page | "All your blocks are hidden." |
+
+Example links appear only when no block is saved. When the saved blocks are hidden or switched off by a feature, the preview shows the real empty page.
+
+### Full-page errors
+
+A page that can't be shown at all gets a picture of the den from `DenScene` (`packages/ui/src/den-scene.tsx`) above its message, and no logo. The den's light carries the meaning. Lit, the site is fine and the address is wrong. Dark, the site has a fault. A broken cable means the reader's own connection.
+
+| Scene | Page |
+| --- | --- |
+| `trail` | The app's 404 |
+| `lights-out` | The app's error page |
+| `line-down` | The app's `/offline` page |
+| `signpost` | The documentation's 404 |
+
+Do not use a scene inside the editor or in an empty state.
+
+## First-run setup
+
+`/admin/setup` creates the account and gives the page its first content, in three steps and a finish screen. There is no setup code: whoever finishes the first step owns the page, so the owner runs it right after deploying. While no account exists, `/` and `/admin/login` lead here. Once one exists, setup leads to sign-in.
+
+<Screenshot
+  light={setupAccountLight}
+  alt="Setup, step 1 of 3: one card with the wolf mark, a step line, Create your account, one sentence saying it is the only account, and the Name, Email and Password fields. The theme control is under the card."
+  caption="Step 1 in its 420px card. Captured with hasUsers answered as false in the capture browser, because the sample stack already has an account."
+  maxWidth={454}
+/>
+
+<ScreenshotGrid>
+  <Screenshot
+    light={setupProfileLight}
+    alt="Step 2 of 3, What should your page say: Name on your page, Bio, fields for a first link, and Skip for now and Save and continue."
+    caption="Step 2: the name, the bio and a first link."
+  />
+  <Screenshot
+    light={setupThemeLight}
+    alt="Step 3 of 3, Pick a look: theme tiles at the left, the owner's page drawn in the chosen theme at the right, and Back, Skip for now and Finish setup."
+    caption="Step 3: a theme, with the owner's page drawn in it."
+  />
+</ScreenshotGrid>
+
+<Screenshot
+  light={setupLaunchLight}
+  alt="The finish screen: Your page is ready, a sentence with the page's address, and buttons that lead to the page and the editor."
+  caption="The finish screen says what is true of the page now, and what to do next."
+  maxWidth={454}
+/>
+
+| Step | Heading | What it saves |
+| --- | --- | --- |
+| 1 | Create your account | The account: name, email and a password |
+| 2 | What should your page say? | The name and bio on the page, and a first link. It can be skipped |
+| 3 | Pick a look | The theme. It can be skipped |
+| Finish | Follows from what was saved | Nothing |
+
+- The step line reads "Step 1 of 3", with three bars that are hidden from screen readers. Focus moves to each new step.
+- Step 2 has no Back, because the account exists by then. Step 3 can go back to step 2.
+- Reloading opens the step you were on. The progress is in this browser, under `linkden_setup_progress`. The email and the password are never stored.
+- A save that fails stays on its step, with what you typed still there. If the server can't be reached, setup says so and offers Try again.
+- The Look step uses the wide frame from 1024px, 960px, with the preview at the right. On a smaller window the preview sits above the tiles, so a choice shows without scrolling.
+
+<Screenshot
+  light={setupAccountMobileLight}
+  alt="Setup, step 1 on a 390px phone: the same card at the full width less its margins, with the theme control under it."
+  caption="Step 1 at 390px. Captured with hasUsers answered as false in the capture browser."
+  maxWidth={390}
+/>
+
+## Sign-in and two-factor
+
+<Screenshot
+  light={loginLight}
+  dark={loginDark}
+  alt="Sign-in at 1440px: one card in the middle with the logo, Sign in, a line naming the site, Email and Password with a show button, Keep me signed in, Forgot password and a filled Sign in button. The theme control and the legal links are under the card."
+  caption="Sign-in and setup share one frame, AuthFrame: a 420px card with the site's own logo."
+/>
+
+<ScreenshotGrid>
+  <Screenshot
+    light={loginMobileLight}
+    dark={loginMobileDark}
+    alt="Sign-in on a 390px phone, with the card at the full width less its margins."
+    caption="On a phone every control is 44px high."
+  />
+  <Screenshot
+    light={loginTwoFactorLight}
+    dark={loginTwoFactorDark}
+    alt="Enter your code: one field for the code from the authenticator app, a checkbox to skip the code on this device for 30 days, a filled button, and a way to use a backup code."
+    caption="The code step. Captured by answering the sign-in request locally. Two-factor was not turned on."
+  />
+</ScreenshotGrid>
+
+<Screenshot
+  light={loginForgotLight}
+  dark={loginForgotDark}
+  alt="Email isn't set up: a card that names the command for a new password, bun reset:password, and a way back to sign-in."
+  caption="Forgot password on a site that can't send email. The card gives the way that works instead of a form that can't."
+  maxWidth={452}
+/>
+
+- `AuthFrame` and `AuthView` (`components/admin/auth-form.tsx`) draw every screen outside the editor. The card is `rounded-xl` on `bg-card`, with 16px inside, 24px from `sm`. Its main button is full width.
+- An error stands under its field or above the button. It is never a toast. `authErrorMessage` picks the words. A server that can't be reached must never read as a wrong password.
+- "Email me a sign-in link" shows only when those links are on and email is set up.
+- "Reset your password" asks for the email address. The new password is one field with a show button.
+- Never ship a two-factor path without the code step. It takes a code or a backup code. Five wrong codes stop sign-in for an hour. "Don't ask for a code on this device for 30 days" is off at first.
+- After sign-in, `?from=` is followed only to a plain address inside `/admin` (`safeAdminRedirect`).
+- The development sign-in button exists only on a local address, and the server checks that itself. It must never appear or work through a public address, a proxy or a tunnel.
+
+### Turning two-factor on
+
+Two-factor sign-in is a row in the "Sign-in and security" card on Settings → Account. "Turn on" opens a dialog with three steps. Two-factor is on only after the first code from the app is right, so a setup that stops halfway can't lock the owner out.
+
+These captures ran the real flow on the disposable screenshot stack, and two-factor was turned off again afterwards. The QR code and the key in them are placeholders, put into the answer inside the capture browser.
+
+<ScreenshotGrid>
+  <Screenshot
+    light={twoFactorEnableLight}
+    dark={twoFactorEnableDark}
+    alt="The dialog Turn on two-factor sign-in, step 1 of 3, with the Current password field, Cancel and the button that goes on."
+    caption="Step 1 asks for the current password."
+  />
+  <Screenshot
+    light={twoFactorVerifyLight}
+    dark={twoFactorVerifyDark}
+    alt="Step 2 of 3 in the same dialog: a QR code, the key with a copy button, and the field Code from the app."
+    caption="Step 2 adds LinkDen to the app and checks one code."
+  />
+</ScreenshotGrid>
+
+<ScreenshotGrid>
+  <Screenshot
+    light={accountTwoFactorOnLight}
+    dark={accountTwoFactorOnDark}
+    alt="The Sign-in and security card with two-factor sign-in on and a Turn off button."
+    caption="Two-factor on. Turning it off asks for the password again."
+  />
+  <Screenshot
+    light={loginBackupCodeLight}
+    dark={loginBackupCodeDark}
+    alt="Enter your code, with one field for a backup code and a way back to the app's code."
+    caption="Signing in with a backup code."
+  />
+</ScreenshotGrid>
+
+| Step | What the owner does | What is true after it |
+| --- | --- | --- |
+| 1 of 3 | Types the current password | Nothing has changed yet |
+| 2 of 3 | Scans the QR code or copies the key, then types "Code from the app" | Two-factor sign-in is on |
+| 3 of 3 | Saves the backup codes with Copy codes or Download codes, and checks "I saved these codes" | The dialog can be closed with Done |
+
+- Backup codes are shown once. Each works once.
+- Email sign-in links don't work while two-factor is on, and the dialog says so before it starts.
+- The dialog is the shared `DialogContent`, so a tall step scrolls inside it on a short window.
+
+## Public layouts and blocks
+
+`page_layout` offers two page structures:
+
+| Setting | Wide page from 896px | Narrow page |
+| --- | --- | --- |
+| `split` (default) | A sticky 320px profile column on the left and one list of blocks on the right, with a 32px gap | Profile above one list of blocks |
+| `stacked` | Profile above one vertical block list | Same stacked structure |
+
+<Screenshot
+  light={publicSplitLight}
+  dark={publicSplitDark}
+  alt="The public page at 1440px: the profile card with banner, picture, Rowan Ellis with a check mark, bio and five social icons in a left column. On the right the heading Latest work, a large image link, and more links under it. The Share and color mode buttons are at the top right."
+  caption="split at 1440px: the profile column stays in place while the blocks scroll. The Share and color mode buttons scroll with the page."
+/>
+
+<Screenshot
+  light={publicNarrowLight}
+  dark={publicNarrowDark}
+  alt="The same page in an 860px window: the profile card is centered above the Latest work section in one column, with the Share and color-mode toolbar above the content."
+  caption="An 860px window is under the 896px container threshold, so split stacks."
+  maxWidth={600}
+/>
+
+<Screenshot
+  light={publicMobileLight}
+  dark={publicMobileDark}
+  alt="The public page on a 390px phone: the Share and color-mode toolbar above the profile card, then Latest work and the featured image link."
+  caption="On a phone every layout is one column."
+  maxWidth={390}
+/>
+
+<Screenshot
+  light={publicStackedLight}
+  dark={publicStackedDark}
+  alt="The public page at 1440px with the stacked layout: one centered column with the Share and color mode buttons over the profile card, then the heading Latest work and the top of a large image link, with wide empty margins on both sides."
+  caption="stacked at 1440px: the same content as split, in one max-w-2xl column with the profile card on top. Captured with page_layout saved as stacked on the screenshot stack, then restored to split."
+/>
+
+- The split threshold is a container query on `.ld-page` (`@4xl`, 56rem), not the browser window. Split pages use `max-w-lg` below it and `max-w-6xl` above it. Stacked pages use `max-w-2xl`. On wide split pages the profile stays 32px from the top and scrolls on its own when it is taller than the window. It leaves room for the consent banner.
+- Every section is one vertical list. A Heading block starts a new section.
+- Images default to `contain`, so the whole image stays visible. `cover` crops to fill the media area. The live page, the preview and static output all keep the choice.
+- `PageContent` (`components/public/public-page-content.tsx`) is the one component behind the live page (`PublicPage`), the preview (`PublicPagePreview`) and static output. On the live page it runs on the server, and only six small parts run in the browser, which the [overview](/docs/design-system) names. The colors of both modes come from `pagePalette` as CSS variables, so the page needs no script to be readable in dark mode.
+- The owner's colors stay inside `.ld-page`. They must not reach the editor's own controls.
+
+## Wallet preview
+
+Settings → Wallet pass registers `WalletPassPreview` with `size: "wide"`. It shows the pass itself, 349px wide at most, with no phone around it.
+
+<Screenshot
+  light={walletLight}
+  dark={walletDark}
+  alt="Settings, Wallet pass at 1440px, scrolled to the Pass design card with the tabs Details, Images, When to show, Colors and Background, and beside it the pass in its own colors."
+  caption="The pass design beside the wide preview column. While the signing keys are missing, their card comes first."
+/>
+
+<ScreenshotGrid>
+  <Screenshot
+    light={walletCard}
+    alt="The front of the pass: a small tile with the letter E, a field at the top right, the organization, the owner's name with a thumbnail, a row of fields and a QR code on a white tile."
+    caption="The pass at 2x: system fonts, the saved pass colors and a QR code."
+  />
+  <Screenshot
+    light={walletZone}
+    alt="The same pass with a rounded outline around one row of fields."
+    caption="Working in a group of fields outlines their place on the pass."
+  />
+</ScreenshotGrid>
+
+- The pass is a picture of an Apple product, so it keeps its own look: the system font, a 20px radius and the pass colors, with a gradient and a dot texture. The editor's tokens stop at its edge. When a color is blank, `WALLET_DEFAULTS` applies.
+- The preview shows no organization name while the field is empty, because the signed pass has none on it either.
+- The QR code leads to the public page. It is drawn in the browser.
+- An optional strip image is at least 92px high, behind the primary field, under a dark gradient.
+- With fields on the back, a "Back of the pass" button stands under the pass, and "Front of the pass" takes its place on the other side. Both are ordinary outline buttons.
+- Field counts and lengths come from `packages/validators/src/wallet.ts`, so the editor and the generated pass agree:
+
+| `PASS_FIELD_LIMITS` | Header | Primary | Secondary | Auxiliary | Back |
+| --- | --- | --- | --- | --- | --- |
+| Fields | 3 | 1 | 4 | 4 | 20 |
+
+A pass takes up to 10 places (`PASS_LOCATION_LIMIT`). The preview draws the current fields, saved or not, under the same limits as the signed file. With no field of its own, the first row takes the name on the account and the second row the sign-in email, each unless its setting is off. A field with no text shows "—" in the preview, with a line that says it is left off the pass.
+
+<ScreenshotGrid>
+  <Screenshot
+    light={walletFrontWithBack}
+    alt="The front of the pass with a Back of the pass button under it."
+    caption="The button stands under the pass, so it covers nothing on it."
+  />
+  <Screenshot
+    light={walletBack}
+    alt="The back of the pass: the organization's name, then three fields with a label over each value, and a Front of the pass button under it."
+    caption="The back of the same pass."
+  />
+</ScreenshotGrid>
+
+Both sides were captured with three back fields saved on the screenshot stack, then removed.
+
+The signing keys and the design share one save bar. The preview does not prove that a pass can be signed or installed. "Download pass" is for the signed-in owner only, and there is no public address for the pass.
+
+## Motion
+
+Motion in the editor explains a change and never decorates. The preview column's change of width takes 180ms. Pages and forms have no entrance animation. Reduced motion is respected in CSS and in JavaScript: a smooth scroll started by a script checks `prefersReducedMotion()`. The durations are in [Foundations](/docs/design-system/foundations).
+
+## Source locations
+
+All paths below start at `apps/web/src/`.
+
+| Area | Files |
+| --- | --- |
+| Shell and navigation | `components/admin/{admin-shell,nav-list,destination-header,page-header,page-shell,sub-tabs,admin-footer}.tsx`, `components/ui/sidebar.tsx`, destination `app/admin/*/layout.tsx` |
+| Preview | `components/admin/{preview-slot,preview-column,page-preview,page-preview-viewport,mobile-preview-sheet}.tsx`, `components/ui/bottom-sheet.tsx` |
+| Save and publication | `hooks/{use-settings-form,use-unsaved-changes}.ts`, `components/admin/{sticky-save-bar,state-pill}.tsx`, `lib/publication-state.ts` |
+| Block editor | `app/admin/links/page.tsx`, `components/admin/builder/{block-edit-panel,block-edit-sheet,block-picker,block-row,collapsible-section}.tsx` |
+| Settings | `app/admin/settings/settings-shell.tsx`, `app/admin/settings/*/page.tsx`, `components/admin/section-header.tsx` |
+| Inbox | `app/admin/inbox/{page.tsx,use-inbox-selection.ts,inbox-pages.ts}`, `components/admin/connections/*` |
+| Empty and error states | `components/admin/{empty-state,load-error,skeleton-rows}.tsx`, `components/ui/empty.tsx`, `components/brand-page.tsx` |
+| Setup and sign-in | `components/admin/auth-form.tsx`, `app/admin/setup/page.tsx`, `app/admin/setup/steps/*`, `app/admin/login/*`, `components/admin/settings/two-factor-dialog.tsx` |
+| Public layout and media | `components/public/{public-page,public-page-content,public-page-preview,image-block}.tsx`, `components/public/page-palette.ts` |
+| Wallet | `components/admin/wallet-pass-preview.tsx`, `components/admin/wallet/*`, `app/admin/settings/wallet/page.tsx`; shared pass rules in `packages/validators/src/wallet.ts` from the repository root |
+
+The captures come from `scripts/design-screenshots/groups/patterns.ts`. Regenerate them with `bunx --package=tsx tsx scripts/design-screenshots/capture.ts patterns`; `PATTERNS_ONLY=shell,preview` limits a run to some sections.
+
+## Advanced design controls
+
+Custom CSS starts collapsed when empty. Saved CSS remains immediately available, and a validation error opens the editor. The lazy editor initializes with the latest controlled text, including a reset made while its chunks load. A failed load falls back to a labeled plain-text field.

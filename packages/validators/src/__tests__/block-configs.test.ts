@@ -14,14 +14,17 @@ import {
 	locationConfigSchema,
 	MAX_BLOCK_CONFIG_LENGTH,
 	MAX_BLOCKS,
+	newAddressProblem,
 	normalizeBlockType,
 	parseBlockConfig,
+	publicBlockConfig,
 	reorderBlocksSchema,
 	textConfigSchema,
 	updateBlockSchema,
 	validateBlockImport,
 	vcardConfigSchema,
 } from "../blocks";
+import { createApprovedPublicationSource } from "../publication";
 import { vcardDataSchema } from "../vcard";
 
 const baseBlock = { id: "blk_1", type: "link" as const, position: 0 };
@@ -94,6 +97,7 @@ describe("linkConfigSchema", () => {
 			animation: "pulse",
 			openInNewTab: true,
 			iconSlug: "x",
+			customBorderColor: "#112233",
 		});
 		expect(result).toEqual({});
 	});
@@ -166,11 +170,29 @@ describe("new block configs", () => {
 			alt: "A photo",
 			caption: "Caption",
 			aspect: "4:5",
+			fit: "contain",
 		});
 		expect(ok.aspect).toBe("4:5");
+		expect(ok.fit).toBe("contain");
 		expect(imageConfigSchema.parse({ src: "" }).src).toBe("");
 		expect(imageConfigSchema.safeParse({ src: "https://x.y", aspect: "3:2" }).success).toBe(false);
 		expect(imageConfigSchema.safeParse({ src: "javascript:1" }).success).toBe(false);
+	});
+
+	it("image: keeps the uploaded file's pixel size and rejects impossible ones", () => {
+		const size = { width: 1600, height: 900 };
+		expect(imageConfigSchema.parse({ src: "", ...size })).toEqual({ src: "", ...size });
+		for (const width of [0, -1, 1.5, 20_001, "1600"])
+			expect(imageConfigSchema.safeParse({ width }).success).toBe(false);
+	});
+
+	it("image: retains an explicit crop choice and rejects stretching", () => {
+		expect(parseBlockConfig("image", JSON.stringify({ fit: "cover" }))).toEqual({
+			ok: true,
+			data: { fit: "cover" },
+		});
+		expect(imageConfigSchema.parse({})).toEqual({});
+		expect(imageConfigSchema.safeParse({ fit: "fill" }).success).toBe(false);
 	});
 
 	it("text: requires body ≤ 2000", () => {
@@ -251,6 +273,34 @@ describe("createBlockSchema", () => {
 		expect(createBlockSchema.parse(baseBlock).url).toBeUndefined();
 	});
 
+	it("stores no title, button text or thank-you text of only spaces", () => {
+		const type = "connect" as const;
+		const title = " \t ";
+		const config = JSON.stringify({
+			buttonText: "  ",
+			successMessage: "\n",
+			showWhereMet: true,
+		});
+		const sent = { ...baseBlock, type, title, config };
+		const base = { type, title, config };
+		const update = updateBlockSchema.parse({ id: "b", ...base, base });
+		for (const row of [
+			createBlockSchema.parse(sent),
+			update,
+			validateBlockImport({ ...sent, isEnabled: true, status: "published" }),
+		]) {
+			expect(row?.title).toBe("");
+			expect(JSON.parse(row?.config ?? "null")).toEqual({ showWhereMet: true });
+		}
+		// The old values stay as stored, or the check for a change made elsewhere would fail.
+		expect(update.base).toEqual(base);
+		// Words keep their own spaces, and the text its layout.
+		const json = '{\n  "buttonText": " Write "\n}';
+		expect(
+			createBlockSchema.parse({ ...baseBlock, type, title: " Hi ", config: json }),
+		).toMatchObject({ title: " Hi ", config: json });
+	});
+
 	it("validates icon format", () => {
 		expect(createBlockSchema.safeParse({ ...baseBlock, icon: "lucide:globe" }).success).toBe(true);
 		expect(createBlockSchema.safeParse({ ...baseBlock, icon: "brand:github" }).success).toBe(true);
@@ -304,7 +354,11 @@ describe("createBlockSchema", () => {
 			scheduledEnd: "2026-01-01T00:00:00.000Z",
 		});
 		expect(result.success).toBe(false);
-		if (!result.success) expect(result.error.issues[0]?.path).toEqual(["scheduledEnd"]);
+		if (!result.success)
+			expect(result.error.issues[0]).toMatchObject({
+				path: ["scheduledEnd"],
+				message: "Choose an end time after the start time.",
+			});
 	});
 
 	it("rejects an unparseable schedule string", () => {
@@ -344,6 +398,23 @@ describe("updateBlockSchema", () => {
 		});
 	});
 
+	it("drops a sent position (only reorder moves a block)", () => {
+		expect(updateBlockSchema.parse({ id: "blk_1", position: 0 })).toEqual({ id: "blk_1" });
+	});
+
+	it("takes a base that holds exactly the fields being changed", () => {
+		expect(
+			updateBlockSchema.parse({ id: "blk_1", title: "New", base: { title: null } }),
+		).toMatchObject({ title: "New", base: { title: null } });
+		for (const base of [{}, { url: null }, { title: null, url: null }]) {
+			const result = updateBlockSchema.safeParse({ id: "blk_1", title: "New", base });
+			expect(result.success, JSON.stringify(base)).toBe(false);
+			expect(result.error?.issues[0]?.message).toContain(
+				"base must hold exactly the fields being changed",
+			);
+		}
+	});
+
 	it("allows clearing the schedule with null", () => {
 		const result = updateBlockSchema.parse({
 			id: "blk_1",
@@ -351,6 +422,16 @@ describe("updateBlockSchema", () => {
 			scheduledEnd: null,
 		});
 		expect(result.scheduledStart).toBeNull();
+	});
+
+	it("refuses a schedule date that a backup could not bring back", () => {
+		const save = (scheduledEnd: string | Date) =>
+			updateBlockSchema.safeParse({ id: "blk_1", scheduledStart: null, scheduledEnd }).success;
+		expect(save("9999-12-31T23:59:59.000Z")).toBe(true);
+		// With their offsets these fall in the years 10000 and -1.
+		expect(save("9999-12-31T23:59:59-14:00")).toBe(false);
+		expect(save("0000-01-01T00:00:00+14:00")).toBe(false);
+		expect(save(new Date(253_402_300_800_000))).toBe(false);
 	});
 });
 
@@ -361,6 +442,16 @@ describe("reorderBlocksSchema", () => {
 		expect(reorderBlocksSchema.safeParse(full).success).toBe(true);
 		const tooMany = [...full, { id: "extra", position: MAX_BLOCKS }];
 		expect(reorderBlocksSchema.safeParse(tooMany).success).toBe(false);
+	});
+
+	it("rejects a repeated id or position, but accepts a partial list", () => {
+		const parse = (...rows: [string, number][]) =>
+			reorderBlocksSchema.safeParse(rows.map(([id, position]) => ({ id, position })));
+		expect(parse(["b", 2], ["c", 1]).success).toBe(true);
+		expect(parse(["b", 1], ["b", 2]).success).toBe(false);
+		expect(parse(["b", 1], ["c", 1]).error?.issues[0]?.message).toBe(
+			"Each block needs its own position",
+		);
 	});
 });
 
@@ -428,6 +519,36 @@ describe("validateBlockImport", () => {
 	});
 });
 
+describe("stored embeds with no player", () => {
+	const urls = [
+		["youtube", "https://youtube.com/watch?app=desktop"],
+		["custom", "http://example.com/x"],
+	] as const;
+
+	it.each(urls)("%s: refuses a new save but keeps the stored row", (embedType, embedUrl) => {
+		const row = { id: "e1", type: "embed" as const, position: 0, embedType, embedUrl };
+		expect(createBlockSchema.safeParse(row).success).toBe(false);
+		expect(updateBlockSchema.safeParse(row).success).toBe(false);
+		expect(validateBlockImport({ ...row, isEnabled: true, status: "published" })).toMatchObject({
+			embedType,
+			embedUrl,
+		});
+	});
+
+	it.each(urls)("%s: does not block publishing the page", (embedType, embedUrl) => {
+		const approved = createApprovedPublicationSource({
+			revision: "revision-1",
+			publicOrigin: "https://public.example",
+			builtAt: "2026-11-05T12:00:00.000Z",
+			profile: { name: "Ada", image: null, bio: null, isVerified: false },
+			settings: {},
+			blocks: [{ id: "e1", type: "embed", position: 0, embedType, embedUrl }],
+			socialNetworks: [],
+		});
+		expect(approved.blocks).toMatchObject([{ id: "e1", embedUrl }]);
+	});
+});
+
 describe("importDateSchema", () => {
 	const iso = "2026-03-01T12:30:00.000Z";
 
@@ -443,6 +564,145 @@ describe("importDateSchema", () => {
 		for (const v of ["next friday", "", -1, 1.5, 8.64e15 + 1, true]) {
 			expect(importDateSchema.safeParse(v).success, String(v)).toBe(false);
 		}
+	});
+
+	it("refuses a date its own export could not bring back", () => {
+		const last = 253_402_300_799_999; // The last moment of the year 9999.
+		expect(importDateSchema.safeParse(last).success).toBe(true);
+		for (const v of [
+			last + 1,
+			new Date(last + 1),
+			"9999-12-31T23:59:59-14:00",
+			"0000-01-01T00:00:00+14:00",
+		])
+			expect(importDateSchema.safeParse(v).success, String(v)).toBe(false);
+	});
+});
+
+const UPLOAD = "/api/images/block_image/3f2b8c1e-aaaa-4bbb-8ccc-123456789abc.webp";
+
+describe("newAddressProblem", () => {
+	const login = "https://user:secret@example.com";
+	const place = (customLinkUrl: string) => JSON.stringify({ customLinkUrl });
+	const card = (...urls: string[]) =>
+		JSON.stringify({ urls: urls.map((url) => ({ label: "", url })) });
+
+	it("finds the first new address that breaks the rule", () => {
+		expect(newAddressProblem({ url: login })).toBe("login");
+		expect(newAddressProblem({ url: "https://example.com", embedUrl: "https://a.b/c d" })).toBe(
+			"shape",
+		);
+		expect(newAddressProblem({ config: place(login) }, { config: place("https://a.b") })).toBe(
+			"login",
+		);
+		expect(newAddressProblem({ config: card("https://a.b", login) }, { config: "{}" })).toBe(
+			"login",
+		);
+	});
+
+	it.each(["src", "thumbnail", "photo"])("looks at an image address too: %s", (key) => {
+		const image = (url: string) => ({ config: JSON.stringify({ [key]: url }) });
+		expect(newAddressProblem(image(`${login}/x.png`))).toBe("login");
+		expect(newAddressProblem(image("https://example.com/a b.png"))).toBe("shape");
+		expect(newAddressProblem(image(`${login}/x.png`), image(`${login}/x.png`))).toBeNull();
+		for (const good of ["", "https://example.com/x.png", UPLOAD])
+			expect(newAddressProblem(image(good)), good).toBeNull();
+	});
+
+	it("lets a stored address be only in its own place", () => {
+		const photo = { config: JSON.stringify({ photo: login }) };
+		expect(newAddressProblem({ config: place(login) }, photo)).toBe("login");
+		expect(newAddressProblem(photo, { config: place(login) })).toBe("login");
+		expect(newAddressProblem(photo, { config: card(login) })).toBe("login");
+		expect(newAddressProblem({ config: card(login) }, photo)).toBe("login");
+		expect(newAddressProblem({ embedUrl: login }, { url: login, ...photo })).toBe("login");
+	});
+
+	it("skips what is empty, stored already or can't be read", () => {
+		expect(newAddressProblem({ url: null, embedUrl: "", config: card("") })).toBeNull();
+		expect(
+			newAddressProblem({ url: login, embedUrl: login }, { url: login, embedUrl: login }),
+		).toBe(null);
+		expect(newAddressProblem({ config: place(login) }, { config: place(login) })).toBeNull();
+		// The order of a card's links can change.
+		expect(
+			newAddressProblem(
+				{ config: card("https://a.b", login) },
+				{ config: card(login, "https://c.d") },
+			),
+		).toBeNull();
+		for (const config of ["{", "null", "[]", '{"urls":[null,"x",{"url":1}],"customLinkUrl":2}'])
+			expect(newAddressProblem({ config }, { config: "nope" }), config).toBeNull();
+	});
+});
+
+describe("publicBlockConfig", () => {
+	it("leaves the sign-in part out of a link", () => {
+		const login = "https://user:secret@example.com/x";
+		expect(publicBlockConfig("location", JSON.stringify({ customLinkUrl: login }))).toBe(
+			'{"customLinkUrl":"https://example.com/x"}',
+		);
+		expect(
+			publicBlockConfig("vcard", JSON.stringify({ urls: [{ label: "Site", url: login }] })),
+		).toBe('{"urls":[{"label":"Site","url":"https://example.com/x"}]}');
+	});
+
+	it.each([
+		["image", "src"],
+		["link", "thumbnail"],
+		["vcard", "photo"],
+	])("leaves the sign-in part out of an image address (%s)", (type, key) => {
+		const shown = (url: unknown) =>
+			JSON.parse(publicBlockConfig(type, JSON.stringify({ [key]: url }))!)[key];
+		expect(shown("https://user:secret@example.com/x.png")).toBe("https://example.com/x.png");
+		for (const same of [UPLOAD, "", "https://example.com/x.png", 1]) expect(shown(same)).toBe(same);
+	});
+
+	it("keeps only the keys of the current type", () => {
+		const json = '{"description":"Hi","email":"me@ex.com"}';
+		expect(publicBlockConfig("link", json)).toBe('{"description":"Hi"}');
+		expect(publicBlockConfig("vcard", json)).toContain('"email":"me@ex.com"');
+	});
+
+	it("drops unknown keys inside a known value", () => {
+		expect(
+			publicBlockConfig(
+				"location",
+				'{"address":"Oslo","coordinates":{"lat":59.9,"lng":10.7,"email":"me@ex.com"}}',
+			),
+		).toBe('{"address":"Oslo","coordinates":{"lat":59.9,"lng":10.7}}');
+		expect(
+			publicBlockConfig("vcard", '{"urls":[{"label":"Site","url":"https://a.b","email":"x"}]}'),
+		).toBe('{"urls":[{"label":"Site","url":"https://a.b"}]}');
+	});
+
+	it("drops unknown keys next to an older value the schema would refuse", () => {
+		expect(publicBlockConfig("location", '{"coordinates":{"lat":59.9,"email":"me@ex.com"}}')).toBe(
+			'{"coordinates":{"lat":59.9}}',
+		);
+		expect(
+			publicBlockConfig(
+				"vcard",
+				'{"urls":[{"label":"Site","url":"https://a.b","email":"x"},{"label":"Old","url":"a.b","email":"x"},"c.d"]}',
+			),
+		).toBe('{"urls":[{"label":"Site","url":"https://a.b"},{"label":"Old","url":"a.b"},"c.d"]}');
+	});
+
+	it("keeps an older value the schema would refuse", () => {
+		expect(publicBlockConfig("link", '{"variant":"old"}')).toBe('{"variant":"old"}');
+	});
+
+	it("gives null for a retired type, no config, an array and invalid JSON", () => {
+		for (const [type, json] of [
+			["form", "{}"],
+			["constructor", "{}"],
+			["link", null],
+			["link", ""],
+			["link", "null"],
+			["link", "[1]"],
+			["link", "{nope"],
+		] as const)
+			expect(publicBlockConfig(type, json), `${type} ${json}`).toBeNull();
 	});
 });
 
@@ -513,7 +773,19 @@ describe("embed URL must match its provider (create/update)", () => {
 		expect(res.success).toBe(false);
 		expect(res.error?.issues[0]).toMatchObject({
 			path: ["embedUrl"],
-			message: "This doesn't look like a YouTube URL",
+			message: "That isn't a YouTube link. Check it, or choose another service.",
+		});
+	});
+
+	it("tells a custom embed to use https", () => {
+		const res = createBlockSchema.safeParse({
+			...embed,
+			embedType: "custom",
+			embedUrl: "http://example.com/x",
+		});
+		expect(res.error?.issues[0]).toMatchObject({
+			path: ["embedUrl"],
+			message: "Use an https:// address for a custom embed.",
 		});
 	});
 

@@ -3,6 +3,12 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 /**
+ * Tailwind's `lg`, which is 64rem: the desktop sidebar and preview rail appear from here up. In rem
+ * too, so with larger text set in the browser the code changes at the same width as the layout.
+ */
+export const LG_QUERY = "(min-width: 1024px) and (min-width: 64rem)";
+
+/**
  * Subscribes to a CSS media query. `ssrValue` is what the server (and the
  * hydration pass) renders — pick the value that keeps the DOM identical to
  * the CSS breakpoint default so nothing flashes. Replaces the builder's

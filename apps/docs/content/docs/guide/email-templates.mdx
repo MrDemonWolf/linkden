@@ -1,35 +1,34 @@
 ---
-title: Email Templates
-description: Preview the email template used by LinkDen's contact form notifications.
+title: Message alerts
+description: Preview the email LinkDen sends you for each contact form message, and turn it on with Resend, Brevo or Cloudflare.
 ---
 
-# Email Templates
+LinkDen can email you each time a visitor sends a message. This page shows that email. Sign-in links and password resets are separate emails and aren't shown here.
 
-LinkDen uses a single email template for contact form notifications. It's built with [React Email](https://react.email) so it renders consistently across all major email clients.
+## What's in it [#contact-notification]
 
-## Contact Notification
+- The sender's name and email address
+- Their message
+- Where you met, if the form asks
+- The form's title, if it has one
 
-When a visitor submits your contact form, you receive a **Contact Notification** email with the full submission details:
+If the email can't be sent within 10 seconds, LinkDen gives up and keeps the message in your Inbox. The problem goes in the server log, without your API key.
 
-- Sender name and email address
-- Message content
-- Optional fields: **Where we met** (when the form asks it) and **Form** (the Connect block's title)
+## Try it [#live-preview]
 
-The email uses a clean layout with a LinkDen header and a light footer linking to the project on GitHub. Sends time out after 10 seconds; a failure is logged (without your API key) and the message stays in your Inbox.
-
-## Live Preview
-
-Edit the fields below to see how the email renders with different content.
+Change the text to see how the email looks. This doesn't send anything, and it doesn't check your email settings.
 
 <EmailPreview />
 
-## Setting Up Email Delivery
+## Turn it on [#setting-up-email-delivery]
 
-To receive contact form emails, configure an email provider in **Settings > Email**:
+1. Open **Settings → Email**.
+2. Under **Email service**, choose **Resend**, **Brevo** or **Cloudflare**. [Set up an email service](/docs/guide/contact-form#set-up-an-email-service) has the steps for each one.
+3. Paste its key, if it needs one. Then set a from address that the service can send from.
+4. Under **New messages**, choose **Email only** or **Inbox and email**.
+5. Select **Save changes**.
+6. Select **Send a test email** to check the service.
 
-1. Choose **Resend** as your provider (Cloudflare Email Workers coming soon).
-2. Enter your API key.
-3. Set your "From" email address (must be verified with the provider).
-4. Under **Contact-form delivery**, choose **Email only** or **Inbox and email**.
+Then send yourself a message from your page to check that it arrives. When you test again, change the words. With **Inbox and email**, the same message sent again within 15 minutes counts once, so it isn't emailed a second time.
 
-See the [Contact Form guide](/docs/guide/contact-form) for full setup instructions.
+See [Contact form](/docs/guide/contact-form) for the rest of the setup.

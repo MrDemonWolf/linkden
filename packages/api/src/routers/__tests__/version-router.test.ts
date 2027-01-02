@@ -13,6 +13,8 @@ const admin = appRouter.createCaller({
 } as never);
 const anon = appRouter.createCaller({ session: null, headers: new Headers() } as never);
 
+const RELEASE = "https://github.com/MrDemonWolf/linkden/releases/tag/v999.0.0";
+
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(() => {
@@ -26,14 +28,14 @@ afterEach(() => {
 });
 
 describe("version.checkUpdate", () => {
-	it("is admin-only (no anonymous GitHub proxy / version fingerprint)", async () => {
+	it("is admin-only (strangers can't cause calls to GitHub)", async () => {
 		await expect(anon.version.checkUpdate()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
 	it("reports a newer release and bounds the fetch with a timeout", async () => {
 		fetchMock.mockResolvedValue(
-			Response.json({ tag_name: "v999.0.0", html_url: "https://gh/r", body: "notes" }),
+			Response.json({ tag_name: "v999.0.0", html_url: RELEASE, body: "notes" }),
 		);
 		const result = await admin.version.checkUpdate();
 		expect(result).toMatchObject({
@@ -41,7 +43,7 @@ describe("version.checkUpdate", () => {
 			current: APP_VERSION,
 			latest: "999.0.0",
 			hasUpdate: true,
-			releaseUrl: "https://gh/r",
+			releaseUrl: RELEASE,
 		});
 		expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
 	});
@@ -59,6 +61,24 @@ describe("version.checkUpdate", () => {
 			status: "unavailable",
 			reason: "network",
 		});
+	});
+
+	it("refuses a tag that is not a version", async () => {
+		fetchMock.mockResolvedValue(Response.json({ tag_name: "latest", html_url: RELEASE }));
+		expect(await admin.version.checkUpdate()).toMatchObject({
+			status: "unavailable",
+			reason: "malformed",
+			hasUpdate: false,
+		});
+	});
+
+	it("links to the project's releases page instead of a foreign link", async () => {
+		fetchMock.mockResolvedValue(
+			Response.json({ tag_name: "v999.0.0", html_url: "javascript:alert(1)" }),
+		);
+		expect((await admin.version.checkUpdate()).releaseUrl).toBe(
+			"https://github.com/MrDemonWolf/linkden/releases/latest",
+		);
 	});
 
 	it("memoizes the answer instead of calling GitHub on every request", async () => {
@@ -88,9 +108,11 @@ describe("version.checkUpdate", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 
-	it("shares one GitHub request between concurrent misses", async () => {
-		fetchMock.mockImplementation(async () => Response.json({ tag_name: APP_VERSION }));
-		await Promise.all([admin.version.checkUpdate(), admin.version.checkUpdate({ force: true })]);
-		expect(fetchMock).toHaveBeenCalledTimes(1);
+	it("a check that never ends does not hold up the next one", async () => {
+		fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+		void admin.version.checkUpdate();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+		fetchMock.mockResolvedValue(Response.json({ tag_name: APP_VERSION }));
+		expect(await admin.version.checkUpdate()).toMatchObject({ status: "ok" });
 	});
 });

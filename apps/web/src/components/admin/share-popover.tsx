@@ -1,84 +1,153 @@
 "use client";
 
-import { Copy, Share2 } from "lucide-react";
+import { env } from "@linkden/env/web";
+import { ArrowUpRight, Copy, Share2 } from "lucide-react";
 import QRCode from "qrcode";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { useEffect, useId, useRef, useState } from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { InputGroup, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 
+const NAME = "Share your page";
+
 /**
- * Top-bar Share: the public URL with Copy, the native share sheet when the
- * browser has one, and a QR code (generated on open via `qrcode`). One popover
- * for every breakpoint — it also sits in the MobilePreviewSheet header.
+ * The one share control: the page's address with Copy, the page itself, the
+ * device's share sheet where there is one, and a QR code. An icon on a phone, the
+ * word "Share" from 768px.
  */
 export function SharePopover({ className }: { className?: string }) {
 	const [open, setOpen] = useState(false);
-	const [qr, setQr] = useState<string | null>(null);
-	const [url, setUrl] = useState("");
+	/** Undefined while it is drawn, null when that failed. */
+	const [qr, setQr] = useState<string | null>();
+	const address = useRef<HTMLInputElement>(null);
+	const addressId = useId();
+	const showsWord = useMediaQuery("(min-width: 768px)");
+	const url = env.NEXT_PUBLIC_SITE_URL;
+	const onOpenChange = (next: boolean) => {
+		// A drawing that failed starts over. One that worked stays while it is drawn again.
+		if (next) setQr((image) => image ?? undefined);
+		setOpen(next);
+	};
 
 	useEffect(() => {
 		if (!open) return;
-		const origin = window.location.origin;
-		setUrl(origin);
-		QRCode.toDataURL(origin, { margin: 1, width: 200 })
-			.then(setQr)
-			.catch(() => setQr(null));
+		let isCurrent = true;
+		QRCode.toDataURL(url, { margin: 1, width: 200 }).then(
+			(image) => isCurrent && setQr(image),
+			() => isCurrent && setQr(null),
+		);
+		return () => {
+			isCurrent = false;
+		};
 	}, [open]);
 
-	const copy = () =>
-		navigator.clipboard
-			.writeText(url)
-			.then(() => toast.success("Link copied"))
-			.catch(() => toast.error("Couldn't copy the link"));
+	const copy = async () => {
+		try {
+			await navigator.clipboard.writeText(url);
+			notify.success("Link copied");
+		} catch {
+			address.current?.select();
+			notify.error("Couldn't copy. Select the address and copy it yourself.");
+		}
+	};
 
 	const share = async () => {
 		try {
 			await navigator.share({ url });
-		} catch (err) {
-			if ((err as Error).name !== "AbortError") toast.error("Couldn't share");
+		} catch (error) {
+			// Closing the share sheet is not a failure.
+			if ((error as Error).name === "AbortError") return;
+			notify.error("Couldn't open sharing. Copy the link instead.");
 		}
 	};
 	const canShare = typeof navigator !== "undefined" && !!navigator.share;
 
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
-			<PopoverTrigger
-				aria-label="Share your page"
-				render={
-					<Button variant="ghost" size="icon" className={cn("text-muted-foreground", className)} />
-				}
-			>
-				<Share2 className="h-4 w-4" />
-			</PopoverTrigger>
-			<PopoverContent align="end" side="bottom" sideOffset={8} className="w-64 gap-0 p-3">
-				<PopoverTitle className="text-micro font-semibold uppercase tracking-widest text-muted-foreground">
-					Share your page
-				</PopoverTitle>
-				<div className="mt-2 flex items-center gap-1">
-					<code className="min-w-0 flex-1 truncate rounded-md border border-border bg-muted px-2 py-1.5 font-mono text-xs">
-						{url}
-					</code>
-					<Button variant="outline" size="icon" aria-label="Copy link" onClick={copy}>
-						<Copy className="h-3.5 w-3.5" />
+		<Popover open={open} onOpenChange={onOpenChange}>
+			<Tooltip disabled={showsWord}>
+				<TooltipTrigger
+					render={
+						<PopoverTrigger
+							aria-label={NAME}
+							render={
+								<Button
+									variant="outline"
+									size="sm"
+									className={cn(
+										// Pixels, as the phone header's other buttons.
+										"max-md:h-[44px]! max-md:min-h-[44px]! max-md:w-[44px] max-md:min-w-[44px]! max-md:border-transparent max-md:bg-transparent max-md:px-0",
+										className,
+									)}
+								/>
+							}
+						/>
+					}
+				>
+					<Share2 className="size-[20px] md:size-4" aria-hidden="true" />
+					<span className="max-md:hidden">Share</span>
+				</TooltipTrigger>
+				<TooltipContent side="bottom">{NAME}</TooltipContent>
+			</Tooltip>
+			<PopoverContent align="end" sideOffset={8} className="w-72 gap-3 p-4">
+				<PopoverTitle>{NAME}</PopoverTitle>
+				<div className="flex flex-col gap-2">
+					<label htmlFor={addressId} className="sr-only">
+						Page address
+					</label>
+					<InputGroup>
+						<InputGroupInput
+							ref={address}
+							id={addressId}
+							value={url}
+							readOnly
+							onFocus={(event) => event.currentTarget.select()}
+						/>
+					</InputGroup>
+					<Button onClick={copy}>
+						<Copy aria-hidden="true" />
+						Copy link
 					</Button>
+					<a
+						href={url}
+						target="_blank"
+						rel="noopener noreferrer"
+						className={cn(buttonVariants({ variant: "outline" }))}
+					>
+						<ArrowUpRight aria-hidden="true" />
+						View page
+						<span className="sr-only"> (opens in new tab)</span>
+					</a>
+					{canShare && (
+						<Button variant="outline" onClick={share}>
+							<Share2 aria-hidden="true" />
+							Share…
+						</Button>
+					)}
 				</div>
-				{canShare && (
-					<Button variant="secondary" size="sm" className="mt-2 w-full" onClick={share}>
-						<Share2 className="h-3.5 w-3.5" />
-						Share…
-					</Button>
-				)}
+				{qr === undefined && <Skeleton className="mx-auto size-50 rounded-lg" />}
 				{qr && (
-					<img
-						src={qr}
-						alt="QR code linking to your page"
-						width={200}
-						height={200}
-						className="mx-auto mt-3 rounded-lg bg-white p-2"
-					/>
+					<>
+						<img
+							src={qr}
+							alt="QR code linking to your page"
+							width={200}
+							height={200}
+							className="mx-auto rounded-lg bg-white p-2"
+						/>
+						<p className="text-center text-helper text-muted-foreground">
+							Scan this code with a phone camera to open your page.
+						</p>
+					</>
 				)}
+				{/* Always here, so the words are read out when they arrive. */}
+				<p role="status" className="text-center text-helper text-muted-foreground empty:sr-only">
+					{qr === null ? "Couldn't make the QR code. Copy the link instead." : ""}
+				</p>
 			</PopoverContent>
 		</Popover>
 	);

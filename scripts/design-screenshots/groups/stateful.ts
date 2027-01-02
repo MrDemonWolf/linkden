@@ -1,0 +1,808 @@
+// ─── Stateful group ──────────────────────────────────────────────────────────
+// Captures that need saved state, which the read-only groups cannot create:
+// a saved non-Classic preset, the stacked public layout, feature toggles off,
+// Wallet back fields, a long Inbox, a saved email key with its success toast,
+// and the real two-factor flow (enrollment, then the TOTP / backup-code step on
+// the login page).
+//
+// Only for the disposable screenshot stack (README.md). Each section reads the
+// values it is about to change, changes them, captures, and restores them in a
+// `finally`, so running seed.ts and then this group again gives the same result.
+// The two-factor section turns 2FA off again with the seeded password. Saved
+// email keys are cleared to "" (secret settings survive seed.ts's replace import).
+//
+// Two captures change only what this browser receives, never the server:
+// the publication pill (`publication.status` rewritten, since the stack has no
+// publication target) and the 2FA enrollment dialog (the manual-entry key and
+// backup codes are swapped for placeholders before they reach the page; the
+// real secret is kept here only to compute the verification code).
+//
+// STATEFUL_ONLY=pills,theme,… limits a run to some sections (see SECTIONS).
+
+import { createHmac } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import {
+	BASE_URL,
+	type CaptureContext,
+	type ContextOptions,
+	env,
+	openPage,
+	patiently,
+	readOnly,
+	type Scheme,
+	SEED_ACCOUNT,
+	scratchShot,
+	sleep,
+	trpcMutation,
+	trpcQuery,
+} from "../lib";
+import {
+	blockRow,
+	fitEditorPage,
+	hideDevLogin,
+	overrideTrpc,
+	publishingDialog,
+	viewPage,
+	withPublishingStatus,
+} from "./_shared";
+
+const SECTIONS = [
+	"pills",
+	"theme",
+	"layout",
+	"feature",
+	"wallet",
+	"inbox",
+	"email",
+	"twofactor",
+] as const;
+type Section = (typeof SECTIONS)[number];
+
+function wanted(section: Section): boolean {
+	const only = env("STATEFUL_ONLY");
+	if (!only) return true;
+	return only.split(",").includes(section);
+}
+
+const SCHEMES: readonly Scheme[] = ["light", "dark"];
+
+// ─── Pages, API, settings ────────────────────────────────────────────────────
+
+/** These sections save on purpose; the ones that only look call `readOnly` themselves. */
+const open = (ctx: CaptureContext, options: ContextOptions): Promise<Page> =>
+	openPage(ctx, options, { timeout: 20_000, write: true });
+
+/** A signed-in request context (a fresh one, so a rotated session never leaks in). */
+async function adminApi(ctx: CaptureContext): Promise<APIRequestContext> {
+	const page = await open(ctx, { device: "desktop", signedIn: true });
+	return page.context().request;
+}
+
+type Saved = Record<string, string | undefined>;
+
+async function readSettings(api: APIRequestContext, keys: string[]): Promise<Saved> {
+	const all = await trpcQuery<Record<string, string>>(api, "settings.getAll");
+	return Object.fromEntries(keys.map((key) => [key, all[key]]));
+}
+
+/** One settings.updateBulk; an unset value restores as "" (the app's "not set"). */
+async function writeSettings(api: APIRequestContext, values: Saved): Promise<void> {
+	const entries = Object.entries(values).map(([key, value]) => ({ key, value: value ?? "" }));
+	await patiently("settings.updateBulk", () => trpcMutation(api, "settings.updateBulk", entries));
+}
+
+// ─── Capture helpers ─────────────────────────────────────────────────────────
+
+/** Park the pointer where it hovers nothing. */
+async function parkPointer(page: Page): Promise<void> {
+	const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
+	await page.mouse.move(viewport.width - 2, viewport.height - 2);
+}
+
+/** Bottom edge of the sticky 64px admin top bar, in viewport pixels (0 on public pages). */
+async function topBarBottom(page: Page): Promise<number> {
+	return page.evaluate(
+		() => document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0,
+	);
+}
+
+/** While a dialog or popover is open, keep cut pieces of the page out of its crop's edges. */
+async function hidePageBehindDialog(page: Page): Promise<void> {
+	await page.addStyleTag({ content: "body:has([role=dialog]) main { visibility: hidden }" });
+}
+
+/** Viewport clip around several on-screen elements, padded, kept below the top bar. */
+async function clipAround(
+	page: Page,
+	targets: Locator[],
+	pad = 16,
+	belowTopBar = true,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+	const boxes = [];
+	for (const target of targets) {
+		const box = await target.boundingBox();
+		if (!box) throw new Error(`clipAround: a target is not visible (${target})`);
+		boxes.push(box);
+	}
+	const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
+	const floor = belowTopBar ? Math.ceil(await topBarBottom(page)) : 0;
+	const x = Math.max(0, Math.floor(Math.min(...boxes.map((b) => b.x)) - pad));
+	const y = Math.max(floor, Math.floor(Math.min(...boxes.map((b) => b.y)) - pad));
+	const right = Math.min(
+		viewport.width,
+		Math.ceil(Math.max(...boxes.map((b) => b.x + b.width)) + pad),
+	);
+	const bottom = Math.min(
+		viewport.height,
+		Math.ceil(Math.max(...boxes.map((b) => b.y + b.height)) + pad),
+	);
+	return { x, y, width: right - x, height: bottom - y };
+}
+
+/** Start a clip at the top edge of `first` (no half-cut content above it). */
+async function fromTopOf(
+	page: Page,
+	first: Locator,
+	clip: { x: number; y: number; width: number; height: number },
+): Promise<{ x: number; y: number; width: number; height: number }> {
+	const box = await first.boundingBox();
+	if (!box) throw new Error("fromTopOf: element is not visible");
+	const top = Math.max(clip.y, Math.floor(box.y));
+	const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
+	return { ...clip, y: top, height: Math.min(viewport.height - top, clip.height - (top - clip.y)) };
+}
+
+/** Wait until the preview viewport finished loading the public page. */
+async function previewReady(page: Page): Promise<void> {
+	await page
+		.getByRole("img", { name: "Picture of your page" })
+		.first()
+		.waitFor({ state: "visible", timeout: 30_000 });
+	await page.waitForTimeout(400);
+}
+
+const card = (page: Page, text: string): Locator =>
+	page.locator('[data-slot="card"]', { hasText: text }).first();
+
+// ─── Publication pill (browser-side status, no saved state) ──────────────────
+
+const DIGEST_A = "5f0c".repeat(16);
+const DIGEST_B = "a93e".repeat(16);
+const LIVE_REVISION = "7d3f2c1a-5b8e-4c6d-9a0f-1e2b3c4d5e6f";
+const FAILED_REVISION = "c4a1e9b7-2d6f-4f3a-8b5c-9e0d1f2a3b4c";
+
+function fakeStatus(real: unknown, state: "published" | "failed"): unknown {
+	const finished = new Date(Date.now() - 2 * 3_600_000).toISOString();
+	const revision = (revisionId: string, status: string) => ({
+		revision: revisionId,
+		sourceDigest: DIGEST_A,
+		approvedSourceDigest: DIGEST_B,
+		approvalRevision: null,
+		requestKind: "manual",
+		targetId: "example-public-site",
+		rendererSourceId: "example",
+		publicOrigin: "https://example.com",
+		status,
+		createdAt: finished,
+		startedAt: finished,
+		finishedAt: finished,
+		nextVisibilityBoundary: null,
+		artifactDigest: DIGEST_A,
+		deploymentId: null,
+		providerVersionId: null,
+		failureCode: status === "failed" ? "verification_failed" : null,
+	});
+	const lastGood = revision(LIVE_REVISION, "published");
+	return {
+		...(real as Record<string, unknown>),
+		// The stack answers "direct", which has no publishing status to show.
+		mode: "static",
+		status: state,
+		available: true,
+		unavailableReason: null,
+		sourceDigest: DIGEST_A,
+		approvalDigest: DIGEST_B,
+		hasUnpublishedChanges: state === "failed",
+		current: state === "published" ? lastGood : revision(FAILED_REVISION, "failed"),
+		lastGood,
+		liveVerified: true,
+		recoveryRequired: false,
+	};
+}
+
+async function pills(ctx: CaptureContext): Promise<void> {
+	for (const scheme of SCHEMES) {
+		for (const state of ["published", "failed"] as const) {
+			const label = state === "published" ? "Published" : "Publishing failed";
+			const page = await open(ctx, { device: "element", scheme, signedIn: true });
+			await readOnly(page);
+			await overrideTrpc(page, { "publication.status": (data) => fakeStatus(data, state) });
+			// A page without a preview column: nothing of it stands beside the popover.
+			await ctx.goto(page, "/admin/settings/integrations");
+			const trigger = page.getByRole("button", { name: `Publishing: ${label}` });
+			await trigger.waitFor();
+			// Closed first: an open trigger (aria-expanded) takes the outline
+			// variant's muted fill and foreground text instead of the state color.
+			await page.mouse.move(700, 880);
+			await ctx.prepare(page, { settleMs: 200 });
+			await ctx.shot(page, {
+				name: `state-pill-${state}-${scheme}`,
+				description: `StatePill reading ${label} beside Share and View page; publication.status rewritten in the capture browser (no publication target on the stack), ${scheme}`,
+				clip: await clipAround(page, [trigger, viewPage(page)], 12, false),
+			});
+			await hidePageBehindDialog(page);
+			await trigger.click();
+			const popover = publishingDialog(page);
+			await popover.waitFor();
+			await ctx.prepare(page, { keepFocus: true, settleMs: 200 });
+			await page.mouse.move(700, 880);
+			await ctx.shot(page, {
+				name: `state-pill-${state}-menu-${scheme}`,
+				description: `StatePill popover titled ${label}: what it means, the live version, See drafts, Check status and Publish; publication.status rewritten in the capture browser, ${scheme}`,
+				clip: await clipAround(page, [trigger, popover], 7, false),
+			});
+		}
+	}
+}
+
+// ─── Saved non-Classic preset: admin chrome vs. the preview ──────────────────
+
+async function theme(ctx: CaptureContext): Promise<void> {
+	const api = await adminApi(ctx);
+	const before = await readSettings(api, ["theme_preset"]);
+	try {
+		await writeSettings(api, { theme_preset: "sunset" });
+		for (const scheme of SCHEMES) {
+			const page = await open(ctx, { device: "desktop", scheme, signedIn: true });
+			// Same top bar and framing as overview/admin-editor, which the caption compares it with.
+			await withPublishingStatus(page);
+			await ctx.goto(page, "/admin/links/profile");
+			await previewReady(page);
+			await fitEditorPage(page);
+			await parkPointer(page);
+			await ctx.prepare(page, { settleMs: 500 });
+			await ctx.shot(page, {
+				name: `theme-isolation-${scheme}`,
+				description: `Page → Profile with the Sunset preset saved: the editor unchanged, the page preview in Sunset (${scheme})`,
+			});
+		}
+	} finally {
+		await writeSettings(api, { theme_preset: before.theme_preset ?? "default" });
+	}
+}
+
+// ─── Stacked public layout ───────────────────────────────────────────────────
+
+async function layout(ctx: CaptureContext): Promise<void> {
+	const api = await adminApi(ctx);
+	const before = await readSettings(api, ["page_layout"]);
+	try {
+		await writeSettings(api, { page_layout: "stacked" });
+		for (const scheme of SCHEMES) {
+			const page = await open(ctx, { device: "desktop", scheme });
+			await ctx.goto(page, "/");
+			await ctx.prepare(page, { settleMs: 800 });
+			await ctx.shot(page, {
+				name: `public-stacked-${scheme}`,
+				description: `Public page at 1440px with page_layout stacked: profile card above one max-w-2xl block column (${scheme})`,
+			});
+		}
+	} finally {
+		await writeSettings(api, { page_layout: before.page_layout ?? "split" });
+	}
+}
+
+// ─── Features turned off: the row says why its block doesn't show ────────────
+
+async function feature(ctx: CaptureContext): Promise<void> {
+	const api = await adminApi(ctx);
+	const before = await readSettings(api, ["vcard_enabled", "contact_form_enabled"]);
+	try {
+		await writeSettings(api, { vcard_enabled: "false", contact_form_enabled: "false" });
+		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
+		await readOnly(page);
+		await ctx.goto(page, "/admin/links");
+		const rows = ["Get in touch", "Work with me", "Save my contact", "Studio"].map((title) =>
+			blockRow(page, title),
+		);
+		await page.getByRole("link", { name: "Contact cards are off. Turn on in Branding" }).waitFor();
+		await rows[1]?.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		await parkPointer(page);
+		await ctx.prepare(page, { settleMs: 300 });
+		// Room at the sides only: above and below stand the edges of other rows.
+		const sides = 16;
+		const clip = await clipAround(page, rows, sides);
+		await ctx.shot(page, {
+			name: "block-row-feature-hidden-light",
+			description:
+				"Block rows with contact cards and messages turned off: the chips Messages are off (a link to the Inbox) and Contact cards are off (a link to Branding)",
+			clip: { ...clip, y: clip.y + sides, height: clip.height - 2 * sides },
+		});
+	} finally {
+		await writeSettings(api, {
+			vcard_enabled: before.vcard_enabled ?? "true",
+			contact_form_enabled: before.contact_form_enabled ?? "true",
+		});
+	}
+}
+
+// ─── Wallet back fields ──────────────────────────────────────────────────────
+
+const BACK_FIELDS = [
+	{ key: "hours", label: "STUDIO HOURS", value: "Tuesday to Friday, 10:00 to 16:00" },
+	{ key: "website", label: "WEBSITE", value: "https://example.com" },
+	{
+		key: "bookings",
+		label: "BOOKINGS",
+		value: "Design reviews are booked through the profile page.",
+	},
+];
+
+async function wallet(ctx: CaptureContext): Promise<void> {
+	const api = await adminApi(ctx);
+	const before = await readSettings(api, ["wallet_back_fields"]);
+	try {
+		await patiently("wallet.updateConfig", () =>
+			trpcMutation(api, "wallet.updateConfig", { backFields: BACK_FIELDS }),
+		);
+		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
+		await readOnly(page);
+		await ctx.goto(page, "/admin/settings/wallet");
+		// The pass and the button under it that turns it over.
+		const pass = page
+			.getByRole("complementary", { name: "Preview" })
+			.getByRole("group", { name: "Wallet pass preview" });
+		await pass.waitFor({ timeout: 30_000 });
+		const toBack = pass.getByRole("button", { name: "Back of the pass" });
+		await toBack.waitFor();
+		await parkPointer(page);
+		await ctx.prepare(page, { settleMs: 300 });
+		await ctx.shot(pass, {
+			name: "wallet-pass-front-with-back",
+			description: "Pass front with back fields saved, and the Back of the pass button under it",
+			padding: 12,
+		});
+		await toBack.click();
+		await pass.getByRole("button", { name: "Front of the pass" }).waitFor();
+		await parkPointer(page);
+		await ctx.prepare(page, { settleMs: 300 });
+		await ctx.shot(pass, {
+			name: "wallet-pass-back",
+			description:
+				"Pass back: organization name and three back fields, with the Front of the pass button under it",
+			padding: 12,
+		});
+	} finally {
+		let restore: unknown[] = [];
+		try {
+			restore = JSON.parse(before.wallet_back_fields ?? "[]") as unknown[];
+		} catch {
+			restore = [];
+		}
+		await patiently("wallet.updateConfig", () =>
+			trpcMutation(api, "wallet.updateConfig", { backFields: restore }),
+		);
+	}
+}
+
+// ─── Inbox with more than one page of messages ───────────────────────────────
+
+const FIRST = ["Avery", "Blair", "Casey", "Devon", "Emery", "Finley", "Harper", "Jules"];
+const LAST = ["Morgan", "Quinn", "Reyes", "Sato", "Varga", "Lindqvist", "Okoro"];
+const WHERE = ["Conference", "Online", "Mutual friend", "Social media"];
+const MESSAGES = [
+	"Loved the Field Notes zine. Do you ship the print edition overseas?",
+	"Could we book a design review for our onboarding flow next month?",
+	"Is the open-source UI kit available under a permissive license?",
+	"Would you be open to a short interview for our design newsletter?",
+];
+
+interface ExportedContact {
+	id: string;
+	email: string;
+}
+
+async function inbox(ctx: CaptureContext): Promise<void> {
+	const api = await adminApi(ctx);
+	const exported = await trpcQuery<{ data: { contactSubmissions: ExportedContact[] } }>(
+		api,
+		"backup.export",
+	);
+	const original = exported.data.contactSubmissions;
+	const now = Date.now();
+	const extra = Array.from({ length: 52 }, (_, i) => {
+		const first = FIRST[i % FIRST.length] as string;
+		const last = LAST[(i * 3) % LAST.length] as string;
+		const at = new Date(now - (6 + i) * 86_400_000 - (i % 5) * 3_600_000).toISOString();
+		return {
+			id: `ds-older-${String(i + 1).padStart(2, "0")}`,
+			name: `${first} ${last}`,
+			email: `${first}.${last}@example.org`.toLowerCase(),
+			message: MESSAGES[i % MESSAGES.length] as string,
+			whereMet: WHERE[i % WHERE.length] as string,
+			blockId: "ds-connect-work-with-me",
+			blockTitle: "Work with me",
+			isRead: true,
+			createdAt: at,
+			updatedAt: at,
+		};
+	});
+	try {
+		await trpcMutation(api, "backup.import", {
+			mode: "merge",
+			data: { contactSubmissions: extra },
+		});
+		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
+		await readOnly(page);
+		await ctx.goto(page, "/admin/inbox");
+		const more = page.getByRole("button", { name: "Load older messages" });
+		await more.waitFor();
+		const list = page.getByRole("region", { name: "Message list" });
+		const status = list.getByText(/^Showing 50 of \d+$/);
+		await status.waitFor();
+		await more.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		const items = list.locator("li:has([data-message])");
+		const count = await items.count();
+		await parkPointer(page);
+		await ctx.prepare(page, { settleMs: 300 });
+		await ctx.shot(page, {
+			name: "inbox-load-older-light",
+			description: `Inbox list footer with ${original.length + extra.length} messages: the last rows, Load older messages, Showing 50 of n and when messages are deleted`,
+			clip: await fromTopOf(
+				page,
+				items.nth(count - 2),
+				// The card ends the crop: under the status stands the note on deletion.
+				await clipAround(page, [list.locator('[data-slot="card"]')]),
+			),
+		});
+	} finally {
+		await trpcMutation(api, "backup.import", {
+			mode: "replace",
+			data: { contactSubmissions: original },
+		});
+	}
+}
+
+// ─── Saved email key: SecretInput mask + success toast ───────────────────────
+
+const toastLocator = (page: Page): Locator => page.locator("[data-sonner-toast]").first();
+
+/** Save the dirty settings form and capture the success toast (hovered, so it stays). */
+async function saveAndShootToast(ctx: CaptureContext, page: Page, scheme: Scheme): Promise<void> {
+	await page
+		.locator("[data-save-surface]")
+		.getByRole("button", { name: "Save changes", exact: true })
+		.click();
+	const toast = toastLocator(page);
+	await toast.filter({ hasText: "Changes saved" }).waitFor();
+	await toast.hover();
+	await ctx.prepare(page, { settleMs: 400 });
+	await ctx.shot(toast, {
+		name: `toast-success-${scheme}`,
+		description: `Success toast after saving Settings → Email: a green check icon and "Changes saved" on a plain surface, ${scheme}`,
+	});
+	await parkPointer(page);
+	await toast.waitFor({ state: "detached", timeout: 15_000 }).catch(() => {});
+}
+
+async function email(ctx: CaptureContext): Promise<void> {
+	const api = await adminApi(ctx);
+	const before = await readSettings(api, ["email_api_key", "email_from"]);
+	try {
+		for (const scheme of SCHEMES) {
+			const page = await open(ctx, { device: "element", scheme, signedIn: true });
+			await ctx.goto(page, "/admin/settings/email");
+			const key = page.locator("#emailApiKey");
+			await key.waitFor();
+			const from = page.locator("#emailFrom");
+			if (scheme === "light") {
+				await key.fill("re_docs_example_not_a_real_key_1");
+				await from.fill("Ellis Studio <studio@example.com>");
+				await from.blur();
+				await saveAndShootToast(ctx, page, scheme);
+			}
+			await page.getByText("Saved. Paste a new key to replace it.").waitFor();
+			await parkPointer(page);
+			await ctx.prepare(page, { settleMs: 300 });
+			await ctx.shot(card(page, "Sending email"), {
+				name: `secret-input-saved-${scheme}`,
+				description: `Sending email card with Resend chosen and its key saved: the status line, the Send a test email button, the three service tiles, the How to set up Resend link, SecretInput with the mask and the Saved hint, and the from address, ${scheme}`,
+			});
+			if (scheme === "dark") {
+				// Focus selects the mask; typing replaces it.
+				await key.click();
+				await page.keyboard.type("re_docs_example_not_a_real_key_2");
+				await key.blur();
+				await saveAndShootToast(ctx, page, scheme);
+			}
+		}
+	} finally {
+		// Secrets are kept by seed.ts's replace import, so clear the key here.
+		await writeSettings(api, {
+			email_api_key: before.email_api_key ?? "",
+			email_from: before.email_from ?? "",
+		});
+	}
+}
+
+// ─── Two-factor: enrollment, login step, then off again ──────────────────────
+
+const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+function base32Decode(input: string): Buffer {
+	const out: number[] = [];
+	let bits = 0;
+	let value = 0;
+	for (const char of input.replace(/=+$/, "").toUpperCase()) {
+		const index = BASE32.indexOf(char);
+		if (index < 0) throw new Error("Invalid base32 secret");
+		value = ((value << 5) | index) & 0xffff;
+		bits += 5;
+		if (bits >= 8) {
+			out.push((value >>> (bits - 8)) & 0xff);
+			bits -= 8;
+		}
+	}
+	return Buffer.from(out);
+}
+
+/** RFC 6238 TOTP (SHA-1, 6 digits, 30s), as Better Auth's twoFactor plugin verifies it. */
+function totp(secret: string, at = Date.now()): string {
+	const counter = Buffer.alloc(8);
+	counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+	const hmac = createHmac("sha1", base32Decode(secret)).update(counter).digest();
+	const offset = (hmac[hmac.length - 1] as number) & 0x0f;
+	const code =
+		((((hmac[offset] as number) & 0x7f) << 24) |
+			((hmac[offset + 1] as number) << 16) |
+			((hmac[offset + 2] as number) << 8) |
+			(hmac[offset + 3] as number)) %
+		1_000_000;
+	return String(code).padStart(6, "0");
+}
+
+/** A code with at least 6s left in its 30s step. */
+async function freshTotp(secret: string): Promise<string> {
+	const into = (Date.now() / 1000) % 30;
+	if (into > 24) await sleep((30 - into) * 1000 + 500);
+	return totp(secret);
+}
+
+const PLACEHOLDER_KEY = "DOCSPLACEHOLDERKEY234567";
+const PLACEHOLDER_CODES = [
+	"a1b2c-d3e4f",
+	"g5h6i-j7k8l",
+	"m9n0p-q1r2s",
+	"t3u4v-w5x6y",
+	"z7a8b-c9d0e",
+	"f1g2h-i3j4k",
+	"l5m6n-o7p8q",
+	"r9s0t-u1v2w",
+	"x3y4z-a5b6c",
+	"d7e8f-g9h0i",
+];
+
+/**
+ * Pass the real enable call through, keep its secret for computing codes, and
+ * hand the page a placeholder key and placeholder backup codes to display.
+ */
+async function maskEnrollment(page: Page, onSecret: (secret: string) => void): Promise<void> {
+	await page.route(/\/api\/auth\/two-factor\/enable/, async (route) => {
+		const response = await route.fetch();
+		const body = (await response.json().catch(() => null)) as {
+			totpURI?: string;
+			backupCodes?: string[];
+		} | null;
+		if (!response.ok() || !body?.totpURI) {
+			await route.fulfill({ response, json: body });
+			return;
+		}
+		const uri = new URL(body.totpURI);
+		const secret = uri.searchParams.get("secret") ?? "";
+		onSecret(secret);
+		uri.searchParams.set(
+			"secret",
+			PLACEHOLDER_KEY.repeat(Math.ceil(secret.length / PLACEHOLDER_KEY.length)).slice(
+				0,
+				secret.length,
+			),
+		);
+		await route.fulfill({
+			response,
+			json: {
+				...body,
+				totpURI: uri.toString(),
+				backupCodes: PLACEHOLDER_CODES.slice(0, body.backupCodes?.length ?? 10),
+			},
+		});
+	});
+}
+
+/** Fresh signed-out page: email + password sign-in, which answers with the 2FA step. */
+async function passwordStep(ctx: CaptureContext, scheme: Scheme): Promise<Page> {
+	const page = await open(ctx, { device: "element", scheme });
+	await ctx.goto(page, "/admin/login");
+	await page.getByLabel("Email").fill(SEED_ACCOUNT.email);
+	await page.locator("#password").fill(SEED_ACCOUNT.password);
+	await hideDevLogin(page);
+	await sleep(4_000); // Better Auth allows 3 sign-in calls per 10s.
+	await page.getByRole("button", { name: "Sign in", exact: true }).click();
+	await page.getByRole("heading", { name: "Enter your code" }).waitFor();
+	return page;
+}
+
+/**
+ * A page with its own new development-login session. The 2FA verify replaces
+ * the session that ran it, so the two-factor steps never use the session
+ * lib.ts shares with other contexts (lib.ts would notice a replaced session
+ * and sign in again, but a fresh one keeps each step independent).
+ */
+async function freshAdmin(ctx: CaptureContext, options: ContextOptions = {}): Promise<Page> {
+	const page = await open(ctx, { ...options, signedIn: false });
+	const res = await page.context().request.post(`${BASE_URL}/api/auth/dev-login`, {
+		headers: { origin: BASE_URL },
+		data: {},
+	});
+	if (!res.ok()) throw new Error(`Development login failed (${res.status()})`);
+	return page;
+}
+
+/** Reads the user from the database (not the signed session cache). */
+async function twoFactorEnabled(ctx: CaptureContext): Promise<boolean> {
+	const api = (await freshAdmin(ctx)).context().request;
+	const res = await api.get(`${BASE_URL}/api/auth/get-session?disableCookieCache=true`);
+	const body = (await res.json().catch(() => null)) as {
+		user?: { twoFactorEnabled?: boolean };
+	} | null;
+	if (!body?.user) throw new Error("Could not read the admin's two-factor state");
+	return !!body.user.twoFactorEnabled;
+}
+
+async function disableTwoFactor(ctx: CaptureContext): Promise<void> {
+	if (!(await twoFactorEnabled(ctx))) return;
+	const api = (await freshAdmin(ctx)).context().request;
+	await sleep(4_000);
+	// This runs as cleanup, so a rate-limited call must wait and retry, not leave 2FA on.
+	await patiently("two-factor/disable", async () => {
+		const res = await api.post(`${BASE_URL}/api/auth/two-factor/disable`, {
+			headers: { origin: BASE_URL },
+			data: { password: SEED_ACCOUNT.password },
+		});
+		if (!res.ok()) {
+			const message = `Turning two-factor off failed (${res.status()}): ${await res.text()}`;
+			throw Object.assign(new Error(message), { status: res.status() });
+		}
+	});
+	if (await twoFactorEnabled(ctx)) throw new Error("Two-factor is still on after disable");
+	console.log("  two-factor turned off again");
+}
+
+async function twoFactor(ctx: CaptureContext): Promise<void> {
+	if (await twoFactorEnabled(ctx)) {
+		// Left on by an interrupted run: start from the seeded state (off).
+		console.log("  two-factor was on (interrupted run?); turning it off first");
+		await disableTwoFactor(ctx);
+	}
+	let secret = "";
+	try {
+		// 1. The dialog: password, then the QR code and one code from the app, then the
+		//    backup codes. Light is cancelled at step 2 (nothing turns on until a code
+		//    verifies); dark goes to the end.
+		for (const scheme of SCHEMES) {
+			const page = await freshAdmin(ctx, { device: "element", scheme });
+			await maskEnrollment(page, (value) => {
+				secret = value;
+			});
+			await ctx.goto(page, "/admin/settings");
+			await hidePageBehindDialog(page);
+			await page.getByRole("button", { name: "Turn on two-factor sign-in" }).click();
+			const dialog = page.getByRole("dialog", { name: "Turn on two-factor sign-in" });
+			await dialog.getByLabel("Current password", { exact: true }).fill(SEED_ACCOUNT.password);
+			await ctx.prepare(page, { settleMs: 300 });
+			await ctx.shot(dialog, {
+				name: `two-factor-enable-${scheme}`,
+				description: `Turn on two-factor sign-in, step 1 of 3: Current password, Cancel and Continue (${scheme})`,
+			});
+			await sleep(4_000);
+			await dialog.getByRole("button", { name: "Continue" }).click();
+			await dialog.getByRole("img", { name: "QR code for your authenticator app" }).waitFor();
+			await page
+				.locator("[data-sonner-toast]")
+				.first()
+				.waitFor({ state: "detached", timeout: 15_000 })
+				.catch(() => {});
+			await parkPointer(page);
+			await ctx.prepare(page, { settleMs: 300 });
+			await ctx.shot(dialog, {
+				name: `two-factor-verify-${scheme}`,
+				description: `Step 2 of 3 in the same dialog: the QR code and the key (placeholders), Copy key and Code from the app (${scheme})`,
+			});
+			if (scheme === "light") {
+				await dialog.getByRole("button", { name: "Cancel" }).click();
+				continue;
+			}
+			if (!secret) throw new Error("two-factor/enable returned no secret");
+			await sleep(4_000);
+			await dialog.getByLabel("Code from the app").fill(await freshTotp(secret));
+			await dialog.getByRole("button", { name: "Turn on", exact: true }).click();
+			// Step 3 has its own title. Its text says when the server has answered.
+			const codes = page.getByRole("dialog", { name: "Save your backup codes" });
+			await codes.getByText("Two-factor sign-in is on.", { exact: false }).waitFor();
+			await codes.getByRole("checkbox", { name: "I saved these codes" }).click();
+			await codes.getByRole("button", { name: "Done", exact: true }).click();
+			await codes.waitFor({ state: "detached" });
+		}
+
+		// 2. Settings → Account with two-factor on (new sessions: the verify rotated it).
+		for (const scheme of SCHEMES) {
+			const page = await freshAdmin(ctx, { device: "element", scheme });
+			await ctx.goto(page, "/admin/settings");
+			const security = card(page, "Sign-in and security");
+			await security.getByRole("button", { name: "Turn off two-factor sign-in" }).waitFor();
+			await parkPointer(page);
+			await ctx.prepare(page, { settleMs: 300 });
+			await ctx.shot(security, {
+				name: `account-two-factor-on-${scheme}`,
+				description: `Sign-in and security with two-factor sign-in on and its Turn off button (${scheme})`,
+			});
+		}
+
+		// 3. Sign in with the password: the real TOTP step, then the backup-code step.
+		for (const scheme of SCHEMES) {
+			const page = await passwordStep(ctx, scheme);
+			const loginCard = page.locator("main.rounded-xl");
+			await ctx.prepare(page, { settleMs: 300 });
+			// Verification only (not published): the real step matches patterns/login-two-factor.
+			await scratchShot(
+				page,
+				join(env("DESIGN_SHOTS_SCRATCH") ?? tmpdir(), `stateful-login-totp-${scheme}.png`),
+			);
+			await page.getByRole("button", { name: "Use a backup code" }).click();
+			await page.getByRole("textbox", { name: "Backup code" }).waitFor();
+			await parkPointer(page);
+			await ctx.prepare(page, { settleMs: 300 });
+			await ctx.shot(loginCard, {
+				name: `login-backup-code-${scheme}`,
+				description: `Enter your code with a backup code: the Backup code field, Don't ask for a code on this device for 30 days, Sign in and Use your app instead (${scheme})`,
+			});
+			if (scheme === "light") {
+				// Finish one sign-in end to end with a real code.
+				await page.getByRole("button", { name: "Use your app instead" }).click();
+				await sleep(4_000);
+				await page
+					.getByRole("textbox", { name: "Code from your app" })
+					.fill(await freshTotp(secret));
+				await page.getByRole("button", { name: "Sign in", exact: true }).click();
+				await page.waitForURL((url) => !url.pathname.startsWith("/admin/login"), {
+					timeout: 30_000,
+				});
+				console.log(`  two-factor sign-in completed: ${new URL(page.url()).pathname}`);
+			}
+		}
+	} finally {
+		await disableTwoFactor(ctx);
+	}
+}
+
+// ─── Runner ──────────────────────────────────────────────────────────────────
+
+const RUNNERS: Record<Section, (ctx: CaptureContext) => Promise<void>> = {
+	pills,
+	theme,
+	layout,
+	feature,
+	wallet,
+	inbox,
+	email,
+	twofactor: twoFactor,
+};
+
+export async function capture(ctx: CaptureContext): Promise<void> {
+	for (const section of SECTIONS) {
+		if (!wanted(section)) continue;
+		await RUNNERS[section](ctx);
+		await Promise.all(ctx.browser.contexts().map((context) => context.close()));
+	}
+}

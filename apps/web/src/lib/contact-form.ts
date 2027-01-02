@@ -1,4 +1,5 @@
 import { getContrastRatio } from "@linkden/ui/color-contrast";
+import { type CaptchaProvider, isCaptchaProvider } from "@linkden/validators/captcha-origins";
 
 // Client-side rules for the public Connect form. Deliberately zod-free so the
 // public page bundle stays light; the limits mirror `public.submitContact`'s
@@ -6,6 +7,7 @@ import { getContrastRatio } from "@linkden/ui/color-contrast";
 // mirror `whereMetOptions` in @linkden/validators/blocks — a parity test pins
 // both (`__tests__/contact-form.test.ts`).
 
+/** The answers to choose from. whereMetLabel is how a visitor reads them, and what the form sends. */
 export const WHERE_MET_OPTIONS = [
 	"Conference",
 	"Online",
@@ -15,6 +17,9 @@ export const WHERE_MET_OPTIONS = [
 	"Other",
 ] as const;
 
+/** "Mutual Friend" reads "Mutual friend". */
+export const whereMetLabel = (option: string) => option.charAt(0) + option.slice(1).toLowerCase();
+
 /** Max lengths enforced by `public.submitContact`. */
 export const CONTACT_LIMITS = {
 	firstName: 50,
@@ -23,6 +28,12 @@ export const CONTACT_LIMITS = {
 	whereMet: 200,
 	message: 5000,
 } as const;
+
+/** Shown in place of a spam check that can't work: the server would refuse every message. */
+export const FORM_UNAVAILABLE = "This form isn't working right now. Try again later.";
+
+/** Offline when Send is pressed: nothing leaves the device, so this is certain. */
+export const NOT_SENT_OFFLINE = "Your message wasn't sent. Check your connection and try again.";
 
 // Same pattern zod 4's `z.email()` uses server-side, so an address the form
 // accepts is never rejected by the API (e.g. `me@site.c` fails both).
@@ -43,6 +54,19 @@ export function shouldAskWhereMet(config: Record<string, unknown>): boolean {
 	return config.preset === "connect";
 }
 
+/** True when the admin turned CAPTCHA on — the server then rejects token-less submits. */
+export function isCaptchaRequired(provider: string | null | undefined): boolean {
+	return !!provider && provider !== "none";
+}
+
+/** The provider to render, or null when CAPTCHA is off or not fully configured. */
+export function resolveCaptchaProvider(
+	provider: string | null | undefined,
+	siteKey: string | null | undefined,
+): CaptchaProvider | null {
+	return siteKey && isCaptchaProvider(provider) ? provider : null;
+}
+
 export interface ContactFormValues {
 	firstName: string;
 	lastName: string;
@@ -60,54 +84,64 @@ export function validateContactForm(
 	opts: { askWhereMet: boolean; captchaRequired: boolean; captchaToken: string | null },
 ): Partial<Record<ContactFormField, string>> {
 	const errs: Partial<Record<ContactFormField, string>> = {};
-	const tooLong = (max: number) => `Too long (max ${max} characters)`;
+	const tooLong = (max: number) =>
+		`Shorten this to ${max.toLocaleString("en-US")} characters or fewer.`;
 
 	const firstName = values.firstName.trim();
-	if (!firstName) errs.firstName = "First name is required";
+	if (!firstName) errs.firstName = "Enter your first name.";
 	else if (firstName.length > CONTACT_LIMITS.firstName)
 		errs.firstName = tooLong(CONTACT_LIMITS.firstName);
 
 	const lastName = values.lastName.trim();
-	if (!lastName) errs.lastName = "Last name is required";
+	if (!lastName) errs.lastName = "Enter your last name.";
 	else if (lastName.length > CONTACT_LIMITS.lastName)
 		errs.lastName = tooLong(CONTACT_LIMITS.lastName);
 
 	const email = values.email.trim();
-	if (!email) errs.email = "Email is required";
-	else if (email.length > CONTACT_LIMITS.email || !isValidEmail(email))
-		errs.email = "Enter a valid email address";
+	if (!email) errs.email = "Enter your email.";
+	else if (email.length > CONTACT_LIMITS.email) errs.email = tooLong(CONTACT_LIMITS.email);
+	else if (!isValidEmail(email)) errs.email = "Enter an email address, like name@example.com";
 
 	if (opts.askWhereMet) {
 		const whereMet = values.whereMet.trim();
-		if (!whereMet) errs.whereMet = "Please select where we met";
+		if (!whereMet) errs.whereMet = "Choose where we met.";
 		else if (whereMet.length > CONTACT_LIMITS.whereMet)
 			errs.whereMet = tooLong(CONTACT_LIMITS.whereMet);
 	}
 
-	if (values.message.length > CONTACT_LIMITS.message)
+	// Trimmed, as it is sent.
+	if (values.message.trim().length > CONTACT_LIMITS.message)
 		errs.message = tooLong(CONTACT_LIMITS.message);
-	if (!values.consent) errs.consent = "You must agree to continue";
-	if (opts.captchaRequired && !opts.captchaToken) errs.captcha = "Please complete the spam check";
+	if (!values.consent) errs.consent = "Check the box so your message can be sent.";
+	if (opts.captchaRequired && !opts.captchaToken) errs.captcha = "Complete the spam check.";
 	return errs;
 }
 
-/** Visitor-facing text for a failed `submitContact` (never the raw server message). */
+/**
+ * Visitor-facing text for a failed `submitContact` (never the raw server
+ * message). It says the message was not sent only when that is known: a lost
+ * reply, or a gateway error, may hide a message that did arrive.
+ */
 export function contactSubmitErrorMessage(error: unknown): string {
 	const e = error as {
 		message?: string;
 		data?: { code?: string; httpStatus?: number } | null;
-		meta?: { response?: { status?: number } };
 	} | null;
 	const code = e?.data?.code;
-	const status = e?.data?.httpStatus ?? e?.meta?.response?.status;
+	const status = e?.data?.httpStatus;
+	// CONTACT_DAILY_LIMIT resets at midnight UTC, so waiting a minute won't help.
+	if (/daily contact limit/i.test(e?.message ?? ""))
+		return "This page has reached its daily message limit. Try again later today or tomorrow.";
 	if (code === "TOO_MANY_REQUESTS" || status === 429)
-		return "Too many attempts. Please wait a minute and try again.";
+		return "Too many tries. Wait a minute, then send again.";
 	if (code === "BAD_REQUEST" && /captcha/i.test(e?.message ?? ""))
-		return "The spam check didn't go through. Please complete it again and resend.";
+		return "The spam check didn't work. Do it again, then send.";
 	if (code === "BAD_REQUEST")
 		return "Some details weren't accepted. Check the fields and try again.";
 	if (code === "FORBIDDEN") return "This form isn't accepting messages right now.";
-	return "Failed to send. Please try again.";
+	if (status !== undefined && status >= 400 && ![502, 503, 504].includes(status))
+		return "Your message wasn't sent. Try again.";
+	return "Couldn't tell whether your message was sent. Check your connection. If you send it again, it may arrive twice.";
 }
 
 /** First candidate with at least `min`:1 contrast on `surface`, else the last one. */

@@ -1,7 +1,8 @@
+import { waitUntil } from "cloudflare:workers";
 import { db } from "@linkden/db";
 import { readSettings } from "@linkden/db/settings-read";
 import {
-	createResendEmailService,
+	createEmailService,
 	EMAIL_TRANSPORT_SETTING_KEYS,
 	resolveEmailTransport,
 } from "@linkden/email";
@@ -10,29 +11,32 @@ import { betterAuth } from "better-auth";
 
 import { type AuthEmail, authSecretProblem, createAuthOptions } from "./auth-options";
 
-export { authSecretProblem, getSessionQuery } from "./auth-options";
+export { authSecretProblem } from "./auth-options";
 
 /**
- * The same rule as the contact notification (resolveEmailTransport): Resend
- * only, with a key and a sender. Another provider's key is never sent to
- * Resend's API.
+ * The same rule as the contact notification (resolveEmailTransport): the chosen
+ * service, with its own key (Cloudflare has none) and a sender.
  */
 async function getEmailTransport() {
 	return resolveEmailTransport(await readSettings(db, EMAIL_TRANSPORT_SETTING_KEYS));
 }
 
-// Single Resend path (via packages/email) for every auth email. With no usable
-// transport it only logs: reset and magic link must answer the same either way
-// (the change-email flow checks isEmailConfigured up front instead).
-async function sendAuthEmail({ to, subject, html }: AuthEmail): Promise<void> {
+// One path (via packages/email) for every auth email. With no usable
+// transport it throws: createAuthOptions logs the reason, takes the unsent link back and
+// answers the same (the change-email flow checks isEmailConfigured up front instead).
+async function sendAuthEmail({ to, subject, html, text }: AuthEmail): Promise<void> {
 	const transport = await getEmailTransport();
 	if (!transport) {
-		console.error(
-			`Auth email "${subject}" not sent: email delivery is not configured (Settings › Email: Resend API key and sender). Use \`bun reset:password\` to recover access without email.`,
+		throw new Error(
+			"email delivery is not configured (Settings › Email). Use `bun reset:password` to recover access without email.",
 		);
-		return;
 	}
-	await createResendEmailService(transport.apiKey, transport.from).send({ to, subject, html });
+	await createEmailService(transport, env.EMAIL).send({
+		to,
+		subject,
+		html,
+		text,
+	});
 }
 
 async function isEmailConfigured(): Promise<boolean> {
@@ -56,8 +60,10 @@ function buildAuth(secret: string) {
 			baseURL,
 			trustedOrigins: [env.CORS_ORIGIN],
 			devLogin: (env as { DEV_LOGIN?: string }).DEV_LOGIN,
+			nodeEnv: (env as { NODE_ENV?: string }).NODE_ENV ?? process.env.NODE_ENV,
 			sendEmail: sendAuthEmail,
 			isEmailConfigured,
+			runInBackground: waitUntil,
 		}),
 	);
 }

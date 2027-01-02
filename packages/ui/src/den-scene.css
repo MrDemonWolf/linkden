@@ -1,0 +1,341 @@
+/* The den scenes' colours and motion. Plain CSS, so any LinkDen app can import it.
+   Dark follows a `.dark` class on any ancestor. `:where()` keeps both palettes at zero
+   specificity, so an app's own unlayered `.den-scene { --den-ground: … }` wins in both modes. */
+:where(.den-scene) {
+	--den-moon: #ffffff;
+	--den-moon-edge: #a9c6e2;
+	--den-crater: #c6d9ec;
+	--den-far: #e1edf9;
+	--den-near: #d0e5f7;
+	--den-ground: #ffffff;
+	--den-mound: #0d2a56;
+	--den-snow: #ffffff;
+	--den-snow-edge: #c6d9ec;
+	--den-door: #3aaee3;
+	--den-door-core: #90ddfc;
+	--den-room: #0a1633;
+	--den-shape: #1a3158;
+	--den-glow: #3aaee3;
+	--den-glow-opacity: 0.22;
+	--den-glow-lift: 2.5;
+	--den-wolf: #0a1633;
+	--den-tip: #3aaee3;
+	--den-mask: #eff7ff;
+	--den-ink: #0a1633;
+	--den-track: #66809d;
+	--den-wire: #465c78;
+	--den-spark: #0d4d8c;
+	--den-pine: #a9c6e2;
+	--den-star: #c6d9ec;
+	--den-shade: #c6d9ec;
+	display: block;
+	overflow: visible;
+}
+
+/* Night: near-black with a hint of blue. --den-ground is the editor's dark card, the wire is its
+   control edge and the snow is its quiet text: change them together. The track is lighter than
+   the wire, because the first prints lie in the light from the door and need 3:1 there. When
+   the light is turned up it rises less than by day, and the prints turn Ice to stay 3:1. */
+:where(.dark .den-scene) {
+	--den-moon: #d5dde9;
+	--den-moon-edge: #d5dde9;
+	--den-crater: #a7b2c4;
+	--den-far: #181d27;
+	--den-near: #202735;
+	--den-ground: #161a23;
+	--den-mound: #2a3343;
+	--den-snow: #a7b2c4;
+	--den-snow-edge: #a7b2c4;
+	--den-door: #90ddfc;
+	--den-door-core: #eff7ff;
+	--den-room: #090b10;
+	--den-shape: #202735;
+	--den-glow: #90ddfc;
+	--den-glow-opacity: 0.28;
+	--den-glow-lift: 1.8;
+	--den-wolf: #90ddfc;
+	--den-tip: #3aaee3;
+	--den-mask: #eff7ff;
+	--den-track: #929dae;
+	--den-wire: #7c8799;
+	--den-spark: #90ddfc;
+	--den-pine: #333d4d;
+	--den-star: #90ddfc;
+	--den-shade: #0a0c11;
+}
+
+.den-star {
+	fill: none;
+	stroke: var(--den-star);
+	stroke-width: 3.2;
+	stroke-linecap: round;
+}
+.den-moon {
+	fill: var(--den-moon);
+	stroke: var(--den-moon-edge);
+	stroke-width: 1.5;
+}
+.den-shade {
+	fill: var(--den-shade);
+}
+.den-post,
+.den-board {
+	fill: var(--den-mound);
+	stroke: var(--den-wire);
+	stroke-width: 2;
+	stroke-linejoin: round;
+}
+.den-link {
+	fill: none;
+	stroke: var(--den-spark);
+	stroke-width: 4;
+	stroke-linecap: round;
+}
+.den-paw {
+	fill: none;
+	stroke: var(--den-wolf);
+	stroke-width: 11;
+	stroke-linecap: round;
+}
+.den-toes {
+	stroke: var(--den-mask);
+	stroke-width: 3.4;
+}
+.den-crater {
+	fill: var(--den-crater);
+}
+.den-far {
+	fill: var(--den-far);
+}
+.den-near {
+	fill: var(--den-near);
+}
+.den-ground {
+	fill: var(--den-ground);
+}
+.den-mound {
+	fill: var(--den-mound);
+}
+.den-door {
+	fill: var(--den-door);
+}
+.den-core {
+	fill: var(--den-door-core);
+}
+.den-shape {
+	fill: var(--den-shape);
+}
+.den-fur {
+	fill: var(--den-wolf);
+}
+.den-tip {
+	fill: var(--den-tip);
+}
+.den-mask {
+	fill: var(--den-mask);
+}
+.den-ink {
+	fill: var(--den-ink);
+}
+/* Two eyes: short strokes with round ends. */
+.den-blink {
+	stroke: var(--den-ink);
+	stroke-width: 6.4;
+	stroke-linecap: round;
+}
+.den-snow {
+	fill: var(--den-snow);
+	stroke: var(--den-snow-edge);
+	stroke-width: 1.2;
+}
+.den-room {
+	fill: var(--den-room);
+	stroke: var(--den-wire);
+	stroke-width: 2;
+}
+.den-glow {
+	fill: var(--den-glow);
+	opacity: var(--den-glow-opacity);
+}
+.den-eyes {
+	fill: #eff7ff;
+}
+.den-pine {
+	fill: var(--den-pine);
+	stroke: var(--den-pine);
+	stroke-width: 4;
+	stroke-linejoin: round;
+}
+.den-track {
+	fill: var(--den-track);
+	stroke: var(--den-track);
+	stroke-width: 3.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.den-wire,
+.den-seam,
+.den-spark {
+	fill: none;
+	stroke: var(--den-wire);
+	stroke-width: 3;
+	stroke-linecap: round;
+}
+.den-seam {
+	stroke: var(--den-mask);
+	stroke-width: 1.6;
+}
+.den-spark {
+	stroke: var(--den-spark);
+	stroke-width: 2.2;
+}
+/* The light has already gone out; only the animation shows it again. */
+.den-dying {
+	opacity: 0;
+}
+/* The animation starts at full opacity, so the light on the snow keeps its strength in its fill. */
+.den-glow.den-dying {
+	fill-opacity: var(--den-glow-opacity);
+}
+
+/* Every movement plays once and ends by 2.6s. Nothing here runs for people who ask for
+   less motion, so there is no late pop-in from a delay. Each part moves on an inner
+   element, because a CSS transform would replace the attribute that places it. */
+@media (prefers-reduced-motion: no-preference) {
+	.den-glow {
+		transition: opacity 200ms ease-out;
+	}
+	.den-track {
+		animation: den-step 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+		animation-delay: calc(200ms + var(--i) * 90ms);
+	}
+	.den-head {
+		transform-box: fill-box;
+		transform-origin: 50% 90%;
+		animation: den-tilt 360ms cubic-bezier(0.22, 1, 0.36, 1) 1000ms backwards;
+	}
+	.den-paw {
+		transform-box: fill-box;
+		transform-origin: 100% 0%;
+		animation: den-poke 720ms cubic-bezier(0.45, 0, 0.55, 1) 1500ms;
+	}
+	.den-tail,
+	.den-wag {
+		transform-box: fill-box;
+		transform-origin: 0% 100%;
+	}
+	.den-tail {
+		animation: den-sweep 900ms cubic-bezier(0.45, 0, 0.55, 1) 1360ms;
+	}
+	.den-blink,
+	.den-eyes {
+		transform-box: fill-box;
+		transform-origin: center;
+		animation: den-blink 160ms linear 2400ms;
+	}
+	.den-eyes {
+		animation:
+			den-open 240ms cubic-bezier(0.22, 1, 0.36, 1) 1200ms backwards,
+			den-blink 160ms linear 2400ms;
+	}
+	.den-dying {
+		animation: den-die 700ms linear 300ms backwards;
+	}
+	.den-loose {
+		transform-box: fill-box;
+		transform-origin: 0% 0%;
+		animation: den-swing 1800ms cubic-bezier(0.45, 0, 0.55, 1) 200ms;
+	}
+	.den-late {
+		transform-origin: 100% 0%;
+		animation-delay: 320ms;
+	}
+	/* The finished picture at once, for a page that has already played it. Keep it last here:
+	   it weighs the same as the rules above. */
+	.den-still * {
+		animation: none;
+	}
+}
+
+/* Pointing at a `data-home` link beside the scene turns the den's light up: that is where it goes. */
+@media (hover: hover) and (pointer: fine) {
+	:has([data-home]:hover) > .den-scene .den-glow {
+		opacity: calc(var(--den-glow-opacity) * var(--den-glow-lift));
+	}
+	.dark :has([data-home]:hover) > .den-scene {
+		--den-track: #eff7ff;
+	}
+}
+
+/* The wolf wags back when someone points at it. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+	.den-wolf:hover .den-wag {
+		animation: den-sweep 700ms cubic-bezier(0.45, 0, 0.55, 1);
+	}
+}
+
+@keyframes den-step {
+	from {
+		opacity: 0;
+		/* Not `transform`: that would replace the attribute that places the print. */
+		translate: 0 2px;
+	}
+}
+@keyframes den-tilt {
+	from {
+		transform: rotate(-12deg);
+	}
+}
+@keyframes den-poke {
+	25%,
+	75% {
+		transform: rotate(-16deg);
+	}
+	50% {
+		transform: rotate(8deg);
+	}
+}
+@keyframes den-sweep {
+	35% {
+		transform: rotate(-9deg);
+	}
+	70% {
+		transform: rotate(3deg);
+	}
+}
+@keyframes den-die {
+	from {
+		opacity: 1;
+	}
+	30% {
+		opacity: 0.35;
+	}
+	50% {
+		opacity: 0.85;
+	}
+	to {
+		opacity: 0;
+	}
+}
+@keyframes den-open {
+	from {
+		opacity: 0;
+		transform: scaleY(0.4);
+	}
+}
+@keyframes den-blink {
+	50% {
+		transform: scaleY(0.1);
+	}
+}
+@keyframes den-swing {
+	20% {
+		transform: rotate(7deg);
+	}
+	45% {
+		transform: rotate(-5deg);
+	}
+	70% {
+		transform: rotate(2.5deg);
+	}
+}

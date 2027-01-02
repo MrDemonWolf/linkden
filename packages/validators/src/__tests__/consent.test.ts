@@ -8,6 +8,10 @@ describe("parseConsentCategories", () => {
 		).toEqual({ analytics: false, marketing: true, functional: true });
 	});
 
+	it("offers embedded media by default, so accepting the banner grants something", () => {
+		expect(parseConsentCategories(null).functional).toBe(true);
+	});
+
 	it("falls back to the defaults for blank, null, bad JSON or a wrong shape", () => {
 		for (const bad of [null, undefined, "", "null", "{nope", "[]", '{"analytics":"yes"}']) {
 			expect(parseConsentCategories(bad), String(bad)).toEqual(DEFAULT_CONSENT_CATEGORIES);

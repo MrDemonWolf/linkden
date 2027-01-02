@@ -18,33 +18,44 @@ export function makeAuth(
 	db: TestDb,
 	{
 		baseURL = "http://localhost:3000",
+		trustedOrigins = [baseURL],
 		emailConfigured = true,
-	}: { baseURL?: string; emailConfigured?: boolean } = {},
+		sendError,
+	}: {
+		baseURL?: string;
+		trustedOrigins?: string[];
+		emailConfigured?: boolean;
+		sendError?: Error;
+	} = {},
 ) {
 	const sent: AuthEmail[] = [];
+	/** Set or clear `error` to break or mend the mail service halfway through a test. */
+	const mailer = { error: sendError };
 	const auth = betterAuth(
 		createAuthOptions({
 			db,
 			secret: TEST_SECRET,
 			baseURL,
-			trustedOrigins: [baseURL],
-			// Mirrors index.ts: with no mailer configured, sends are dropped silently.
+			trustedOrigins,
+			// Mirrors index.ts: with no mailer configured, a send throws.
 			sendEmail: async (email) => {
-				if (emailConfigured) sent.push(email);
+				if (mailer.error) throw mailer.error;
+				if (!emailConfigured) throw new Error("email delivery is not configured");
+				sent.push(email);
 			},
 			isEmailConfigured: async () => emailConfigured,
 		}),
 	);
-	return { auth, sent };
+	return { auth, sent, mailer };
 }
 
 export type TestAuth = ReturnType<typeof makeAuth>["auth"];
 
 export async function setupAdmin(opts?: Parameters<typeof makeAuth>[1]) {
 	const { db } = await createTestDb();
-	const { auth, sent } = makeAuth(db, opts);
+	const { auth, sent, mailer } = makeAuth(db, opts);
 	await auth.api.signUpEmail({ body: { email: EMAIL, password: PASSWORD, name: "Admin" } });
-	return { db, auth, sent };
+	return { db, auth, sent, mailer };
 }
 
 export async function setSetting(db: TestDb, key: string, value: string) {
@@ -76,6 +87,16 @@ export async function signInCookie(auth: TestAuth, password = PASSWORD): Promise
 	const cookie = cookieHeader(headers);
 	expect(cookie).toMatch(/session_token=/);
 	return cookie;
+}
+
+/** Asks for a TOTP key. Better Auth 1.7 answers by method, and only "totp" carries the key. */
+export async function enableTotp(auth: TestAuth, cookie: string) {
+	const res = await auth.api.enableTwoFactor({
+		body: { password: PASSWORD },
+		headers: new Headers({ cookie }),
+	});
+	if (res.method !== "totp") throw new Error(`expected a TOTP key, got "${res.method}"`);
+	return res;
 }
 
 /** Pull the first link out of a captured email's HTML. */

@@ -1,8 +1,10 @@
 import { env } from "@linkden/env/web";
+import { resolvePageMetadata } from "@linkden/validators/public-settings";
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Geist_Mono, Sora } from "next/font/google";
+import { JetBrains_Mono } from "next/font/google";
 import "../index.css";
-import Providers from "@/components/providers";
+import { PublicRouteModeScript } from "@/components/public/color-mode-script";
+import { NoScriptStyle } from "@/components/public/page-head";
 import { SwRegister } from "@/components/sw-register";
 
 // Static on purpose: the profile-driven title, SEO, OG card, favicon and theme
@@ -12,30 +14,13 @@ import { SwRegister } from "@/components/sw-register";
 export const viewport: Viewport = {
 	width: "device-width",
 	initialScale: 1,
-	maximumScale: 5,
-	themeColor: "#00ACED",
+	themeColor: [
+		{ media: "(prefers-color-scheme: light)", color: "#EFF7FF" },
+		{ media: "(prefers-color-scheme: dark)", color: "#0D1017" },
+	],
 };
 
-const sora = Sora({
-	subsets: ["latin"],
-	variable: "--font-display",
-	weight: ["600", "700", "800"],
-	display: "swap",
-	preload: true,
-});
-
-// next/font only allows `axes` on the variable build, so DM Sans ships as a
-// variable font (covers 400/500/600) to get the optical-size axis.
-const dmSans = DM_Sans({
-	subsets: ["latin"],
-	variable: "--font-sans",
-	weight: "variable",
-	axes: ["opsz"],
-	display: "swap",
-	preload: true,
-});
-
-const geistMono = Geist_Mono({
+const jetBrainsMono = JetBrains_Mono({
 	subsets: ["latin"],
 	variable: "--font-mono",
 	weight: ["400", "500"],
@@ -46,10 +31,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
 	// Makes relative icon/OG URLs absolute — crawlers need absolute OG images.
 	metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL),
-	title: "LinkDen",
-	description: "Your personal link-in-bio page",
+	...resolvePageMetadata(null, null),
 	icons: {
 		icon: [
+			// Named here, not kept in app/: Next would put that file before the owner's icon too.
+			{ url: "/favicon.ico", sizes: "48x48" },
 			{ url: "/logo.svg", type: "image/svg+xml" },
 			{ url: "/favicon/favicon-96x96.png", sizes: "96x96", type: "image/png" },
 		],
@@ -64,8 +50,14 @@ export default function RootLayout({
 }>) {
 	return (
 		<html lang="en" suppressHydrationWarning>
-			<body className={`${sora.variable} ${dmSans.variable} ${geistMono.variable} antialiased`}>
-				<Providers>{children}</Providers>
+			<head>
+				<NoScriptStyle />
+			</head>
+			<body className={`${jetBrainsMono.variable} antialiased`}>
+				{/* No providers here: visitors would download the editor's libraries.
+				    They are in admin/layout.tsx. */}
+				<PublicRouteModeScript />
+				{children}
 				<SwRegister />
 			</body>
 		</html>

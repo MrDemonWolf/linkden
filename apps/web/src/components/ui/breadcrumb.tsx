@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">) {
 	return (
-		<nav aria-label="breadcrumb" data-slot="breadcrumb" className={cn(className)} {...props} />
+		<nav aria-label="Breadcrumb" data-slot="breadcrumb" className={cn(className)} {...props} />
 	);
 }
 
@@ -15,7 +15,7 @@ function BreadcrumbList({ className, ...props }: React.ComponentProps<"ol">) {
 		<ol
 			data-slot="breadcrumb-list"
 			className={cn(
-				"flex flex-wrap items-center gap-1.5 text-xs wrap-break-word text-muted-foreground",
+				"flex flex-wrap items-center gap-1.5 text-ui wrap-break-word text-muted-foreground",
 				className,
 			)}
 			{...props}
@@ -38,7 +38,10 @@ function BreadcrumbLink({ className, render, ...props }: useRender.ComponentProp
 		defaultTagName: "a",
 		props: mergeProps<"a">(
 			{
-				className: cn("transition-colors hover:text-foreground", className),
+				className: cn(
+					"rounded-sm transition-colors duration-fast focus-ring hover:text-foreground",
+					className,
+				),
 			},
 			props,
 		),

@@ -5,6 +5,7 @@
 import { httpUrlSchema } from "@linkden/validators/blocks";
 import { themePresetFromName } from "@linkden/validators/settings-registry";
 import { SOCIAL_SLUGS } from "@linkden/validators/social";
+import { stripHtml } from "./sanitize";
 
 interface LinkStackLink {
 	button_id?: string;
@@ -93,21 +94,7 @@ export function mapThemeToPreset(theme: string | undefined): string | null {
 	return themePresetFromName(theme);
 }
 
-export function isLinkStackExport(data: unknown): data is LinkStackExport {
-	if (typeof data !== "object" || data === null) return false;
-	const obj = data as Record<string, unknown>;
-	return ("littlelink_name" in obj || "littlelink_description" in obj) && Array.isArray(obj.links);
-}
-
-/**
- * @param options.startPosition First position to assign. Pass one past the
- *   current maximum block position so imported links append after the existing
- *   page instead of colliding with (and interleaving into) it.
- */
-export function transformLinkStackData(
-	raw: LinkStackExport,
-	{ startPosition = 0 }: { startPosition?: number } = {},
-): TransformResult {
+export function transformLinkStackData(raw: LinkStackExport): TransformResult {
 	const now = new Date();
 	// Only http(s) links become blocks — the public page renders `url` as a
 	// raw href, so the export's javascript:/data: entries must not get through.
@@ -120,11 +107,11 @@ export function transformLinkStackData(
 		.map(({ link }, index) => ({
 			id: generateId(),
 			type: "link" as const,
-			title: link.title ?? link.button_id ?? "Untitled",
+			title: stripHtml(link.title ?? link.button_id ?? "").trim() || "Untitled",
 			url: link.link!,
 			icon: mapButtonIdToIcon(link.button_id),
 			isEnabled: true,
-			position: startPosition + index,
+			position: index,
 			status: "published" as const,
 			createdAt: now,
 			updatedAt: now,

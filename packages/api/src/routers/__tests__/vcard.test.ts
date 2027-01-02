@@ -8,7 +8,7 @@ vi.mock("@linkden/db", async () => {
 });
 
 const { db } = await import("@linkden/db");
-const { block, siteSettings } = await import("@linkden/db/schema/index");
+const { auditLog, block, siteSettings } = await import("@linkden/db/schema/index");
 const { escapeVcardText, generateVCardString, resolvePublicVcard } = await import("../vcard");
 const { appRouter } = await import("../index");
 
@@ -107,5 +107,18 @@ describe("vcard.updateConfig", () => {
 			success: true,
 		});
 		expect((await admin.vcard.getConfig()).data.fullName).toBe("Big Card");
+	});
+
+	it("leaves one activity entry without the card's content", async () => {
+		await db.delete(auditLog);
+		await admin.vcard.updateConfig({ enabled: true, data: { fullName: "Ada" } });
+		const rows = await db.select().from(auditLog);
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({
+			action: "vcard.updateConfig",
+			resourceType: "setting",
+			resourceId: null,
+			details: null,
+		});
 	});
 });

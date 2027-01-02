@@ -1,6 +1,6 @@
 import { getContrastRatio } from "@linkden/ui/color-contrast";
 import { CONTACT_FIELD_LIMITS, whereMetOptions } from "@linkden/validators/blocks";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
 	CONTACT_LIMITS,
@@ -64,6 +64,7 @@ describe("contact form parity with the API", () => {
 			{ ...OPTS, askWhereMet: true },
 		);
 		expect(Object.keys(errs).sort()).toEqual(["firstName", "lastName", "message", "whereMet"]);
+		expect(errs.message).toBe("Shorten this to 5,000 characters or fewer.");
 	});
 });
 
@@ -77,7 +78,25 @@ describe("validateContactForm", () => {
 			{ ...VALID, firstName: " ", lastName: "", email: "nope", consent: false },
 			OPTS,
 		);
-		expect(Object.keys(errs).sort()).toEqual(["consent", "email", "firstName", "lastName"]);
+		expect(errs).toEqual({
+			firstName: "Enter your first name.",
+			lastName: "Enter your last name.",
+			email: "Enter an email address, like name@example.com",
+			consent: "Check the box so your message can be sent.",
+		});
+		const tooLong = `${"a".repeat(CONTACT_LIMITS.email)}@example.com`;
+		expect(validateContactForm({ ...VALID, email: tooLong }, OPTS).email).toBe(
+			"Shorten this to 254 characters or fewer.",
+		);
+		expect(validateContactForm({ ...VALID, email: " " }, OPTS).email).toBe("Enter your email.");
+		// Spaces at the ends are not sent, so they don't count.
+		const message = "a".repeat(CONTACT_LIMITS.message);
+		expect(
+			validateContactForm({ ...VALID, message: `${message}\n` }, OPTS).message,
+		).toBeUndefined();
+		expect(validateContactForm({ ...VALID, message: `${message}a` }, OPTS).message).toBe(
+			"Shorten this to 5,000 characters or fewer.",
+		);
 	});
 
 	it("only requires where-met when the block asks for it", () => {
@@ -110,6 +129,15 @@ describe("contactSubmitErrorMessage", () => {
 
 	it("maps known server failures to actionable copy", () => {
 		expect(contactSubmitErrorMessage(err("TOO_MANY_REQUESTS"))).toMatch(/too many/i);
+		// The exact text contact-quota.ts throws.
+		expect(
+			contactSubmitErrorMessage(
+				err(
+					"TOO_MANY_REQUESTS",
+					"The daily contact limit has been reached. Please try again tomorrow.",
+				),
+			),
+		).toBe("This page has reached its daily message limit. Try again later today or tomorrow.");
 		expect(contactSubmitErrorMessage(err("BAD_REQUEST", "CAPTCHA verification failed"))).toMatch(
 			/spam check/i,
 		);
@@ -117,11 +145,26 @@ describe("contactSubmitErrorMessage", () => {
 		expect(contactSubmitErrorMessage(err("FORBIDDEN"))).toMatch(/isn't accepting/i);
 	});
 
-	it("falls back to a generic retry message", () => {
-		expect(contactSubmitErrorMessage(new Error("network"))).toBe(
-			"Failed to send. Please try again.",
-		);
-		expect(contactSubmitErrorMessage(null)).toBe("Failed to send. Please try again.");
+	const UNKNOWN =
+		"Couldn't tell whether your message was sent. Check your connection. If you send it again, it may arrive twice.";
+	const status = (httpStatus: number) => ({ data: { code: "INTERNAL_SERVER_ERROR", httpStatus } });
+
+	it.each([
+		["an error answer", status(500), "Your message wasn't sent. Try again."],
+		["a gateway that gave up (502)", status(502), UNKNOWN],
+		["a server that is down (503)", status(503), UNKNOWN],
+		["a gateway that waited too long (504)", status(504), UNKNOWN],
+		["no answer", new TypeError("Failed to fetch"), UNKNOWN],
+		["a send that stopped waiting", new DOMException("Aborted", "AbortError"), UNKNOWN],
+		["nothing at all", null, UNKNOWN],
+	])("says whether the message was sent only when that is known: %s", (_, error, sentence) => {
+		expect(contactSubmitErrorMessage(error)).toBe(sentence);
+	});
+
+	it("can't tell either when the browser went offline before the answer came", () => {
+		const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+		expect(contactSubmitErrorMessage(new TypeError("Failed to fetch"))).toBe(UNKNOWN);
+		online.mockRestore();
 	});
 
 	it("never echoes the raw server message", () => {

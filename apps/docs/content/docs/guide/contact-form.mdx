@@ -1,88 +1,194 @@
 ---
-title: Contact Form
-description: Enable a built-in contact form with CAPTCHA protection, an Inbox, and optional email notifications via Resend.
+title: Contact form
+description: Let visitors write to you, keep spam out and get an email for each message.
 ---
 
-# Contact Form
+Visitors can send you a message without seeing your email address. Messages go to your Inbox, your email or both.
 
-Let visitors send you messages without exposing your email address. Messages are stored in your database and optionally forwarded to your inbox.
+## Set it up [#setting-up]
 
-## How It Works
+### 1. Add the form [#1-enable-the-form]
 
-1. A visitor fills out a **Connect** block on your public page (first and last name, email, an optional message, and a consent checkbox).
-2. If CAPTCHA is configured, the widget checks the visitor is a real person and the server verifies the token. A hidden honeypot field catches simple bots either way.
-3. The message is saved to your Inbox and/or emailed to you, depending on the delivery mode.
-4. You can view and manage all submissions at `/admin/inbox`.
+1. Open the **Inbox** and turn on **Accept messages**.
+2. Open **Page → Blocks** and choose **Contact form**. If your page already has blocks, select **Add block** first.
+3. Select **Save and add to page** (**Add to page** on a phone). If you use static publishing, do [the extra steps for it](#static-public-contact-setup) before you select **Publish**.
 
-Visitors are never told a message failed once it is saved. If an email notification fails (or email isn't set up) the message is kept in your Inbox, and the failure is written to the server log and the audit log (`contact.email_failed`).
+### 2. Keep spam out [#3-configure-captcha-recommended]
 
-## Setting Up
+A CAPTCHA helps keep bots out of your form. Without one, a bot could use up your [100 messages a day](#daily-limit).
 
-### 1. Enable the Form
+Open **Settings → Spam protection** and choose a service. You need both its site key and its secret key. Register the form for your site's exact hostname, because LinkDen refuses checks made for another one.
 
-Go to `/admin/inbox` and turn on **Accepting messages** in the header, then add a **Connect** block at `/admin/links`.
+**Cloudflare Turnstile** protects your privacy and is usually invisible.
 
-### 2. Configure Email (Optional)
+1. Open **Turnstile** in the Cloudflare dashboard.
+2. Add your site and copy the site key and secret key.
+3. Paste both into LinkDen, then select **Save changes**.
 
-At `/admin/settings/email`:
-
-1. Select a provider: **Resend** (Cloudflare Email Workers coming soon).
-2. Enter your API key.
-3. Set the "From" email address (must be verified with your provider).
-4. Pick the **Contact-form delivery**:
-   - **Inbox only** (database) — the default.
-   - **Email only** — sends you a notification; if the send fails, the message is saved to the Inbox instead.
-   - **Inbox and email** — saves to the Inbox and emails you.
-
-The email modes need an API key and a sender address. The notification contains the visitor's name, email, message, "where we met" (if asked) and the form's block title. You can preview it in the [Email Templates](/docs/guide/email-templates) section.
-
-### 3. Configure CAPTCHA (Recommended)
-
-At `/admin/settings/integrations` → **CAPTCHA**, choose a provider. Both the site key and the secret key are required once a provider is selected. Register the widget for your site's exact hostname (the server rejects tokens issued for another hostname).
-
-**Cloudflare Turnstile** -- A privacy-friendly, usually invisible challenge.
-
-1. Go to **Turnstile** in the Cloudflare dashboard.
-2. Add your site and get the site key and secret key.
-3. Enter both keys in the CAPTCHA settings.
-
-**Google reCAPTCHA (v2 checkbox)** -- The "I'm not a robot" checkbox.
+**Google reCAPTCHA** shows the "I'm not a robot" checkbox.
 
 1. Register a **reCAPTCHA v2 → "I'm not a robot" Checkbox** site at [google.com/recaptcha](https://www.google.com/recaptcha).
-2. Get the site key and secret key.
-3. Enter both keys in the CAPTCHA settings.
+2. Copy the site key and secret key.
+3. Paste both into LinkDen, then select **Save changes**.
 
-**hCaptcha** -- A checkbox challenge from [hcaptcha.com](https://www.hcaptcha.com).
+**hCaptcha** shows a checkbox too.
 
-1. Add your site in the hCaptcha dashboard.
-2. Get the site key and secret key.
-3. Enter both keys in the CAPTCHA settings.
+1. Add your site at [hcaptcha.com](https://www.hcaptcha.com).
+2. Copy the site key and secret key.
+3. Paste both into LinkDen, then select **Save changes**.
 
-The widget loads from the provider in the visitor's browser, and the server sends the provider the token and the visitor's IP to verify it. Mention your provider in your privacy notice.
+The CAPTCHA loads from that service in your visitor's browser. LinkDen then sends the service the result and the visitor's IP address to check it. Name the service in your [privacy policy](/docs/guide/appearance#privacy-policy-and-terms); the template has a line for it.
 
-> **Tip:** Without CAPTCHA, the form still works but relies on rate limiting and the honeypot only. Turnstile is recommended for a frictionless visitor experience.
+In the normal setup the form works without a CAPTCHA. With [static publishing](#static-public-contact-setup), it needs one.
 
-## Managing Submissions
+### 3. Get an email for each message [#2-configure-email-optional]
 
-Navigate to `/admin/inbox` to view all submissions. Each one shows:
+Open **Settings → Email**:
 
-- Sender name and email
-- Message content
-- Date and time
-- Read/unread status
+1. Under **Email service**, choose **Resend**, **Brevo** or **Cloudflare**. [Set up an email service](#set-up-an-email-service) helps you choose and says what to do there first.
+2. Paste the key from that service. Cloudflare needs none.
+3. Set the from address. The service must be able to send from it.
+4. Under **New messages**, choose where they go:
+   - **Inbox only** is the default.
+   - **Email only** sends you an email. If it can't be sent, the message is kept in your Inbox.
+   - **Inbox and email** does both.
+5. Select **Save changes**.
+6. Select **Send a test email**. It goes to the address you sign in with. If it fails, LinkDen says what to check.
 
-You can **mark as read**, **mark as unread**, or **delete** any submission, or use **Select** to act on several at once.
+The email has the visitor's name, email and message, where you met (if the form asks) and the form's title. [Message alerts](/docs/guide/email-templates) shows how it looks.
 
-The **Inbox** item in the navigation shows an unread badge.
+### 4. Send yourself a message
 
-## Form Fields
+If you use static publishing, select **Publish** first and wait for it to finish. Then select **View page**, fill in the form and send it. Opening the form doesn't prove that messages arrive, so check your Inbox or your email.
 
-| Field | Required |
+## Set up an email service [#set-up-an-email-service]
+
+LinkDen doesn't send email by itself. It uses one service, and you choose which. That service sends every email from LinkDen: password resets, sign-in links, changes of your sign-in email, message alerts and test emails.
+
+- **Resend** sends from a domain you own and verify.
+- **Brevo** can send from one address you verify, or from a whole domain.
+- **Cloudflare** is in beta. It needs no key. It sends from a domain that uses Cloudflare DNS, in the account LinkDen runs on.
+
+Free plans can have a daily limit. Password resets and sign-in links count toward the same limit as message alerts. On a busy day, alerts can use it up, and then a password reset isn't sent until the limit starts again.
+
+The limits and steps below were checked on January 1, 2027. The services can change them, so each part links to the service's own page.
+
+### Resend [#set-up-resend]
+
+1. Make an account at [Resend](https://resend.com).
+2. Add your [domain in Resend](https://resend.com/domains) and verify it. Resend shows you the records to add where you manage your domain.
+3. Make an [API key](https://resend.com/api-keys) in Resend. Permission to send emails is enough. The key has `re_` at the start. Copy it right away, because Resend shows it only once.
+4. In **Settings → Email**, choose **Resend**. Paste the key into **Resend API key**.
+5. Set a from address on the domain you verified. Save, then select **Send a test email**.
+
+**Free plan:** 100 emails a day and 3,000 a month. See [Resend's current limits](https://resend.com/docs/knowledge-base/account-quotas-and-limits).
+
+**What goes through it:** every email from LinkDen. Resend gets your email address and the text of each email. For a message alert, that includes the visitor's name, email address and message.
+
+### Brevo [#set-up-brevo]
+
+1. Make an account at [Brevo](https://www.brevo.com). Brevo must approve your account before it sends.
+2. Verify your [from address or domain](https://account.brevo.com/senders) in Brevo. A domain you own works best. If you verify only one address, or use a free one such as Gmail, Brevo can send from an address at `brevosend.com` instead, and the emails can land in spam.
+3. Make an [API key](https://app.brevo.com/settings/keys/api) in Brevo. It has `xkeysib-` at the start. An SMTP key won't work. Copy it right away, because Brevo shows it only once.
+4. In Brevo's security settings, [turn off blocking of unknown IP addresses](https://help.brevo.com/hc/en-us/articles/5740111683858) for API keys. An IP address is a computer's address on the internet, and LinkDen's can change. If Brevo blocks new ones, emails can work at first and stop later. With blocking off, the key works from anywhere, so keep it private.
+5. In Brevo, open **Settings → Transactional emails → Retention rules**. Choose how long to keep the logs, and choose not to store previews. Do this before you send the test email, because the choice about previews covers only emails sent after you save it.
+6. In **Settings → Email**, choose **Brevo**. Paste the key into **Brevo API key**.
+7. Set a from address that you verified in Brevo. Save, then select **Send a test email**.
+
+**Free plan:** 300 emails a day, once Brevo approves your account. See [Brevo's current plans](https://www.brevo.com/pricing/).
+
+**What goes through it:** every email from LinkDen. Brevo gets your email address and the text of each email. For a message alert, that includes the visitor's name, email address and message.
+
+**Why set a limit for the logs:** without one, Brevo keeps its email logs, and the previews, which are copies of the emails. The copies can show your visitors' messages and your links for signing in and resetting your password. See [Brevo's page about retention](https://help.brevo.com/hc/en-us/articles/4415743225746).
+
+**Tracking:** Brevo tracks opens and can change links to count clicks. That can include the links in password resets and sign-in emails. The emails go to you, so this is about what you open, not your visitors.
+
+Brevo reads text such as `{{name}}` as a blank to fill in. LinkDen breaks up such text so a visitor can't use it. In the subject or the plain text, you may see an extra space between the brackets.
+
+### Cloudflare [#set-up-cloudflare]
+
+Cloudflare Email Sending is in **beta**. LinkDen already runs on Cloudflare, so it needs no key. You add your domain and, on the Workers Free plan, verify the address you sign in with. The domain must use Cloudflare DNS, which means you manage its records in Cloudflare, and it must be in the Cloudflare account LinkDen runs on.
+
+<Callout type="warn" title="Do you already send email from this domain?">
+
+A DMARC record tells other mail services what to do with emails they can't confirm are from you. If your domain has no DMARC record, Cloudflare adds a strict one (`p=reject`). Your other emails from this domain, such as your normal mail or a newsletter, can then bounce.
+
+Before you add the domain, open it in Cloudflare and go to **DNS → Records**. Look for a TXT record named `_dmarc`.
+
+- **There is one:** Cloudflare leaves it as it is.
+- **There is none:** ask the person who set up your other email what it needs. Or add a TXT record with the name `_dmarc` and the content `v=DMARC1; p=none;`. It blocks nothing, and Cloudflare then doesn't add its strict one.
+
+If Cloudflare has already added the strict one, you can change `p=reject` to `p=none` in the same place. See [Cloudflare's page about domains](https://developers.cloudflare.com/email-service/configuration/domains/).
+
+</Callout>
+
+1. In Cloudflare, open [Email Sending](https://dash.cloudflare.com/?to=/:account/email-service/sending) and select **Onboard Domain**. Choose your domain and select **Done**. This is often ready within 15 minutes, but can take up to 24 hours.
+2. Turn off the email preview. Open **Compute → Email Service → Email Sending**, select your domain, open **Settings** and turn off **Enable email preview**. For new sending domains it is on, and Cloudflare then keeps a full copy of each sent email for about seven days. Anyone who can open it in your Cloudflare account can see the links for signing in and resetting your password.
+3. On the Workers Free plan, verify the address you sign in to LinkDen with. Open **Compute → Email Service → Email Routing → Destination Addresses** and add it. Then open the email from Cloudflare and select **Verify email address**.
+4. In **Settings → Email**, choose **Cloudflare**. Set a from address on the domain you added. Save, then select **Send a test email**.
+
+**Workers Free plan:** Cloudflare sends only to addresses you verified in your account. LinkDen only emails you, so this is enough. Emails to those addresses don't count toward Cloudflare's daily limit. If you change the address you sign in with, verify the new one first, or password resets can't reach you. See [Cloudflare's current limits](https://developers.cloudflare.com/email-service/platform/limits/).
+
+**What goes through it:** every email from LinkDen. Cloudflare gets your email address and the text of each email. For a message alert, that includes the visitor's name, email address and message.
+
+### Switch to another service [#switch-email-service]
+
+1. Set up the new service first, with the steps above.
+2. In **Settings → Email**, choose it. Add its key, if it needs one.
+3. Check the from address. All three services share this one field, and the new service must be able to send from it.
+4. Save, then select **Send a test email**.
+
+LinkDen doesn't save the switch while a key or the from address is missing. It can't check that your domain is ready in Cloudflare, so add the domain before you switch. Until you save, email still goes through the old service.
+
+LinkDen keeps your Resend and Brevo keys apart. When you go from another service back to Resend, paste the Resend key again. Older versions of LinkDen kept every service's key in the same place, so LinkDen can't be sure the saved one is from Resend.
+
+Then change the service's name, and what it says about that service, in your [privacy policy](/docs/guide/appearance#privacy-policy-and-terms). The old service can still have the emails it sent before.
+
+### About the test email [#test-email]
+
+The button shows once your email service, its key if it needs one, and the from address are saved. The test uses what is saved, so save your changes first. It goes only to the address you sign in with. You can send up to 5 a minute. If it fails, see [Email doesn't send or arrive](/docs/self-hosting/troubleshooting#email-does-not-arrive).
+
+## What happens to a message [#how-it-works]
+
+1. A visitor fills in the form on your page and checks the consent box.
+2. If you set up a CAPTCHA, the server checks its result. A hidden field also catches simple bots.
+3. LinkDen saves the message to your Inbox, emails it to you or both.
+4. Read it in the [Inbox](/docs/guide/connections). **Email only** messages aren't kept there once the email is sent.
+
+If an email can't be sent, the message is kept in your Inbox. The visitor sees that it was sent, because you have it. LinkDen notes the problem in the server log and in the activity log as `contact.email_failed`.
+
+If someone sends the same message again within 15 minutes, your Inbox keeps it once. The repeat isn't emailed and doesn't count toward the [daily limit](#daily-limit). With **Email only**, every message is emailed and counted.
+
+The daily cleanup deletes Inbox messages once they are more than 365 days old. It can't reach emailed copies, so clear those from your mailbox yourself. Your email service can keep a copy for a while too. If someone asks what you have about them, see [When someone asks about their data](/docs/guide/connections#visitor-data-requests).
+
+### Daily limit
+
+Your whole site takes **100 messages a day**, across every form and wherever messages go. After that, the form asks the visitor to try again later today or tomorrow, and the message isn't saved. The count starts again at midnight UTC. A message counts even if its email can't be sent.
+
+Your Inbox shows a notice while the limit is reached. It doesn't count the messages that were turned away. Each one leaves an error line in the API Worker's log, with the path `public.submitContact` and the stage `quota`.
+
+## What the form asks [#form-fields]
+
+| Question | Required |
 |-------|----------|
 | First name | Yes |
 | Last name | Yes |
 | Email | Yes |
 | Message | No |
-| Consent checkbox | Yes |
-| Where did we meet? | Only when **Ask where we met** is on (or the Connect preset is used) |
-| CAPTCHA | Only if configured |
+| Consent box | Yes |
+| Where did we meet? | Only while **Ask where you met** is on. The Networking form type starts with it on. |
+| CAPTCHA | Only if you set one up |
+
+## Read your messages [#managing-submissions]
+
+Open the [Inbox](/docs/guide/connections). Each message shows who sent it, what they wrote and when. Open one to reply, mark it as read or unread, or delete it. To mark or delete several together, use **Select**. The menu shows how many messages you haven't read.
+
+## Static publishing [#static-public-contact-setup]
+
+A published static page doesn't use the editor's private API, so the form needs an address of its own. LinkDen doesn't turn one on for you.
+
+1. Set `PUBLIC_CONTACT_URL` and `PUBLIC_SITE_URL` for the API, and the matching `PUBLICATION_CONTACT_ACTION` for the publisher. See [Environment variables](/docs/self-hosting/environment-variables#public-publisher-environments).
+2. Set up a CAPTCHA. Without a working one, the form refuses every message.
+3. Publish your page again, then send yourself a message.
+
+That address only takes JSON messages from your page's exact address, up to 64 KiB each. It refuses requests that carry sign-in cookies or an `Authorization` header, and checks that the CAPTCHA was solved on your page. It shares the [daily limit](#daily-limit) with the rest of your site. The limit covers messages, not every request, so it doesn't cap your traffic or your bill.

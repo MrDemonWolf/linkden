@@ -1,6 +1,11 @@
 "use client";
 
+import { WALLET_DEFAULTS } from "@linkden/validators/wallet";
 import { ColorField } from "@/components/admin/color-field";
+import { SectionLabel } from "@/components/admin/section-header";
+import { FieldGroup } from "@/components/admin/settings/field-group";
+import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
+import { normalizeHex } from "@/lib/validate";
 
 interface WalletPalette {
 	name: string;
@@ -9,7 +14,7 @@ interface WalletPalette {
 	label: string;
 }
 
-// Curated palettes — one tap sets background/foreground/label together.
+// One choice sets the background, text and label color together.
 const WALLET_PALETTES: WalletPalette[] = [
 	{ name: "Midnight", bg: "#0E1116", fg: "#FFFFFF", label: "#3AD2A6" },
 	{ name: "Navy", bg: "#091533", fg: "#FFFFFF", label: "#0FACED" },
@@ -25,22 +30,18 @@ const WALLET_PALETTES: WalletPalette[] = [
 	{ name: "Blush", bg: "#FBEAF0", fg: "#3A1526", label: "#B23A5F" },
 ];
 
-const eqColor = (a: string, b: string) => (a || "").toUpperCase() === b.toUpperCase();
-
 interface ColorPalettePanelProps {
 	bg: string;
 	fg: string;
 	label: string;
-	onPick: (p: WalletPalette) => void;
+	onPick: (palette: WalletPalette) => void;
 	onFgChange: (value: string) => void;
 	onLabelChange: (value: string) => void;
+	errors?: Partial<Record<string, string>>;
+	touch?: (name: string, label: string) => void;
 }
 
-/**
- * "Colors and Palettes" panel — iOS-Wallet-style three-segment palette pills
- * plus custom foreground/label fields. The background color itself is edited
- * on the Background tab; a palette pick still sets all three at once.
- */
+/** Ready palettes, and the text and label color. The background color has its own tab. */
 export function ColorPalettePanel({
 	bg,
 	fg,
@@ -48,63 +49,75 @@ export function ColorPalettePanel({
 	onPick,
 	onFgChange,
 	onLabelChange,
+	errors = {},
+	touch,
 }: ColorPalettePanelProps) {
+	const selected = WALLET_PALETTES.find(
+		(palette) =>
+			normalizeHex(bg) === palette.bg &&
+			normalizeHex(fg) === palette.fg &&
+			normalizeHex(label) === palette.label,
+	);
+	const contrastChecks = [
+		{ hex: normalizeHex(bg) ?? WALLET_DEFAULTS.backgroundColor, label: "the pass background" },
+	];
 	return (
-		<div className="space-y-5">
-			<div className="space-y-2">
-				<h3 className="text-micro font-semibold uppercase tracking-wider text-foreground/80">
-					Colors and Palettes
-				</h3>
-				<div role="radiogroup" aria-label="Color palettes" className="grid grid-cols-3 gap-2">
-					{WALLET_PALETTES.map((p) => {
-						const active = eqColor(bg, p.bg) && eqColor(fg, p.fg) && eqColor(label, p.label);
-						return (
-							// biome-ignore lint/a11y/useSemanticElements: button-based radio is intentional for this custom palette picker
-							<button
-								key={p.name}
-								type="button"
-								role="radio"
-								aria-checked={active}
-								aria-label={p.name}
-								title={p.name}
-								onClick={() => onPick(p)}
-								className={`flex h-11 min-h-11 overflow-hidden rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground ${
-									active
-										? "ring-2 ring-primary ring-offset-2 ring-offset-background"
-										: "ring-1 ring-border/60 hover:ring-border"
-								}`}
-							>
-								<span className="flex-1" style={{ backgroundColor: p.bg }} />
-								<span className="flex-1" style={{ backgroundColor: p.fg }} />
-								<span className="flex-1" style={{ backgroundColor: p.label }} />
-							</button>
-						);
-					})}
-				</div>
+		<div className="space-y-6">
+			<div className="space-y-4">
+				<SectionLabel>Palettes</SectionLabel>
+				<ChoiceGroup
+					aria-label="Palettes"
+					columns={4}
+					className="@max-[15rem]/choices:grid-cols-1"
+					value={selected?.name ?? null}
+					onValueChange={(name) => {
+						const palette = WALLET_PALETTES.find((candidate) => candidate.name === name);
+						if (palette) onPick(palette);
+					}}
+				>
+					{WALLET_PALETTES.map((palette) => (
+						<ChoiceTile
+							key={palette.name}
+							value={palette.name}
+							title={palette.name}
+							media={
+								<span className="flex h-10 overflow-hidden rounded-sm border border-border">
+									{[palette.bg, palette.fg, palette.label].map((color) => (
+										<span key={color} className="flex-1" style={{ backgroundColor: color }} />
+									))}
+								</span>
+							}
+						/>
+					))}
+				</ChoiceGroup>
 			</div>
 
-			<div className="space-y-2">
-				<h3 className="text-micro font-semibold uppercase tracking-wider text-foreground/80">
-					Custom
-				</h3>
-				<div className="grid grid-cols-2 gap-3">
+			<div className="space-y-4">
+				<SectionLabel>Custom colors</SectionLabel>
+				<FieldGroup columns={2}>
 					<ColorField
-						id="w-fg"
-						label="Foreground"
+						id="foregroundColor"
+						label="Text color"
 						value={fg}
 						onChange={onFgChange}
-						placeholder="#FFFFFF"
-						contrastAgainst={bg ? { hex: bg, label: "pass background" } : undefined}
+						presetValue={WALLET_DEFAULTS.foregroundColor}
+						presetName="pass default"
+						contrastChecks={contrastChecks}
+						error={errors.foregroundColor}
+						onBlur={() => touch?.("foregroundColor", "Text color")}
 					/>
 					<ColorField
-						id="w-label"
-						label="Label"
+						id="labelColor"
+						label="Label color"
 						value={label}
 						onChange={onLabelChange}
-						placeholder="#0FACED"
-						contrastAgainst={bg ? { hex: bg, label: "pass background" } : undefined}
+						presetValue={WALLET_DEFAULTS.labelColor}
+						presetName="pass default"
+						contrastChecks={contrastChecks}
+						error={errors.labelColor}
+						onBlur={() => touch?.("labelColor", "Label color")}
 					/>
-				</div>
+				</FieldGroup>
 			</div>
 		</div>
 	);

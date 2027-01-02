@@ -14,6 +14,12 @@
 		"./components/tabs": {
 			"default": "./src/components/tabs.tsx"
 		},
+		"./den-scene": {
+			"default": "./src/den-scene.tsx"
+		},
+		"./den-scene.css": {
+			"default": "./src/den-scene.css"
+		},
 		"./themes": {
 			"default": "./src/themes.ts"
 		},
@@ -22,14 +28,14 @@
 		}
 	},
 	"dependencies": {
-		"@base-ui/react": "^1.8.0",
+		"@base-ui/react": "^1.10.0",
 		"@linkden/validators": "workspace:*",
 		"clsx": "^2.1.1",
-		"tailwind-merge": "^3.7.0"
+		"tailwind-merge": "^3.7.3"
 	},
 	"peerDependencies": {
-		"react": "^19.3.0",
-		"react-dom": "^19.3.0"
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1"
 	},
 	"devDependencies": {
 		"@linkden/config": "workspace:*",

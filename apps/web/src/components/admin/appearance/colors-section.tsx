@@ -1,17 +1,22 @@
 "use client";
 
-import { Monitor, Moon, Paintbrush, Sun } from "lucide-react";
-import { useId } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { getContrastRatio, getReadableTextColor } from "@linkden/ui/color-contrast";
+import { Monitor, Moon, Sun, SunMoon } from "lucide-react";
+import { COLOR_LABELS } from "@/app/admin/design/theme-form";
+import { SectionCard, SectionLabel } from "@/components/admin/section-header";
+import { FormField } from "@/components/ui/form-field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { normalizeHex } from "@/lib/validate";
 import { ColorField } from "../color-field";
+import { FieldGroup } from "../settings/field-group";
+
+export type ColorModeSetting = "light" | "dark" | "system";
 
 const COLOR_MODE_OPTIONS = [
 	{ value: "light", label: "Light", icon: Sun },
 	{ value: "dark", label: "Dark", icon: Moon },
 	{ value: "system", label: "System", icon: Monitor },
-];
+] as const;
 
 export interface PresetColors {
 	primary: string;
@@ -20,148 +25,176 @@ export interface PresetColors {
 	background: string;
 }
 
-export function ColorsSection({
+/** The page changes text that is under 4.5:1 on a background of one's own (lib/theme-colors.ts). */
+function textSwapLine(background: string | null, text?: { light: string; dark: string }) {
+	if (!background || !text) return null;
+	const isHard = (hex: string) => getContrastRatio(hex, background) < 4.5;
+	const [light, dark] = [isHard(text.light), isHard(text.dark)];
+	if (!light && !dark) return null;
+	const swap = getReadableTextColor(background) === "#000000" ? "black" : "white";
+	const end = `text is hard to read on this background, so text on it is ${swap} instead.`;
+	if (light && dark) return `The theme's ${end}`;
+	return `In ${light ? "light" : "dark"} mode, the theme's ${end}`;
+}
+
+/** A blank main color keeps the theme's own, which a background of one's own can hide (WCAG 1.4.11, 3:1). */
+function hiddenButtonsLine(background: string | null, primary?: { light: string; dark: string }) {
+	if (!background || !primary) return null;
+	const isHidden = (hex: string) => getContrastRatio(hex, background) < 3;
+	const [light, dark] = [isHidden(primary.light), isHidden(primary.dark)];
+	if (!light && !dark) return null;
+	const end =
+		"buttons are hard to see on this background, so they get a thin edge. Pick a main color to make them stand out.";
+	if (light && dark) return `The theme's ${end}`;
+	return `In ${light ? "light" : "dark"} mode, the theme's ${end}`;
+}
+
+export function ColorModeSection({
 	colorMode,
+	onColorModeChange,
+}: {
+	colorMode: ColorModeSetting;
+	onColorModeChange: (value: ColorModeSetting) => void;
+}) {
+	return (
+		<SectionCard
+			icon={SunMoon}
+			title="Color mode"
+			description="Every theme has light and dark colors. Visitors can switch on your page."
+		>
+			<FormField
+				id="color-mode"
+				label="Color mode for new visitors"
+				hint="System follows each visitor's device."
+				group
+			>
+				{(control) => (
+					<SegmentedControl
+						{...control}
+						value={colorMode}
+						onValueChange={onColorModeChange}
+						options={COLOR_MODE_OPTIONS}
+					/>
+				)}
+			</FormField>
+		</SectionCard>
+	);
+}
+
+/** The owner's own colors, under the theme tiles while Custom is checked. */
+export function CustomColorFields({
 	primaryColor,
 	secondaryColor,
 	accentColor,
 	bgColor,
+	baseLine,
 	presetColors,
-	onColorModeChange,
+	presetBackgrounds,
+	presetText,
+	presetPrimary,
+	errors = {},
+	touch,
 	onPrimaryChange,
 	onSecondaryChange,
 	onAccentChange,
 	onBgChange,
 }: {
-	colorMode: string;
 	primaryColor: string;
 	secondaryColor: string;
 	accentColor: string;
 	bgColor: string;
+	/** Names the theme that fills the blank colors. */
+	baseLine: string;
 	/**
-	 * The active preset's palette for the mode being previewed. An empty field
-	 * means "inherit the preset", so these fill the placeholders, the preview
-	 * strip and the contrast check instead of showing blank/white.
+	 * The base theme's palette for the mode being previewed. An empty field
+	 * means "inherit the theme", so its swatch shows these.
 	 */
 	presetColors?: PresetColors;
-	onColorModeChange: (value: string) => void;
+	/** The theme's page background in each mode, for the contrast help. */
+	presetBackgrounds?: { light: string; dark: string };
+	/** The theme's text color in each mode, to say when a background makes the page replace it. */
+	presetText?: { light: string; dark: string };
+	/** The theme's main color in each mode, to say when a background hides the theme's buttons. */
+	presetPrimary?: { light: string; dark: string };
+	/** The messages to show now, by form field. */
+	errors?: Partial<Record<string, string>>;
+	touch?: (name: string, label: string) => void;
 	onPrimaryChange: (value: string) => void;
 	onSecondaryChange: (value: string) => void;
 	onAccentChange: (value: string) => void;
 	onBgChange: (value: string) => void;
 }) {
-	const colorModeLabelId = useId();
-	const effective = {
-		primary: primaryColor || presetColors?.primary || "",
-		secondary: secondaryColor || presetColors?.secondary || "",
-		accent: accentColor || presetColors?.accent || "",
-		background: bgColor || presetColors?.background || "",
-	};
+	// A background of one's own is the same in both modes, so it is checked once.
+	const ownBackground = normalizeHex(bgColor);
+	const backgrounds = ownBackground
+		? [{ hex: ownBackground, label: "your background" }]
+		: presetBackgrounds
+			? [
+					{ hex: presetBackgrounds.light, label: "your light background" },
+					{ hex: presetBackgrounds.dark, label: "your dark background" },
+				]
+			: [];
+	const swapLine = textSwapLine(ownBackground, presetText);
+	const buttonsLine = primaryColor.trim() ? null : hiddenButtonsLine(ownBackground, presetPrimary);
 
 	return (
-		<Card>
-			<CardHeader>
-				<h2>
-					<CardTitle className="flex items-center gap-1.5">
-						<Paintbrush className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-						Colors
-					</CardTitle>
-				</h2>
-			</CardHeader>
-			<CardContent className="space-y-4">
-				{/* Color mode toggle — single-select ToggleGroup (Base UI `multiple`
-				    defaults to false). An empty `next` means the pressed segment was
-				    re-pressed; ignoring it keeps exactly one mode selected. */}
-				<div>
-					<Label id={colorModeLabelId} className="mb-2 block text-xs">
-						Default Color Mode
-					</Label>
-					<ToggleGroup
-						value={[colorMode]}
-						onValueChange={(next) => {
-							const picked = next[0];
-							if (picked) onColorModeChange(picked);
-						}}
-						spacing={0}
-						aria-labelledby={colorModeLabelId}
-						className="rounded-lg border border-border/50 bg-muted/30 p-0.5"
-					>
-						{COLOR_MODE_OPTIONS.map(({ value, label, icon: Icon }) => (
-							<ToggleGroupItem
-								key={value}
-								value={value}
-								className="min-h-11 gap-1.5 px-3 text-muted-foreground md:min-h-8 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm hover:aria-pressed:bg-background"
-							>
-								<Icon className="size-3.5" />
-								{label}
-							</ToggleGroupItem>
-						))}
-					</ToggleGroup>
-				</div>
-
-				<div className="border-t border-border/40" />
-
-				{/* Color preview strip */}
-				<div className="flex gap-1 rounded-lg overflow-hidden h-3">
-					<div
-						className="flex-1 transition-colors"
-						style={{ backgroundColor: effective.primary }}
-					/>
-					<div
-						className="flex-1 transition-colors"
-						style={{ backgroundColor: effective.secondary }}
-					/>
-					<div className="flex-1 transition-colors" style={{ backgroundColor: effective.accent }} />
-					<div
-						className="flex-1 transition-colors"
-						style={{ backgroundColor: effective.background }}
-					/>
-				</div>
-
-				{/* Custom color pickers apply in both light and dark mode (see getThemeColors) */}
-				<Label className="text-xs">Custom colors</Label>
-				<p className="text-micro text-muted-foreground -mt-2">
-					These override the preset in both light and dark mode. Leave a field empty to keep the
-					preset&apos;s color.
-				</p>
-
-				{/* Color pickers grid */}
-				<div className="grid gap-3 sm:grid-cols-2">
-					<ColorField
-						id="color-primary"
-						label="Primary"
-						value={primaryColor}
-						placeholder={presetColors?.primary}
-						onChange={onPrimaryChange}
-						contrastAgainst={
-							effective.background ? { hex: effective.background, label: "background" } : undefined
-						}
-					/>
-					{/* No contrast check: secondary is a surface tint, never text on the
-					    background — preset light secondaries are near-background by design. */}
-					<ColorField
-						id="color-secondary"
-						label="Secondary"
-						value={secondaryColor}
-						placeholder={presetColors?.secondary}
-						onChange={onSecondaryChange}
-					/>
-					<ColorField
-						id="color-accent"
-						label="Accent"
-						value={accentColor}
-						placeholder={presetColors?.accent}
-						onChange={onAccentChange}
-					/>
-					<ColorField
-						id="color-bg"
-						label="Background"
-						value={bgColor}
-						placeholder={presetColors?.background}
-						onChange={onBgChange}
-					/>
-				</div>
-			</CardContent>
-		</Card>
+		<div className="space-y-4">
+			<div className="space-y-1">
+				<SectionLabel>Custom colors</SectionLabel>
+				<p className="text-helper text-muted-foreground">Used in light and dark mode. {baseLine}</p>
+			</div>
+			<FieldGroup columns={2}>
+				<ColorField
+					id="color-primary"
+					label={COLOR_LABELS.primaryColor}
+					hint="Buttons, highlighted links and the check mark."
+					value={primaryColor}
+					presetValue={presetColors?.primary}
+					onChange={onPrimaryChange}
+					error={errors.primaryColor}
+					onBlur={() => touch?.("primaryColor", COLOR_LABELS.primaryColor)}
+					contrastChecks={backgrounds}
+					contrastFor="fill"
+				/>
+				<ColorField
+					id="color-bg"
+					label={COLOR_LABELS.bgColor}
+					hint={
+						<>
+							The page behind everything.
+							{swapLine && <span className="mt-1 block text-foreground">{swapLine}</span>}
+							{buttonsLine && <span className="mt-1 block text-foreground">{buttonsLine}</span>}
+						</>
+					}
+					value={bgColor}
+					presetValue={presetColors?.background}
+					onChange={onBgChange}
+					error={errors.bgColor}
+					onBlur={() => touch?.("bgColor", COLOR_LABELS.bgColor)}
+				/>
+				{/* No contrast check: secondary is a surface tint, never text on the
+				    background. The light themes keep it close to the background by design. */}
+				<ColorField
+					id="color-secondary"
+					label={COLOR_LABELS.secondaryColor}
+					hint="The far end of the short line under your name."
+					value={secondaryColor}
+					presetValue={presetColors?.secondary}
+					onChange={onSecondaryChange}
+					error={errors.secondaryColor}
+					onBlur={() => touch?.("secondaryColor", COLOR_LABELS.secondaryColor)}
+				/>
+				<ColorField
+					id="color-accent"
+					label={COLOR_LABELS.accentColor}
+					hint="The second color in the stripe on links and headings."
+					value={accentColor}
+					presetValue={presetColors?.accent}
+					onChange={onAccentChange}
+					error={errors.accentColor}
+					onBlur={() => touch?.("accentColor", COLOR_LABELS.accentColor)}
+				/>
+			</FieldGroup>
+		</div>
 	);
 }

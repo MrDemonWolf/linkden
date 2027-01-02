@@ -1,0 +1,482 @@
+[
+	{
+		"group": "patterns",
+		"name": "add-block-picker-light",
+		"width": 1524,
+		"height": 1092,
+		"bytes": 55002,
+		"description": "Add block opened: Add a block picker with Close and the block types"
+	},
+	{
+		"group": "patterns",
+		"name": "admin-shell-dark",
+		"width": 1440,
+		"height": 900,
+		"bytes": 51928,
+		"description": "Page destination (/admin/links) at 1440px: sidebar, top bar, PageHeader, SubTabs, block list and preview rail (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "admin-shell-light",
+		"width": 1440,
+		"height": 900,
+		"bytes": 56284,
+		"description": "Page destination (/admin/links) at 1440px: sidebar, top bar, PageHeader, SubTabs, block list and preview rail (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "admin-shell-mobile-dark",
+		"width": 780,
+		"height": 1688,
+		"bytes": 53422,
+		"description": "Page on a 390px phone: compact top bar, page content and the 56px bottom tab bar (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "admin-shell-mobile-light",
+		"width": 780,
+		"height": 1688,
+		"bytes": 59536,
+		"description": "Page on a 390px phone: compact top bar, page content and the 56px bottom tab bar (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "admin-shell-sidebar-collapsed-light",
+		"width": 1440,
+		"height": 900,
+		"bytes": 51860,
+		"description": "Design → Theme with the sidebar collapsed to its icon rail"
+	},
+	{
+		"group": "patterns",
+		"name": "block-editor-lg-light",
+		"width": 1200,
+		"height": 900,
+		"bytes": 45356,
+		"description": "Block editor at 1200px: in the work column, with the narrower preview beside it"
+	},
+	{
+		"group": "patterns",
+		"name": "block-editor-mobile-light",
+		"width": 780,
+		"height": 1688,
+		"bytes": 46138,
+		"description": "Block editor below 1024px: a tall sheet over the block list with one header row (Edit link, Preview, Close) and the save footer at the bottom"
+	},
+	{
+		"group": "patterns",
+		"name": "block-editor-xl-dark",
+		"width": 1440,
+		"height": 900,
+		"bytes": 49660,
+		"description": "Block editor at 1440px: it takes the place of the list in the work column, with an unsaved title and its Save changes footer; the preview stays beside it (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "block-editor-xl-light",
+		"width": 1440,
+		"height": 900,
+		"bytes": 51412,
+		"description": "Block editor at 1440px: it takes the place of the list in the work column, with an unsaved title and its Save changes footer; the preview stays beside it (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "block-filters-drafts-light",
+		"width": 1522,
+		"height": 486,
+		"bytes": 24020,
+		"description": "Drafts filter with Add 1 draft to page and one draft row"
+	},
+	{
+		"group": "patterns",
+		"name": "block-filters-hidden-light",
+		"width": 1522,
+		"height": 486,
+		"bytes": 21854,
+		"description": "Hidden filter with the Add block button at the left end of its row, above the disabled block row with a muted title and its switch off"
+	},
+	{
+		"group": "patterns",
+		"name": "inbox-detail-mobile-light",
+		"width": 780,
+		"height": 1688,
+		"bytes": 54772,
+		"description": "Inbox message in place of the list below 1024px, with Back to Inbox"
+	},
+	{
+		"group": "patterns",
+		"name": "inbox-empty-light",
+		"width": 1440,
+		"height": 900,
+		"bytes": 18468,
+		"description": "Inbox with no messages: the shared EmptyState card under the header controls"
+	},
+	{
+		"group": "patterns",
+		"name": "inbox-mobile-light",
+		"width": 780,
+		"height": 1688,
+		"bytes": 64812,
+		"description": "Inbox list on a phone"
+	},
+	{
+		"group": "patterns",
+		"name": "inbox-select-mode-light",
+		"width": 1440,
+		"height": 900,
+		"bytes": 35102,
+		"description": "Inbox select mode: bulk bar with a Select all shown checkbox, count, Mark as read, Mark as unread, Delete and Done"
+	},
+	{
+		"group": "patterns",
+		"name": "inbox-split-dark",
+		"width": 1440,
+		"height": 900,
+		"bytes": 45202,
+		"description": "Inbox list and detail at 1440px with a read message open (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "inbox-split-light",
+		"width": 1440,
+		"height": 900,
+		"bytes": 49694,
+		"description": "Inbox list and detail at 1440px with a read message open (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "links-empty-dark",
+		"width": 1440,
+		"height": 930,
+		"bytes": 53726,
+		"description": "Page → Blocks with no blocks: Add your first link picker and Example links in the preview (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "links-empty-light",
+		"width": 1440,
+		"height": 930,
+		"bytes": 58424,
+		"description": "Page → Blocks with no blocks: Add your first link picker and Example links in the preview (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "login-dark",
+		"width": 1440,
+		"height": 900,
+		"bytes": 9784,
+		"description": "Login at 1440px: compact centered card with site branding (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "login-forgot-dark",
+		"width": 904,
+		"height": 804,
+		"bytes": 24760,
+		"description": "Forgot password without email configured: Email isn't set up card (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "login-forgot-light",
+		"width": 904,
+		"height": 804,
+		"bytes": 27954,
+		"description": "Forgot password without email configured: Email isn't set up card (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "login-light",
+		"width": 1440,
+		"height": 900,
+		"bytes": 10716,
+		"description": "Login at 1440px: compact centered card with site branding (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "login-mobile-dark",
+		"width": 780,
+		"height": 1688,
+		"bytes": 20804,
+		"description": "Login on a phone (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "login-mobile-light",
+		"width": 780,
+		"height": 1688,
+		"bytes": 23152,
+		"description": "Login on a phone (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "login-two-factor-dark",
+		"width": 904,
+		"height": 944,
+		"bytes": 21068,
+		"description": "Enter your code after a password sign-in: code field, 30-day trust, backup-code switch (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "login-two-factor-light",
+		"width": 904,
+		"height": 944,
+		"bytes": 23822,
+		"description": "Enter your code after a password sign-in: code field, 30-day trust, backup-code switch (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "mobile-preview-sheet-dark",
+		"width": 780,
+		"height": 1688,
+		"bytes": 44568,
+		"description": "MobilePreviewSheet below 1024px: Preview title, preview color mode and Close above the fitted page (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "mobile-preview-sheet-light",
+		"width": 780,
+		"height": 1688,
+		"bytes": 49824,
+		"description": "MobilePreviewSheet below 1024px: Preview title, preview color mode and Close above the fitted page (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "page-header-subtabs-light",
+		"width": 1328,
+		"height": 352,
+		"bytes": 13494,
+		"description": "PageHeader h1 above the path-segment SubTabs strip on Design → Branding"
+	},
+	{
+		"group": "patterns",
+		"name": "preview-no-visible-blocks-light",
+		"width": 844,
+		"height": 1606,
+		"bytes": 40616,
+		"description": "Every saved block hidden: the preview says All your blocks are hidden."
+	},
+	{
+		"group": "patterns",
+		"name": "preview-rail-collapsed-light",
+		"width": 1440,
+		"height": 930,
+		"bytes": 32436,
+		"description": "Profile with the preview rail collapsed to its 40px Show preview button"
+	},
+	{
+		"group": "patterns",
+		"name": "preview-rail-dark",
+		"width": 844,
+		"height": 1606,
+		"bytes": 40088,
+		"description": "Expanded preview rail: header row, mode toggle, status line and the 390px viewport (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "preview-rail-light",
+		"width": 844,
+		"height": 1606,
+		"bytes": 43330,
+		"description": "Expanded preview rail: header row, mode toggle, status line and the 390px viewport (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "preview-rail-social-card-dark",
+		"width": 844,
+		"height": 1606,
+		"bytes": 42032,
+		"description": "Sharing preview: the rail header toggles between Page and Sharing (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "preview-rail-social-card-light",
+		"width": 844,
+		"height": 1606,
+		"bytes": 47180,
+		"description": "Sharing preview: the rail header toggles between Page and Sharing (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "public-narrow-860-dark",
+		"width": 860,
+		"height": 900,
+		"bytes": 20424,
+		"description": "Split page in an 860px window: under the 896px container threshold it stacks (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "public-narrow-860-light",
+		"width": 860,
+		"height": 900,
+		"bytes": 21436,
+		"description": "Split page in an 860px window: under the 896px container threshold it stacks (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "save-bar-light",
+		"width": 1524,
+		"height": 180,
+		"bytes": 6496,
+		"description": "StickySaveBar: message, Discard and Save changes"
+	},
+	{
+		"group": "patterns",
+		"name": "save-bar-mobile-light",
+		"width": 780,
+		"height": 1688,
+		"bytes": 55492,
+		"description": "Design → Theme on a phone after an unsaved layout change: save bar above the tab bar"
+	},
+	{
+		"group": "patterns",
+		"name": "settings-form-dark",
+		"width": 1440,
+		"height": 1447,
+		"bytes": 53116,
+		"description": "Settings → Email at 1440px: section tabs, form cards, no preview rail (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "settings-form-light",
+		"width": 1440,
+		"height": 1447,
+		"bytes": 58764,
+		"description": "Settings → Email at 1440px: section tabs, form cards, no preview rail (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "settings-form-mobile-light",
+		"width": 780,
+		"height": 1688,
+		"bytes": 68872,
+		"description": "Settings → Email on a phone: section tabs above the form"
+	},
+	{
+		"group": "patterns",
+		"name": "settings-invalid-light",
+		"width": 1584,
+		"height": 1056,
+		"bytes": 48402,
+		"description": "Settings → Email with Email only and no key: field error and a save bar that says 1 field needs fixing"
+	},
+	{
+		"group": "patterns",
+		"name": "settings-query-error-light",
+		"width": 1584,
+		"height": 868,
+		"bytes": 17332,
+		"description": "Settings → Email when settings.getAll fails: Load error with Try again in place of the form"
+	},
+	{
+		"group": "patterns",
+		"name": "setup-account-light",
+		"width": 904,
+		"height": 1460,
+		"bytes": 40196,
+		"description": "Setup step 1 of 3: the Create your account card with the theme control under it (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "setup-account-mobile-light",
+		"width": 780,
+		"height": 1688,
+		"bytes": 40488,
+		"description": "Setup step 1 on a 390px phone: the account card at full width less its margins, with the theme control under it"
+	},
+	{
+		"group": "patterns",
+		"name": "setup-launch-light",
+		"width": 904,
+		"height": 800,
+		"bytes": 19672,
+		"description": "Setup, the finish screen: the page's address, View page and Add more links, without the step line"
+	},
+	{
+		"group": "patterns",
+		"name": "setup-profile-light",
+		"width": 904,
+		"height": 1706,
+		"bytes": 54990,
+		"description": "Setup step 2 of 3: What should your page say?, with Skip for now and no Back"
+	},
+	{
+		"group": "patterns",
+		"name": "setup-theme-light",
+		"width": 1984,
+		"height": 1856,
+		"bytes": 74284,
+		"description": "Setup step 3 of 3: Pick a look, with Back, Skip for now and Finish setup"
+	},
+	{
+		"group": "patterns",
+		"name": "state-pill-popover-light",
+		"width": 664,
+		"height": 424,
+		"bytes": 18452,
+		"description": "StatePill popover titled with the publishing state (Publishing not set up), with the reason, See drafts, Check status and Publish"
+	},
+	{
+		"group": "patterns",
+		"name": "state-pill-unsaved-light",
+		"width": 392,
+		"height": 88,
+		"bytes": 3964,
+		"description": "StatePill reading Unsaved changes while any form is dirty"
+	},
+	{
+		"group": "patterns",
+		"name": "top-bar-light",
+		"width": 2040,
+		"height": 130,
+		"bytes": 6054,
+		"description": "64px top bar on Design → Sharing: breadcrumb Design › Sharing, Share, View page"
+	},
+	{
+		"group": "patterns",
+		"name": "unsaved-save-bar-dark",
+		"width": 1440,
+		"height": 900,
+		"bytes": 53486,
+		"description": "Design → Theme after picking Forest without saving: Unsaved changes pill, recolored preview, sticky save bar (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "unsaved-save-bar-light",
+		"width": 1440,
+		"height": 900,
+		"bytes": 58742,
+		"description": "Design → Theme after picking Forest without saving: Unsaved changes pill, recolored preview, sticky save bar (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "wallet-pass-card",
+		"width": 746,
+		"height": 736,
+		"bytes": 22368,
+		"description": "WalletPassPreview card: logo chip, header field, name and thumbnail, secondary fields, QR"
+	},
+	{
+		"group": "patterns",
+		"name": "wallet-settings-dark",
+		"width": 1440,
+		"height": 930,
+		"bytes": 52804,
+		"description": "Settings → Wallet pass, scrolled to Pass design: pass editor beside the 425px wide preview rail (dark)"
+	},
+	{
+		"group": "patterns",
+		"name": "wallet-settings-light",
+		"width": 1440,
+		"height": 930,
+		"bytes": 57080,
+		"description": "Settings → Wallet pass, scrolled to Pass design: pass editor beside the 425px wide preview rail (light)"
+	},
+	{
+		"group": "patterns",
+		"name": "wallet-zone-highlight",
+		"width": 746,
+		"height": 736,
+		"bytes": 23672,
+		"description": "Focus in the Second row fields editor outlines the secondary row on the pass card, inside the card edges"
+	}
+]

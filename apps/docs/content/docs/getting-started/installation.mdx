@@ -1,91 +1,164 @@
 ---
-title: Installation
-description: Clone the repository, install dependencies, and get LinkDen running locally.
+title: Try it on your computer
+description: Try LinkDen without a Cloudflare account. Run the editor and API on your computer, or work on the code.
 ---
 
-# 💻 Installation
+This runs LinkDen on your own computer, and you don't need a Cloudflare account. It isn't on the internet, but other devices on your network may be able to open it, so use a network you trust. To put a page online, see [Deploy your page](/docs/self-hosting/deploy).
 
-Get LinkDen running on your machine in under 5 minutes.
+You need:
 
-### 📋 Prerequisites
-- **Bun 1.3+** -- Grab it from [bun.sh](https://bun.sh).
-- **Node.js 24** -- `bun dev` runs Alchemy under Node.
-- **Cloudflare account** -- A free account is enough for development.
+- [Git](https://git-scm.com/downloads)
+- [Bun](https://bun.sh)
+- [Node.js 24](https://nodejs.org/en/download), OpenSSL and `unzip`. A Mac already has OpenSSL and `unzip`.
+- A terminal, such as Terminal on a Mac. You run each command below there, in order. The commands are for Mac and Linux.
 
----
+## On Windows
 
-## 1. 📂 Clone and Install
+Install [WSL](https://learn.microsoft.com/windows/wsl/install) and use its Linux terminal for everything, with the tools above, including `unzip`, installed inside it.
+
+## Install Bun
 
 ```bash
-git clone https://github.com/mrdemonwolf/linkden.git
-cd linkden
-bun install
+curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.14"
 ```
 
-> **Tip:** `bun install` handles all apps and packages in the monorepo automatically.
-
----
-
-## 2. ⚙️ Environment Setup
-
-Copy the example file:
-```bash
-cp .env.example .env
-```
-
-**Required Variables:**
-
-| Variable | Description | Example |
-|---|---|---|
-| `BETTER_AUTH_SECRET` | Secret key for sessions | `openssl rand -base64 32` |
-| `BETTER_AUTH_URL` | API server URL | `http://localhost:3000` |
-| `CORS_ORIGIN` | Web frontend URL | `http://localhost:3001` |
-| `NEXT_PUBLIC_SERVER_URL` | Public API URL | `http://localhost:3000` |
-| `NEXT_PUBLIC_SITE_URL` | Public site URL | `http://localhost:3001` |
-
----
-
-## 3. 🚀 Start Dev Servers
-
-There are two ways to run LinkDen locally. Both apply the database migrations for you (option B with one command).
-
-### A. `bun dev` (everything, through Alchemy)
+If [`package.json` on GitHub](https://github.com/MrDemonWolf/linkden/blob/main/package.json) has another number after `bun@`, use that one. Then open a new terminal and check that this shows the same number:
 
 ```bash
-bun dev
+bun --version
 ```
 
-`bun dev` runs the Alchemy program in dev mode: it starts the web app, the API and the docs and applies every migration in `packages/db/src/migrations` to a local D1. Alchemy keeps its state in the `alchemy-state` worker, so this needs `ALCHEMY_STATE_TOKEN` in `.env` (see the [Cloudflare guide](/docs/self-hosting/cloudflare#about-the-alchemy-state-store) if you don't have one). In this mode `apps/web/.env` and `apps/server/.env` are loaded as well.
+## Get the code [#clone-and-install]
 
-### B. API and web separately (no Alchemy state needed)
+Open your terminal in the folder where you want to keep LinkDen.
 
 ```bash
-# first run only: apply the migrations to the local D1
-cd apps/server && for f in ../../packages/db/src/migrations/*.sql; do bunx wrangler d1 execute linkden-db --local --file="$f" --yes; done; cd ../..
-
-bun dev:server   # wrangler dev on :3000 (reads apps/server/.dev.vars)
-bun dev:web      # next dev on :3001
+git clone https://github.com/MrDemonWolf/linkden.git &&
+  cd linkden &&
+  bun install --frozen-lockfile
 ```
 
-- 🌐 **Web App:** `http://localhost:3001`
-- ⚙️ **API Server:** `http://localhost:3000`
-- 📚 **Docs:** `http://localhost:3002` (`bun dev:docs`)
+Each line runs only if the one before it worked. If Git says the `linkden` folder already exists, start again in another folder.
 
-> **No `db:push`.** Schema changes go through migrations: edit `packages/db/src/schema`, run `bun db:generate`, and the new migration is applied on the next `bun dev` / `bun ship`. `bun db:reset` wipes both local databases.
+## Choose how to run it [#choose-a-local-development-path]
 
----
+There are two ways. Start with the first one. The second runs everything through Alchemy, the tool that also does deploys, and needs more setup.
 
-## 4. ✅ Verify It Works
+### Run the editor and API [#standalone-api-and-web]
 
-1. **Visit:** `http://localhost:3001/admin/setup`.
-2. **Create Account:** Enter your name, email, and password.
-3. **Registration:** The first user becomes the admin and registration locks automatically.
-4. **Dashboard:** You'll be redirected to the admin panel. **You're all set!**
+This way keeps the database and images in local files.
 
----
+1. Make a secret:
 
-## Next Steps
+   ```bash
+   openssl rand -base64 32
+   ```
 
-- 🚀 [Quick Start](/docs/getting-started/quick-start) -- Add your first links.
-- ⚙️ [Configuration](/docs/getting-started/configuration) -- Deep dive into env vars.
-- ☁️ [Self-Hosting](/docs/self-hosting/cloudflare) -- Deploy to Cloudflare.
+2. Make the file `apps/server/.dev.vars` and open it in a text editor. Your file browser may hide it, because its name starts with a dot. On a Mac, run these from the `linkden` folder:
+
+   ```bash
+   touch apps/server/.dev.vars
+   open -e apps/server/.dev.vars
+   ```
+
+   Put these lines in it, with your secret in the first one, and save the file:
+
+   ```dotenv
+   BETTER_AUTH_SECRET=replace-with-your-generated-secret
+   BETTER_AUTH_URL=http://localhost:3001
+   CORS_ORIGIN=http://localhost:3001
+   ```
+
+3. Do the same with `apps/web/.env.local`. On a Mac:
+
+   ```bash
+   touch apps/web/.env.local
+   open -e apps/web/.env.local
+   ```
+
+   Put these lines in it and save the file:
+
+   ```dotenv
+   NEXT_PUBLIC_SERVER_URL=http://localhost:3001
+   NEXT_PUBLIC_SITE_URL=http://localhost:3001
+   INTERNAL_SERVER_URL=http://127.0.0.1:3000
+   ```
+
+4. From the main `linkden` folder, set up the database on your computer. This applies LinkDen's migrations, the numbered files that build and change the database. Run it again after an update that brings new ones:
+
+   ```bash
+   bun run --cwd apps/server wrangler d1 migrations apply linkden-db --local
+   ```
+
+5. Start the API:
+
+   ```bash
+   bun run dev:server
+   ```
+
+6. Leave that running. Open a second terminal in the same `linkden` folder and start the editor:
+
+   ```bash
+   bun run dev:web
+   ```
+
+7. Open `http://localhost:3001`. You should see setup.
+
+Your browser only uses `http://localhost:3001`, for your page, sign-in and API calls. The web app passes API calls on to port 3000.
+
+To run this documentation site as well:
+
+```bash
+bun run --cwd apps/docs dev
+```
+
+| What | Address |
+| --- | --- |
+| Your page and the editor | `http://localhost:3001` |
+| API, with a health check at `/api/health` | `http://localhost:3000` |
+| Documentation | `http://localhost:3002` |
+
+### Run everything with Alchemy [#alchemy-development]
+
+`bun run dev` starts the API, web app and docs together, and applies database migrations for you. It needs a state store: `LINKDEN_STATE_STORE=local`, or an `ALCHEMY_STATE_TOKEN` for a shared one. The [state store setup](/docs/self-hosting/cloudflare#alchemy-state) explains both.
+
+Copy the example settings and make a secret. If you already have `packages/infra/.env`, the first command leaves it as it is:
+
+```bash
+cp -n .env.example packages/infra/.env
+openssl rand -base64 32
+```
+
+Open `packages/infra/.env` in a text editor, replace the example secret with the one you made, add the line for your state store and save the file. On a Mac, `open -e packages/infra/.env` opens it. Then start it:
+
+```bash
+bun run dev
+```
+
+All five address and secret values in the example are required. In development, Alchemy also reads `apps/web/.env` and `apps/server/.env`. See [Configuration](/docs/getting-started/configuration) for which file does what.
+
+The two ways use separate databases. Switching between them doesn't bring your account or content along.
+
+## Finish setup [#complete-setup]
+
+Open `http://localhost:3001`. Until there's an account, it sends you to `/admin/setup`. Make your account, fill in your page and pick a look. The first account is the only one, and nobody can sign up after it.
+
+Then follow the [quick start](/docs/getting-started/quick-start#2-add-your-first-link) to add a link. Before you put a page online, read about [two-factor sign-in](/docs/guide/security#two-factor-sign-in).
+
+Keep these servers on your own machine. The [development sign-in](/docs/guide/security#local-development-login) doesn't work through tunnels or on other hostnames.
+
+## Checks for contributors [#development-checks]
+
+Run these before you send a change:
+
+```bash
+bun run check-types
+bun run lint
+bun run format:check
+bun run test
+bun run build
+```
+
+Use `bun run test`, which runs Vitest. `bun test` starts a different test runner.
+
+Database changes go through the migrations in the repository. `bun run db:generate` makes a new one after a schema change; you don't need it to install LinkDen. Don't reset a database you want to keep to get past a setup problem. See [Troubleshooting](/docs/self-hosting/troubleshooting) instead.

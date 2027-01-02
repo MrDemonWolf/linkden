@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "./zod-config";
 import type { ConsentCategoriesConfig } from "./consent";
 
 /** Write-side check for `consent_categories`: exactly the three boolean flags. */

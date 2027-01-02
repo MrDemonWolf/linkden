@@ -5,10 +5,12 @@ import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { useEffect, useState } from "react";
 
 import { queryClient } from "@/utils/trpc";
+import { ADMIN_DEFAULT_THEME } from "./public/color-mode-script";
 
 import { ThemeProvider } from "./theme-provider";
 import { Toaster } from "./ui/sonner";
 
+/** The editor's theme, data and toasts. Only app/admin/layout.tsx mounts it. */
 export default function Providers({ children }: { children: React.ReactNode }) {
 	// Devtools crash with "RangeError: Incorrect locale information provided"
 	// in minimal-ICU browsers (e.g. headless Chromium), tripping the Next error
@@ -26,12 +28,17 @@ export default function Providers({ children }: { children: React.ReactNode }) {
 	}, []);
 
 	return (
-		<ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
+		<ThemeProvider
+			attribute="class"
+			defaultTheme={ADMIN_DEFAULT_THEME}
+			enableSystem
+			disableTransitionOnChange
+		>
 			<QueryClientProvider client={queryClient}>
 				{children}
 				{devtoolsSupported && <ReactQueryDevtools />}
 			</QueryClientProvider>
-			<Toaster richColors />
+			<Toaster />
 		</ThemeProvider>
 	);
 }

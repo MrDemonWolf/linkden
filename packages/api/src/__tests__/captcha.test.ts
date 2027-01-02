@@ -46,6 +46,14 @@ describe("verifyCaptcha", () => {
 		expect(calls).toHaveLength(0);
 	});
 
+	it("rejects an empty expected hostname as misconfigured without calling the provider", async () => {
+		const { fn, calls } = fakeFetch(turnstileOk);
+		await expect(verifyCaptcha({ ...base, expectedHostname: "", fetchImpl: fn })).rejects.toThrow(
+			/misconfigured/,
+		);
+		expect(calls).toHaveLength(0);
+	});
+
 	it("rejects a missing token", async () => {
 		const { fn } = fakeFetch(turnstileOk);
 		await expect(verifyCaptcha({ ...base, token: undefined, fetchImpl: fn })).rejects.toThrow(
@@ -111,6 +119,15 @@ describe("verifyCaptcha", () => {
 			throw new Error("timeout");
 		}) as unknown as typeof fetch;
 		await expect(verifyCaptcha({ ...base, fetchImpl: fn })).rejects.toThrow();
+	});
+
+	it("gives up on a provider that does not answer", async () => {
+		const fn = vi.fn(
+			async (_url: unknown, _init?: RequestInit) =>
+				({ ok: true, json: async () => turnstileOk }) as unknown as Response,
+		);
+		await verifyCaptcha({ ...base, fetchImpl: fn as unknown as typeof fetch });
+		expect(fn.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
 	});
 
 	it("forwards remoteip to the provider", async () => {

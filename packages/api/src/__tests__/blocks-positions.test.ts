@@ -78,7 +78,28 @@ describe("blocks.create page cap", () => {
 		);
 		await expect(caller.blocks.create({ ...link, id: "over" })).rejects.toMatchObject({
 			code: "BAD_REQUEST",
-			message: `Page is limited to ${MAX_BLOCKS} blocks`,
+			message: `Page is limited to ${MAX_BLOCKS} blocks. Delete some, then try again.`,
 		});
+	});
+
+	it("blockCapGuard rolls back a batch that ends over the cap", async () => {
+		const { MAX_BLOCKS } = await import("@linkden/validators/blocks");
+		const { blockCapGuard, mapBlockCapError } = await import("../utils/block-cap");
+		await db.insert(block).values(
+			Array.from({ length: MAX_BLOCKS - 1 }, (_, i) => ({
+				id: `fill${i}`,
+				type: "divider" as const,
+				position: i,
+			})),
+		);
+		const add = (id: string) =>
+			db.batch([db.insert(block).values({ id, type: "divider", position: 999 }), blockCapGuard()]);
+		await add("last");
+		await expect(add("over").catch(mapBlockCapError)).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: `Page is limited to ${MAX_BLOCKS} blocks. Delete some, then try again.`,
+		});
+		expect(await db.$count(block)).toBe(MAX_BLOCKS);
+		expect(() => mapBlockCapError(new Error("other"))).toThrow("other");
 	});
 });

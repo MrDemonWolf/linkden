@@ -1,15 +1,14 @@
 name: Deploy Docs to GitHub Pages
 
 on:
-  push:
+  # Every green main commit, with no path filter (workflow_run has none): the
+  # docs build also reads files outside apps/docs, such as packages/** and the
+  # design tokens in apps/web/src/index.css.
+  workflow_run:
+    workflows: ["CI"]
     branches: [main]
-    paths:
-      - "apps/docs/**"
-      - "packages/**"
-      # Root catalog / lockfile bumps change what the docs build installs.
-      - "package.json"
-      - "bun.lock"
-      - ".github/workflows/deploy-docs.yml"
+    types:
+      - completed
   workflow_dispatch:
 
 # Least privilege: the build job (which runs `bun install` and the docs build)
@@ -17,27 +16,37 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   build:
+    # Publish only main: either a manual run from it, or a commit whose CI run
+    # passed for a push to THIS repository's main branch (see deploy.yml). The
+    # deploy job needs this one, so it is skipped with it.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       # configure-pages reads the Pages site config; read cannot publish.
       pages: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          # The commit CI tested; main may have advanced since.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # Nothing from a cache runs beside the published build.
+          no-cache: true
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .node-version
 
@@ -50,9 +59,9 @@ jobs:
           # base path at build time for asset and link URLs to resolve.
           NEXT_PUBLIC_BASE_PATH: /linkden
 
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: apps/docs/out
 
@@ -61,10 +70,69 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: build
+    # On this job, not the workflow: a run whose build was skipped must not take
+    # the place of a waiting one. Builds may overlap; publishing may not. `queue: max`
+    # keeps every waiting run, so an older one that arrives late cannot cancel a
+    # newer one and then be refused below.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+      queue: max
     permissions:
       pages: write
       id-token: write
+      # Lets the two checks below look up CI runs.
+      actions: read
     steps:
+      # As in release.yml: an automatic run already has a green CI run behind it.
+      - name: Require successful CI for this exact main commit
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --commit "$DEPLOY_SHA" --status success --json headSha --jq 'length')
+          if ! [ "$passed" -gt 0 ]; then
+            echo "::error title=CI has not passed::No successful CI run for $DEPLOY_SHA on main, so nothing was published. Re-run this job once CI has passed."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.sha }}
+
+      # A slow or re-run older build must not replace newer docs. Checked here and
+      # not in the build job, because builds can finish out of order.
+      # Keep the script in step with deploy.yml, which explains it.
+      - name: Refuse a superseded commit
+        run: |
+          # Newest first, whatever their result: id, attempts, latest result, commit.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100" --jq '.workflow_runs[] | [.id, .run_attempt, .conclusion // "none", .head_sha] | @tsv') || runs=""
+          while read -r id attempt result sha; do
+            if [ -z "$sha" ]; then
+              echo "::error title=Could not check for a newer commit::Could not read the CI runs on main (see the log above), so nothing was published. Re-run this job."
+              exit 1
+            fi
+            if [ "$sha" = "$DEPLOY_SHA" ]; then
+              echo "No newer main commit has passed CI."
+              exit 0
+            fi
+            # A re-run hides an earlier pass, so look at the earlier attempts too.
+            while [ "$result" != "success" ] && [ "$attempt" -gt 1 ]; do
+              attempt=$((attempt - 1))
+              if ! result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt" --jq '.conclusion // "none"') || [ -z "$result" ]; then
+                echo "::error title=Could not check for a newer commit::Could not read attempt $attempt of CI run $id for $sha, so nothing was published. Re-run this job."
+                exit 1
+              fi
+            done
+            if [ "$result" = "success" ]; then
+              echo "::error title=Superseded::$sha is newer on main and has passed CI, so $DEPLOY_SHA was not published. Re-run the workflow run for the newest commit that passed CI, or push to main. To go back to older code, revert it in a new commit on main."
+              exit 1
+            fi
+          done <<< "$runs"
+          echo "::error title=Could not check for a newer commit::$DEPLOY_SHA is not among the 100 newest CI runs on main, so nothing was published. Push a new commit to main instead."
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
       - id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

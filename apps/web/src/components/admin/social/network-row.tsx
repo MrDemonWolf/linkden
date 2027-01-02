@@ -1,132 +1,266 @@
 "use client";
 
-import { getAccessibleIconFill, isLowLuminance } from "@linkden/ui/color-contrast";
-import type { socialBrands } from "@linkden/ui/social-brands";
+import { getAccessibleIconFill } from "@linkden/ui/color-contrast";
+import type { SocialBrand } from "@linkden/ui/social-brands";
+import {
+	ArrowDown,
+	ArrowDownToLine,
+	ArrowUp,
+	ArrowUpToLine,
+	Ellipsis,
+	type LucideIcon,
+	Trash2,
+} from "lucide-react";
 import { useTheme } from "next-themes";
-import { Input } from "@/components/ui/input";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { FormField } from "@/components/ui/form-field";
+import {
+	InputGroup,
+	InputGroupAddon,
+	InputGroupInput,
+	InputGroupText,
+} from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { getPrefix, getSuffix, isFullUrlTemplate } from "@/lib/social-url-utils";
 import { cn, getAdminThemeColors } from "@/lib/utils";
-import type { NetworkDraft } from "./social-constants";
-import { buildSocialUrl, extractSocialHandle, handleFromUrl } from "./social-url";
+import { ADDRESS_HELP } from "./social-constants";
+import { buildSocialUrl, extractSocialHandle, isWholeAddress } from "./social-url";
 
-type SocialBrand = (typeof socialBrands)[number];
-
-export function NetworkRow({
-	social,
-	draft,
-	onUrlChange,
-	onToggle,
+/** A network's logo in its own color, or in grey while it is off. */
+export function NetworkIcon({
+	brand,
+	isOn = true,
+	onPopover = false,
 }: {
-	social: SocialBrand;
-	draft: NetworkDraft;
-	onUrlChange: (slug: string, url: string) => void;
-	onToggle: (slug: string) => void;
+	brand: SocialBrand;
+	isOn?: boolean;
+	/** It stands in a dialog, not on a card. */
+	onPopover?: boolean;
 }) {
 	const { resolvedTheme } = useTheme();
-	const template = social.urlTemplate;
-	const fullUrlMode = isFullUrlTemplate(template);
-	// A stored URL that isn't this network's profile URL shows whole, without the
-	// prefix/suffix around it (they would read as part of the link).
-	const showAffixes = !fullUrlMode && (!draft.url || handleFromUrl(draft.url, template) !== null);
-	const prefix = showAffixes ? getPrefix(template) : "";
-	const suffix = showAffixes ? getSuffix(template) : "";
-	const displayValue = fullUrlMode ? draft.url : extractSocialHandle(draft.url, template);
+	const { bg, fg } = getAdminThemeColors(resolvedTheme);
+	// The dark --popover token in index.css. In light, card and popover are both white.
+	const ground = onPopover && resolvedTheme === "dark" ? "#252B38" : bg;
+	return (
+		<svg
+			viewBox="0 0 24 24"
+			className={cn("size-5 shrink-0", !isOn && "text-muted-foreground")}
+			style={isOn ? { color: getAccessibleIconFill(brand.hex, ground, fg) } : undefined}
+			fill="currentColor"
+			aria-hidden="true"
+		>
+			<path d={brand.svgPath} />
+		</svg>
+	);
+}
 
-	const { bg: adminBg, fg: adminFg } = getAdminThemeColors(resolvedTheme);
-	const fillColor = draft.isActive
-		? getAccessibleIconFill(social.hex, adminBg, adminFg)
-		: "#9ca3af";
-	const needsRing = isLowLuminance(social.hex);
+/** An example of what to type, never a value that could be taken as filled in. */
+export const addressExample = (brand: SocialBrand) =>
+	ADDRESS_HELP[brand.slug]?.example ??
+	(isFullUrlTemplate(brand.urlTemplate) ? "https://example.com/you" : "ada");
 
-	const toggleDescriptionId = `toggle-desc-${social.slug}`;
+export type Move = "up" | "down" | "top" | "bottom";
+
+const MOVES: ReadonlyArray<{ move: Move; label: string; icon: LucideIcon }> = [
+	{ move: "up", label: "Move up", icon: ArrowUp },
+	{ move: "down", label: "Move down", icon: ArrowDown },
+	{ move: "top", label: "Move to top", icon: ArrowUpToLine },
+	{ move: "bottom", label: "Move to bottom", icon: ArrowDownToLine },
+];
+
+/**
+ * One network in the list: name, field, switch, menu, in that order on screen and
+ * in the page. One line from a 31.25rem (500px) container, two below it, and three
+ * where the field would get narrower than 11.25rem (180px). The network's part of the
+ * address stands in the field from 40rem (640px); below that the whole address stands
+ * under it. The caller draws the list item around it. Every step is in rem, so larger
+ * text gets the narrow layout; Tailwind can't sort mixed units.
+ */
+export function NetworkRow({
+	brand,
+	url,
+	isActive,
+	isFirst,
+	isLast,
+	error,
+	notice,
+	onUrlChange,
+	onActiveChange,
+	onMove,
+	onRemove,
+	onBlur,
+}: {
+	brand: SocialBrand;
+	url: string;
+	isActive: boolean;
+	isFirst: boolean;
+	isLast: boolean;
+	error?: string;
+	/** What is wrong with the saved address. It holds up no save. */
+	notice?: string;
+	onUrlChange: (url: string) => void;
+	onActiveChange: (isActive: boolean) => void;
+	onMove: (move: Move) => void;
+	onRemove: () => void;
+	onBlur: () => void;
+}) {
+	const { name, slug, urlTemplate } = brand;
+	const isFullUrl = isFullUrlTemplate(urlTemplate);
+	// What is being typed stays as typed until the field is left, and as long as it
+	// still stands for `url`: Discard and Undo change that from outside.
+	const [typed, setTyped] = useState<{ text: string; url: string } | null>(null);
+	const isTyped = typed?.url === url;
+	const text = isTyped ? typed.text : extractSocialHandle(url, urlTemplate);
+	// A whole address doesn't belong between the network's prefix and suffix.
+	const isWhole = text.includes("://") || (isTyped && isWholeAddress(text, urlTemplate));
+	const hasAffixes = !isFullUrl && !isWhole;
+	let prefix = hasAffixes ? getPrefix(urlTemplate).replace(/^https?:\/\//, "") : "";
+	// "@ada" brings the "@" that "youtube.com/@" ends with.
+	const sign = /[@$]$/.exec(prefix)?.[0];
+	if (sign && text.trimStart().startsWith(sign)) prefix = prefix.slice(0, -1);
+	const suffix = hasAffixes ? getSuffix(urlTemplate) : "";
+
+	const id = `social-${slug}`;
+	const noteId = `${id}-note`;
+	const isBlank = url.trim() === "";
+	const help = ADDRESS_HELP[slug];
+	const blankNote = error ? help?.hint : `Add a link first${help ? `. ${help.hint}` : ""}`;
+	const addressNote = notice
+		? `${notice} The saved link stays until you change it.`
+		: url.replace(/^https?:\/\/(?:www\.)?/i, "");
+	// An error takes the place of the address, but the hint of a blank field stays beside it.
+	const note = isBlank ? blankNote : error ? undefined : addressNote;
+	const isAddress = !isBlank && !notice;
 
 	return (
-		// Neutral container — callers own the list semantics (<li>/role="listitem").
-		<div
-			className={cn(
-				"flex rounded-xl px-2 sm:px-4 py-2.5 sm:py-3.5 transition-all",
-				draft.isActive
-					? "border border-primary/20 bg-card/80 backdrop-blur-sm shadow-sm"
-					: "group border border-transparent hover:bg-accent/60",
-			)}
-		>
-			<div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-				{/* Icon + Name row */}
-				<div className="flex items-center gap-2 sm:gap-3">
-					<div
-						className={cn(
-							"flex h-7 w-7 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl transition-transform",
-							draft.isActive ? "" : "bg-muted/50 group-hover:scale-105",
-							needsRing && draft.isActive && "ring-1 ring-border dark:ring-white/20",
-						)}
-						style={draft.isActive ? { backgroundColor: `${social.hex}15` } : undefined}
-					>
-						<svg viewBox="0 0 24 24" className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true">
-							<path d={social.svgPath} fill={fillColor} />
-						</svg>
-					</div>
-
-					<label
-						htmlFor={`input-${social.slug}`}
-						className="sm:w-28 shrink-0 truncate text-xs font-medium text-foreground cursor-pointer"
-					>
-						{social.name}
-					</label>
-				</div>
-
-				{/* URL input + toggle */}
-				<div className="flex items-center gap-2 sm:gap-3 sm:flex-1">
-					<div className="min-w-0 flex-1">
-						{fullUrlMode ? (
-							<Input
-								id={`input-${social.slug}`}
-								value={draft.url}
-								onChange={(e) => onUrlChange(social.slug, e.target.value)}
-								placeholder="https://..."
-								className="h-11 text-base md:h-8 md:text-xs"
-								aria-label={`URL for ${social.name}`}
-							/>
-						) : (
-							<div className="flex h-11 items-center overflow-hidden rounded-lg border border-input-border bg-transparent focus-within:ring-1 focus-within:ring-ring md:h-8">
+		<div className="@container/social-row">
+			<div
+				className={cn(
+					"grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-3 @min-[18.5rem]/social-row:grid-cols-[1.25rem_minmax(0,1fr)_auto] @min-[31.25rem]/social-row:grid-cols-[1.25rem_7rem_minmax(11.25rem,1fr)_auto]",
+					// The field's label, control and error are placed on this grid.
+					"*:data-[slot=form-field]:contents [&_[data-slot=label]]:col-span-full [&_[data-slot=label]]:col-start-2 [&_[data-slot=label]]:wrap-anywhere @min-[31.25rem]/social-row:[&_[data-slot=label]]:col-span-1 @min-[31.25rem]/social-row:[&_[data-slot=label]]:col-start-2",
+					"[&_[data-slot=field-error]]:col-span-full [&_[data-slot=field-error]]:row-start-3 [&_[data-slot=field-error]]:mt-2 @min-[31.25rem]/social-row:[&_[data-slot=field-error]]:col-start-3 @min-[31.25rem]/social-row:[&_[data-slot=field-error]]:row-start-2",
+					!isActive && "[&_[data-slot=label]]:text-muted-foreground",
+				)}
+			>
+				<NetworkIcon brand={brand} isOn={isActive} />
+				<FormField id={id} label={name} error={error} onBlur={onBlur}>
+					{(control) => (
+						<div className="col-span-full row-start-2 mt-2 min-w-0 @min-[18.5rem]/social-row:col-span-2 @min-[31.25rem]/social-row:col-span-1 @min-[31.25rem]/social-row:col-start-3 @min-[31.25rem]/social-row:row-start-1 @min-[31.25rem]/social-row:mt-0">
+							<InputGroup>
 								{prefix && (
-									<span className="shrink-0 select-none pl-2.5 text-base text-muted-foreground md:text-xs">
-										{prefix}
-									</span>
+									<InputGroupAddon className="hidden @min-[40rem]/social-row:flex">
+										<InputGroupText>{prefix}</InputGroupText>
+									</InputGroupAddon>
 								)}
-								<input
-									id={`input-${social.slug}`}
-									value={displayValue}
-									onChange={(e) =>
-										onUrlChange(social.slug, buildSocialUrl(e.target.value, template))
+								<InputGroupInput
+									{...control}
+									// The note holds the whole address. It still describes the field where it is hidden.
+									aria-describedby={
+										[control["aria-describedby"], note ? noteId : undefined]
+											.filter(Boolean)
+											.join(" ") || undefined
 									}
-									placeholder="username"
-									className="min-w-0 flex-1 bg-transparent px-1.5 text-base outline-none placeholder:text-muted-foreground md:text-xs"
-									aria-label={`URL for ${social.name}`}
+									// The field itself is as tall as the frame around it: 44px on touch. The
+									// group cuts the padding beside an addon, also when that addon is hidden.
+									className="-my-px h-(--control-height) @max-[40rem]/social-row:px-3!"
+									name={slug}
+									value={text}
+									// The address keyboard of a phone hides the "@" of a handle.
+									inputMode={isFullUrl && !help ? "url" : undefined}
+									autoComplete="off"
+									autoCapitalize="none"
+									spellCheck={false}
+									placeholder={addressExample(brand)}
+									aria-label={`${name} link`}
+									onChange={(e) => {
+										const next = isFullUrl
+											? e.target.value
+											: buildSocialUrl(e.target.value, urlTemplate);
+										setTyped({ text: e.target.value, url: next });
+										onUrlChange(next);
+									}}
+									onBlur={(e) => {
+										setTyped(null);
+										control.onBlur(e);
+									}}
 								/>
 								{suffix && (
-									<span className="shrink-0 select-none pr-2.5 text-xs text-muted-foreground">
-										{suffix}
-									</span>
+									<InputGroupAddon
+										align="inline-end"
+										className="hidden @min-[40rem]/social-row:flex"
+									>
+										<InputGroupText>{suffix}</InputGroupText>
+									</InputGroupAddon>
 								)}
-							</div>
-						)}
-					</div>
-
-					<Switch
-						checked={draft.isActive}
-						onCheckedChange={() => onToggle(social.slug)}
-						disabled={!draft.url}
-						aria-label={`Toggle ${social.name}`}
-						aria-describedby={!draft.url ? toggleDescriptionId : undefined}
-						className={cn(!draft.url && "opacity-40 cursor-not-allowed")}
-					/>
-					{!draft.url && (
-						<span id={toggleDescriptionId} className="sr-only">
-							Enter a URL to enable
-						</span>
+							</InputGroup>
+						</div>
 					)}
+				</FormField>
+
+				<div className="col-span-full row-start-5 mt-2 flex items-center gap-4 justify-self-end @min-[18.5rem]/social-row:col-span-1 @min-[18.5rem]/social-row:col-start-3 @min-[18.5rem]/social-row:row-start-2 @min-[31.25rem]/social-row:col-start-4 @min-[31.25rem]/social-row:row-start-1 @min-[31.25rem]/social-row:mt-0">
+					<Switch
+						checked={isActive}
+						onCheckedChange={onActiveChange}
+						disabled={isBlank}
+						aria-label={`Show ${name} on your page`}
+						aria-describedby={isBlank ? (error ? `${id}-error` : noteId) : undefined}
+					/>
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							render={
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon"
+									className="text-muted-foreground"
+									aria-label={`More actions for ${name}`}
+								/>
+							}
+						>
+							<Ellipsis aria-hidden="true" />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end" className="w-48">
+							{MOVES.map(({ move, label, icon: Icon }) => (
+								<DropdownMenuItem
+									key={move}
+									disabled={move === "up" || move === "top" ? isFirst : isLast}
+									onClick={() => onMove(move)}
+								>
+									<Icon aria-hidden="true" />
+									{label}
+								</DropdownMenuItem>
+							))}
+							<DropdownMenuSeparator />
+							<DropdownMenuItem variant="destructive" onClick={onRemove}>
+								<Trash2 aria-hidden="true" />
+								Remove
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</div>
+
+				{note && (
+					<p
+						id={noteId}
+						dir={isAddress ? "ltr" : undefined}
+						className={cn(
+							"col-span-full row-start-4 mt-2 text-helper wrap-anywhere @min-[31.25rem]/social-row:col-start-3 @min-[31.25rem]/social-row:row-start-3",
+							notice && !isBlank ? "text-foreground" : "text-muted-foreground",
+							isAddress && "@min-[40rem]/social-row:hidden",
+						)}
+					>
+						{note}
+					</p>
+				)}
 			</div>
 		</div>
 	);

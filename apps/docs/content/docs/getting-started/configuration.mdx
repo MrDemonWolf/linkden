@@ -1,113 +1,90 @@
 ---
 title: Configuration
-description: Set up environment variables and authentication for your LinkDen instance.
+description: Find where each LinkDen setting lives, from your theme and email in the editor to the secrets you keep in a file.
 ---
 
-# ⚙️ Configuration
+Most settings are in the editor. A few, such as addresses and secrets, are environment variables that you put in a file before LinkDen starts.
 
-LinkDen keeps its `.env` file **minimal on purpose**. You only need five environment variables to get running. Everything else -- email, CAPTCHA, branding, and more -- is configured through the admin panel and stored in the database.
+## Settings in the editor [#find-the-right-setting]
 
-### ⚡ TL;DR
-- **Required:** 5 variables (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CORS_ORIGIN`, `NEXT_PUBLIC_SERVER_URL`, `NEXT_PUBLIC_SITE_URL`).
-- **Config Location:** Most settings are in `/admin/settings` (DB), not `.env`.
-- **Auth:** Built-in email/password (Better Auth). No external provider needed.
+| Where | What you can change |
+| --- | --- |
+| **Page → Profile** | Your photo, name and bio |
+| **Page → Social links** | Icons that link to your accounts |
+| **Design → Theme** | One of 8 themes, or your own colors, layout and custom CSS |
+| **Design → Banner** | The image or pattern at the top of your page |
+| **Design → Branding** | Site name, logo, footer, privacy policy and terms, contact card and privacy banner |
+| **Design → Sharing** | How your page looks in search and when someone shares it |
+| **Inbox** | Messages, and the **Accept messages** switch |
+| **Settings → Account** | Sign-in, two-factor, time zone and the editor's footer |
+| **Settings → Email** | Your email service (Resend, Brevo or Cloudflare), its key, if it needs one, the from address, and where new messages go |
+| **Settings → Spam protection** | The CAPTCHA service for your contact form and its keys |
+| **Settings → Wallet pass** | The Apple Wallet pass, its keys and the download switch |
+| **Settings → Data** | Backups, your list of links, moving from another service, and deleting or resetting |
 
----
+The editor's light or dark theme is separate from your page's theme. The sign-in page uses your site name and logo, and there's no separate setting for it. A Location block shows an address. If you add a map link, it opens the map in a new tab. The block no longer shows the map itself on your page. A backup can still bring back the old MapKit on or off setting, but never the MapKit token.
 
-## 1. 🔑 Environment Variables
+## Settings in a file [#app-environment]
 
-Create your `.env` file from the example:
-
-```bash
-cp .env.example .env
-```
-
-### Required Variables Checklist
-
-- [ ] `BETTER_AUTH_SECRET` - **Private.** Signs session cookies.
-- [ ] `BETTER_AUTH_URL` - **Public.** URL where the API server runs.
-- [ ] `CORS_ORIGIN` - **Public.** URL where the web frontend runs.
-- [ ] `NEXT_PUBLIC_SERVER_URL` - **Public.** Same as `BETTER_AUTH_URL`.
-- [ ] `NEXT_PUBLIC_SITE_URL` - **Public.** URL of the site itself (used for `robots.txt`, `sitemap.xml`, and Open Graph links).
-
-### Generating a Secret
-
-Run this to generate a strong, random secret:
+Start from `.env.example`. Make a secret with:
 
 ```bash
 openssl rand -base64 32
 ```
-Paste the output as your `BETTER_AUTH_SECRET`. Use a different secret for production. Outside localhost the secret must be at least 32 characters and not a placeholder: with a weak or empty secret, sign-in and the admin API answer 503, and `bun ship` refuses to deploy.
 
----
+| Variable | What it is |
+| --- | --- |
+| `BETTER_AUTH_SECRET` | The secret that protects sign-in. Use at least 32 random characters. |
+| `BETTER_AUTH_URL` | The address your browser uses to sign in. On your computer: `http://localhost:3001`. |
+| `CORS_ORIGIN` | The editor's exact address, with `http://` or `https://` and no slash at the end. |
+| `NEXT_PUBLIC_SERVER_URL` | The address your browser uses for API calls. On your computer: `http://localhost:3001`. It's built into the web app. |
+| `NEXT_PUBLIC_SITE_URL` | Your page's address, used for links, search and sharing. |
 
-## 2. 📝 Examples
+Sign-in is off while the secret is empty. Anywhere except plain HTTP on your own computer, a short or example secret turns it off too. A deploy checks these values before it changes anything.
 
-### 💻 Local Development
+### Files for your computer [#where-local-values-go]
 
-```bash
-BETTER_AUTH_SECRET=your-generated-secret
-BETTER_AUTH_URL=http://localhost:3000
+- **Running the API and editor on their own:** the API reads `apps/server/.dev.vars` and the web app reads `apps/web/.env.local`.
+- **Running everything with Alchemy:** it reads `packages/infra/.env` first, then fills any gaps from `apps/web/.env` and `apps/server/.env`.
+
+```dotenv
+# apps/server/.dev.vars
+BETTER_AUTH_SECRET=replace-with-your-generated-secret
+BETTER_AUTH_URL=http://localhost:3001
 CORS_ORIGIN=http://localhost:3001
-NEXT_PUBLIC_SERVER_URL=http://localhost:3000
+```
+
+```dotenv
+# apps/web/.env.local
+NEXT_PUBLIC_SERVER_URL=http://localhost:3001
 NEXT_PUBLIC_SITE_URL=http://localhost:3001
+INTERNAL_SERVER_URL=http://127.0.0.1:3000
 ```
 
-### 🌍 Production
+Use port 3001 for every address you open in a browser. The API itself listens on port 3000, and `INTERNAL_SERVER_URL` tells the web app how to reach it. That value must be a plain `http://` address on your own computer, with no path.
 
-```bash
-SITE_DOMAIN=links.yourdomain.com
-BETTER_AUTH_SECRET=your-production-secret
-BETTER_AUTH_URL=https://links.yourdomain.com
-CORS_ORIGIN=https://links.yourdomain.com
-NEXT_PUBLIC_SERVER_URL=https://links.yourdomain.com
-NEXT_PUBLIC_SITE_URL=https://links.yourdomain.com
-```
+Restart the web app after you change a `NEXT_PUBLIC_*` value. Those values are visible to anyone who opens your site, so never put a private key in one.
 
-> **Tip:** In production all four URLs are the same hostname. The web app owns `SITE_DOMAIN` and the API is routed under it at `/api/*` and `/trpc/*`, so there is no separate API domain. Locally the API (`:3000`) and web app (`:3001`) are different origins, which is why the local values differ. See [Environment Variables](/docs/self-hosting/environment-variables) for the deploy-only variables.
+### Addresses for a live site [#deployment-origins]
 
----
+A normal deploy uses one HTTPS address for everything: your page, the editor, sign-in and API calls. That's `https://` plus your `SITE_DOMAIN`, or your `workers.dev` address if you don't have a domain. Sign-in works on both. On `workers.dev`, the web Worker passes `/api/*` and `/trpc/*` to the API Worker for you.
 
-## 3. 🔐 Authentication
+You can also put the editor on its own address and publish your page as static files. That needs more than new addresses, so follow the [static publishing steps](/docs/self-hosting/cloudflare#split-deployment-and-public-publication) and don't switch a working site by editing a few values. The [list of environment variables](/docs/self-hosting/environment-variables) covers both setups.
 
-LinkDen uses **email and password** authentication, with optional **two-factor (TOTP)** and **magic link** sign-in.
-- 🚫 **No OAuth needed.**
-- 🚫 **No external auth service needed.**
+## Sign-in settings [#authentication]
 
-### How it works:
-1. Navigate to `/admin/setup`.
-2. Create your admin account (enter the **Setup token** if your deploy sets `SETUP_TOKEN`).
-3. The first user becomes the admin.
-4. Registration **locks automatically**.
-5. Sign in at `/admin/login`. With two-factor on, you are then asked for the 6-digit code from your authenticator app or one of your backup codes.
+Setup at `/admin/setup` makes the only account. Until it exists, your home page and `/admin/login` both send visitors to setup. There's no setup code, so create your account right after your first deploy.
 
-### Two-factor authentication
-Turn it on under **Settings → Account → Two-factor authentication**: scan the QR code (or type the key), enter a code to confirm, and **save the backup codes** somewhere safe. 2FA only switches on once the first code verifies. You can tick "trust this device for 30 days" at login. Lost both your authenticator and your codes? Run `bun reset:password -- --email you@example.com --remote --disable-2fa`.
+Under **Settings → Account** you can:
 
-### Magic link
-Optional passwordless sign-in under **Settings → Account**. It can only be turned on once email is configured and while two-factor is off, links expire after 10 minutes, and only your admin address can receive one.
+- Turn on **two-factor sign-in**. Scan the QR code or type the key, enter the code from your app, then save your backup codes. It isn't on until that first code works. After that, you enter an app code or a single-use backup code each time you sign in. You can trust a device for 30 days.
+- Turn on **email sign-in links**, once email is set up and while two-factor sign-in is off. A link works for 10 minutes and never makes a new account.
+- Change your password or your email address.
 
-> **Note:** Unauthenticated visitors only see your public link page.
+If you forget your password, LinkDen emails you a link when [an email service is set up](/docs/guide/contact-form#set-up-an-email-service). Without email, the sign-in page shows the command that resets it. See [Locked out or forgot your password](/docs/guide/security#account-recovery).
 
----
+### Development sign-in [#local-development-login]
 
-## 4. 🎛️ Admin Settings (Runtime Config)
+When you work on the code, you can skip the password on your own computer. Set `DEV_LOGIN="true"` in `apps/server/.dev.vars`, and `NEXT_PUBLIC_DEV_LOGIN=true` for the web app to show the button.
 
-Most configuration lives in the admin panel (`/admin/design` for the page, `/admin/settings` for account, email, integrations, wallet and data), **not** in environment variables. This means you can change settings **without redeploying**:
-
-- 📧 **Email provider** -- Resend (Cloudflare Email Workers coming soon), plus where contact-form messages go (Inbox, email, or both).
-- 🛡️ **CAPTCHA** -- Cloudflare Turnstile, Google reCAPTCHA (v2 checkbox), or hCaptcha on the contact form.
-- 🏷️ **Branding** -- Whitelabel footer text, link, logo, site name, and admin panel branding.
-- 📇 **vCard** -- Enable or disable the downloadable contact card.
-- 🍏 **Apple Wallet** -- Pass design, Team ID, Pass Type ID, signing keys, and custom QR URL.
-- 🔍 **SEO** -- Page title, meta description, and OG image.
-- 🗺️ **MapKit** -- Apple Maps token (stored for a planned map embed; Location blocks currently link out to a map).
-- 🍪 **Consent Banner** -- On by default. Asks visitors before analytics and embedded media load.
-- 🖥️ **Admin Branding** -- Show or hide LinkDen branding inside the admin panel itself.
-
----
-
-## Next Steps
-
-- 🚀 [Quick Start](/docs/getting-started/quick-start) -- Walk through the setup wizard.
-- ☁️ [Self-Hosting](/docs/self-hosting/cloudflare) -- Deploy to Cloudflare.
+It only works over plain HTTP on your own computer. It never works on a deployed site, through a tunnel or on another hostname. [Security](/docs/guide/security#local-development-login) lists the exact checks.

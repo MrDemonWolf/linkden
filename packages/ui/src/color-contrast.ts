@@ -40,11 +40,6 @@ export function getAccessibleIconFill(brandHex: string, bgHex: string, fgHex: st
 	return fgHex;
 }
 
-/** Legacy helper — true when the color's luminance is below 0.3. */
-export function isLowLuminance(hex: string): boolean {
-	return getRelativeLuminance(hex) < 0.3;
-}
-
 /**
  * Picks black or white text for maximum legibility on `bgHex`.
  * 0.179 is the luminance crossover where #000 and #fff each hit ~4.5:1 (WCAG

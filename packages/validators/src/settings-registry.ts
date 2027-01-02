@@ -7,7 +7,11 @@
 // own drifting copies.
 
 import type { z } from "zod";
+import { ACTIVE_CAPTCHA_PROVIDERS } from "./captcha-origins";
 import { consentCategoriesSchema } from "./consent-schema";
+import { withoutLogin } from "./primitives";
+import { SITE_LANGUAGE_PATTERN } from "./public-settings";
+import { publicThemeSchema } from "./public-theme";
 import { vcardDataSchema } from "./vcard";
 import {
 	isCertificateMaterial,
@@ -63,19 +67,24 @@ export const SECRET_MASK = "••••••";
 // Lists that mirror a UI catalogue carry a parity test in
 // __tests__/settings-registry.test.ts so they can't drift from the source.
 
-/** Mirrors `themePresets[].name` in packages/ui/src/themes.ts. */
+/**
+ * Mirrors `themePresets[].name` in packages/ui/src/themes.ts, plus the themes that
+ * are no longer offered (legacy-themes.ts), which saved pages and backups still name.
+ */
 export const THEME_PRESET_NAMES = [
 	"default",
-	"dark",
-	"ocean-blue",
-	"sunset",
-	"forest",
 	"minimal",
-	"corporate-classic",
+	"ocean-blue",
+	"forest",
+	"sunset",
 	"blood-moon",
+	"rose",
+	"abyssal",
+	// legacy
+	"dark",
+	"corporate-classic",
 	"hacker-terminal",
 	"hellfire",
-	"abyssal",
 ] as const;
 
 /**
@@ -118,32 +127,30 @@ export const BANNER_PRESET_IDS = [
 ] as const;
 
 /** Mirrors `OG_TEMPLATES[].id` in apps/web/src/lib/og-templates.ts. */
-export const OG_TEMPLATE_IDS = ["minimal", "gradient", "bold", "profile"] as const;
+export const OG_TEMPLATE_IDS = ["minimal", "gradient", "bold", "profile", "doorway"] as const;
 
 export const SOCIAL_ICON_SHAPES = ["circle", "rounded-square"] as const;
+export const PAGE_LAYOUTS = ["split", "stacked"] as const;
+export type PageLayout = (typeof PAGE_LAYOUTS)[number];
 export const COLOR_MODES = ["light", "dark", "system"] as const;
 export const OG_MODES = ["template", "custom"] as const;
 export const BANNER_MODES = ["preset", "custom"] as const;
 export const LEGAL_DOC_MODES = ["url", "text"] as const;
 export const LOGIN_BG_MODES = ["default", "preset", "custom"] as const;
 /** Allowed CAPTCHA providers (empty string = unset). */
-export const CAPTCHA_PROVIDERS = ["none", "turnstile", "recaptcha", "hcaptcha"] as const;
+export const CAPTCHA_PROVIDERS = ["none", ...ACTIVE_CAPTCHA_PROVIDERS] as const;
 export const EMAIL_PROVIDERS = [
 	"resend",
+	"brevo",
+	"cloudflare",
+	// Never built, kept because saved rows and old backups may name them: LinkDen sends with none.
 	"sendgrid",
 	"mailgun",
 	"smtp",
-	"cloudflare",
 	"none",
 ] as const;
 export const CONTACT_DELIVERY_MODES = ["email", "database", "both"] as const;
 
-/**
- * BCP-47 language tag shape for `site_language` (e.g. "en", "pt-BR",
- * "zh-Hant-TW"). Mirrored by LANG_TAG in apps/web public-page.tsx, which can't
- * import this zod-bearing module into the public bundle.
- */
-export const SITE_LANGUAGE_PATTERN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
 /** True when `value` is JSON that `schema` accepts. */
 const jsonMatching =
 	(schema: z.ZodType) =>
@@ -177,9 +184,14 @@ export const SETTING_REGISTRY: Record<string, SettingMeta> = {
 	banner_mode: enumOf(BANNER_MODES),
 	banner_custom_url: { kind: "url" },
 	// Appearance
+	page_layout: enumOf(PAGE_LAYOUTS),
 	theme_preset: enumOf(THEME_PRESET_NAMES),
-	/** LinkStack-import theme JSON; parsed leniently by public.getProfile. */
-	theme: { kind: "opaque", maxLength: 2_000 },
+	/** An old theme value as JSON; no screen writes it. Empty = none. */
+	theme: {
+		kind: "opaque",
+		maxLength: 2_000,
+		validate: (v) => v === "" || jsonMatching(publicThemeSchema)(v),
+	},
 	custom_primary: { kind: "color" },
 	custom_secondary: { kind: "color" },
 	custom_accent: { kind: "color" },
@@ -237,7 +249,9 @@ export const SETTING_REGISTRY: Record<string, SettingMeta> = {
 	magic_link_enabled: { kind: "boolean" },
 	// Email
 	email_provider: enumOf(EMAIL_PROVIDERS),
+	/** The Resend key. Each service has a key of its own, so none reaches another service. */
 	email_api_key: { kind: "apiKey", maxLength: 512, secret: true },
+	brevo_api_key: { kind: "apiKey", maxLength: 512, secret: true },
 	email_from: { kind: "emailFrom", maxLength: 254 },
 	contact_delivery: enumOf(CONTACT_DELIVERY_MODES),
 	// System
@@ -351,6 +365,16 @@ export const SECRET_SETTING_KEYS = new Set<string>(
 export function getSettingMeta(key: string): SettingMeta | undefined {
 	// Own keys only: "constructor" / "__proto__" / "toString" are not settings.
 	return Object.hasOwn(SETTING_REGISTRY, key) ? SETTING_REGISTRY[key] : undefined;
+}
+
+/** Settings as visitors may get them: a web address saved before the rule can hold a password. */
+export function withoutSettingLogins(settings: Record<string, string>): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(settings).map(([key, value]) => [
+			key,
+			getSettingMeta(key)?.kind === "url" ? withoutLogin(value) : value,
+		]),
+	);
 }
 
 export function isSecretKey(key: string): boolean {

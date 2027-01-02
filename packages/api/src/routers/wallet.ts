@@ -1,8 +1,9 @@
 import { db } from "@linkden/db";
-import { block, siteSettings, user } from "@linkden/db/schema/index";
+import { block, user } from "@linkden/db/schema/index";
 import { env } from "@linkden/env/server";
-import { maskSecret, WALLET_SETTING_KEYS } from "@linkden/validators/settings-registry";
+import { WALLET_SETTING_KEYS } from "@linkden/validators/settings-registry";
 import {
+	hasOneSigningItem,
 	isCertificateMaterial,
 	isPrivateKeyMaterial,
 	normalizeSigningMaterial,
@@ -17,13 +18,17 @@ import {
 } from "@linkden/validators/wallet";
 import { TRPCError } from "@trpc/server";
 import { asc, eq } from "drizzle-orm";
+import type { WalletSigningProblems } from "../context";
 import { protectedProcedure, router } from "../index";
 import { logAudit } from "../utils/audit";
 import { stripHtml } from "../utils/sanitize";
-import { buildSettingsMap, runBatch, settingUpsertStmt } from "../utils/settings";
-import { sanitizeSetting } from "./settings";
-
-const walletKeys: readonly string[] = WALLET_SETTING_KEYS;
+import { sanitizeSetting } from "../utils/sanitize-setting";
+import {
+	buildMaskedSettingsMap,
+	buildSettingsMap,
+	runBatch,
+	settingUpsertStmt,
+} from "../utils/settings";
 
 /** Registry-driven write: every wallet key goes through the same gate as settings/backup. */
 const walletUpsert = (key: string, value: string) =>
@@ -33,26 +38,27 @@ const SIGNING_MATERIAL = [
 	{
 		field: "signerCert",
 		key: "wallet_signer_cert",
-		label: "Signer certificate",
 		check: isCertificateMaterial,
+		refusal: "The signing certificate can't be used. Use a .pem, .cer or .crt certificate.",
 	},
 	{
 		field: "signerKey",
 		key: "wallet_signer_key",
-		label: "Signer key",
 		check: isPrivateKeyMaterial,
+		refusal:
+			"The signing key can't be used. Use an RSA private key in PEM format, not a .p12 file.",
 	},
 	{
 		field: "wwdrCert",
 		key: "wallet_wwdr_cert",
-		label: "WWDR certificate",
 		check: isCertificateMaterial,
+		refusal: "The Apple WWDR certificate can't be used. Use a .pem, .cer or .crt certificate.",
 	},
 ] as const;
 
-/** Configured and loadable by the signer (env values may be base64-wrapped PEM too). */
-const usable = (value: string | undefined, check: (v: string) => boolean) =>
-	!!value && check(normalizeSigningMaterial(value));
+/** Of a shape the signer can load (env values may be base64-wrapped PEM too). */
+const usable = (value: string, check: (v: string) => boolean) =>
+	check(normalizeSigningMaterial(value));
 
 type PassSection = keyof typeof PASS_FIELD_LIMITS;
 
@@ -79,16 +85,7 @@ function clampFields(fields: PassField[], section: PassSection): PassField[] {
 }
 
 export const walletRouter = router({
-	getConfig: protectedProcedure.query(async () => {
-		const results = await db.select().from(siteSettings);
-		const config: Record<string, string> = {};
-		for (const row of results) {
-			if (walletKeys.includes(row.key)) {
-				config[row.key] = maskSecret(row.key, row.value);
-			}
-		}
-		return config;
-	}),
+	getConfig: protectedProcedure.query(() => buildMaskedSettingsMap(WALLET_SETTING_KEYS)),
 
 	updateConfig: protectedProcedure.input(walletConfigSchema).mutation(async ({ input }) => {
 		const updates: { key: string; value: string }[] = [];
@@ -144,22 +141,38 @@ export const walletRouter = router({
 		return { success: true };
 	}),
 
-	getSigningStatus: protectedProcedure.query(async () => {
+	getSigningStatus: protectedProcedure.query(async ({ ctx }) => {
 		const settingsMap = await buildSettingsMap();
 		// The pass route reads `setting || env`, so a stored value shadows env:
-		// report the effective value as OK only when the signer can load it.
+		// report the effective value as OK only when the signer can use it.
+		const signerCert = settingsMap.wallet_signer_cert || env.WALLET_SIGNER_CERT || undefined;
+		const signerKey = settingsMap.wallet_signer_key || env.WALLET_SIGNER_KEY || undefined;
+		const wwdrCert = settingsMap.wallet_wwdr_cert || env.WALLET_WWDR_CERT || undefined;
+		const teamId = settingsMap.wallet_team_id || env.WALLET_TEAM_ID || undefined;
+		const passTypeId = settingsMap.wallet_pass_type_id || env.WALLET_PASS_TYPE_ID || undefined;
+
+		const problem: WalletSigningProblems = {
+			...ctx.checkWalletSigning?.({
+				signerCertPem: signerCert,
+				signerKeyPem: signerKey,
+				wwdrCertPem: wwdrCert,
+				teamIdentifier: teamId,
+				passTypeIdentifier: passTypeId,
+			}),
+		};
+		// Material of the wrong shape needs a reason too, also without the signer's check.
+		if (signerCert && !usable(signerCert, isCertificateMaterial))
+			problem.signerCert ??= "unreadable";
+		if (signerKey && !usable(signerKey, isPrivateKeyMaterial)) problem.signerKey ??= "unreadable";
+		if (wwdrCert && !usable(wwdrCert, isCertificateMaterial)) problem.wwdrCert ??= "unreadable";
+
 		return {
-			signerCert: usable(
-				settingsMap.wallet_signer_cert || env.WALLET_SIGNER_CERT,
-				isCertificateMaterial,
-			),
-			signerKey: usable(
-				settingsMap.wallet_signer_key || env.WALLET_SIGNER_KEY,
-				isPrivateKeyMaterial,
-			),
-			wwdrCert: usable(settingsMap.wallet_wwdr_cert || env.WALLET_WWDR_CERT, isCertificateMaterial),
-			teamId: !!settingsMap.wallet_team_id || !!env.WALLET_TEAM_ID,
-			passTypeId: !!settingsMap.wallet_pass_type_id || !!env.WALLET_PASS_TYPE_ID,
+			signerCert: !!signerCert && !problem.signerCert,
+			signerKey: !!signerKey && !problem.signerKey,
+			wwdrCert: !!wwdrCert && !problem.wwdrCert,
+			teamId: !!teamId && !problem.teamId,
+			passTypeId: !!passTypeId && !problem.passTypeId,
+			problem,
 			source: {
 				signerCert: settingsMap.wallet_signer_cert
 					? "settings"
@@ -207,18 +220,18 @@ export const walletRouter = router({
 			// The admin form base64-wraps uploads and pastes; store what the signer
 			// reads (raw PEM / base64 DER) and refuse material it can never load,
 			// rather than saving it and reporting green.
-			for (const { field, key, label, check } of SIGNING_MATERIAL) {
+			for (const { field, key, check, refusal } of SIGNING_MATERIAL) {
 				const raw = input[field];
 				if (raw === undefined) continue;
 				const value = normalizeSigningMaterial(raw);
-				if (value !== "" && !check(value)) {
+				if (value !== "" && !hasOneSigningItem(value)) {
 					throw new TRPCError({
 						code: "BAD_REQUEST",
-						message:
-							field === "signerKey"
-								? `${label} must be an unencrypted or passphrase-protected RSA private key in PEM format`
-								: `${label} must be a PEM or DER X.509 certificate`,
+						message: "That text holds more than one certificate or key. Add one to each field.",
 					});
+				}
+				if (value !== "" && !check(value)) {
+					throw new TRPCError({ code: "BAD_REQUEST", message: refusal });
 				}
 				updates.push({ key, value });
 			}

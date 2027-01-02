@@ -1,7 +1,4 @@
-"use client";
-
-import { createElement, lazy, type ReactNode, Suspense } from "react";
-import { cn } from "@/lib/utils";
+import { createElement, type ReactNode } from "react";
 
 /**
  * A block icon resolved on the server (lib/block-icons.ts): a brand glyph's
@@ -23,16 +20,10 @@ function renderIconNodes(nodes: IconNode[]): ReactNode[] {
 	);
 }
 
-const DynamicBlockIcon = lazy(() => import("./block-icon-dynamic"));
-
 /**
- * Renders a block's `icon` column: `brand:<slug>` (social brand glyph),
- * `lucide:<name>` or a legacy bare lucide name. Unknown values render nothing.
- *
- * `svg` is the server-resolved glyph: an object draws a static <svg> (no
- * client icon tables, no pop-in), `null` means the server found no such icon.
- * When it is absent (admin preview, icon picker) the lazily loaded
- * `block-icon-dynamic` resolves the name in the browser.
+ * Draws a block's icon from `svg`, the glyph worked out for its `icon` value
+ * (lib/block-icons.ts). Without one it draws nothing. The editor resolves names
+ * in the browser instead: EditorBlockIcon.
  */
 export function BlockIcon({
 	icon,
@@ -43,46 +34,29 @@ export function BlockIcon({
 	svg?: ResolvedBlockIcon | null;
 	className?: string;
 }) {
-	if (!icon || svg === null) return null;
-
-	if (svg) {
-		if (svg.kind === "path") {
-			return (
-				<svg
-					viewBox="0 0 24 24"
-					fill="currentColor"
-					className={cn("h-5 w-5 shrink-0", className)}
-					aria-hidden="true"
-				>
-					<path d={svg.d} />
-				</svg>
-			);
-		}
+	if (!icon || !svg) return null;
+	const box = `h-5 w-5 shrink-0 ${className ?? ""}`;
+	if (svg.kind === "path") {
 		return (
-			<span className={cn("inline-flex h-5 w-5 shrink-0", className)} aria-hidden="true">
-				<svg
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					strokeWidth={2}
-					strokeLinecap="round"
-					strokeLinejoin="round"
-					className="h-full w-full"
-					aria-hidden="true"
-				>
-					{renderIconNodes(svg.node)}
-				</svg>
-			</span>
+			<svg viewBox="0 0 24 24" fill="currentColor" className={box} aria-hidden="true">
+				<path d={svg.d} />
+			</svg>
 		);
 	}
-
 	return (
-		<Suspense
-			fallback={
-				<span className={cn("inline-flex h-5 w-5 shrink-0", className)} aria-hidden="true" />
-			}
-		>
-			<DynamicBlockIcon icon={icon} className={className} />
-		</Suspense>
+		<span className={`inline-flex ${box}`} aria-hidden="true">
+			<svg
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth={2}
+				strokeLinecap="round"
+				strokeLinejoin="round"
+				className="h-full w-full"
+				aria-hidden="true"
+			>
+				{renderIconNodes(svg.node)}
+			</svg>
+		</span>
 	);
 }

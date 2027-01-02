@@ -1,20 +1,31 @@
 "use client";
 
 import type { BannerPreset } from "@linkden/ui/banner-presets";
-import { Check, Image as ImageIcon, Palette, Upload } from "lucide-react";
+import { Image as ImageIcon, TriangleAlert } from "lucide-react";
 import { ImageUploadField } from "@/components/admin/image-upload-field";
+import { SectionCard } from "@/components/admin/section-header";
 import { ShaderBanner } from "@/components/public/shader-banner";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
+import { FormField } from "@/components/ui/form-field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
+
+const TYPES = [
+	{ value: "preset", label: "Patterns" },
+	{ value: "custom", label: "Your image" },
+] as const;
+
+type Mode = "light" | "dark";
+const BOTH: readonly Mode[] = ["light", "dark"];
 
 export function BannerSection({
 	bannerEnabled,
 	bannerMode,
 	bannerPreset,
 	bannerCustomUrl,
-	themedBannerPresets,
+	patterns,
+	mode,
 	onBannerEnabledChange,
 	onBannerModeChange,
 	onBannerPresetChange,
@@ -24,129 +35,121 @@ export function BannerSection({
 	bannerMode: "preset" | "custom";
 	bannerPreset: string;
 	bannerCustomUrl: string;
-	themedBannerPresets: BannerPreset[];
+	/** The patterns in the saved theme's colors and the page background behind them, for each mode. */
+	patterns: Record<Mode, { presets: BannerPreset[]; bg: string }>;
+	/** The preview's mode. */
+	mode: Mode;
 	onBannerEnabledChange: (value: boolean) => void;
 	onBannerModeChange: (value: "preset" | "custom") => void;
 	onBannerPresetChange: (value: string) => void;
 	onBannerCustomUrlChange: (url: string) => void;
 }) {
+	const hasBanner = bannerMode === "preset" ? bannerPreset : bannerCustomUrl;
+
 	return (
-		<Card>
-			<CardHeader>
-				<h2>
-					<CardTitle className="flex items-center gap-1.5">
-						<ImageIcon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-						Banner
-					</CardTitle>
-				</h2>
-			</CardHeader>
-			<CardContent className="space-y-3">
-				{/* Enable toggle */}
-				<div className="flex items-start gap-3 rounded-lg border border-border p-3">
-					<div className="min-w-0 flex-1">
-						<Label htmlFor="a-banner-enabled" className="text-xs font-medium">
-							Show banner on public page
-						</Label>
-						<p className="mt-0.5 text-micro leading-tight text-muted-foreground">
-							Displays a banner behind your avatar
-						</p>
-					</div>
-					<Switch
-						id="a-banner-enabled"
-						checked={bannerEnabled}
-						onCheckedChange={onBannerEnabledChange}
-						aria-label="Show banner on public page"
-					/>
-				</div>
+		<SectionCard icon={ImageIcon} title="Banner">
+			<div className="space-y-4">
+				<FormField
+					id="banner-enabled"
+					label="Show banner"
+					hint="A strip behind your photo."
+					layout="switch"
+				>
+					{(control) => (
+						<Switch {...control} checked={bannerEnabled} onCheckedChange={onBannerEnabledChange} />
+					)}
+				</FormField>
 
-				{/* Banner options (when enabled) */}
 				{bannerEnabled && (
-					<div className="space-y-3 animate-in fade-in-0 slide-in-from-top-1 duration-200">
-						{/* Mode toggle */}
-						<div className="flex gap-2">
-							<button
-								type="button"
-								aria-pressed={bannerMode === "preset"}
-								onClick={() => onBannerModeChange("preset")}
-								className={cn(
-									"flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all md:min-h-8",
-									"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-									bannerMode === "preset"
-										? "border-primary/60 bg-primary/10 text-primary shadow-sm"
-										: "border-border/50 text-muted-foreground hover:text-foreground hover:border-border",
-								)}
-							>
-								<Palette className="h-3 w-3" />
-								Presets
-							</button>
-							<button
-								type="button"
-								aria-pressed={bannerMode === "custom"}
-								onClick={() => onBannerModeChange("custom")}
-								className={cn(
-									"flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all md:min-h-8",
-									"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-									bannerMode === "custom"
-										? "border-primary/60 bg-primary/10 text-primary shadow-sm"
-										: "border-border/50 text-muted-foreground hover:text-foreground hover:border-border",
-								)}
-							>
-								<Upload className="h-3 w-3" />
-								Custom Image
-							</button>
-						</div>
-
-						{/* Preset grid or upload */}
-						{bannerMode === "preset" ? (
-							<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-								{themedBannerPresets.map((preset: BannerPreset) => (
-									<button
-										key={preset.id}
-										type="button"
-										aria-pressed={bannerPreset === preset.id}
-										aria-label={preset.name}
-										onClick={() => onBannerPresetChange(preset.id)}
-										className={cn(
-											"group relative h-14 overflow-hidden rounded-lg border-2 transition-all",
-											"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-											bannerPreset === preset.id
-												? "border-primary ring-2 ring-primary/20 shadow-md"
-												: "border-transparent hover:border-muted-foreground/30 hover:shadow-sm",
-										)}
-									>
-										{preset.type === "css" ? (
-											<div
-												className={`absolute inset-0 ${preset.className ?? ""}`}
-												style={preset.style}
-											/>
-										) : (
-											<ShaderBanner preset={preset} staticPreview />
-										)}
-										{bannerPreset === preset.id && (
-											<div className="absolute inset-0 flex items-center justify-center bg-black/25 backdrop-blur-[1px]">
-												<Check className="h-4 w-4 text-white drop-shadow-lg" />
-											</div>
-										)}
-										<span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1.5 py-1 text-micro font-medium text-white truncate">
-											{preset.name}
-										</span>
-									</button>
-								))}
-							</div>
-						) : (
-							<div>
-								<ImageUploadField
-									label="Banner Image"
-									value={bannerCustomUrl}
-									purpose="banner"
-									aspectRatio="banner"
-									onUploadComplete={onBannerCustomUrlChange}
+					<>
+						<FormField id="banner-type" label="Banner type" group>
+							{(control) => (
+								<SegmentedControl
+									{...control}
+									value={bannerMode}
+									onValueChange={onBannerModeChange}
+									options={TYPES}
 								/>
-							</div>
+							)}
+						</FormField>
+
+						{/* On, but nothing to draw. Judged on the unsaved form, so it says nothing about the live page. */}
+						{!hasBanner && (
+							<Alert variant="warning">
+								<TriangleAlert aria-hidden="true" />
+								<AlertTitle>Nothing picked yet</AlertTitle>
+								<AlertDescription>
+									{bannerMode === "preset"
+										? "Pick a pattern below, then save."
+										: "Upload an image below, then save."}
+								</AlertDescription>
+							</Alert>
 						)}
-					</div>
+
+						{bannerMode === "preset" ? (
+							<FormField
+								id="banner-pattern"
+								label="Pattern"
+								hint="Theme patterns show light mode on the left and dark mode on the right."
+								group
+							>
+								{(control) => (
+									<ChoiceGroup
+										{...control}
+										value={bannerPreset}
+										onValueChange={onBannerPresetChange}
+										className="@min-[22.5rem]/choices:grid-cols-3 @min-[38.75rem]/choices:grid-cols-5"
+									>
+										{patterns[mode].presets.map((preset) => (
+											<ChoiceTile
+												key={preset.id}
+												value={preset.id}
+												title={preset.name}
+												className="gap-2 p-2"
+												media={
+													<span className="flex h-14">
+														{/* These follow the theme: light on the left and dark on the right, as on the theme tiles. */}
+														{(preset.id.startsWith("theme-") ? BOTH : [mode]).map((half) => {
+															const { presets, bg } = patterns[half];
+															const drawn = presets.find(({ id }) => id === preset.id) ?? preset;
+															return (
+																<span
+																	key={half}
+																	className="relative flex-1"
+																	style={{ backgroundColor: bg }}
+																>
+																	{drawn.type === "css" ? (
+																		<span
+																			className={`absolute inset-0 ${drawn.className ?? ""}`}
+																			style={drawn.style}
+																		/>
+																	) : (
+																		<ShaderBanner preset={drawn} staticPreview />
+																	)}
+																</span>
+															);
+														})}
+													</span>
+												}
+											/>
+										))}
+									</ChoiceGroup>
+								)}
+							</FormField>
+						) : (
+							<ImageUploadField
+								id="banner-image"
+								label="Banner image"
+								hint="A wide image works best. Your page shows a strip from the middle."
+								value={bannerCustomUrl}
+								purpose="banner"
+								aspectRatio="banner"
+								onUploadComplete={onBannerCustomUrlChange}
+							/>
+						)}
+					</>
 				)}
-			</CardContent>
-		</Card>
+			</div>
+		</SectionCard>
 	);
 }

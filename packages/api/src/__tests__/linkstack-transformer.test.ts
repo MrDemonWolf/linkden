@@ -1,7 +1,6 @@
 import { socialBrandMap } from "@linkden/ui/social-brands";
 import { describe, expect, it } from "vitest";
 import {
-	isLinkStackExport,
 	mapButtonIdToIcon,
 	mapThemeToPreset,
 	transformLinkStackData,
@@ -32,22 +31,29 @@ describe("transformLinkStackData", () => {
 		expect(settings).toEqual({ display_name: "Ada", bio: "Engines" });
 	});
 
-	it("appends after the existing page when given a start position", () => {
-		const { blocks } = transformLinkStackData(
-			{
-				links: [
-					{ link: "https://a.example", order: 5 },
-					{ link: "https://b.example", order: 5 },
-					{ link: "https://c.example", order: 1 },
-				],
-			},
-			{ startPosition: 4 },
-		);
+	it("gives links dense positions in LinkStack's order", () => {
+		const { blocks } = transformLinkStackData({
+			links: [
+				{ link: "https://a.example", order: 5 },
+				{ link: "https://b.example", order: 5 },
+				{ link: "https://c.example", order: 1 },
+			],
+		});
 		expect(blocks.map((b) => [b.url, b.position])).toEqual([
-			["https://c.example", 4],
-			["https://a.example", 5],
-			["https://b.example", 6],
+			["https://c.example", 0],
+			["https://a.example", 1],
+			["https://b.example", 2],
 		]);
+	});
+
+	it("strips HTML from titles and names one that strips to nothing", () => {
+		const { blocks } = transformLinkStackData({
+			links: [
+				{ link: "https://a.example", title: "<b>Shop</b>" },
+				{ link: "https://b.example", title: "<b></b>" },
+			],
+		});
+		expect(blocks.map((b) => b.title)).toEqual(["Shop", "Untitled"]);
 	});
 
 	it("drops links that are not http(s) URLs", () => {
@@ -112,13 +118,5 @@ describe("mapThemeToPreset", () => {
 		expect(mapThemeToPreset("constructor")).toBeNull();
 		expect(mapThemeToPreset(undefined)).toBeNull();
 		expect(mapThemeToPreset("dark")).toBe("dark");
-	});
-});
-
-describe("isLinkStackExport", () => {
-	it("requires a littlelink field and a links array", () => {
-		expect(isLinkStackExport({ littlelink_name: "x", links: [] })).toBe(true);
-		expect(isLinkStackExport({ links: [] })).toBe(false);
-		expect(isLinkStackExport(null)).toBe(false);
 	});
 });

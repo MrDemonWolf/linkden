@@ -1,0 +1,234 @@
+[
+	{
+		"group": "foundations",
+		"name": "control-sizes-desktop",
+		"width": 1540,
+		"height": 786,
+		"bytes": 68298,
+		"description": "Design → Sharing at 1440px with a fine pointer: 36px Input, 14px field text, 80px Textarea minimum (measurement outlines added)"
+	},
+	{
+		"group": "foundations",
+		"name": "control-sizes-mobile",
+		"width": 764,
+		"height": 864,
+		"bytes": 60992,
+		"description": "Design → Sharing at 390px with a touch pointer: 44px Input, 16px field text, 90px Textarea minimum (measurement outlines added)"
+	},
+	{
+		"group": "foundations",
+		"name": "focus-ring-button-dark",
+		"width": 692,
+		"height": 456,
+		"bytes": 4102,
+		"description": "Settings → Account (dark): the password's Change Button with keyboard focus (a solid 2px --ring outline, 2px outside the button) above the unfocused Turn on Button and a disabled Switch"
+	},
+	{
+		"group": "foundations",
+		"name": "focus-ring-button-light",
+		"width": 692,
+		"height": 456,
+		"bytes": 4746,
+		"description": "Settings → Account (light): the password's Change Button with keyboard focus (a solid 2px --ring outline, 2px outside the button) above the unfocused Turn on Button and a disabled Switch"
+	},
+	{
+		"group": "foundations",
+		"name": "focus-ring-input-dark",
+		"width": 1424,
+		"height": 244,
+		"bytes": 14420,
+		"description": "Title Input with keyboard focus (dark): a solid 2px --ring outline, 2px outside the field"
+	},
+	{
+		"group": "foundations",
+		"name": "focus-ring-input-light",
+		"width": 1424,
+		"height": 244,
+		"bytes": 17196,
+		"description": "Title Input with keyboard focus (light): a solid 2px --ring outline, 2px outside the field"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-classic-dark",
+		"width": 780,
+		"height": 1312,
+		"bytes": 41360,
+		"description": "Classic preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-classic-light",
+		"width": 780,
+		"height": 1312,
+		"bytes": 40532,
+		"description": "Classic preset in the Design preview (light), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-forest-dark",
+		"width": 780,
+		"height": 1312,
+		"bytes": 40892,
+		"description": "Forest preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-forest-light",
+		"width": 780,
+		"height": 1312,
+		"bytes": 46226,
+		"description": "Forest preset in the Design preview (light), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-ocean-blue-dark",
+		"width": 780,
+		"height": 1312,
+		"bytes": 40778,
+		"description": "Ocean Blue preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-ocean-blue-light",
+		"width": 780,
+		"height": 1312,
+		"bytes": 49924,
+		"description": "Ocean Blue preset in the Design preview (light), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-rose-dark",
+		"width": 780,
+		"height": 1312,
+		"bytes": 39980,
+		"description": "Rose preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-rose-light",
+		"width": 780,
+		"height": 1312,
+		"bytes": 46754,
+		"description": "Rose preset in the Design preview (light), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-sunset-dark",
+		"width": 780,
+		"height": 1312,
+		"bytes": 41670,
+		"description": "Sunset preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-sunset-light",
+		"width": 780,
+		"height": 1312,
+		"bytes": 49270,
+		"description": "Sunset preset in the Design preview (light), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-violet-dark",
+		"width": 780,
+		"height": 1312,
+		"bytes": 40258,
+		"description": "Violet preset in the Design preview (dark), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "preset-violet-light",
+		"width": 780,
+		"height": 1312,
+		"bytes": 47498,
+		"description": "Violet preset in the Design preview (light), unsaved: page ground, hero card edge, social icons, signal header, featured and link cards, highlighted link"
+	},
+	{
+		"group": "foundations",
+		"name": "radius-admin-light",
+		"width": 1540,
+		"height": 1538,
+		"bytes": 91466,
+		"description": "Design → Sharing with computed corner radii on the admin scale: card, Input, a share image choice and a template tile"
+	},
+	{
+		"group": "foundations",
+		"name": "radius-public-light",
+		"width": 2000,
+		"height": 1722,
+		"bytes": 109750,
+		"description": "Public page in a 1000px window (Classic) with computed corner radii on the public scale: profile card, social icon, featured link, featured title and link cards"
+	},
+	{
+		"group": "foundations",
+		"name": "surfaces-split",
+		"width": 1440,
+		"height": 900,
+		"bytes": 34940,
+		"description": "Settings → Account at 1440×900: the left half from the light capture, the right half from the dark capture of the same view"
+	},
+	{
+		"group": "foundations",
+		"name": "theme-presets-dark",
+		"width": 1508,
+		"height": 1148,
+		"bytes": 38524,
+		"description": "Design → Themes card (dark): the eight themes and Custom, each theme with a light half and a dark half; Classic selected"
+	},
+	{
+		"group": "foundations",
+		"name": "theme-presets-light",
+		"width": 1508,
+		"height": 1148,
+		"bytes": 42456,
+		"description": "Design → Themes card (light): the eight themes and Custom, each theme with a light half and a dark half; Classic selected"
+	},
+	{
+		"group": "foundations",
+		"name": "token-map-dark",
+		"width": 2002,
+		"height": 1232,
+		"bytes": 67770,
+		"description": "Page → Blocks at 1440px (dark) with token labels resolved from the computed styles: sidebar, current item, Inbox count, top bar, ground, block rows, a switch that is on and muted text"
+	},
+	{
+		"group": "foundations",
+		"name": "token-map-light",
+		"width": 2002,
+		"height": 1232,
+		"bytes": 74058,
+		"description": "Page → Blocks at 1440px (light) with token labels resolved from the computed styles: sidebar, current item, Inbox count, top bar, ground, block rows, a switch that is on and muted text"
+	},
+	{
+		"group": "foundations",
+		"name": "type-admin-dark",
+		"width": 1540,
+		"height": 1122,
+		"bytes": 67802,
+		"description": "Design → Sharing (dark) with computed type labels: Montserrat page title and card title; Roboto description, label, field text and hint"
+	},
+	{
+		"group": "foundations",
+		"name": "type-admin-light",
+		"width": 1540,
+		"height": 1122,
+		"bytes": 76260,
+		"description": "Design → Sharing (light) with computed type labels: Montserrat page title and card title; Roboto description, label, field text and hint"
+	},
+	{
+		"group": "foundations",
+		"name": "type-public-dark",
+		"width": 2000,
+		"height": 1722,
+		"bytes": 96312,
+		"description": "Public page in a 1000px window (dark, Classic) with computed type labels: Sora name and section header, DM Sans bio, link title and descriptions at the top of the fluid scale"
+	},
+	{
+		"group": "foundations",
+		"name": "type-public-light",
+		"width": 2000,
+		"height": 1722,
+		"bytes": 98454,
+		"description": "Public page in a 1000px window (light, Classic) with computed type labels: Sora name and section header, DM Sans bio, link title and descriptions at the top of the fluid scale"
+	}
+]

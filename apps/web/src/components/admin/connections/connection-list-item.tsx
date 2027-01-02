@@ -1,119 +1,179 @@
 "use client";
 
-import { MapPin } from "lucide-react";
-import { formatInTimeZone, useAdminTimeZone } from "@/components/admin/analytics/admin-time-zone";
-import { initials, relativeTime } from "@/lib/format";
+import { Checkbox } from "@linkden/ui";
+import { memo, useId } from "react";
+import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { GoTo } from "./go-to";
+import { type InboxMessage, senderName } from "./message";
+import { receivedLabel } from "./received";
 
-const WEEK_MS = 7 * 86_400_000;
+const PREVIEW_LENGTH = 160;
 
-/** "3h ago" for the last week (as `relativeTime`), then the date in the admin's zone. */
-function receivedLabel(createdAt: string | Date, timeZone: string | undefined): string {
-	const date = new Date(createdAt);
-	if (Date.now() - date.getTime() < WEEK_MS) return relativeTime(date);
-	return formatInTimeZone(date, timeZone, { year: "numeric", month: "numeric", day: "numeric" });
-}
+/** Cutting at a word may cost this much of the text. A long link or Japanese has no space for longer. */
+const LAST_WORD_LENGTH = 40;
 
-interface Connection {
-	id: string;
-	name: string;
-	email: string;
-	message: string;
-	whereMet: string | null;
-	isRead: boolean;
-	blockTitle: string | null;
-	createdAt: string | Date;
+/** The start of a message on one line, cut at a word: a screen reader reads all of it on every row. */
+export function preview(message: string): string {
+	const text = message.replace(/\s+/g, " ").trim();
+	if (!text) return "No message";
+	if (text.length <= PREVIEW_LENGTH) return text;
+	const start = text.slice(0, PREVIEW_LENGTH);
+	const space = start.lastIndexOf(" ");
+	const cut = space > PREVIEW_LENGTH - LAST_WORD_LENGTH ? start.slice(0, space) : start;
+	// Without a space near the end the cut is anywhere, but never inside a character.
+	return `${cut.replace(/[\uD800-\uDBFF]$/, "")}…`;
 }
 
 interface ConnectionListItemProps {
-	connection: Connection;
+	connection: Pick<InboxMessage, "id" | "name" | "message" | "isRead"> & {
+		createdAt: string | Date;
+	};
 	isSelected: boolean;
 	isChecked: boolean;
-	onSelect: () => void;
-	onCheck: (checked: boolean) => void;
+	onSelect: (id: string) => void;
+	onGoToMessage: () => void;
+	onGoToActions: () => void;
+	onCheck: (id: string, isChecked: boolean) => void;
+	/** Its checkbox was pressed last. */
+	isLastChecked: boolean;
+	/** Select mode: the row's one control is its checkbox, and nothing opens. */
 	showCheckbox: boolean;
+	timeZone: string | undefined;
+	/** The minute the time is worked out for. Read from the clock in here, the compiler would keep it. */
+	now: number;
 }
 
-export function ConnectionListItem({
+/** Drawn again only when something of its own changed: a list can hold hundreds. */
+export const ConnectionListItem = memo(function ConnectionListItem({
 	connection,
 	isSelected,
 	isChecked,
 	onSelect,
+	onGoToMessage,
+	onGoToActions,
+	isLastChecked,
 	onCheck,
 	showCheckbox,
+	timeZone,
+	now,
 }: ConnectionListItemProps) {
-	const timeZone = useAdminTimeZone();
+	const id = useId();
+	const isMarked = showCheckbox ? isChecked : isSelected;
+	const name = senderName(connection);
+	// On the accent fill muted text is too faint.
+	const quiet = isMarked ? "text-foreground" : "text-muted-foreground";
+	const details = `${id}-time ${id}-text`;
+
 	return (
-		// Same row idiom as the block list on Links: hover lifts to --surface-2,
-		// the selected row is a primary tint, and there is no edge indicator bar.
-		// Unread reads from the avatar tint, the bold name and the dot instead —
-		// it can't also be a row tint without colliding with selection.
 		<li
+			data-selected={isMarked || undefined}
 			className={cn(
-				"flex min-h-14 w-full items-center gap-3 px-3 py-2.5 transition-colors",
-				isSelected ? "bg-primary/5" : "hover:bg-surface-2",
+				"relative",
+				isMarked &&
+					"bg-accent before:absolute before:inset-y-0 before:start-0 before:w-[3px] before:bg-accent-foreground",
 			)}
 		>
-			{showCheckbox && (
-				<span className="-my-2 flex h-11 w-11 shrink-0 items-center justify-center md:my-0 md:h-6 md:w-6">
-					<input
-						type="checkbox"
-						checked={isChecked}
-						onChange={(e) => onCheck(e.target.checked)}
-						className="h-4 w-4 rounded border-border accent-primary"
-						aria-label={`Select ${connection.name}`}
+			{/* Covers the row. What is on top of it is beside it in the page, so the tint shows once. */}
+			{showCheckbox ? (
+				// biome-ignore lint/a11y/noLabelWithoutControl: it names nothing; the checkbox has its own label
+				<label htmlFor={`${id}-box`} className="absolute inset-0 cursor-pointer state-layer" />
+			) : (
+				<>
+					<button
+						type="button"
+						data-message={connection.id}
+						aria-current={isSelected ? "true" : undefined}
+						aria-labelledby={connection.isRead ? `${id}-name` : `${id}-name ${id}-unread`}
+						aria-describedby={details}
+						onClick={() => onSelect(connection.id)}
+						// Focus arrives here after a delete: Enter still held on the dialog must not open this one.
+						onKeyDown={(event) => {
+							if (event.repeat && event.key === "Enter") event.preventDefault();
+						}}
+						className="absolute inset-0 cursor-pointer state-layer focus-ring-inset"
 					/>
-				</span>
-			)}
-			<button
-				type="button"
-				onClick={onSelect}
-				aria-current={isSelected ? "true" : undefined}
-				className="flex min-w-0 flex-1 items-center gap-3 text-left"
-			>
-				<div
-					className={cn(
-						"flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-micro font-semibold",
-						connection.isRead ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary",
+					{isSelected && (
+						<GoTo onPress={onGoToMessage} className="focus:inset-y-2 focus:end-2 focus:h-auto">
+							Go to message
+						</GoTo>
 					)}
-				>
-					{initials(connection.name)}
-				</div>
-				<div className="min-w-0 flex-1">
-					<div className="flex items-baseline gap-2">
-						<p className={cn("truncate text-sm", !connection.isRead && "font-semibold")}>
-							{connection.name || "Anonymous"}
-						</p>
-						{!connection.isRead && (
-							<span
-								className="h-2 w-2 shrink-0 self-center rounded-full bg-primary"
-								role="img"
-								aria-label="Unread"
-							/>
-						)}
-						<span className="ml-auto shrink-0 text-xs text-muted-foreground">
-							{receivedLabel(connection.createdAt, timeZone)}
+				</>
+			)}
+			<div className="pointer-events-none flex min-h-16 items-center gap-[min(0.75rem,5%)] px-[min(1rem,6%)] py-2.5 pointer-coarse:min-h-18">
+				{/* The checkbox takes the place of the circle, so nothing in the row moves. */}
+				<span className="relative flex size-8 shrink-0 items-center justify-center">
+					{showCheckbox ? (
+						<Checkbox
+							id={`${id}-box`}
+							data-message={connection.id}
+							checked={isChecked}
+							onCheckedChange={(checked) => onCheck(connection.id, checked)}
+							aria-label={`Select message from ${name}`}
+							aria-describedby={connection.isRead ? details : `${id}-unread ${details}`}
+							className={cn(
+								// Focus never lands behind the select bar, which stays at the top under 1024px.
+								"pointer-events-auto max-lg:scroll-mt-32",
+								isChecked &&
+									"border-accent-foreground! data-checked:not-data-disabled:hover:border-accent-foreground",
+							)}
+						/>
+					) : (
+						<span
+							aria-hidden="true"
+							className={cn(
+								"flex size-8 items-center justify-center overflow-hidden rounded-full text-caption whitespace-nowrap text-muted-foreground",
+								// On the accent fill the muted circle can't be seen.
+								isSelected ? "bg-card" : "bg-muted",
+							)}
+						>
+							{initials(connection.name)}
 						</span>
-					</div>
-					<div className="flex items-center gap-1.5">
-						<p className="truncate text-xs text-muted-foreground">{connection.email}</p>
-					</div>
-					<div className="flex items-center gap-1.5">
-						{connection.whereMet && (
-							<span className="inline-flex items-center gap-0.5 text-micro text-primary">
-								<MapPin className="h-2.5 w-2.5" />
-								{connection.whereMet}
+					)}
+				</span>
+				{/* The row's one control says all of this, so a screen reader meets it once. */}
+				<div aria-hidden="true" className="min-w-0 flex-1">
+					{/* When 6rem for the name and the whole time don't fit one line, the time goes under it. */}
+					<div className="flex flex-wrap items-baseline gap-x-2">
+						<span className="flex min-w-0 flex-[1_1_6rem] items-baseline gap-x-2">
+							<span
+								id={`${id}-name`}
+								dir="auto"
+								className={cn(
+									"line-clamp-2 min-w-0 wrap-anywhere text-ui",
+									connection.isRead ? "font-normal" : "font-semibold",
+								)}
+							>
+								{name}
 							</span>
-						)}
-						{connection.whereMet && connection.message && (
-							<span className="text-muted-foreground/30">·</span>
-						)}
-						<p className="truncate text-xs text-muted-foreground">
-							{connection.message?.slice(0, 50) || "No message"}
-						</p>
+							{!connection.isRead && (
+								<span className="flex shrink-0 self-center">
+									<span className="size-2 rounded-full bg-accent-foreground" aria-hidden="true" />
+									<span id={`${id}-unread`} className="sr-only">
+										unread
+									</span>
+								</span>
+							)}
+						</span>
+						<time
+							id={`${id}-time`}
+							dateTime={new Date(connection.createdAt).toISOString()}
+							className={cn("min-w-0 text-caption font-normal tabular-nums", quiet)}
+						>
+							{receivedLabel(connection.createdAt, timeZone, new Date(now))}
+						</time>
 					</div>
+					{/* dir orders the words. The line starts under the name in every language. */}
+					<p id={`${id}-text`} dir="auto" className={cn("truncate text-left text-helper", quiet)}>
+						{preview(connection.message)}
+					</p>
 				</div>
-			</button>
+			</div>
+			{showCheckbox && isLastChecked && (
+				<GoTo onPress={onGoToActions} className="focus:inset-y-2 focus:end-2 focus:h-auto">
+					Go to the actions
+				</GoTo>
+			)}
 		</li>
 	);
-}
+});

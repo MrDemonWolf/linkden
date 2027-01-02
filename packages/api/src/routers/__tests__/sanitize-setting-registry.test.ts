@@ -1,9 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-
-// sanitizeSetting is pure; routers/settings.ts only needs the D1 client to load.
-vi.mock("@linkden/db", () => ({ db: {} }));
-
-const { sanitizeSetting } = await import("../settings");
+import { describe, expect, it } from "vitest";
+import { sanitizeSetting } from "../../utils/sanitize-setting";
 
 describe("sanitizeSetting: timezone", () => {
 	it("accepts IANA aliases the workerd supportedValuesOf list leaves out", () => {
@@ -46,8 +42,19 @@ describe("sanitizeSetting: opaque keys are structurally validated", () => {
 		).toThrow();
 	});
 
-	it("unvalidated opaque keys still pass through verbatim", () => {
-		expect(sanitizeSetting("theme", '{"anything":1}')).toBe('{"anything":1}');
+	it("theme must have a shape the page can use", () => {
+		for (const ok of ["", '{"preset":"ocean-blue","customColors":{"primary":"#112233"}}']) {
+			expect(sanitizeSetting("theme", ok), ok).toBe(ok);
+		}
+		for (const bad of [
+			'{"anything":1}',
+			"null",
+			"[]",
+			"not json",
+			'{"customColors":{"primary":"red"}}',
+		]) {
+			expect(() => sanitizeSetting("theme", bad), bad).toThrow(/Invalid value/);
+		}
 	});
 });
 
@@ -64,6 +71,14 @@ describe("sanitizeSetting: apiKey", () => {
 		expect(() => sanitizeSetting("email_api_key", "re_live_abc••••••")).toThrow(/Invalid value/);
 		expect(() => sanitizeSetting("email_api_key", "••••••")).toThrow(/Invalid value/);
 		expect(sanitizeSetting("email_api_key", "re_live_abc")).toBe("re_live_abc");
+	});
+});
+
+describe("sanitizeSetting: email services", () => {
+	it("accepts the three services and the old names, nothing else", () => {
+		for (const name of ["resend", "brevo", "cloudflare", "sendgrid", "mailgun", "smtp", "none", ""])
+			expect(sanitizeSetting("email_provider", name), name).toBe(name);
+		expect(() => sanitizeSetting("email_provider", "postmark")).toThrow(/Invalid value/);
 	});
 });
 

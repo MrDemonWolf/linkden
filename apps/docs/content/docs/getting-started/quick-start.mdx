@@ -1,78 +1,67 @@
 ---
-title: Quick Start
-description: Get your LinkDen instance set up and publish your first links in minutes.
+title: Quick start
+description: Create your account on your own site, add your first link, make the page yours and check what visitors see.
 ---
 
-# 🚀 Quick Start
+You need a running copy of LinkDen first. [Deploy your page](/docs/self-hosting/deploy) to put it online, or [try it on your computer](/docs/getting-started/installation).
 
-You'll go from a fresh install to a live link page in about five minutes.
+## 1. Create your account [#1-create-your-administrator-account]
 
-> **Pre-requisite:** If you haven't installed LinkDen yet, start with the [Installation Guide](/docs/getting-started/installation).
+Did you already make your account? Go to [Add your first link](#2-add-your-first-link).
 
----
+Otherwise, open your site. Until it has an account, it sends you to setup at `/admin/setup`. There are three steps:
 
-## 1. 👤 Create Your Admin Account
+1. **Account:** enter your name, email and password, then select **Create account**. Your page shows this name until you choose another one in the next step.
+2. **Your page:** add your name, a bio and your first link. For the link, fill in both the title and the web address, or leave both blank. Then select **Save and continue**. To do this later, select **Skip for now**.
+3. **Look:** pick a theme, then select **Finish setup**.
 
-Navigate to `/admin/setup` in your browser.
+Your site has one account. The first person to create it owns the site, even if they stop before the last step. Nobody can sign up after that. If your site is online, create your account right away.
 
-- [ ] Enter your **Name**
-- [ ] Enter your **Email**
-- [ ] Create a **Password**
-- [ ] Enter the **Setup token** if your deploy sets `SETUP_TOKEN`
-- [ ] Click **Create Account**
+Next time, sign in at `/admin/login`.
 
-> **Note:** The first user becomes the admin and registration locks automatically.
+## 2. Add your first link
 
----
+If you added a link during setup, it's already listed under **Page → Blocks** and it isn't a draft. To add one in the editor:
 
-## 2. 🧱 Add Your First Blocks
+1. Open **Page**, then **Blocks**. The address is `/admin/links`. An empty page already shows a **Paste a link** field and the block types. Once there's a block, select **Add block** to see them.
+2. Paste your link and select **Add link**, or choose **Link**.
+3. Check the title and the web address. An icon and a card style are optional.
+4. Select **Save and add to page** (**Add to page** on a phone). Your link is on your page now. To keep it as a draft that only you can see, select **Save changes** (**Save** on a phone) instead. If you use static publishing, visitors see it after you publish: see [Check your page](#5-review-publication).
 
-Go to `/admin/links`.
+After that, saving a change to this link updates your page. With static publishing, select **Publish** again.
 
-- **Left:** Your blocks.
-- **Right:** Live phone preview (the preview button on mobile).
+## 3. Make the page yours
 
-### Try adding a link:
-1. Click **Add Block** → Select **Link**.
-2. Fill in **Title** (button text) and **URL**.
-3. (Optional) Customize colors/icons in the **Style** section.
-4. Click **Save Changes**.
-5. Click **Publish 1 new** in the header. New blocks start unpublished; edits to published blocks go live immediately.
+| To change | Open |
+| --- | --- |
+| Name, photo and bio | **Page → Profile** |
+| Icons that link to your accounts | **Page → Social links** |
+| Theme, colors, layout and the check mark by your name | **Design → Theme** |
+| The strip behind your photo | **Design → Banner** |
+| Site name, logo, footer, contact card, privacy policy and privacy banner | **Design → Branding** |
+| Title, description and share image | **Design → Sharing** |
 
----
+On a wide screen, the preview sits beside your work and you can hide it. On a phone or a narrow window, select **Show preview**. You can check light and dark mode there. Links, forms and embeds don't work in the preview, so try them on your page.
 
-## 3. 🌐 Set Up Social Icons
+For wide screens, choose **Side by side** or **Stacked** under **Design → Theme**. Phones always show your profile above one column of blocks.
 
-Go to `/admin/links/social`.
+## 4. Set up what you need [#4-set-up-the-features-you-need]
 
-- [ ] Search for your platform (e.g., "GitHub", "Twitter").
-- [ ] Toggle it **ON**.
-- [ ] Enter your handle or paste your profile URL, then save.
+| To do this | Open |
+| --- | --- |
+| Let visitors write to you | **Inbox**, turn on **Accept messages**, then [add a contact form](/docs/guide/contact-form) |
+| Get email from LinkDen | **Settings → Email** |
+| Keep bots out of your contact form | **Settings → Spam protection** |
+| Turn on two-factor sign-in and save backup codes | **Settings → Account** |
+| Make an Apple Wallet pass | **Settings → Wallet pass** |
+| Download a backup or bring in old links | **Settings → Data** |
 
-> **Tip:** Dark mode is automatic for brand icons!
+LinkDen doesn't record visits or clicks, so there is nothing to set up for that.
 
----
+## 5. Check your page [#5-review-publication]
 
-## 4. ⚙️ Configure Settings
+If you use static publishing, select **Publish** first and wait for it to finish. See [Static publishing](/docs/self-hosting/cloudflare#split-deployment-and-public-publication). Then select **View page** and try each link. If you added a contact form, send yourself a test message.
 
-- **Profile:** `/admin/links/profile` -- display name, avatar, bio.
-- **SEO:** `/admin/design/seo` -- page title, description.
-- **Messages:** `/admin/inbox` -- toggle **Accepting messages**.
-- **Branding:** `/admin/design/branding` -- remove LinkDen branding.
-- **Account, email, integrations, wallet, data:** `/admin/settings`. Turn on **two-factor authentication** under Account.
+Then share the address.
 
----
-
-## 5. 🎉 View Your Public Page
-
-Click **View Page** in the header.
-**That's it!** Share your URL anywhere.
-
----
-
-## Next Steps
-
-- 🧱 [Blocks](/docs/guide/blocks) -- Deep dive into block types.
-- 🎨 [Appearance](/docs/guide/appearance) -- Themes & Colors.
-- 🍏 [Apple Wallet](/docs/guide/apple-wallet) -- Digital business cards.
-- 📈 [Analytics](/docs/guide/analytics) -- Track your views.
+Next, read about [blocks](/docs/guide/blocks), or [turn on two-factor sign-in](/docs/guide/security#two-factor-sign-in).

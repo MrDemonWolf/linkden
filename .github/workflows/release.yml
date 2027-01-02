@@ -1,13 +1,16 @@
 name: Release
 
-# version.json is the single source of the app version. When it changes on
-# main, tag that commit vX.Y.Z and publish a GitHub release, so
+# version.json is the single source of the app version. After CI passes on a
+# main commit whose version has no release yet, tag that commit vX.Y.Z and
+# publish a GitHub release, so
 # /repos/mrdemonwolf/LinkDen/releases/latest resolves and the admin's
 # "Check for updates" (version.checkUpdate) can report a newer version.
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
     branches: [main]
-    paths: [version.json]
+    types:
+      - completed
   workflow_dispatch:
 
 # Least-privilege default; the release job alone may write.
@@ -17,33 +20,65 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
   release:
+    # A manual run from another branch would tag an unmerged commit. An automatic
+    # run needs a green CI run for a push to THIS repository's main branch (a fork
+    # PR's head branch can be called `main` too; see deploy.yml).
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     name: Tag & publish release
+    # On the job, not the workflow: a run this `if` skips must not take the place
+    # of a waiting release. `queue: max` keeps every waiting run, so no version
+    # loses its release to a later one.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
+      # Lets a manual run look up the CI result of its commit.
+      actions: read
+    env:
+      # On workflow_run GITHUB_SHA is the current tip of main, which may be newer
+      # than the commit CI tested.
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
 
       - name: Read version.json
         id: version
         run: |
           VERSION=$(jq -r '.version // empty' version.json)
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+          # Not grep, which accepts a value when any one of its lines matches.
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error file=version.json::version must be semver (X.Y.Z[-pre]), got '$VERSION'"
             exit 1
           fi
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           # A pre-release is published but never becomes releases/latest.
           case "$VERSION" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+
+      - name: Require successful CI for this exact main commit
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --commit "$RELEASE_SHA" --status success --json headSha --jq 'length')
+          if ! [ "$passed" -gt 0 ]; then
+            echo "::error title=CI has not passed::No successful CI run for $RELEASE_SHA on main."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Create the release (idempotent)
         env:
@@ -55,7 +90,25 @@ jobs:
             echo "Release $TAG already exists; nothing to do."
             exit 0
           fi
-          FLAGS=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes)
-          if [ "$PRERELEASE" = "true" ]; then FLAGS+=(--prerelease); else FLAGS+=(--latest); fi
+          # GitHub ignores --target when the tag exists, so a tag left on another
+          # commit would release that commit. No tag at all is an empty list.
+          TAGGED=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[] | select(.ref == "refs/tags/" + env.TAG) | .ref')
+          if [ -n "$TAGGED" ]; then
+            TAGGED=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)
+            if [ "$TAGGED" != "$RELEASE_SHA" ]; then
+              echo "::error title=Tag points elsewhere::$TAG has no release and is on $TAGGED, not on $RELEASE_SHA, so nothing was released. Delete the tag and re-run this job, or set a new version in version.json."
+              exit 1
+            fi
+          fi
+          FLAGS=(--repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "$TAG" --generate-notes)
+          if [ "$PRERELEASE" = "true" ]; then
+            FLAGS+=(--prerelease)
+          else
+            # Releases run in the order CI finishes, so a late CI run can publish an
+            # older version. Only the highest version may become releases/latest.
+            PUBLISHED=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
+            HIGHEST=$(printf '%s\n' "$PUBLISHED" "$TAG" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+            if [ "$HIGHEST" = "$TAG" ]; then FLAGS+=(--latest); else FLAGS+=(--latest=false); fi
+          fi
           gh release create "$TAG" "${FLAGS[@]}"
-          echo "Published $TAG at $GITHUB_SHA."
+          echo "Published $TAG at $RELEASE_SHA."

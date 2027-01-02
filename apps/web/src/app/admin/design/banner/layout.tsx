@@ -1,6 +1,6 @@
-import type { Metadata } from "next";
+import { sectionMetadata } from "@/components/admin/nav-list";
 
-export const metadata: Metadata = { title: "Banner" };
+export const metadata = sectionMetadata("/admin/design/banner");
 
 export default function Layout({ children }: { children: React.ReactNode }) {
 	return children;

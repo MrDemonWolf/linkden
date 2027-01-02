@@ -1,21 +1,27 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { DestinationHeader } from "@/components/admin/destination-header";
+import { activeSection } from "@/components/admin/nav-list";
+import { PageShell } from "@/components/admin/page-shell";
+import { LoadingRegion, SettingsSkeleton } from "@/components/admin/skeleton-rows";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Streaming UI for any admin route while its tRPC queries resolve. Sits inside
-// the shell's tool column, so no padding of its own.
+/** Stands in for a page while its code loads. The address already gives the title and the tabs. */
 export default function AdminLoading() {
+	const hasTitle = !!activeSection(usePathname());
 	return (
-		<div className="space-y-6" role="status" aria-label="Loading">
-			<Skeleton className="h-7 w-48" />
-			<Skeleton className="h-10 w-full max-w-sm" />
-			{Array.from({ length: 3 }).map((_, i) => (
-				<div key={i} className="rounded-xl border border-border bg-card p-5">
-					<Skeleton className="mb-4 h-4 w-32" />
-					<div className="space-y-3">
-						<Skeleton className="h-9 w-full" />
-						<Skeleton className="h-9 w-2/3" />
-					</div>
-				</div>
-			))}
-		</div>
+		<PageShell>
+			<DestinationHeader />
+			<LoadingRegion page label="Loading…">
+				{!hasTitle && (
+					<>
+						<Skeleton className="mb-2 h-8 w-40 max-w-full" />
+						<Skeleton className="mb-6 h-5 w-64 max-w-full" />
+					</>
+				)}
+				<SettingsSkeleton />
+			</LoadingRegion>
+		</PageShell>
 	);
 }

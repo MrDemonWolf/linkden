@@ -1,77 +1,83 @@
 ---
-title: Custom Domain
-description: Point a custom domain at your LinkDen instance.
+title: Custom domain
+description: Use your own domain for your page, and keep what already runs on it working.
 ---
 
-# 🌐 Custom Domain Setup
+You don't need your own domain. Your page, the editor and sign-in all work on the free `workers.dev` address. A domain gives you a shorter address and slightly faster API calls, because Cloudflare sends `/api/*` and `/trpc/*` straight to the API Worker instead of through the web Worker.
 
-Give your LinkDen instance a custom domain instead of the default `*.workers.dev` URLs. This is the recommended production setup: on a custom domain the web app and the API share one origin, so admin login works without any cookie or CORS tricks.
+The domain has to be in the same Cloudflare account as LinkDen. You can use the domain itself or a subdomain, such as `links.example.com`.
 
-### ⚡ TL;DR
-- Your domain must be a zone in your Cloudflare account, and the hostname must have **no existing DNS record**.
-- Set `SITE_DOMAIN` and point `BETTER_AUTH_URL`, `NEXT_PUBLIC_SERVER_URL`, `CORS_ORIGIN`, and `NEXT_PUBLIC_SITE_URL` at it.
-- Run `bun ship`. Alchemy creates the Custom Domain (DNS + certificate) and the `/api/*` and `/trpc/*` routes.
-- Verify: the page loads over HTTPS, `/api/health` returns `"status":"ok"`, and `/admin/login` stays signed in.
+## Check what's there now [#inspect-the-existing-hostname-first]
 
----
+A deploy can take over an address that something else is using. Before you change anything, look in the Cloudflare dashboard for that hostname's:
 
-## 🧭 How It Works
+- DNS records
+- Worker routes and custom domains
+- Certificates
+- Access policies
+- Other `workers.dev` addresses
 
-Alchemy does the wiring for you from a single variable, `SITE_DOMAIN`:
+If the address already works for something else, pick another one or plan the move. Don't delete a working DNS record just to get a deploy through. Cloudflare's [Custom Domains page](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) lists what a domain needs.
 
-| Worker | What Alchemy creates |
-|--------|----------------------|
-| `linkden` (web) | A **Custom Domain** on `SITE_DOMAIN` (DNS record + certificate) |
-| `linkden-api` (API) | Two **Routes**: `SITE_DOMAIN/api/*` and `SITE_DOMAIN/trpc/*` |
+## Use one address for everything [#legacy-one-browser-origin]
 
-Cloudflare matches routes before the custom-domain Worker, so requests to `/api/*` and `/trpc/*` reach the API and everything else reaches the web app. There is no separate API hostname.
+This is the normal setup. Put the same address in all four values in `packages/infra/.env`:
 
-Without `SITE_DOMAIN` the deploy targets `workers.dev`, where the two Workers are different origins and `/admin` cannot hold a session. Treat `workers.dev` as staging only.
+```bash
+LINKDEN_SERVING_MODE=legacy
+SITE_DOMAIN=links.example.com
+BETTER_AUTH_URL=https://links.example.com
+CORS_ORIGIN=https://links.example.com
+NEXT_PUBLIC_SERVER_URL=https://links.example.com
+NEXT_PUBLIC_SITE_URL=https://links.example.com
+```
 
-## ✅ Requirements
+Then run `bun run deploy`. Alchemy, the deploy tool, connects the domain to the web Worker and sends `/api/*` and `/trpc/*` on it to the API Worker. Sign-in cookies stay on that one address.
 
-1. Your domain is a **zone in your Cloudflare account** (Cloudflare nameservers). If it is not yet, go to the [Cloudflare dashboard](https://dash.cloudflare.com) → **Add a site**, pick the Free plan, and switch your registrar's nameservers to the ones Cloudflare shows you. Propagation takes anywhere from 15 minutes to 24 hours.
-2. The hostname you choose **must not already have a DNS record**. Cloudflare creates the record when it attaches the Custom Domain and refuses to overwrite an existing A, AAAA, or CNAME. If something lives there today, delete that record first.
-3. Your `CLOUDFLARE_API_TOKEN` has the Zone permissions listed in the [Cloudflare guide](/docs/self-hosting/cloudflare): Workers Routes:Edit, Zone:Read, DNS:Edit, SSL and Certificates:Edit.
+Without `SITE_DOMAIN`, use the web Worker's `workers.dev` address for all four values. Never use the API Worker's own `workers.dev` address. Browsers treat it as a different site, so you couldn't stay signed in.
 
-## 🚀 Set It Up
+After the deploy, open your page, then `/api/health`. Sign out and back in with your two-factor code, and reload to check that you stay signed in. A good health check on its own doesn't prove that sign-in or your page works.
 
-- [ ] Set `SITE_DOMAIN` and point every URL at it. In production all four URLs are the same value:
+## Use a separate address for the editor [#split-public-profile-and-private-admin]
 
-  ```bash
-  SITE_DOMAIN=links.yourdomain.com
-  BETTER_AUTH_URL=https://links.yourdomain.com
-  NEXT_PUBLIC_SERVER_URL=https://links.yourdomain.com
-  CORS_ORIGIN=https://links.yourdomain.com
-  NEXT_PUBLIC_SITE_URL=https://links.yourdomain.com
-  ```
+You only need this for [static publishing](/docs/self-hosting/cloudflare#split-deployment-and-public-publication). Read that section first, and switch over only after a test publish has worked. Then publish with the `production` target right away, because the test page isn't at your real address. With these settings, LinkDen no longer serves your page itself.
 
-  If you deploy from GitHub Actions, `SITE_DOMAIN` and `NEXT_PUBLIC_SITE_URL` go in as **variables** on the `production` environment; the rest are **secrets**.
+```bash
+LINKDEN_SERVING_MODE=split
+ADMIN_SITE_URL=https://admin.example.com
+PUBLIC_SITE_URL=https://example.com
+BETTER_AUTH_URL=https://admin.example.com
+CORS_ORIGIN=https://admin.example.com
+NEXT_PUBLIC_SERVER_URL=https://admin.example.com
+NEXT_PUBLIC_SITE_URL=https://example.com
+```
 
-- [ ] Redeploy:
+| Address | What it does |
+|------|----------------|
+| `admin.example.com` | The editor, sign-in and the editor's API calls |
+| `example.com` | Your published page |
+| `api.example.com/api/contact` (optional) | Takes contact form messages, with `POST` and `OPTIONS` requests only. No other API address is public. |
 
-  ```bash
-  bun ship
-  ```
+`PUBLIC_SITE_URL` only tells LinkDen where your page will be. It doesn't connect the domain, change DNS or publish anything; the separate publisher does that. Its `PUBLICATION_CONTACT_ACTION` must match the contact address you deployed.
 
-  The deploy log lists the custom domain and the two routes as they are created. Certificate issuance usually finishes within a minute.
+To limit who can open the editor's address, add a [Cloudflare Access policy](https://developers.cloudflare.com/workers/configuration/cloudflare-access/). LinkDen doesn't make one for you. Check the Workers' other addresses and version previews too, because a policy on your own domain doesn't cover them.
 
-- [ ] Verify:
+Before and after a deploy, LinkDen checks that both Workers have their `workers.dev` and preview addresses switched off. If one is open, the deploy stops and leaves it for you to close. The editor reaches the API over a private connection between the two Workers. That check doesn't replace the private connection or sign-in.
 
-  - `https://links.yourdomain.com` loads your link page with a lock icon.
-  - `curl https://links.yourdomain.com/api/health` returns `"status":"ok"`, and `curl -I` on the same URL shows the API's `Strict-Transport-Security` header, which proves the route won over the web Worker.
-  - `/admin/login` signs you in and stays signed in.
+## Before you switch over [#cutover-checks]
 
-## 🌐 Apex Domains
+For static publishing, test these on a separate copy before you move your real address:
 
-An apex domain is `yourdomain.com` with no subdomain. Cloudflare Custom Domains support it directly (CNAME flattening is automatic), so `SITE_DOMAIN=yourdomain.com` works as long as the apex has no existing record. Most people still prefer a subdomain such as `links.yourdomain.com` so the apex stays free for a main website.
+- The static site serves your page, its images and a 404 page with no Worker behind it.
+- Your published page still works with the API switched off.
+- The Access policy, sign-in and two-factor work, and the other addresses are closed.
+- If you use the contact form: a message from your page's address arrives, the CAPTCHA and daily limit work, and you know how to switch the form off in a hurry.
+- You have the last good version, a database backup or bookmark, and restore steps you've tried.
 
-## 🔀 External DNS
+These are checks for you to do. LinkDen hasn't done them for your account.
 
-Custom Domains require the zone to be on Cloudflare DNS. If your DNS lives elsewhere (Namecheap, GoDaddy, Route 53, and so on), move the zone to Cloudflare first. The Free plan is enough, the registrar stays where it is, and switching the nameservers is the only change. Cloudflare imports your existing records when you add the site, so nothing else breaks.
+## Change or remove a domain [#change-or-remove-a-hostname]
 
-## 🔄 Changing or Removing the Domain
+Treat this like the first setup. See what uses the address now, keep a way back, and leave the old address running until the new one works.
 
-- **Change:** update `SITE_DOMAIN` and the four URLs, make sure the new hostname has no DNS record, and run `bun ship`. Alchemy removes the old domain and routes and creates the new ones.
-- **Remove:** unset `SITE_DOMAIN`, point the URLs back at the `workers.dev` addresses, and run `bun ship`. The DNS record Cloudflare created is deleted with the Custom Domain.
-- **Roll back to a previous site on that hostname:** re-create the old DNS record after removing `SITE_DOMAIN` and redeploying. Nothing else needs undoing.
+To go back to `workers.dev`, remove `SITE_DOMAIN`, set all four values to the web Worker's `workers.dev` address and deploy again. This may not undo every route, certificate or DNS change, so check them in Cloudflare. You'll need to sign in again at the new address, and a published static page stays where it was. See [Undo a deploy](/docs/self-hosting/cloudflare#rollback).

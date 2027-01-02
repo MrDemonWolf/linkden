@@ -1,135 +1,173 @@
 "use client";
 
 import { themePresets } from "@linkden/ui/themes";
-import { Check, Palette } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Paintbrush, Palette } from "lucide-react";
+import { type ReactNode, useRef } from "react";
+import { flushSync } from "react-dom";
+import { SectionCard } from "@/components/admin/section-header";
+import { Button } from "@/components/ui/button";
+import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
+import { getThemeColors, type ThemeColors } from "@/lib/theme-colors";
 import { cn } from "@/lib/utils";
 
-export function ThemePresetsSection({
-	selectedTheme,
-	onThemeSelect,
-}: {
-	selectedTheme: string;
-	onThemeSelect: (name: string) => void;
-}) {
+/** The value of the Custom tile. It is never saved. */
+export const CUSTOM_TILE = "custom";
+
+/**
+ * Half of a tile: a card with an accent bar and a filled button, in the theme's own colours.
+ * The padding is in px, so large text leaves the samples their width.
+ */
+function Half({ colors }: { colors: ThemeColors }) {
 	return (
-		<Card>
-			<CardHeader>
-				<h2>
-					<CardTitle className="flex items-center gap-1.5">
-						<Palette className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-						Theme Presets
-					</CardTitle>
-				</h2>
-			</CardHeader>
-			<CardContent>
-				<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-					{themePresets.map((theme) => {
-						const isSelected = selectedTheme === theme.name;
-						const light = theme.cssVars.light;
-						const dark = theme.cssVars.dark;
-						return (
-							<button
-								key={theme.name}
-								type="button"
-								aria-pressed={isSelected}
-								aria-label={theme.label}
-								onClick={() => onThemeSelect(theme.name)}
-								className={cn(
-									"group relative flex flex-col overflow-hidden rounded-xl border-2 transition-all duration-200",
-									"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-									isSelected
-										? "border-primary ring-2 ring-primary/20 shadow-lg shadow-primary/10"
-										: "border-border/50 hover:border-muted-foreground/40 hover:shadow-md",
-								)}
-							>
-								{/* Theme preview mini-card */}
-								<div
-									className="relative h-20 w-full overflow-hidden"
-									style={{
-										background: `linear-gradient(135deg, ${light["--ld-background"]} 50%, ${dark["--ld-background"]} 50%)`,
-									}}
-								>
-									{/* Light side elements */}
-									<div className="absolute left-2 top-2 flex flex-col gap-1">
-										<div
-											className="h-1.5 w-8 rounded-full"
-											style={{ backgroundColor: light["--ld-primary"] }}
-										/>
-										<div
-											className="h-1.5 w-5 rounded-full opacity-60"
-											style={{ backgroundColor: light["--ld-accent"] }}
-										/>
-									</div>
-									{/* Light card preview */}
-									<div
-										className="absolute left-2 top-8 h-5 w-[42%] rounded-sm border"
-										style={{
-											backgroundColor: light["--ld-card"],
-											borderColor: light["--ld-border"],
-										}}
-									>
-										<div
-											className="mx-1 mt-1 h-1 w-6 rounded-full"
-											style={{ backgroundColor: light["--ld-primary"] }}
-										/>
-									</div>
-									{/* Dark side elements */}
-									<div className="absolute right-2 top-2 flex flex-col items-end gap-1">
-										<div
-											className="h-1.5 w-8 rounded-full"
-											style={{ backgroundColor: dark["--ld-primary"] }}
-										/>
-										<div
-											className="h-1.5 w-5 rounded-full opacity-60"
-											style={{ backgroundColor: dark["--ld-accent"] }}
-										/>
-									</div>
-									{/* Dark card preview */}
-									<div
-										className="absolute right-2 top-8 h-5 w-[42%] rounded-sm border"
-										style={{
-											backgroundColor: dark["--ld-card"],
-											borderColor: dark["--ld-border"],
-										}}
-									>
-										<div
-											className="mx-1 mt-1 h-1 w-6 rounded-full float-right"
-											style={{ backgroundColor: dark["--ld-primary"] }}
-										/>
-									</div>
-									{/* Selected indicator */}
-									{isSelected && (
-										<div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[1px]">
-											<div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary shadow-lg">
-												<Check className="h-3.5 w-3.5 text-primary-foreground" />
-											</div>
-										</div>
-									)}
-								</div>
-								{/* Label + color dots */}
-								<div className="flex items-center gap-2 px-2.5 py-2 bg-card">
-									<div className="flex gap-1">
-										<div
-											className="h-3 w-3 rounded-full border border-border/50 shadow-sm"
-											style={{ backgroundColor: light["--ld-primary"] }}
-										/>
-										<div
-											className="h-3 w-3 rounded-full border border-border/50 shadow-sm"
-											style={{ backgroundColor: light["--ld-accent"] }}
-										/>
-										<div
-											className="h-3 w-3 rounded-full border border-border/50 shadow-sm"
-											style={{ backgroundColor: light["--ld-background"] }}
-										/>
-									</div>
-									<span className="text-micro font-semibold truncate">{theme.label}</span>
-								</div>
-							</button>
-						);
-					})}
+		<span className="flex min-w-0 flex-1 p-[8px]">
+			<span
+				className="flex min-w-0 flex-1 flex-col justify-between rounded-sm border p-[6px]"
+				style={{ backgroundColor: colors.card, borderColor: colors.border }}
+			>
+				<span className="h-2 w-1/2 rounded-full" style={{ backgroundColor: colors.accent }} />
+				<span className="h-5 w-full rounded-sm" style={{ backgroundColor: colors.primary }} />
+			</span>
+		</span>
+	);
+}
+
+function Picture({ light, dark }: { light: ThemeColors; dark: ThemeColors }) {
+	return (
+		<span
+			// The colors are the picture, so forced colors must not replace them.
+			className="flex h-20 rounded-sm border border-border forced-color-adjust-none"
+			style={{ background: `linear-gradient(90deg, ${light.bg} 50%, ${dark.bg} 50%)` }}
+		>
+			<Half colors={light} />
+			<Half colors={dark} />
+		</span>
+	);
+}
+
+/**
+ * A pick can clear the custom colours, or leave a theme that has no tile to go back to. While
+ * `undo` is set, a line after the tiles says so and puts them back. It has no timer, and
+ * sticks above the save bar so it can be seen from every tile.
+ */
+export function ThemePresetsSection({
+	selected,
+	onSelect,
+	note,
+	customPicture,
+	undo,
+	children,
+}: {
+	/** A theme's id or `CUSTOM_TILE`. An id without a tile leaves every tile unchecked. */
+	selected: string;
+	onSelect: (name: string) => void;
+	/** Says why no tile is checked. */
+	note?: string;
+	/** The owner's own colors, once there are any. */
+	customPicture?: { light: ThemeColors; dark: ThemeColors };
+	undo?: { text: string; run: () => void };
+	/** The color fields, while Custom is checked. */
+	children?: ReactNode;
+}) {
+	const group = useRef<HTMLDivElement>(null);
+	const focusTile = () => {
+		// A theme that is no longer offered has no tile, so focus goes to the first.
+		const tile =
+			group.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ??
+			group.current?.querySelector<HTMLElement>('[role="radio"]');
+		tile?.focus();
+		// Safari on a phone gives a tile the focus without bringing it into view.
+		tile?.scrollIntoView?.({ block: "nearest" });
+	};
+	const runUndo = () => {
+		if (!undo) return;
+		// The button goes away with the line, so the restored tile has to be there first.
+		flushSync(undo.run);
+		focusTile();
+	};
+	/** A save can take the color fields away with the focus inside: a tile gets it then. */
+	const keepFocus = (fields: HTMLDivElement) => () => {
+		if (!fields.contains(document.activeElement)) return;
+		// This also runs on a redraw that keeps the fields, and then the focus is still there.
+		queueMicrotask(() => {
+			if (document.activeElement === document.body) focusTile();
+		});
+	};
+	return (
+		// `overflow-clip`: with `hidden`, the card itself would hold the sticky line.
+		<SectionCard
+			icon={Palette}
+			title="Themes"
+			description="The look of your page. Each picture shows light and dark. Custom uses colors of your own."
+			className="overflow-clip"
+		>
+			{note && (
+				<p id="theme-note" className="mb-4 text-ui">
+					{note}
+				</p>
+			)}
+			{/* While the line sticks, a tile or color field that takes focus scrolls clear of it. */}
+			<div ref={group} className={undo && "[--toast-room:7rem]"}>
+				<ChoiceGroup
+					id="theme"
+					aria-label="Theme"
+					aria-describedby={note && "theme-note"}
+					value={selected}
+					onValueChange={onSelect}
+					columns={3}
+				>
+					{themePresets.map(({ name, label }) => (
+						<ChoiceTile
+							key={name}
+							value={name}
+							title={label}
+							media={
+								<Picture
+									light={getThemeColors(name, "light")}
+									dark={getThemeColors(name, "dark")}
+								/>
+							}
+						/>
+					))}
+					<ChoiceTile
+						value={CUSTOM_TILE}
+						title="Custom"
+						media={
+							customPicture ? (
+								<Picture {...customPicture} />
+							) : (
+								<span className="flex h-20 items-center justify-center rounded-sm border border-dashed border-input-border text-muted-foreground">
+									<Paintbrush className="size-5" />
+								</span>
+							)
+						}
+					/>
+				</ChoiceGroup>
+			</div>
+			{children && (
+				<div ref={keepFocus} className={cn("mt-6", undo && "[--toast-room:7rem]")}>
+					{children}
 				</div>
-			</CardContent>
-		</Card>
+			)}
+			{/* Just above the save bar, which is the last sticky thing on the page. */}
+			<div
+				className={
+					undo &&
+					"sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom)+16px+var(--save-bar-height,0px))] z-1 mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-input-border bg-card px-3 py-2 md:bottom-[calc(1.5rem+var(--save-bar-height,0px))] short:static [[data-keyboard]_&]:static"
+				}
+			>
+				{/* On a phone the words take the room beside Undo, so it needs no row of its own. */}
+				<p
+					role="status"
+					className="min-w-0 flex-1 basis-36 text-helper text-muted-foreground sm:flex-initial"
+				>
+					{undo?.text}
+				</p>
+				{undo && (
+					<Button variant="outline" size="sm" onClick={runUndo}>
+						Undo
+					</Button>
+				)}
+			</div>
+		</SectionCard>
 	);
 }

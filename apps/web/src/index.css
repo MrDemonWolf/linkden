@@ -1,17 +1,24 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./public-fonts.css";
 
-/* Tailwind v4 only auto-scans this app — without this, classes used solely in
-   @linkden/ui components are never generated (e.g. tab selected states). */
+/* Explicit component roots keep CLI/static/dev builds consistent and avoid
+   scanning generated caches or disposable app copies in this monorepo. */
+@source "./";
+/* Its icon names, such as columns-2, would be read as class names. */
+@source not "./lib/lucide-icon-nodes.generated.ts";
 @source "../../../packages/ui/src";
 
 @custom-variant dark (&:is(.dark *));
+/* A window under 480px tall: a phone on its side, or 200% zoom. */
+@custom-variant short (@media (max-height: 30rem));
 
-:root {
-  /* Midnight Studio — light "day" mode. Branded, not generic grey.
-     Surface layering: page ground is off-white, cards are pure white, inset
-     lists/chips sit on --surface-2 — three distinct planes, not one. */
+:root, .public-scope {
+  /* Base palette, light: neutral surfaces with the brand's Deep Blue actions.
+     .admin-scope replaces it in the admin and on the 404, root error and
+     offline pages. Surface layering: page ground is off-white, cards are pure
+     white, inset lists/chips sit on --surface-2. Three planes, not one. */
   --background: oklch(0.975 0.004 250);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -19,9 +26,9 @@
   --surface-2: oklch(0.96 0.005 250);
   --popover: oklch(0.98 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  /* Deep cerulean: white-on ~5.4:1, as-text ~4.6:1 (was 4.03/3.92 — sub-AA) */
-  --primary: oklch(0.47 0.16 233);
-  --primary-foreground: oklch(0.985 0 0);
+  /* Deep Blue: 8.6:1 under white text and as text on the white card. */
+  --primary: #0D4D8C;
+  --primary-foreground: #FFFFFF;
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
@@ -47,15 +54,36 @@
      checkbox box, off-switch track): >=3:1 on the card, ground and inset plane
      (WCAG 1.4.11). --input alone was ~1.26:1. */
   --input-border: oklch(0.63 0.012 250);
-  --ring: oklch(0.55 0.16 233);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
-  /* Light-mode counterparts of the dark-only admin tokens (were undefined) */
-  --glass-tint-1: #00aced;
-  --glass-tint-2: #6b8bf5;
+  --ring: #0D4D8C;
+  /* State and status colours. The admin inherits them. Both scopes share the
+     primary; the red here is its own, and the hover red has 4.5:1 text with
+     either. Hover and pressed are tints that read on every plane, painted only
+     by `state-layer`; a filled button has solid steps, because a tint over a
+     bright fill is invisible. The subtle fills, info, skeleton and scrim are
+     editor colours, tuned to its grounds, so not for the public page. */
+  --state-hover: rgba(13, 77, 140, 0.08);
+  --state-pressed: rgba(13, 77, 140, 0.14);
+  --primary-hover: #0A3D70;
+  --primary-pressed: #082F57;
+  --destructive-hover: #8E1B27;
+  --scrim: rgba(10, 22, 51, 0.6);
+  --skeleton: #C9DCEF;
+  --info: #0D4D8C;
+  --info-subtle: #D9ECFB;
+  --info-border: #92AFCB;
+  --success-subtle: #E3F3EC;
+  --success-border: #93BCAC;
+  --warning-subtle: #FBF1DC;
+  --warning-border: #C3B08C;
+  --destructive-subtle: #FBEDEE;
+  --destructive-border: #D89CA1;
+  /* Control sizes: 44px and 16px text by default. A mouse from 48rem gets the
+     smaller sizes in the media query further down. */
+  --control-height: 2.75rem;
+  --control-height-compact: 2.75rem;
+  --control-height-large: 2.75rem;
+  --control-font-size: 0.875rem;
+  --field-font-size: 1rem;
   /* Shell chrome (sidebar, top bar, tab bar) sits on the card plane. The
      rest of the shadcn sidebar set is derived, never invented: accent is the
      inset plane, primary/border/ring are the app's own. */
@@ -67,23 +95,19 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-  /* Kept equal to --success */
-  --data-up: oklch(0.48 0.12 160);
-  --data-down: oklch(0.51 0.2 27);
-  --dim: oklch(0.55 0 0);
   --radius: 1rem;
   /* Studio surface tokens */
   --rule: oklch(0.86 0 0);
-  --glass-bg: oklch(1 0 0 / 0.7);
-  --glass-border: oklch(0 0 0 / 0.08);
+  /* Public page only. */
   --shadow-card: 0 1px 2px oklch(0 0 0 / 0.05), 0 10px 28px -14px oklch(0 0 0 / 0.28);
-  /* Card lift: a whisper of shadow in light only (dark relies on the border edge) */
-  --shadow-surface: 0 1px 2px oklch(0 0 0 / 0.04);
-  --shadow-glow: 0 0 0 1px oklch(from var(--primary) l c h / 0.3), 0 14px 40px -16px oklch(from var(--primary) l c h / 0.4);
-  /* Signal line: 2px cerulean -> cornflower. The brand's signature mark. */
-  --signal: linear-gradient(90deg, var(--primary), var(--glass-tint-2));
-  /* Preview-column desk ground: 12px dot grid, foreground at ~14% */
-  --canvas-dot: oklch(0 0 0 / 0.14);
+  /* Editor cards: a whisper of shadow in light, only the border in dark. */
+  --shadow-surface: 0 1px 2px rgba(10, 22, 51, 0.06);
+  /* Menus, popovers, toasts and the save bar. */
+  --shadow-overlay: 0 4px 12px -2px rgba(10, 22, 51, 0.14);
+  /* Dialogs and sheets. */
+  --shadow-modal: 0 16px 32px -8px rgba(10, 22, 51, 0.24);
+  /* Signal line: 2px Deep Blue -> Sky Blue. */
+  --signal: linear-gradient(90deg, var(--primary), #3AAEE3);
   /* CodeMirror's One Dark surface. The custom-CSS editor is dark in both colour
      modes (the syntax theme is), so this is one value, not a light/dark pair —
      but it lives here as a token so no component carries a hex literal. */
@@ -91,8 +115,8 @@
   --code-foreground: oklch(0.7621 0.0202 262.99);
 }
 
-.dark {
-  /* Neutral dark workspace with cool-blue interactive accents. */
+.dark, .dark .public-scope {
+  /* Neutral dark ground with Sky Blue actions and a Frost focus ring. */
   --background: #111318;
   --foreground: #f1f5f9;
   --card: #181b21;
@@ -100,14 +124,14 @@
   --surface-2: #20242c;
   --popover: #1b1f26;
   --popover-foreground: #f1f5f9;
-  --primary: #7dd3fc;
-  --primary-foreground: #082f49;
+  --primary: #3AAEE3;
+  --primary-foreground: #0A1633;
   --secondary: #242933;
   --secondary-foreground: #e2e8f0;
   --muted: rgba(255, 255, 255, 0.07);
   --muted-foreground: #a8b1c0;
-  --accent: #1e3a4a;
-  --accent-foreground: #bae6fd;
+  --accent: #17395F;
+  --accent-foreground: #90DDFC;
   --destructive: #ff9aa8;
   --destructive-foreground: #111318;
   --success: #6be0a8;
@@ -118,14 +142,23 @@
   --input: rgba(255, 255, 255, 0.06);
   /* Opaque control boundary: >=3:1 on card, ground, popover and surface-2. */
   --input-border: #687282;
-  --ring: #7dd3fc;
-  --chart-1: #7dd3fc;
-  --chart-2: #38bdf8;
-  --chart-3: #6be0a8;
-  --chart-4: #ff9aa8;
-  --chart-5: #4e6287;
-  --glass-tint-1: #7dd3fc;
-  --glass-tint-2: #38bdf8;
+  --ring: #90DDFC;
+  --state-hover: rgba(144, 221, 252, 0.08);
+  --state-pressed: rgba(144, 221, 252, 0.14);
+  --primary-hover: #62C3EE;
+  --primary-pressed: #90DDFC;
+  --destructive-hover: #FFC9CB;
+  --scrim: rgba(2, 4, 8, 0.72);
+  --skeleton: #323A4A;
+  --info: #90DDFC;
+  --info-subtle: #16324F;
+  --info-border: #3F6A8C;
+  --success-subtle: #14342B;
+  --success-border: #3B7562;
+  --warning-subtle: #3A2F17;
+  --warning-border: #7A673C;
+  --destructive-subtle: #3D2228;
+  --destructive-border: #8C5A61;
   /* Shell chrome (sidebar, top bar, tab bar) sits on the card plane. The
      rest of the shadcn sidebar set is derived, never invented: accent is the
      inset plane, primary/border/ring are the app's own. */
@@ -137,17 +170,12 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-  --data-up: #6be0a8;
-  --data-down: #ff9aa8;
-  --dim: #4e6287;
   --rule: rgba(226, 232, 240, 0.16);
-  --glass-bg: oklch(1 0 0 / 0.06);
-  --glass-border: oklch(1 0 0 / 0.1);
   --shadow-card: 0 1px 2px oklch(0 0 0 / 0.05), 0 10px 28px -14px oklch(0 0 0 / 0.28);
   --shadow-surface: none;
-  --shadow-glow: 0 0 0 1px oklch(from var(--primary) l c h / 0.3), 0 14px 40px -16px oklch(from var(--primary) l c h / 0.4);
-  --signal: linear-gradient(90deg, #7dd3fc, #38bdf8);
-  --canvas-dot: oklch(1 0 0 / 0.14);
+  --shadow-overlay: 0 4px 12px -2px rgba(0, 0, 0, 0.45);
+  --shadow-modal: 0 16px 32px -8px rgba(0, 0, 0, 0.6);
+  --signal: linear-gradient(90deg, #3AAEE3, #90DDFC);
 }
 
 @theme inline {
@@ -155,25 +183,57 @@
   --font-display: var(--font-display), system-ui, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, monospace;
 
-  /* Fluid type scale (375px -> 1280px). `micro` is the floor: nothing in the
+  /* Fluid type follows the content container (viewport when none exists). `micro` is the floor: nothing in the
      UI renders below 12px, which is what retired text-[10px]/text-[11px]. */
-  --text-h1: clamp(1.75rem, 1.3rem + 2vw, 2.5rem);
+  --text-h1: clamp(1.75rem, 1.3rem + 2cqw, 2.5rem);
   --text-h1--line-height: 1.05;
   --text-h1--letter-spacing: -0.03em;
-  --text-h2: clamp(1.125rem, 1rem + 0.6vw, 1.375rem);
+  --text-h2: clamp(1.125rem, 1rem + 0.6cqw, 1.375rem);
   --text-h2--line-height: 1.2;
   --text-h2--letter-spacing: -0.02em;
-  --text-body: clamp(1rem, 0.95rem + 0.25vw, 1.0625rem);
+  --text-body: clamp(1rem, 0.95rem + 0.25cqw, 1.0625rem);
   --text-body--line-height: 1.55;
-  --text-small: clamp(0.875rem, 0.85rem + 0.15vw, 0.9375rem);
+  --text-small: clamp(0.875rem, 0.85rem + 0.15cqw, 0.9375rem);
   --text-small--line-height: 1.45;
-  --text-micro: clamp(0.75rem, 0.72rem + 0.1vw, 0.8125rem);
+  --text-micro: clamp(0.75rem, 0.72rem + 0.1cqw, 0.8125rem);
   --text-micro--line-height: 1.35;
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
+  /* Editor type: six fixed sizes. Titles also need `font-display`. The public
+     page keeps the fluid set above. */
+  --text-title: 1.75rem;
+  --text-title--line-height: 2.125rem;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--font-weight: 700;
+  --text-title-sm: 1.5rem;
+  --text-title-sm--line-height: 1.875rem;
+  --text-title-sm--letter-spacing: -0.02em;
+  --text-title-sm--font-weight: 700;
+  --text-heading: 1.125rem;
+  --text-heading--line-height: 1.5rem;
+  --text-heading--letter-spacing: -0.01em;
+  --text-heading--font-weight: 700;
+  --text-ui: 0.875rem;
+  --text-ui--line-height: 1.25rem;
+  --text-helper: 0.8125rem;
+  --text-helper--line-height: 1.125rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-caption--font-weight: 500;
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-pressed: var(--primary-pressed);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-scrim: var(--scrim);
+  --color-skeleton: var(--skeleton);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-border: var(--info-border);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-border: var(--success-border);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-border: var(--warning-border);
+  --color-destructive-subtle: var(--destructive-subtle);
+  --color-destructive-border: var(--destructive-border);
+  --color-avatar-foreground: var(--avatar-foreground);
+  --color-avatar-ring: var(--avatar-ring);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-input-border: var(--input-border);
@@ -208,23 +268,12 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-rule: var(--rule);
-  --color-canvas-dot: var(--canvas-dot);
   --color-code-surface: var(--code-surface);
   --color-code-foreground: var(--code-foreground);
-  --color-glass: var(--glass-bg);
-  --color-glass-border: var(--glass-border);
   --shadow-card: var(--shadow-card);
   --shadow-surface: var(--shadow-surface);
-  --shadow-glow: var(--shadow-glow);
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  /* Top-bar Unsaved dot: one 600ms pulse when the pill appears, then still. */
-  --animate-pulse-once: pulse-once 600ms var(--ease-out) 1;
-  @keyframes pulse-once {
-    0% { transform: scale(1); opacity: 1; }
-    40% { transform: scale(1.9); opacity: 0.45; }
-    100% { transform: scale(1); opacity: 1; }
-  }
+  --shadow-overlay: var(--shadow-overlay);
+  --shadow-modal: var(--shadow-modal);
 }
 
 /* Radius scale lives in a NON-inline `@theme` on purpose. `@theme inline`
@@ -242,6 +291,47 @@
   --radius-3xl: 2rem;
   --radius-4xl: 2.5rem;
   --radius-pill: 9999px;
+
+  /* Motion. Leaving is one step faster than arriving. `ease-out` is Tailwind's
+     own curve; `.ld-page` keeps the public page's softer one. */
+  --transition-duration-fast: 120ms;
+  --transition-duration-base: 180ms;
+  --transition-duration-slow: 260ms;
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Focus: one outline, drawn by the browser. It survives forced colours, which
+   a ring (a shadow) does not. The colour comes from the base layer: --ring in
+   the app, the page's own text colour inside `.ld-page`. Safari does not count
+   a focused date field as :focus-visible. */
+@utility focus-ring {
+  &:focus-visible, &[type^="date"]:focus {
+    outline-style: solid;
+    outline-width: 2px;
+    outline-offset: 2px;
+  }
+}
+/* Only in scrolling strips, joined rows and full-width rows, which would clip
+   an outline drawn outside them. */
+@utility focus-ring-inset {
+  &:focus-visible {
+    outline-style: solid;
+    outline-width: 2px;
+    outline-offset: -2px;
+  }
+}
+/* Hover, pressed and open as a tint painted over whatever fill the control has,
+   or none. Never on an element that contains another control: pressing the
+   child would tint the parent too. Disabled shows neither, also while open. */
+@utility state-layer {
+  @media (hover: hover) {
+    &:hover:where(:not(:disabled, [data-disabled], [aria-disabled="true"])) {
+      background-image: linear-gradient(var(--state-hover), var(--state-hover));
+    }
+  }
+  &:is([aria-expanded="true"], :active):where(:not(:disabled, [data-disabled], [aria-disabled="true"])) {
+    background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
+  }
 }
 
 /* Admin-only radius scale. The public link-in-bio page is a soft, pill-heavy
@@ -251,22 +341,228 @@
    shell root carries `.admin-scope`, everything under it inherits the tighter
    scale, and no component has to branch on where it is rendered. Unlayered so
    it outranks Tailwind's `@layer theme` `:root`. */
+/* "Lights on": blue light marks what is live, selected or ready to press. Light
+   sits on Ice with Deep Blue actions and a navy sidebar; dark sits on near-black
+   with a hint of blue and Sky Blue actions. Sky Blue is 2.5:1 on white, so in
+   light mode it is never text, a ring or a fill under white text. Saved public
+   themes keep their own palette. Contrast floors:
+   ui/__tests__/admin-palette-contrast.test.ts. */
 .admin-scope {
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
+  --font-sans: var(--font-admin-sans), system-ui, sans-serif;
+  --font-display: var(--font-admin-display), system-ui, sans-serif;
+  font-family: var(--font-sans);
+  --background: #EFF7FF;
+  --foreground: #0A1633;
+  --card: #FFFFFF;
+  --card-foreground: #0A1633;
+  --surface-2: #E1EDF9;
+  --popover: #FFFFFF;
+  --popover-foreground: #0A1633;
+  --primary: #0D4D8C;
+  --primary-foreground: #FFFFFF;
+  --secondary: #E1EDF9;
+  --secondary-foreground: #0D2A56;
+  --muted: #E1EDF9;
+  --muted-foreground: #465C78;
+  --accent: #D9ECFB;
+  --accent-foreground: #0D4D8C;
+  --border: #C6D9EC;
+  --input: #E1EDF9;
+  --input-border: #66809D;
+  --ring: #0D4D8C;
+  --destructive: #A8232F;
+  --destructive-foreground: #FFFFFF;
+  --success: #0F6B47;
+  --success-foreground: #FFFFFF;
+  --warning: #7A4F00;
+  --warning-foreground: #FFFFFF;
+  --signal: linear-gradient(90deg, #0D4D8C, #3AAEE3);
+  --sidebar: #0A1633;
+  --sidebar-foreground: #D3E2F2;
+  --sidebar-primary: #3AAEE3;
+  --sidebar-primary-foreground: #0A1633;
+  --sidebar-accent: #0D2A56;
+  --sidebar-accent-foreground: #EFF7FF;
+  --sidebar-border: #22395F;
+  --sidebar-ring: #90DDFC;
+  --control-height: 2.75rem;
+  --control-height-compact: 2.75rem;
+  --control-height-large: 2.75rem;
+  --control-font-size: 0.875rem;
+  --field-font-size: 1rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --rule: #C6D9EC;
+  /* The owner's picture without a photo (OwnerAvatar only). A plain gradient:
+     Tailwind's own blends in another colour space, and the letters are measured
+     on this one. */
+  --avatar-from: #0D4D8C;
+  --avatar-to: #0A1633;
+  --avatar-fill: linear-gradient(135deg, var(--avatar-from), var(--avatar-to));
+  --avatar-foreground: #EFF7FF;
+  --avatar-ring: #0D4D8C;
+  /* Names, addresses and messages can be one long word. Dialogs, sheets and
+     menus open inside <body>, so they inherit this too. */
+  overflow-wrap: anywhere;
 }
 
-/* Restores the global scale inside an `.admin-scope` subtree. Two consumers,
-   both of which must NOT inherit the console's radii:
-   - the live preview (`PhoneFrame`), which renders the real `PublicPage`
-     inline — under the admin scale it would lie about the live page;
-   - nothing else today, but any future embed of public surfaces in the admin.
+.dark .admin-scope, .admin-scope.dark {
+  /* Near-black with a hint of blue. On navy every plane was blue, so the blue
+     that marks a selected or live thing had nothing to stand out from. Each
+     plane is one step lighter than the one under it: sidebar, ground, card,
+     inset fill, then a dialog, sheet or menu. Navy stays as the ink on the
+     bright fills. */
+  --background: #0D1017;
+  --foreground: #E9EEF5;
+  --card: #161A23;
+  --card-foreground: #E9EEF5;
+  --surface-2: #212631;
+  --popover: #252B38;
+  --popover-foreground: #E9EEF5;
+  --primary: #3AAEE3;
+  --primary-foreground: #0A1633;
+  --secondary: #212631;
+  --secondary-foreground: #D5DDE9;
+  --muted: #212631;
+  --muted-foreground: #A7B2C4;
+  --accent: #16324F;
+  --accent-foreground: #90DDFC;
+  --border: #323A4A;
+  --input: #212631;
+  --input-border: #7C8799;
+  --ring: #90DDFC;
+  --destructive: #FFB4B7;
+  --destructive-foreground: #0A1633;
+  --success: #74DBAA;
+  --success-foreground: #0A1633;
+  --warning: #F2C25E;
+  --warning-foreground: #0A1633;
+  --signal: linear-gradient(90deg, #3AAEE3, #90DDFC);
+  --sidebar: #090B10;
+  --sidebar-foreground: #D5DDE9;
+  --sidebar-accent: #1B212C;
+  --sidebar-accent-foreground: #E9EEF5;
+  --sidebar-border: #2A3140;
+  --rule: #323A4A;
+  --avatar-ring: #3AAEE3;
+}
+
+/* A dialog, sheet or menu stands on the popover plane, and in dark that is
+   almost the color of the inset fill. There the fill is a well, as the fields
+   are, or a segmented control has no track and a secondary button no fill.
+   A callout's edge is a step lighter, so it still has 3:1 on that plane. */
+.dark .admin-scope .bg-popover, .admin-scope.dark .bg-popover {
+  --surface-2: var(--card);
+  --muted: var(--card);
+  --secondary: var(--card);
+  --info-border: #4A7BA2;
+  --success-border: #44866F;
+  --warning-border: #8A7544;
+  --destructive-border: #A0676F;
+}
+
+/* The sidebar is dark in both modes, navy in light, so every shared role that
+   can appear in it takes its on-dark value even when the rest of the admin is
+   light. */
+.admin-scope [data-slot="sidebar"] {
+  --foreground: var(--sidebar-foreground);
+  --muted-foreground: #A9BFD9;
+  --muted: var(--sidebar-accent);
+  --accent: var(--sidebar-accent);
+  --accent-foreground: var(--sidebar-accent-foreground);
+  --border: var(--sidebar-border);
+  --input-border: #7E9CC2;
+  --primary: var(--sidebar-primary);
+  --primary-foreground: var(--sidebar-primary-foreground);
+  --primary-hover: #62C3EE;
+  --primary-pressed: #90DDFC;
+  --ring: var(--sidebar-ring);
+  --avatar-ring: #3AAEE3;
+  --state-hover: rgba(144, 221, 252, 0.08);
+  --state-pressed: rgba(144, 221, 252, 0.14);
+}
+
+/* In dark the sidebar is the darkest plane and no longer navy, so its quiet text
+   and its control edge are the neutral ones of the page. */
+.dark .admin-scope [data-slot="sidebar"], .admin-scope.dark [data-slot="sidebar"] {
+  --muted-foreground: #A7B2C4;
+  --input-border: #7C8799;
+}
+
+/* Selected text in dark. The browsers' own highlight left quiet text under 4.5:1 and was
+   itself under 3:1 on a dialog. This blue is as light as white text allows (4.6:1), which
+   is what the dialog plane needs (3:1).
+   A hair short of opaque on purpose: Safari thins an opaque highlight and leaves this one alone. */
+.dark .admin-scope ::selection, .admin-scope.dark ::selection {
+  background-color: rgba(57, 122, 177, 0.99);
+  color: #FFFFFF;
+}
+
+/* Page titles are bold whatever class they carry. The public page inside the
+   editor preview keeps its own type. */
+.admin-scope h1:not(.public-scope *) {
+  font-weight: 700;
+}
+
+/* A mouse on a wide window gets smaller controls. Touch keeps the 44px base at
+   every width. */
+@media (width >= 48rem) and (pointer: fine) {
+  :root, .public-scope {
+    --control-height: 2rem;
+    --control-height-compact: 1.75rem;
+    --control-height-large: 2.25rem;
+    --field-font-size: 0.75rem;
+  }
+  .admin-scope {
+    --control-height: 2.25rem;
+    --control-height-compact: 2rem;
+    --control-height-large: 2.75rem;
+    --field-font-size: 0.875rem;
+  }
+}
+/* The public page's button text has always followed the width alone. */
+@media (width >= 48rem) {
+  :root, .public-scope {
+    --control-font-size: 0.75rem;
+  }
+  .admin-scope {
+    --control-font-size: 0.875rem;
+  }
+}
+
+/* Tablet-sized touch screens still need the mobile control targets, also on
+   controls that do not read the size tokens. */
+@media (pointer: coarse) {
+  .admin-scope {
+    --control-height: 2.75rem;
+    --control-height-compact: 2.75rem;
+    --control-height-large: 2.75rem;
+  }
+
+  .admin-scope :is(button:not([role="switch"], [role="checkbox"], [role="radio"], [data-slot="sidebar-rail"]), [data-slot="input"], [data-slot="input-group"], input[type="color"], [role="combobox"], nav[aria-label$="sections"] a, footer a):not(.public-scope *) {
+    min-height: 2.75rem;
+  }
+
+  .admin-scope :is(button:not([role="switch"], [role="checkbox"], [role="radio"], [data-slot="sidebar-rail"]), input[type="color"]):not(.public-scope *) {
+    min-width: 2.75rem;
+  }
+
+  .admin-scope :is([data-slot="input"], [data-slot="input-group-control"], [role="combobox"], textarea):not(.public-scope *) {
+    font-size: 1rem;
+  }
+}
+
+/* Restores the public scale inside the admin document preview. It renders the
+   real `PublicPage` inline and must not inherit the console's radii.
    Unlayered, like `.admin-scope`, and declared after it so it wins on order at
    equal specificity when the two are nested. */
 .public-scope {
+  --font-sans: var(--font-public-sans), system-ui, sans-serif;
+  --font-display: var(--font-public-display), system-ui, sans-serif;
+  font-family: var(--font-sans);
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
   --radius-lg: 1.125rem;
@@ -276,9 +572,20 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
+  }
+  /* Firefox: Tailwind's reset puts the text color back on what has focus. */
+  :focus-visible {
+    @apply outline-ring;
+  }
+  /* The public page keeps its own theme whatever class <html> carries, so --ring
+     can miss its surface. Its text color always reads there. */
+  .ld-page * {
+    outline-color: var(--ld-foreground);
   }
   body {
+    --font-sans: var(--font-public-sans), system-ui, sans-serif;
+    --font-display: var(--font-public-display), system-ui, sans-serif;
     @apply font-sans bg-background text-foreground;
   }
   html {
@@ -287,48 +594,60 @@
   h1, h2, h3, h4 {
     font-family: var(--font-display);
   }
+  /* In the editor Montserrat appears only where `font-display` is written. */
+  .admin-scope :is(h1, h2, h3, h4):not(.public-scope *) {
+    font-family: var(--font-sans);
+  }
+  /* Keeps a focused control clear of the header, tab bar, save bar and toasts
+     when the browser scrolls it into view. The cap keeps room for the control
+     itself in a small window with large text. An exact list: a role such as
+     "tabpanel" must not get it. */
+  .admin-scope :is(a[href], input, textarea, select, button, summary, [tabindex="0"], [role="textbox"], [role="switch"], [role="checkbox"], [role="radio"]):not(.public-scope *) {
+    scroll-margin-block: min(5rem, 10dvh) calc(min(5rem, 10dvh) + var(--save-bar-height, 64px) + var(--toast-room, 0rem) + env(safe-area-inset-bottom));
+  }
+  /* A press on a date field focuses one of its parts, and the browser then scrolls by the margin:
+     the release lands elsewhere and the calendar does not open. Tab keeps the margin. */
+  .admin-scope input[type^="date"]:active:not(.public-scope *) {
+    scroll-margin-block: 0;
+  }
+  /* Under 480px tall the header and save bar scroll with the page. */
+  @media (max-height: 30rem) {
+    .admin-scope :is(a[href], input, textarea, select, button, summary, [tabindex="0"], [role="textbox"], [role="switch"], [role="checkbox"], [role="radio"]):not(.public-scope *) {
+      scroll-margin-block: 1rem calc(min(5rem, 10dvh) + var(--toast-room, 0rem) + env(safe-area-inset-bottom));
+    }
+  }
+}
+body.admin-scope:has([data-sonner-toast]) {
+  --toast-room: 7rem;
+}
 
-  /* Override browser autofill background on login/setup pages only */
-  .login-glass-card input:-webkit-autofill,
-  .login-glass-card input:-webkit-autofill:hover,
-  .login-glass-card input:-webkit-autofill:focus {
-    -webkit-box-shadow: 0 0 0px 1000px oklch(from var(--input) l c h) inset;
-    -webkit-text-fill-color: oklch(from var(--foreground) l c h);
-    transition: background-color 5000s ease-in-out 0s;
-    caret-color: oklch(from var(--foreground) l c h);
+/* Forced colours drops fills and shadows, so a selected item needs a line of
+   its own: 2px, because 1px would only recolor the border under it. The focus
+   outline wins while the item has focus. The last name in the breadcrumb is
+   plain text with no room for a line. */
+@media (forced-colors: active) {
+  :is([aria-current]:not([aria-current="false"], [data-slot="breadcrumb-page"]), [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-checked="mixed"], [data-highlighted]):not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* Every border is drawn here, so half of a 2px inset outline would only
+     recolor the control's own edge. */
+  [class*="focus-ring-inset"]:focus-visible {
+    outline-width: 3px;
+    outline-offset: -3px;
   }
 }
 
+/* !important: the public page sets its color fades inline. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms;
+    animation-delay: 0s;
     animation-iteration-count: 1;
-    transition-duration: 0.01ms;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto;
   }
-}
-
-/* Numeric / data text — Geist Mono + tabular figures */
-.data-mono {
-  font-family: var(--font-mono);
-  font-feature-settings: 'tnum';
-  font-variant-numeric: tabular-nums;
-}
-
-/* Login/Setup background — theme-aware, uses primary color glow over base background */
-.login-bg {
-  background:
-    radial-gradient(ellipse at 50% 40%, oklch(from var(--primary) l c h / 0.08) 0%, transparent 60%),
-    var(--background);
-  background-attachment: fixed;
-}
-
-@keyframes login-card-enter {
-  from { opacity: 0; transform: scale(0.95); }
-  to { opacity: 1; transform: scale(1); }
-}
-.login-card-enter {
-  animation: login-card-enter 200ms ease-out both;
 }
 
 /* "Grain Dark" banner preset (packages/ui banner-presets.ts). The host is
@@ -344,49 +663,228 @@
   background-size: 200px 200px;
 }
 
-/* Shared glass card for login, setup, and reset-password — theme-aware */
-.login-glass-card {
-  /* --glass-bg, not --card: the admin card plane went solid, the login keeps its glass */
-  background: var(--glass-bg);
-  border: 1px solid var(--border);
-  box-shadow: 0 0 40px -10px oklch(from var(--primary) l c h / 0.15);
-  backdrop-filter: blur(12px);
+/* Admin toasts clear the 3.5rem bottom tab bar (below md), and the StickySaveBar
+   above it while a form is dirty, so a failed save leaves Save reachable. The bar
+   reports its real height, because an error can make it taller. It is matched by
+   its own offset class; index-css.test.tsx pins it. */
+@media (width < 48rem) {
+  body.admin-scope [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(3.5rem + env(safe-area-inset-bottom) + 8px);
+  }
+  body.admin-scope:has(.sticky[class*="bottom-[calc(56px"]) [data-sonner-toaster][data-y-position="bottom"] {
+    /* At the end of the page the bar rests above the footer, higher than its pinned place. */
+    bottom: max(
+      calc(3.5rem + env(safe-area-inset-bottom) + 8px + var(--save-bar-height, 64px) + 8px),
+      calc(var(--save-bar-reach, 16px) + 8px)
+    );
+  }
+  /* The block editor's sheet covers the tab bar, and its footer reports where it is. */
+  html:not([data-keyboard-tight]) body.admin-scope:has([data-slot="bottom-sheet"] [data-save-surface]) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(var(--save-bar-reach, 16px) + 8px);
+  }
+}
+/* From md the bar can also rest above the footer or mid-screen on a short page,
+   and the block editor pins its own Save in the preview rail, so both report
+   where they are (useToastClearance). Neither open: Sonner's own 24px. */
+@media (width >= 48rem) {
+  body.admin-scope [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(var(--save-bar-reach, 16px) + 8px);
+  }
+}
+/* A menu, list or dialog can't scroll clear of a toast, so the toast waits under it.
+   Sheets measure their own footer, and the share popover raises toasts itself.
+   A closed select list stays in the page, hidden, so only an open one counts. */
+body.admin-scope:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"][data-open]) ol[data-sonner-toaster] {
+  z-index: 45;
+}
+/* The on-screen keyboard is open (useKeyboardInset sets these on <html>). The tab
+   bar is hidden, so the save bar sits 8px above the keyboard, also in a short
+   window, and toasts sit above the bar. */
+html[data-keyboard]:not([data-keyboard-tight]) .sticky[class*="bottom-[calc(56px"] {
+  position: sticky;
+  bottom: calc(var(--keyboard-inset, 0px) + 8px);
+}
+html[data-keyboard] body.admin-scope [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: calc(var(--keyboard-inset, 0px) + 8px);
+}
+html[data-keyboard] body.admin-scope:has(.sticky[class*="bottom-[calc(56px"]) [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: calc(var(--keyboard-inset, 0px) + 8px + var(--save-bar-height, 64px) + 8px);
+}
+/* Under 160px left between the header and the bar: the save bar or the sheet's
+   footer goes back into the flow after the last field, so it cannot cover it. */
+html[data-keyboard-tight] [data-save-surface] {
+  position: static;
+}
+/* Sonner's light error red is 4.35:1 on its own background. */
+body [data-sonner-toaster][data-sonner-theme="light"] {
+  --error-text: var(--destructive);
 }
 
 /* Public page root: a size container (so `@4xl:` on the page reacts to the
    frame it sits in — the admin preview stays single-column) that paints the
-   resolved theme background plus an ambient glow in the page's own primary. */
+   resolved theme background. */
 .ld-page {
+  /* The owner's theme colours the page, so shared controls add no editor tint. */
+  --state-hover: transparent;
+  --state-pressed: transparent;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   container-type: inline-size;
   background-color: var(--ld-background);
-  background-image: radial-gradient(
-    900px 500px at 50% -10%,
-    color-mix(in srgb, var(--ld-primary) 12%, transparent),
-    transparent 60%
-  );
+}
+
+/* Light and dark on the public page. The wrapper holds both palettes as
+   modePair values, one `var()` with a fallback per mode. An `initial` variable
+   makes `var()` use its fallback and an empty one leaves nothing, so exactly one
+   of the two is used. Keep the empty values. The preview ignores <html>, which
+   holds the editor's theme. Without JavaScript `data-ld-initial` decides. */
+.ld-theme,
+html[data-ld-mode="light"] .ld-theme:not([data-ld-preview]) { --pt-on-light: initial; --pt-on-dark: ; color-scheme: light; }
+.ld-theme[data-ld-initial="dark"],
+html[data-ld-mode="dark"] .ld-theme:not([data-ld-preview]) { --pt-on-light: ; --pt-on-dark: initial; color-scheme: dark; }
+
+/* Print and Save as PDF: black on white in one column, whatever the theme.
+   Everything is important AND in a layer: an important rule in a layer beats the
+   theme's inline colours and also any rule in the owner's own CSS.
+   Marks in the public markup: `data-ld-toolbar` (page controls),
+   `data-ld-print="hide"`, `data-ld-print="only"` (print, not screen) and
+   `data-ld-print-url` (an address to print after a title). */
+[data-ld-print="only"] {
+  display: none;
+}
+@layer base {
+  @media print {
+    html:has(body:not(.admin-scope) .ld-page),
+    body:not(.admin-scope):has(.ld-page),
+    body:not(.admin-scope) :has(> .ld-page),
+    :is(.ld-theme, .ld-page) {
+      color-scheme: light !important;
+      background: #FFFFFF !important;
+      color: #000000 !important;
+      /* The page fades between colours; paper must not catch it halfway. */
+      transition: none !important;
+      min-height: 0 !important;
+      padding-bottom: 0 !important;
+    }
+    .ld-page :is(*, ::before, ::after) {
+      color: #000000 !important;
+      -webkit-text-fill-color: currentColor !important;
+      background: none !important;
+      border-color: #767676 !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      filter: none !important;
+      backdrop-filter: none !important;
+      animation: none !important;
+      transition: none !important;
+    }
+    .ld-page :is([class*="border-2"], [class*="border-4"]) {
+      border-width: 1px !important;
+    }
+    .ld-page svg [fill]:not([fill="none"]) {
+      fill: currentColor !important;
+    }
+    /* The entrance starts lower, so a print could catch it on its way. */
+    .ld-page :is(.ld-hero, .ld-blocks > *) {
+      transform: none !important;
+    }
+
+    :is([data-ld-toolbar], [data-ld-print="hide"]),
+    .ld-page :is(canvas, iframe, .ld-consent-settings),
+    body:not(.admin-scope) :is([data-slot="dialog-overlay"], [data-slot="dialog-content"], [data-sonner-toaster]) {
+      display: none !important;
+    }
+    [data-ld-print="only"] {
+      display: block !important;
+    }
+
+    /* One column, and a tall block goes on to the next page. */
+    .ld-page > :has(.ld-hero) {
+      display: block !important;
+      max-width: none !important;
+    }
+    .ld-page .ld-hero {
+      position: static !important;
+      margin-bottom: 1.5rem !important;
+    }
+    /* Without its on-screen effects the photo would slip under the banner. */
+    .ld-page .ld-hero-body {
+      position: relative !important;
+    }
+    .ld-page :is(.ld-hero, .ld-blocks, .ld-blocks *) {
+      max-height: none !important;
+      overflow: visible !important;
+      -webkit-line-clamp: none !important;
+    }
+    /* A title drawn over its picture on screen goes under it on paper. */
+    .ld-blocks [class~="absolute"] {
+      position: static !important;
+    }
+    .ld-blocks > * {
+      height: auto !important;
+      break-inside: avoid;
+    }
+    .ld-blocks img {
+      max-width: 100% !important;
+      max-height: 22cm !important;
+      object-fit: contain !important;
+    }
+
+    [data-ld-print-url] {
+      white-space: normal !important;
+    }
+    [data-ld-print-url]::after {
+      content: " (" attr(data-ld-print-url) ")" !important;
+      font-size: 9pt !important;
+      font-weight: 400 !important;
+      overflow-wrap: anywhere !important;
+      /* An address reads left to right, also on an Arabic or Hebrew page. */
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+  }
+}
+
+/* Owner text can contain long names, URLs and addresses without word spaces. */
+.ld-page,
+.ld-connect-dialog {
+  overflow-wrap: anywhere;
 }
 
 /* Public page entrance — one mechanism. Components set `--ld-i` (stagger index)
-   inline; unset = delay 0. */
+   inline; unset = delay 0. It moves and never fades. Text on its way in would be
+   too pale to read for half a second, and Chrome leaves what is first painted
+   invisible out of the page's largest paint, also after it has faded in. The
+   social icons rise with `.ld-hero`, which holds them. */
 @keyframes ld-rise {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { transform: translateY(8px); }
+  to { transform: translateY(0); }
 }
 .ld-hero,
-.ld-blocks > *,
-.ld-social-icons > a {
+.ld-blocks > * {
   animation: ld-rise 480ms var(--ease-out) both;
   animation-delay: calc(var(--ld-i, 0) * 45ms);
 }
+/* Contact form success tick (connect-block's 24-unit dash). Under reduced motion
+   the keyframes do not exist, so the inline animation is inert. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes checkmark-draw {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+}
+/* Authoring previews show the current state immediately; entrance motion belongs
+   to the visitor page, not each editor refresh. */
+.ld-editor-preview .ld-hero,
+.ld-editor-preview .ld-blocks > * {
+  animation: none;
+}
 /* The global reduced-motion reset above is a universal selector, so these
-   class rules would outrank it (and `both` would hold late blocks at opacity
-   0 for the whole delay). Switch the entrance off explicitly — every class
-   that sets an `animation` shorthand belongs in this list. */
+   class rules would outrank it (and `both` would hold late blocks lower for
+   the whole delay). Switch the entrance off explicitly — every class that sets
+   an `animation` shorthand belongs in this list. */
 @media (prefers-reduced-motion: reduce) {
-  .login-card-enter,
   .ld-hero,
-  .ld-blocks > *,
-  .ld-social-icons > a {
+  .ld-blocks > * {
     animation: none;
   }
 }

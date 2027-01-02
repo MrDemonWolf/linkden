@@ -1,11 +1,12 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { useErrorTitle } from "@/components/page-load-error";
 import { Button } from "@/components/ui/button";
+import { useRetry } from "@/hooks/use-retry";
 
-// Admin error boundary — keeps admin chrome visible (the parent admin layout)
-// while showing the error and a reset path. Required to be a client component.
+/** An editor page that threw. The frame around it stays. */
 export default function AdminError({
 	error,
 	reset,
@@ -13,38 +14,33 @@ export default function AdminError({
 	error: Error & { digest?: string };
 	reset: () => void;
 }) {
+	const { pending, failed, retry, retryButton } = useRetry(usePathname(), reset);
+
+	useErrorTitle("This page didn't load · LinkDen");
+
 	useEffect(() => {
-		// eslint-disable-next-line no-console
+		// In production the details are in the server's log, under the reference below.
 		console.error("[admin error boundary]", error);
 	}, [error]);
 
 	return (
-		<div className="flex min-h-[60vh] items-center justify-center p-8">
-			<div className="mx-auto max-w-lg rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
-				<div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-					<AlertTriangle className="h-6 w-6" />
-				</div>
-				<h2 className="text-xl font-semibold tracking-tight text-foreground">Admin error</h2>
-				<p className="mt-2 text-sm text-muted-foreground">
-					Something broke while rendering this admin page. Try again, or reload if it persists.
+		<div className="flex max-w-[60ch] flex-col items-start gap-4">
+			<div role="alert">
+				<h1 className="font-display text-title-sm md:text-title">This page didn't load</h1>
+				<p className="mt-1 text-helper text-pretty text-muted-foreground sm:text-ui">
+					{failed
+						? "That didn't work. Try again in a few minutes, or go to another part of the editor."
+						: "Try again. If it keeps failing, go to another part of the editor."}
 				</p>
-				{error.digest ? (
-					<p className="mt-3 font-mono text-micro text-muted-foreground">ref: {error.digest}</p>
-				) : null}
-				<div className="mt-6 flex items-center justify-center gap-3">
-					<Button onClick={reset} size="lg" className="px-5 text-sm">
-						Try again
-					</Button>
-					<Button
-						variant="outline"
-						onClick={() => window.location.reload()}
-						size="lg"
-						className="px-5 text-sm"
-					>
-						Reload page
-					</Button>
-				</div>
 			</div>
+			<Button ref={retryButton} onClick={retry} loading={pending} loadingText="Trying again…">
+				Try again
+			</Button>
+			{error.digest && (
+				<p className="text-helper text-muted-foreground">
+					Error reference: <span className="font-mono select-all">{error.digest}</span>
+				</p>
+			)}
 		</div>
 	);
 }

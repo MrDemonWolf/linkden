@@ -1,4 +1,11 @@
+import { stripHtml } from "@linkden/api/utils/sanitize";
 import { httpUrlSchema } from "@linkden/validators/blocks";
+import { LINKSTACK_LIMITS } from "@linkden/validators/linkstack";
+import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
+
+/** What LinkDen keeps of a name and a bio. The server cuts the rest off without a word. */
+export const NAME_MAX = SETTING_REGISTRY.profile_name?.maxLength ?? LINKSTACK_LIMITS.name;
+export const BIO_MAX = SETTING_REGISTRY.bio?.maxLength ?? LINKSTACK_LIMITS.description;
 
 // A LinkStack "Export all data" file is untrusted JSON straight from another
 // app's database: `button_id` is a number (a row id in LinkStack's own buttons
@@ -26,6 +33,9 @@ export interface PreparedLinkStackImport {
 	linksFound: number;
 	/** Of those, how many the importer drops (only http/https become blocks). */
 	linksSkipped: number;
+	/** The file's text is longer than LinkDen keeps, so the payload holds its start. */
+	isNameCut: boolean;
+	isBioCut: boolean;
 }
 
 type Obj = Record<string, unknown>;
@@ -37,13 +47,8 @@ function text(value: unknown, max: number): string | undefined {
 	return typeof value === "string" && value.trim() ? value.slice(0, max) : undefined;
 }
 
-/** Same shape check as the server's transformer: LinkStack profile keys plus a links array. */
-export function isLinkStackExport(data: unknown): data is Obj & { links: unknown[] } {
-	if (!isObject(data)) return false;
-	return (
-		("littlelink_name" in data || "littlelink_description" in data) && Array.isArray(data.links)
-	);
-}
+/** Profile text as it will be saved: LinkStack writes a bio as HTML, and LinkDen keeps plain text. */
+const plain = (value: unknown) => (typeof value === "string" ? stripHtml(value).trim() : "");
 
 export function prepareLinkStackImport(raw: Obj & { links: unknown[] }): PreparedLinkStackImport {
 	const withUrl = raw.links
@@ -52,21 +57,25 @@ export function prepareLinkStackImport(raw: Obj & { links: unknown[] }): Prepare
 		.filter((l) => l.link !== "");
 	const importable = withUrl.filter((l) => httpUrlSchema.safeParse(l.link).success);
 
+	const name = plain(raw.littlelink_name);
+	const bio = plain(raw.littlelink_description);
 	return {
 		payload: {
-			littlelink_name: text(raw.littlelink_name, 100),
-			littlelink_description: text(raw.littlelink_description, 1000),
-			theme: text(raw.theme, 2000),
+			littlelink_name: text(name, NAME_MAX),
+			littlelink_description: text(bio, BIO_MAX),
+			theme: text(raw.theme, LINKSTACK_LIMITS.theme),
 			links: importable.map(({ row, link }) => ({
 				link,
-				title: text(row.title, 200),
+				title: text(row.title, LINKSTACK_LIMITS.title),
 				// A numeric id names a row in LinkStack's buttons table, not a network;
 				// only a string id ("github") can be mapped to an icon.
-				button_id: text(row.button_id, 100),
+				button_id: text(row.button_id, LINKSTACK_LIMITS.buttonId),
 				order: typeof row.order === "number" && Number.isFinite(row.order) ? row.order : undefined,
 			})),
 		},
 		linksFound: withUrl.length,
 		linksSkipped: withUrl.length - importable.length,
+		isNameCut: name.length > NAME_MAX,
+		isBioCut: bio.length > BIO_MAX,
 	};
 }

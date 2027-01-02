@@ -1,27 +1,19 @@
-"use client";
-
-import { Settings } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
-import type { ThemeColors } from "./public-page";
-import { glassStyle } from "./theme-toggle";
+import { glassStyle } from "./page-colors";
+import { GearIcon } from "./page-icons";
 
 /**
- * "Admin" pill in the top-left of the public page, only for a signed-in admin.
- * Client-only: the page is SSR'd anonymously, so the session is checked here
- * after hydration rather than threaded as an `isAdmin` prop.
+ * Cookie-gated editor shortcut. The admin route checks authorization on entry;
+ * rendering the profile never probes a session.
  */
-export function AdminBadge({ themeColors }: { themeColors: ThemeColors }) {
-	const { data: session } = authClient.useSession();
-	if (!session?.user) return null;
-
+export function AdminBadge() {
 	return (
 		<a
 			href="/admin"
-			className="fixed left-4 top-4 z-50 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-micro font-medium"
-			style={glassStyle(themeColors)}
+			className="inline-flex min-h-11 items-center gap-2 rounded-md px-4 whitespace-nowrap text-micro font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+			style={glassStyle()}
 		>
-			<Settings className="h-3.5 w-3.5" aria-hidden="true" />
-			Admin
+			<GearIcon className="h-4 w-4" />
+			Editor
 		</a>
 	);
 }

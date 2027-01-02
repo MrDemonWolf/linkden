@@ -3,12 +3,15 @@
 // PublicPage *inside the authenticated admin document*, where an imported
 // backup's CSS could restyle admin controls or beacon out preview content
 // (`a[href^=…]{background:url(https://…)}`), so there it is confined:
-//   - nested in `@scope (.ld-page)` so no selector can reach the admin UI;
+//   - nested in `@scope (.ld-editor-preview)`, the preview's own wrapper, so no
+//     selector can reach the admin UI. Not `.ld-page`: a plain selector never
+//     matches the scope root, so the owner's `.ld-page` rules would do nothing;
 //   - external fetches neutralised (url() to another origin, @import,
 //     image-set() strings), keeping same-origin and /api/images assets;
 //   - rejected outright if its braces don't balance, since an early `}` would
 //     close the scope and let the rest apply to the whole admin page.
 
+// Mirrors SETTING_REGISTRY.custom_css.maxLength; a test pins them (the registry would pull zod into the page).
 const MAX_CSS = 20_000;
 
 /** Keep a `</style` in the CSS from closing the inline <style> element. */
@@ -35,7 +38,7 @@ export function hasBalancedBraces(css: string): boolean {
 			let j = i + 1;
 			while (j < css.length && css[j] !== ch) {
 				if (css[j] === "\\") j++;
-				if (css[j] === "\n") return false;
+				if (/[\n\r\f]/.test(css[j] ?? "")) return false;
 				j++;
 			}
 			if (j >= css.length) return false;
@@ -51,7 +54,12 @@ export function hasBalancedBraces(css: string): boolean {
 }
 
 function isAllowedAsset(target: string, allowedOrigins: ReadonlySet<string>): boolean {
-	const t = target.trim();
+	// As the browser reads an address: no tabs or line ends, and no control characters before it.
+	const t = target
+		.replace(/[\t\n\r]/g, "")
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: the URL standard drops exactly these
+		.replace(/^[\u0000-\u0020]+/, "")
+		.trim();
 	if (!t || t.startsWith("data:") || t.startsWith("#")) return true;
 	// Relative URLs resolve against the admin origin — same-origin, fine.
 	if (!/^[a-z][a-z0-9+.-]*:/i.test(t) && !t.startsWith("//")) return true;
@@ -63,44 +71,42 @@ function isAllowedAsset(target: string, allowedOrigins: ReadonlySet<string>): bo
 	}
 }
 
+// Read left to right like the browser, so a url( inside a comment or string is only text there.
+// A bare address with a quote, bracket, brace or comment sign is left to the last `url(`.
+const CSS_PARTS = new RegExp(
+	[
+		String.raw`(?<gap>/\*[\s\S]*?(?:\*/|$)|@import\b(?:"[^"]*"|'[^']*'|[^;{}"'])*;?)`,
+		`"[^"]*"|'[^']*'`,
+		String.raw`(?<url>url\([ \t\n\r\f]*(?:"(?<dq>[^"]*)"|'(?<sq>[^']*)'|(?<bare>(?:(?!/\*)[^()"'\s{}])*))[ \t\n\r\f]*\))`,
+		// image-set()/src() accept bare strings as URLs, so they go as well.
+		String.raw`(?<fetcher>(?:image-set|\bsrc)\s*\(|url\()`,
+	].join("|"),
+	"gi",
+);
+
 /**
  * Drop every way the CSS could make the admin's browser fetch a foreign URL.
  * Run on escape-free CSS (see `previewCustomCss`): an escaped `\75 rl(` is
  * still a url() to the CSS parser.
  */
 export function stripExternalFetches(css: string, allowedOrigins: ReadonlySet<string>): string {
-	const kept: string[] = [];
-	const out = css
-		.replace(/@import\b[^;]*;?/gi, "")
-		// image-set()/src() accept bare strings as URLs — invalidate the declaration.
-		.replace(/\b(?:-webkit-)?image-set\s*\(/gi, "invalid-image-set(")
-		.replace(/\bsrc\s*\(/gi, "invalid-src(")
-		.replace(
-			/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/gi,
-			(match, dq?: string, sq?: string, bare?: string) => {
-				if (!isAllowedAsset(dq ?? sq ?? bare ?? "", allowedOrigins)) return "none";
-				kept.push(match);
-				return `\u0000${kept.length - 1}\u0000`;
-			},
-		)
-		// Any url( the pattern couldn't parse is invalidated rather than trusted.
-		.replace(/url\(/gi, "invalid-url(");
-	// biome-ignore lint/suspicious/noControlCharactersInRegex: NUL-delimited placeholders
-	return out.replace(/\u0000(\d+)\u0000/g, (_, i: string) => kept[Number(i)] ?? "none");
+	return css.replace(CSS_PARTS, (match, ...args) => {
+		const { gap, url, dq, sq, bare, fetcher } = args.at(-1) as Record<string, string | undefined>;
+		// A space, not nothing: `image-/**/set(` must not become one word.
+		if (gap) return " ";
+		if (url) return isAllowedAsset(dq ?? sq ?? bare ?? "", allowedOrigins) ? match : "none";
+		return fetcher ? `invalid-${match}` : match;
+	});
 }
 
 /** The preview-safe form (see the header comment); "" when it can't be confined. */
 export function previewCustomCss(css: string, allowedOrigins: ReadonlySet<string>): string {
 	// Escapes go first (preview only — an escaped glyph in `content:` just
 	// renders without it): an escaped `url`, `@import` or brace would otherwise
-	// slip past the checks below. NULs are reserved for the url() placeholders.
-	const bounded = css
-		.slice(0, MAX_CSS)
-		.replace(/\\(?:[0-9a-fA-F]{1,6}\s?|[\s\S])?/g, "")
-		// biome-ignore lint/suspicious/noControlCharactersInRegex: NULs are reserved for placeholders
-		.replace(/\u0000/g, "");
-	if (!hasBalancedBraces(bounded)) return "";
-	return escapeStyleClose(
-		`@scope (.ld-page) {\n${stripExternalFetches(bounded, allowedOrigins)}\n}`,
-	);
+	// slip past the checks below.
+	const bounded = css.slice(0, MAX_CSS).replace(/\\(?:[0-9a-fA-F]{1,6}\s?|[\s\S])?/g, "");
+	const stripped = stripExternalFetches(bounded, allowedOrigins);
+	// Checked last, on the text the browser gets: stripping can change what pairs up.
+	if (!hasBalancedBraces(stripped)) return "";
+	return escapeStyleClose(`@scope (.ld-editor-preview) {\n${stripped}\n}`);
 }

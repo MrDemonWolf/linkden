@@ -1,29 +1,34 @@
 "use client";
 
-import { Switch } from "@linkden/ui";
-import { httpUrlSchema } from "@linkden/validators/blocks";
 import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
-import { z } from "zod";
-import { CharCount, FieldError } from "@/components/admin/field-feedback";
+import { SectionLabel } from "@/components/admin/section-header";
+import { FormField, SettingList } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { fieldError } from "@/lib/validate";
+import { Textarea } from "@/components/ui/textarea";
+import { normalizeUrl } from "@/lib/validate";
+import { legalLinkError } from "./branding-section";
+import { SwitchRow } from "./switch-row";
 
 // The server's cap (settings registry), not a copy of it.
 const CONSENT_TEXT_MAX = SETTING_REGISTRY.consent_banner_text?.maxLength ?? 500;
 
+/** The banner's own words in consent-banner.tsx. The test keeps the two the same. */
+const DEFAULT_MESSAGE =
+	"Embedded videos and music may use third-party cookies. Choose whether to load embedded media. LinkDen does not track profile views or button clicks.";
+
 /** Field → message for invalid consent values. Only checked while the banner is enabled (the fields are hidden otherwise). */
-export function consentErrors(v: {
-	enabled: boolean;
-	bannerText: string;
-	privacyUrl: string;
-}): Record<string, string> {
+export function consentErrors(
+	v: { enabled: boolean; bannerText: string; privacyUrl: string },
+	savedUrl?: string,
+): Record<string, string> {
 	if (!v.enabled) return {};
 	const errors: Record<string, string> = {};
-	const text = fieldError(z.string().max(CONSENT_TEXT_MAX), v.bannerText);
-	if (text) errors.bannerText = text;
-	const url = v.privacyUrl ? fieldError(httpUrlSchema, v.privacyUrl) : null;
-	if (url) errors.privacyUrl = url;
+	// Counts as the server and the counter do, so most emoji are two. Zod's `max` takes them as one.
+	if (v.bannerText.length > CONSENT_TEXT_MAX) {
+		errors.consentBannerText = `Shorten this to ${CONSENT_TEXT_MAX} characters or fewer.`;
+	}
+	const url = legalLinkError(v.privacyUrl, savedUrl);
+	if (url) errors.consentPrivacyUrl = url;
 	return errors;
 }
 
@@ -35,6 +40,8 @@ interface ConsentCategories {
 
 interface ConsentSectionProps {
 	enabled: boolean;
+	/** Names of typed values that the switch hides and a save leaves out. */
+	hidden?: readonly string[];
 	bannerText: string;
 	privacyUrl: string;
 	categories: ConsentCategories;
@@ -42,10 +49,14 @@ interface ConsentSectionProps {
 	onBannerTextChange: (v: string) => void;
 	onPrivacyUrlChange: (v: string) => void;
 	onCategoriesChange: (v: ConsentCategories) => void;
+	/** The messages to show now, by the names in `consentErrors`. */
+	errors?: Partial<Record<string, string>>;
+	touch?: (name: string, label: string) => void;
 }
 
 export function ConsentSection({
 	enabled,
+	hidden = [],
 	bannerText,
 	privacyUrl,
 	categories,
@@ -53,124 +64,98 @@ export function ConsentSection({
 	onBannerTextChange,
 	onPrivacyUrlChange,
 	onCategoriesChange,
+	errors = {},
+	touch,
 }: ConsentSectionProps) {
-	const errors = consentErrors({ enabled, bannerText, privacyUrl });
 	return (
 		<div className="space-y-6">
-			{/* Enable/disable toggle */}
-			<div className="flex items-center justify-between">
-				<div>
-					<Label className="text-sm font-medium">Show Consent Banner</Label>
-					<p className="text-micro text-muted-foreground">
-						Display a cookie consent banner to visitors
-					</p>
-				</div>
-				<Switch
+			<div className="space-y-2">
+				<SwitchRow
+					label="Show privacy banner"
+					description={
+						enabled
+							? "Shows only when your page has an embed."
+							: "Embeds load without asking. Check whether your local privacy law allows that."
+					}
 					checked={enabled}
 					onCheckedChange={onEnabledChange}
-					aria-label="Show consent banner"
 				/>
+				<p id="consent-held" role="status" className="text-helper text-muted-foreground">
+					{hidden.includes("consentBannerText") &&
+						`The banner text isn't saved, because it's over ${CONSENT_TEXT_MAX} characters. `}
+					{hidden.includes("consentPrivacyUrl") &&
+						"The privacy policy link isn't saved, because it can't be used as a link. "}
+					{hidden.some((name) => name.startsWith("consent")) &&
+						"Turn the privacy banner on to fix this."}
+				</p>
 			</div>
 
 			{enabled && (
 				<>
-					{/* Banner Text */}
-					<div className="space-y-1.5">
-						<Label htmlFor="consent-text">Banner Text</Label>
-						<textarea
+					<div className="space-y-4">
+						<SectionLabel>Visitor choices</SectionLabel>
+						<SettingList>
+							<SwitchRow
+								label="Essential"
+								description="Always on. Remembers the choice a visitor makes here."
+								checked
+								disabled
+							/>
+							<SwitchRow
+								label="Embedded media"
+								description="Lets visitors allow YouTube, Spotify and other embeds. When off, the banner stays hidden and each embed waits for its own Load button."
+								checked={categories.functional}
+								onCheckedChange={(v) => onCategoriesChange({ ...categories, functional: v })}
+							/>
+						</SettingList>
+					</div>
+
+					<div className="space-y-4">
+						<FormField
 							id="consent-text"
-							value={bannerText}
-							onChange={(e) => onBannerTextChange(e.target.value)}
-							rows={3}
-							placeholder="This site uses cookies for authentication and optional analytics..."
-							aria-invalid={!!errors.bannerText}
-							aria-describedby={errors.bannerText ? "consent-text-error" : "consent-text-hint"}
-							className="dark:bg-input/30 border-input-border aria-invalid:border-destructive w-full rounded-md border bg-transparent backdrop-blur-sm px-3 py-2 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
-						/>
-						<div className="flex items-start justify-between gap-2">
-							<p id="consent-text-hint" className="text-micro text-muted-foreground">
-								Customize the message shown in the consent banner
-							</p>
-							<CharCount value={bannerText} max={CONSENT_TEXT_MAX} />
-						</div>
-						<FieldError id="consent-text-error" error={errors.bannerText} />
-					</div>
-
-					{/* Privacy Policy URL */}
-					<div className="space-y-1.5">
-						<Label htmlFor="consent-privacy-url">Privacy Policy URL</Label>
-						<Input
-							id="consent-privacy-url"
-							value={privacyUrl}
-							onChange={(e) => onPrivacyUrlChange(e.target.value)}
-							placeholder="https://yourdomain.com/privacy"
-							type="url"
-							inputMode="url"
-							aria-invalid={!!errors.privacyUrl}
-							aria-describedby={
-								errors.privacyUrl ? "consent-privacy-url-error" : "consent-privacy-url-hint"
+							label="Banner text"
+							hint={
+								<>
+									Leave blank to use this message:
+									<span className="mt-1 block">{DEFAULT_MESSAGE}</span>
+								</>
 							}
-						/>
-						<p id="consent-privacy-url-hint" className="text-micro text-muted-foreground">
-							Link shown in the banner for your privacy policy
-						</p>
-						<FieldError id="consent-privacy-url-error" error={errors.privacyUrl} />
-					</div>
-
-					{/* Cookie Categories */}
-					<div className="space-y-3">
-						<p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-							Cookie Categories
-						</p>
-
-						<div className="space-y-3 rounded-lg border border-border/50 bg-muted/20 p-3">
-							{/* Essential — always on */}
-							<div className="flex items-center justify-between">
-								<div>
-									<p className="text-xs font-medium">Essential</p>
-									<p className="text-micro text-muted-foreground">
-										Required for authentication and core features
-									</p>
-								</div>
-								<Switch checked disabled aria-label="Essential cookies" />
-							</div>
-
-							<div className="border-t border-border/30" />
-
-							{/* Analytics */}
-							<div className="flex items-center justify-between">
-								<div>
-									<p className="text-xs font-medium">Analytics</p>
-									<p className="text-micro text-muted-foreground">
-										Track page views, clicks, and visitor behaviour
-									</p>
-								</div>
-								<Switch
-									checked={categories.analytics}
-									onCheckedChange={(v) => onCategoriesChange({ ...categories, analytics: v })}
-									aria-label="Analytics cookies"
+							error={errors.consentBannerText}
+							counter={{ value: bannerText, max: CONSENT_TEXT_MAX }}
+							onBlur={() => touch?.("consentBannerText", "Banner text")}
+						>
+							{(control) => (
+								<Textarea
+									{...control}
+									name="consentBannerText"
+									value={bannerText}
+									onChange={(event) => onBannerTextChange(event.target.value)}
+									rows={3}
 								/>
-							</div>
-
-							<div className="border-t border-border/30" />
-
-							{/* Embedded media (stored as "functional"). Marketing is no longer
-							    offered: nothing on the page used it. Stored values keep the key. */}
-							<div className="flex items-center justify-between">
-								<div>
-									<p className="text-xs font-medium">Embedded media</p>
-									<p className="text-micro text-muted-foreground">
-										Loads YouTube, Spotify and other embeds; until allowed, embeds show a
-										click-to-load placeholder
-									</p>
-								</div>
-								<Switch
-									checked={categories.functional}
-									onCheckedChange={(v) => onCategoriesChange({ ...categories, functional: v })}
-									aria-label="Embedded media"
+							)}
+						</FormField>
+						<FormField
+							id="consent-privacy-url"
+							label="Privacy policy link"
+							hint="Leave blank to use the privacy policy above."
+							error={errors.consentPrivacyUrl}
+							onBlur={() => {
+								const url = normalizeUrl(privacyUrl);
+								if (url !== privacyUrl) onPrivacyUrlChange(url);
+								touch?.("consentPrivacyUrl", "Privacy policy link");
+							}}
+						>
+							{(control) => (
+								<Input
+									{...control}
+									name="consentPrivacyUrl"
+									type="url"
+									value={privacyUrl}
+									onChange={(event) => onPrivacyUrlChange(event.target.value)}
+									placeholder="https://example.com/privacy"
 								/>
-							</div>
-						</div>
+							)}
+						</FormField>
 					</div>
 				</>
 			)}

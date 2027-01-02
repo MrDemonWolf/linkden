@@ -47,8 +47,45 @@ describe("ShaderBanner motion", () => {
 		await screen.findByTestId("shader");
 		expect(lastProps().speed).not.toBe(0);
 
-		act(() => fireEvent.click(screen.getByRole("button", { name: "Pause banner animation" })));
+		const pause = screen.getByRole("button", { name: "Pause banner animation" });
+		expect(pause).toHaveAttribute("lang", "en");
+		act(() => fireEvent.click(pause));
 		expect(lastProps().speed).toBe(0);
-		expect(screen.getByRole("button", { name: "Play banner animation" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Play banner animation" })).toHaveAttribute(
+			"lang",
+			"en",
+		);
+	});
+
+	it("draws the light or the dark banner with the page's mode", async () => {
+		mockReducedMotion(false);
+		const darkPreset = { ...preset, shaderProps: { ...preset.shaderProps, distortion: 0.123 } };
+		render(<ShaderBanner preset={preset} darkPreset={darkPreset} />);
+		await screen.findByTestId("shader");
+		expect(lastProps().distortion).not.toBe(0.123);
+		await act(async () => {
+			document.documentElement.dataset.ldMode = "dark";
+		});
+		expect(lastProps().distortion).toBe(0.123);
+		delete document.documentElement.dataset.ldMode;
+	});
+
+	it("shows its plain color, without a pause button, when the drawing can't load", async () => {
+		mockReducedMotion(false);
+		vi.resetModules();
+		vi.doMock("@paper-design/shaders-react", () => {
+			throw new Error("offline");
+		});
+		const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const { ShaderBanner: Fresh } = await import("../shader-banner");
+			const { container } = render(<Fresh preset={preset} showPauseControl />);
+			await vi.waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+			expect(container.querySelector("canvas")).toBeNull();
+			expect(container.querySelector<HTMLElement>("div")?.style.backgroundColor).not.toBe("");
+		} finally {
+			quiet.mockRestore();
+			vi.doUnmock("@paper-design/shaders-react");
+		}
 	});
 });

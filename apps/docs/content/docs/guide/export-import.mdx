@@ -1,64 +1,123 @@
 ---
-title: Export & Import
-description: Back up your LinkDen data as JSON or migrate from LinkStack.
+title: Backups and import
+description: Save a copy of your content, restore it, or move your links from or to another service.
 ---
 
-# Export & Import
+Open **Settings → Data** at `/admin/settings/data`. A backup is one JSON file. You can restore it here or on another LinkDen site.
 
-Back up your configuration, move between instances, or migrate from LinkStack -- all through JSON files.
+## Download a backup [#exporting-data]
 
-## Exporting Data
+Select **Download backup**. Keep the file private, because it holds your messages.
 
-1. Go to `/admin/settings/data`.
-2. Click **Export**.
-3. A JSON file downloads to your device.
+The editor can restore a file of up to 64 MB. A site with many thousands of long messages can make a larger one. If yours is larger, keep it, and also [make a full copy of the database](/docs/self-hosting/nightly-copies#copy-by-hand). The [API](/docs/reference/api#backup) can still restore the file in smaller groups.
 
-### What's Included
+### What's in it [#whats-included]
 
-- **Blocks** -- Order, visibility, schedule, and per-block settings.
-- **Settings** -- Profile, appearance, SEO, branding, vCard, consent, wallet design, and other non-secret settings.
-- **Social networks** -- Your social links.
-- **Contact messages** -- Inbox submissions.
-- **`images`** -- A list of the `/api/images/...` files your settings and blocks reference, plus a `notes` field.
+- **Blocks,** with their order, schedule and settings, and whether they're hidden
+- **Settings:** your profile, design, sharing details, contact card, privacy banner and Wallet pass design
+- **Social links**
+- **Messages** from your Inbox
+- **A list of your images.** The file names them (`images`) but doesn't contain them, and has a `notes` field.
 
-### What's Not Included
+### What's not in it [#whats-not-included]
 
-- Analytics data (page views, clicks)
-- Uploaded image files (only their URLs; keep the originals — after a reset, unreferenced images are deleted by the next daily cleanup)
-- Secrets: email API key, CAPTCHA secret, MapKit token, wallet signing keys, and environment variables
-- Your admin account and password
+- **Your image files.** Keep the originals. The backup only has their `/api/images/...` paths, so on another site those images are missing until you upload them again. After a reset, the daily cleanup deletes images that nothing uses once they're at least 24 hours old.
+- **Passwords and keys:** your account, email service keys, CAPTCHA secret, MapKit token, Wallet signing keys and environment variables.
+- Old visit and click records
+- Published versions and publishing keys, if you use static publishing
 
-## Importing LinkDen Data
+For a full copy of the database, see [Nightly copies](/docs/self-hosting/nightly-copies). It also holds your account and saved keys, so keep it private. It doesn't hold your image files either.
 
-1. Go to `/admin/settings/data`.
-2. Click **Import**.
-3. Select your JSON export file (10 MB max).
-4. Review the summary (for example "12 blocks, 34 settings, 5 social links") and confirm.
+## Restore a backup [#importing-linkden-data]
 
-The whole import runs as one atomic step: it either fully applies or changes nothing.
+Restoring adds what's in the file and **replaces** blocks, settings and social links that match. It doesn't delete anything, and it never changes messages you already have. Without static publishing, visitors see the result right away. So [download a backup](#exporting-data) of your page as it is now before you start.
 
-The admin imports in **merge** mode: blocks, settings and social links with matching ids are written over your current values, new ones are added, and nothing else is deleted. Up to the newest 500 messages are added; existing messages are never overwritten.
+1. Select **Restore from a backup…** and choose the file. It can be up to 64 MB.
+2. Read the summary, such as "12 blocks, 34 settings, 5 social links", and select **Restore backup**.
+3. Check your blocks and the preview under **Page → Blocks**. If you use static publishing, select **Publish** and wait for it to finish. Then select **View page** and check your page.
 
-The API (`backup.import`) also has a **replace** mode that makes the page match the backup: non-secret settings are replaced (saved secrets are kept), blocks are updated in place and blocks missing from the backup are removed (restored blocks keep their click history), and messages that are not in the backup are deleted. The newest 500 messages from the backup are written; older ones already stored are left alone.
+Messages are restored in groups of up to 500, so a large backup takes a little longer. A message LinkDen can't read is left out. If the restore stops partway, restore the same file again. Nothing is added twice. The daily cleanup deletes messages more than 365 days old, also ones you have just restored, so keep the file if you need them.
 
-Rows that fail validation (for example a `javascript:` link) are skipped and counted in the result instead of being imported. Limits per import: 500 blocks, 500 settings, 5,000 messages in the file (500 written). Older backups still import: retired block types are converted, and dates in either ISO or epoch format are accepted.
+The blocks, settings and social links in the file can be up to 15 MB together. An ordinary page is far below that. If yours are above it, the editor refuses the file and nothing changes. Use the [API](/docs/reference/api#backup) instead: send the blocks in smaller groups with `merge`, in the order they have on your page.
 
-## Migrating from LinkStack
+LinkDen skips anything it can't use, such as a link that starts with `javascript:`, and tells you how many it skipped. If your site already has that block, setting or social link, yours stays as it is. A message it can't read, for example because its email address is wrong, is left out too. The rest is restored. One file can hold up to 500 blocks, 500 settings and 500 social links. Backups from older versions still work: old block types are converted, and both date formats are accepted.
 
-LinkDen can import [LinkStack](https://linkstack.org/) exports directly:
+If your site has a CAPTCHA secret key and the backup has another service or site key, your CAPTCHA settings stay as they are and the backup's count as skipped. To use the other service, set it up again under **Settings → Spam protection**.
 
-1. Export your data from LinkStack as JSON.
-2. In LinkDen, go to `/admin/settings/data` → **Migration** and open the LinkStack import.
-3. Select the LinkStack file and choose what to import. Importing the profile or theme **replaces** your current values.
-4. Review the result.
+A backup can change your email service, but it never brings that service's key. Email can then stop without a warning. After you restore, open **Settings → Email** and check the service, its key and the from address. Cloudflare needs no key, but its domain must be added in the account this LinkDen runs on.
 
-LinkStack fields are mapped as follows:
+If the backup changed your service to Resend, paste your Resend key again right away, before you send a test. The saved key can be from an older service, and LinkDen would send it to Resend.
 
-| LinkStack | LinkDen |
+Then select **Send a test email**.
+
+### Make your site match the backup
+
+The editor never deletes things when you restore. If you use the [API](/docs/reference/api#backup), `backup.import` also has a `replace` mode, which does. It changes only the parts you send:
+
+- Settings are replaced, and ones that aren't in the backup go back to their defaults. Your saved passwords and secret keys stay. So does your email service, unless the backup has another. The from address goes if the backup doesn't have one, and then no email is sent until you add it again. If the settings you send have no CAPTCHA settings, your CAPTCHA goes off.
+- Blocks that match are updated and keep their old click records. Blocks that aren't in the backup are deleted.
+- Social links that aren't in the backup, or have no address in it, are deleted.
+- Messages that aren't in the backup are deleted. One call adds the 500 newest ones in the backup. Older ones you already have stay as they are.
+- A block, setting or social link in the backup that LinkDen can't use is skipped, and the one on your site keeps its content. There are two exceptions: a skipped block still moves to its place in the backup, and email sign-in links go off if LinkDen can't turn them on from the backup.
+
+## Copy your links or download them as a CSV file [#list-of-links]
+
+Under **Settings → Data**, **List of links** hands over the links on your page in page order. Use it to take your links to another service, to add them there by hand, or to keep them in a spreadsheet.
+
+- **Copy links** copies titles and addresses as plain text. You can paste that text back into LinkDen with [Paste your links…](#move-from-linktree).
+- **Download CSV** saves the same links with the columns `position`, `section`, `title`, `url` and `description`. The section is the Heading block above the link. These are LinkDen's own columns, and we know of no service that imports them.
+
+The list has your saved Link blocks that are on and not drafts, by today's schedule. If you use static publishing, it also includes saved changes you have not published yet. Drafts, hidden blocks, blocks outside their schedule, social links, messages and settings are not in it. A cell in the CSV file that starts with `=`, `+`, `-` or `@` gets a `'` in front, so that a spreadsheet doesn't run it as a formula. To restore LinkDen, use the [backup](#exporting-data).
+
+## Move from LinkStack [#migrating-from-linkstack]
+
+1. In [LinkStack](https://linkstack.org/), choose **Export all data** and save the `.json` file.
+2. In LinkDen, open **Settings → Data**, find **Move from another service** and select **Choose a LinkStack file…**. Then select **Choose file…** and pick that file. It can be up to 10 MB.
+3. Choose what to bring over. **Links** are added to your page. **Name and bio** and **Theme** **replace** what you have. Nothing changes until you select **Import**.
+4. Check what was imported and select **Done**. The links aren't drafts, so they're on your page right away. If you use static publishing, check the preview and select **Publish** to show them to visitors.
+
+| In LinkStack | In LinkDen |
 |-----------|---------|
-| Links (http/https only) | Link blocks, appended after your existing blocks. Popular networks get their brand icon; other buttons get a matching Lucide icon |
-| Title | Display name |
-| Bio | Bio |
-| Theme | Imported only when its name matches a LinkDen preset |
+| Links | Link blocks, after the ones you have. Well-known networks get their own icon, and others get one that fits. |
+| Title | Your name |
+| Bio | Your bio |
+| Theme | Only if LinkDen has a theme with the same name |
 
-Links that are not `http(s)` are skipped and reported. A page can hold up to 500 blocks in total.
+LinkDen skips links that don't start with `http://` or `https://`, and tells you how many before you import. A page can have up to 500 blocks.
+
+## Move from Linktree, Beacons or Stan Store [#move-from-linktree]
+
+Moving from LinkStack? [Import its file](#migrating-from-linkstack).
+
+We found no file with your links that these services let you download, and their terms don't allow other software to collect your links from your page. So you copy your links there and paste them into LinkDen. LinkDen has no connection to these services and asks them for nothing.
+
+1. Copy the title and address of each link into a note. To copy an address, open your page there, right-click the link (on a phone, press and hold it) and choose **Copy link** or **Copy link address**. If that gives you an address of the service itself, copy the address from its editor instead.
+2. In LinkDen, open **Settings → Data**, find **Move from another service** and select **Paste your links…**.
+3. Paste your links and select **Check links**. Put each address after its title on the same line, or on the line under it:
+
+   ```text
+   My shop
+   https://example.com/shop
+   Blog https://example.com/blog
+   ```
+
+   A line may also start with the address, like `https://example.com/shop, My shop`. Put a comma and a space between the two. A dash or `|` with a space on each side, or a tab, works too. With only a space between them, or with a space inside the address, LinkDen leaves the link out and says why.
+
+   Don't leave out the space after the comma. In `https://example.com/shop,Shop` LinkDen can't tell where the address ends, so it reads all of it as the address, and the link won't work. After you select **Check links**, look for such a link in the list. Take the comma and the title out of its **Address** field, and type the title in **Title**.
+
+   If a line ends with an address and then a comma, LinkDen takes the comma off. If your address really ends in a comma, type the comma in its **Address** field in the list.
+
+4. Check the list. You can change or remove each link. A title without an address is marked and left out, and so is an address LinkDen can't use. LinkDen also tells you which addresses you already have or pasted more than once.
+5. Select **Import**. The links go below the blocks you have and aren't drafts, so they're on your page right away. If you use static publishing, check the preview and select **Publish** to show them to visitors.
+
+Links that were left out stay in the list until you leave **Settings → Data**. To fix them, select **Fix what was left out**, or open **Paste your links…** again before you leave.
+
+| Service | Where your links are |
+|-----------|---------|
+| Linktree | Copy each title and address from your Linktree admin. The Insights and contacts downloads don't have your links. |
+| Beacons | Copy each title and address from your Beacons editor. |
+| Stan Store | Copy the address of each link or product page. Products, orders and customers stay in Stan Store. |
+
+If you copy a whole page at once, you often get only the titles. Then add the addresses by hand.
+
+Only titles and addresses come over. Pictures, groups, schedules, social icons and design don't. Addresses must start with `http://` or `https://`. A title can have up to 200 characters, an address up to 2,048, and a page up to 500 blocks. A list from any other service works too, as long as it has titles and addresses.

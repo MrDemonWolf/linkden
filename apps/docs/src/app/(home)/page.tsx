@@ -1,294 +1,388 @@
 import {
-	ArrowRight,
-	Code2,
-	Github,
-	LayoutDashboard,
-	Lock,
-	Mail,
-	Paintbrush,
-	Palette,
-	Shield,
-	Smartphone,
-	Terminal,
-	Wallet,
-	Zap,
+	AlignLeft,
+	ArrowDown,
+	Code,
+	Contact,
+	Image as ImageIcon,
+	Link as LinkIcon,
+	MapPin,
+	Minus,
+	Type,
+	Users,
 } from "lucide-react";
+import type { Metadata, Viewport } from "next";
+import Image from "next/image";
 import Link from "next/link";
-// Single source of truth for the app version: root version.json
-import versionJson from "../../../../../version.json";
+import { captures } from "../../components/home/captures";
+import { Command } from "../../components/home/command";
+import { questions, requirements, safeguards, steps, suits } from "../../components/home/content";
+import { ThemePicker } from "../../components/home/theme-picker";
+import { ThemedImage } from "../../components/home/themed-image";
+import { SoftwareJsonLd } from "../../components/seo/json-ld";
+import { currentRelease } from "../../lib/release";
+import { homeCard, shareImage, siteDescription, siteTitle } from "../../lib/site";
 
-const features = [
-	{
-		title: "Edge-First Performance",
-		description:
-			"Built on Cloudflare Workers and D1. Your links load in milliseconds from the nearest edge node, worldwide.",
-		icon: Zap,
+export const metadata: Metadata = {
+	title: { absolute: siteTitle },
+	description: siteDescription,
+	alternates: { canonical: "/" },
+	openGraph: {
+		type: "website",
+		locale: "en_US",
+		siteName: "LinkDen",
+		url: "/",
+		title: siteTitle,
+		description: siteDescription,
+		images: [shareImage],
 	},
-	{
-		title: "Full Admin Panel",
-		description:
-			"A polished 3-panel editor with live phone preview, drag-and-drop blocks, and one-click publishing.",
-		icon: LayoutDashboard,
+	twitter: {
+		card: "summary_large_image",
+		title: siteTitle,
+		description: siteDescription,
+		images: [shareImage],
 	},
-	{
-		title: "Apple Wallet Passes",
-		description:
-			"Generate signed .pkpass files so visitors can save your contact directly to their iPhone wallet.",
-		icon: Wallet,
-	},
-	{
-		title: "100% Whitelabel",
-		description:
-			"Remove all LinkDen branding with a single toggle. MIT licensed — no attribution required. Fully yours.",
-		icon: Paintbrush,
-	},
-	{
-		title: "Themes & Dark Mode",
-		description:
-			"7 built-in themes, each with dark and light variants. Custom colors, auto-mode that follows system preference.",
-		icon: Palette,
-	},
-	{
-		title: "Contact Form & CAPTCHA",
-		description:
-			"Built-in contact form with Cloudflare Turnstile protection and email notifications via Resend.",
-		icon: Mail,
-	},
-	{
-		title: "Draft / Publish Flow",
-		description:
-			"Edit freely without affecting your live page. Preview changes, then publish them all at once.",
-		icon: Shield,
-	},
-	{
-		title: "35+ Social Brands",
-		description:
-			"Branded buttons for YouTube, Instagram, TikTok, GitHub, Discord, and 30+ more — auto-updated via CI.",
-		icon: Smartphone,
-	},
-	{
-		title: "Type-Safe API",
-		description:
-			"End-to-end TypeScript with tRPC. Frontend and backend share types — no codegen, no schema drift.",
-		icon: Code2,
-	},
-];
+};
 
-const steps = [
-	{
-		step: "1",
-		title: "Clone & Install",
-		description: "Clone the repository and install dependencies.",
-		code: "git clone https://github.com/mrdemonwolf/linkden.git\ncd linkden && bun install",
-	},
-	{
-		step: "2",
-		title: "Configure",
-		description: "Set up your environment variables, authentication, and database.",
-		code: "cp .env.example .env\ncp apps/web/.env.example apps/web/.env.local",
-	},
-	{
-		step: "3",
-		title: "Deploy",
-		description: "Push your database schema and deploy to Cloudflare in one command.",
-		code: "bun db:push && bun cf:deploy",
-	},
-];
+/** The ground of the home nav: navy in light mode, the page's own in dark. */
+export const viewport: Viewport = {
+	themeColor: [
+		{ media: "(prefers-color-scheme: light)", color: "#0A1633" },
+		{ media: "(prefers-color-scheme: dark)", color: "#0D1017" },
+	],
+};
 
-const techStack = [
-	{ name: "Next.js 15", role: "Frontend" },
-	{ name: "Hono", role: "API Framework" },
-	{ name: "tRPC", role: "Type-Safe RPC" },
-	{ name: "Cloudflare Workers", role: "Runtime" },
-	{ name: "D1 (SQLite)", role: "Database" },
-	{ name: "Drizzle ORM", role: "ORM" },
-	{ name: "Tailwind CSS", role: "Styling" },
-	{ name: "Turborepo", role: "Monorepo" },
-];
+const blocks = [
+	[LinkIcon, "Link", "A button, a thumbnail or a featured image card"],
+	[Type, "Heading", "A title for the blocks below it"],
+	[Code, "Embed", "YouTube, Spotify, SoundCloud or your own iframe"],
+	[Users, "Contact form", "Visitors send you a message"],
+	[Contact, "Contact card", "Visitors save your details to their phone"],
+	[MapPin, "Location", "An address with a map link"],
+	[ImageIcon, "Image", "A picture with a description and a caption"],
+	[AlignLeft, "Text", "Up to 2,000 characters"],
+	[Minus, "Divider", "A line, dots or some space"],
+] as const;
+
+function PrimaryAction() {
+	return (
+		<Link href="/docs/self-hosting/deploy" className="ld-action ld-action-primary">
+			Deploy your page
+		</Link>
+	);
+}
 
 export default function HomePage() {
+	const { version, date } = currentRelease();
 	return (
-		<main className="min-h-screen">
-			{/* Hero */}
-			<section className="relative overflow-hidden">
-				<div className="hero-glow absolute inset-0 pointer-events-none" />
-				<div className="relative mx-auto max-w-5xl px-6 pt-24 pb-20 sm:pt-32 sm:pb-28 text-center">
-					<div className="inline-flex items-center gap-2 rounded-full border border-fd-border bg-fd-card px-4 py-1.5 text-xs font-medium text-fd-muted-foreground mb-8">
-						<span className="relative flex h-2 w-2">
-							<span
-								className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
-								style={{ backgroundColor: "var(--color-fd-primary)" }}
-							/>
-							<span
-								className="relative inline-flex h-2 w-2 rounded-full"
-								style={{ backgroundColor: "var(--color-fd-primary)" }}
-							/>
-						</span>
-						Open Source &middot; MIT Licensed &middot; v{versionJson.version}
-					</div>
-
-					<h1 className="text-5xl font-bold tracking-tight text-fd-foreground sm:text-6xl lg:text-7xl leading-[1.1]">
-						Your links, your brand,
-						<br />
-						<span style={{ color: "var(--color-fd-primary)" }}>your rules.</span>
-					</h1>
-
-					<p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-fd-muted-foreground">
-						LinkDen is a self-hosted link-in-bio platform built on the Cloudflare stack. Full admin
-						panel, edge performance, complete whitelabel support. No subscriptions. No vendor
-						lock-in.
-					</p>
-
-					<div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
-						<Link
-							href="/docs"
-							className="group flex items-center gap-2 rounded-lg px-6 py-3 text-sm font-semibold text-fd-primary-foreground shadow-lg transition-all hover:shadow-xl"
-							style={{ backgroundColor: "var(--color-fd-primary)" }}
-						>
-							Get Started
-							<ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-						</Link>
-						<a
-							href="https://github.com/mrdemonwolf/linkden"
-							target="_blank"
-							rel="noopener noreferrer"
-							className="flex items-center gap-2 rounded-lg border border-fd-border bg-fd-card px-6 py-3 text-sm font-semibold text-fd-foreground transition hover:border-fd-ring hover:bg-fd-accent"
-						>
-							<Github className="h-4 w-4" />
-							View on GitHub
-						</a>
-					</div>
-				</div>
-			</section>
-
-			{/* Tech Stack Ribbon */}
-			<section className="border-y border-fd-border bg-fd-card/50">
-				<div className="mx-auto max-w-6xl px-6 py-5">
-					<div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
-						{techStack.map((tech) => (
-							<div
-								key={tech.name}
-								className="flex items-center gap-2 text-sm text-fd-muted-foreground"
+		<div id="nd-page" className="ld-home">
+			<SoftwareJsonLd />
+			<section id="main-content" tabIndex={-1} aria-labelledby="home-title" className="ld-hero">
+				<div className="ld-wrap">
+					<div className="ld-hero-copy">
+						<h1 id="home-title">{homeCard.title}</h1>
+						<p className="ld-hero-lead">
+							LinkDen is a free, open source page for your links, contact form and contact card. You
+							host it in your own Cloudflare account, and it doesn't record visits or clicks.
+						</p>
+						<div className="ld-actions">
+							<PrimaryAction />
+							<Link
+								href="/docs/getting-started/installation"
+								className="ld-action ld-action-secondary"
 							>
-								<span className="font-semibold text-fd-foreground">{tech.name}</span>
-								<span className="text-fd-border">/</span>
-								<span className="text-xs">{tech.role}</span>
-							</div>
-						))}
-					</div>
-				</div>
-			</section>
-
-			{/* Features Grid */}
-			<section className="px-6 py-24 lg:px-8">
-				<div className="mx-auto max-w-6xl">
-					<div className="text-center mb-16">
-						<h2 className="text-3xl font-bold tracking-tight text-fd-foreground sm:text-4xl">
-							Everything you need
-						</h2>
-						<p className="mt-4 max-w-xl mx-auto text-fd-muted-foreground">
-							Built for developers who want full control over their link-in-bio page without
-							compromising on features or performance.
+								Try it on your computer
+							</Link>
+						</div>
+						<p className="ld-hero-needs">
+							Both need a terminal. Only deploying needs a Cloudflare account. LinkDen is free;
+							Cloudflare may charge for what you use.
 						</p>
 					</div>
-					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-						{features.map((feature) => {
-							const Icon = feature.icon;
-							return (
-								<div
-									key={feature.title}
-									className="feature-card rounded-xl border border-fd-border bg-fd-card p-6"
-								>
-									<div
-										className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg"
-										style={{ backgroundColor: "var(--ld-glow)" }}
-									>
-										<Icon className="h-5 w-5" style={{ color: "var(--color-fd-primary)" }} />
-									</div>
-									<h3 className="text-[15px] font-semibold text-fd-foreground">{feature.title}</h3>
-									<p className="mt-2 text-sm leading-relaxed text-fd-muted-foreground">
-										{feature.description}
-									</p>
-								</div>
-							);
-						})}
+					<div className="ld-door ld-hero-door">
+						<div className="ld-door-page">
+							<p className="ld-address" aria-hidden="true">
+								links.
+								<wbr />
+								example.com
+							</p>
+							<div className="ld-hero-page">
+								<Image
+									src={captures.heroPage}
+									loading="eager"
+									fetchPriority="high"
+									alt="Sample LinkDen page for a designer named Rowan Ellis, with a banner, avatar, short bio, social icons and a featured project."
+								/>
+							</div>
+						</div>
+					</div>
+					<div className="ld-hero-more">
+						<p>
+							<Link href="/docs/guide/export-import#move-from-linktree">
+								Moving from another service? Bring your links
+							</Link>
+						</p>
+						<p>
+							Version {version}
+							{date ? `, released ${date}` : ""}. MIT licensed.{" "}
+							<a href="https://github.com/MrDemonWolf/linkden">Source on GitHub</a>
+						</p>
 					</div>
 				</div>
 			</section>
 
-			{/* Get Started in 3 Steps */}
-			<section className="border-t border-fd-border bg-fd-card/30 px-6 py-24 lg:px-8">
-				<div className="mx-auto max-w-3xl">
-					<div className="text-center mb-16">
-						<h2 className="text-3xl font-bold tracking-tight text-fd-foreground sm:text-4xl">
-							Deploy in minutes
-						</h2>
-						<p className="mt-4 text-fd-muted-foreground">Three commands. That's all it takes.</p>
+			<section id="features" aria-labelledby="features-title" className="ld-wrap ld-section">
+				<div className="ld-intro">
+					<h2 id="features-title">Why host your own</h2>
+				</div>
+				<div className="ld-reasons">
+					<div>
+						<h3>Your account</h3>
+						<p>
+							Your words live in your own database (D1) and your images in your own storage (R2).
+						</p>
 					</div>
-					<div className="space-y-10">
-						{steps.map((step) => (
-							<div key={step.step} className="flex gap-5">
-								<div
-									className="step-number flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-fd-primary-foreground"
-									style={{ backgroundColor: "var(--color-fd-primary)" }}
-								>
-									{step.step}
+					<div>
+						<h3>No visit or click tracking</h3>
+						<p>
+							Your page doesn't record visits or clicks. By default, videos, maps and other embeds
+							wait until the visitor says yes.
+						</p>
+					</div>
+					<div>
+						<h3>Yours to change</h3>
+						<p>
+							The code is MIT licensed. Edit it, use your own domain, and put your own name in the
+							footer.
+						</p>
+					</div>
+				</div>
+			</section>
+
+			<section aria-labelledby="blocks-title" className="ld-wrap ld-section">
+				<div className="ld-intro">
+					<h2 id="blocks-title">See it before you save it</h2>
+					<p>
+						Add blocks and drag them into order. The preview shows your page with your drafts and
+						the changes you haven't saved.
+					</p>
+				</div>
+				<div className="ld-build">
+					<div className="ld-shot ld-shot-blocks ld-wide-only">
+						<ThemedImage
+							source={captures.blockEditor}
+							alt="A link open in the LinkDen editor, with fields for its title, address, description and card style. The preview beside it shows the page with that link outlined and the changes not saved yet."
+						/>
+					</div>
+					<div className="ld-shot ld-shot-phone ld-narrow-only">
+						<ThemedImage
+							source={captures.previewSheet}
+							alt="The page preview opened over the LinkDen editor on a phone."
+						/>
+					</div>
+					<ul className="ld-blocks">
+						{blocks.map(([Icon, name, detail]) => (
+							<li key={name}>
+								<Icon aria-hidden="true" />
+								<div>
+									<strong>{name}</strong>
+									<span>{detail}</span>
 								</div>
-								<div className="flex-1 min-w-0">
-									<h3 className="text-lg font-semibold text-fd-foreground">{step.title}</h3>
-									<p className="mt-1 text-sm text-fd-muted-foreground">{step.description}</p>
-									<pre className="mt-3 overflow-x-auto rounded-lg border border-fd-border bg-fd-secondary p-4 text-sm text-fd-secondary-foreground">
-										<code>{step.code}</code>
-									</pre>
+							</li>
+						))}
+					</ul>
+				</div>
+			</section>
+
+			<section id="themes" aria-labelledby="themes-title" className="ld-wrap ld-section">
+				<div className="ld-intro">
+					<h2 id="themes-title">Make it yours</h2>
+					<p>
+						Pick one of 8 themes, or use your own colors. Each theme has light and dark colors, and
+						visitors can switch between them. Try them all on this sample page.
+					</p>
+				</div>
+				<ThemePicker />
+				<p className="ld-after">
+					Then change the colors, add a banner or write your own CSS.{" "}
+					<Link href="/docs/guide/appearance">Read the design guide</Link>
+				</p>
+			</section>
+
+			<section aria-labelledby="people-title" className="ld-wrap ld-section">
+				<div className="ld-intro">
+					<h2 id="people-title">Let people reach you</h2>
+				</div>
+				<div className="ld-people">
+					<div>
+						<div>
+							<h3>Messages land in your inbox</h3>
+							<p>
+								By default, the contact form saves to an inbox in the editor. Spam protection and
+								email alerts are optional.{" "}
+								<Link href="/docs/guide/contact-form">Set up the contact form</Link>
+							</p>
+						</div>
+						<div className="ld-stage">
+							<ThemedImage
+								source={captures.inbox}
+								alt="A message in the LinkDen inbox, with the sender, where they met the page owner, the message, and buttons to reply or delete."
+							/>
+						</div>
+					</div>
+					<div>
+						<div>
+							<h3>Your details, ready to save</h3>
+							<p>
+								Visitors can save your contact card. With your own Apple signing keys you can also
+								sign a Wallet pass, download it from the editor and share it yourself. It has no
+								public link.{" "}
+								<Link href="/docs/guide/apple-wallet">See what an Apple Wallet pass needs</Link>
+							</p>
+						</div>
+						<div className="ld-stage ld-stage-pass">
+							<Image
+								src={captures.walletPass}
+								alt="Wallet pass design for a sample studio, with the name Rowan Ellis, a role, a phone number and a QR code."
+							/>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section id="self-hosting" aria-labelledby="hosting-title" className="ld-band">
+				<div className="ld-wrap">
+					<div className="ld-intro">
+						<h2 id="hosting-title">Where everything lives</h2>
+						<p>
+							There is no LinkDen service in the middle and no LinkDen account to sign up for.
+							Cloudflare runs it, under your login. Email, spam protection and embeds use other
+							services only if you add them.
+						</p>
+					</div>
+					<div className="ld-hosting">
+						<div className="ld-map">
+							<p className="ld-map-visitor">A visitor, or you</p>
+							<ArrowDown aria-hidden="true" />
+							<div className="ld-map-account">
+								<p>Your Cloudflare account</p>
+								<div>
+									<strong>Web Worker</strong>
+									<span>Shows your page and the editor</span>
+								</div>
+								<ArrowDown aria-hidden="true" />
+								<div>
+									<strong>API Worker</strong>
+									<span>Handles sign-in, saving and messages</span>
+								</div>
+								<ArrowDown aria-hidden="true" />
+								<div className="ld-map-stores">
+									<div>
+										<strong>D1</strong>
+										<span>Blocks, settings, messages</span>
+									</div>
+									<div>
+										<strong>R2</strong>
+										<span>Uploaded images, nightly copies</span>
+									</div>
 								</div>
 							</div>
-						))}
-					</div>
-					<div className="mt-12 text-center">
-						<Link
-							href="/docs/getting-started/installation"
-							className="inline-flex items-center gap-2 text-sm font-semibold transition-colors hover:underline"
-							style={{ color: "var(--color-fd-primary)" }}
-						>
-							Read the full installation guide
-							<ArrowRight className="h-3.5 w-3.5" />
-						</Link>
+						</div>
+						<dl className="ld-safeguards">
+							{safeguards.map(([term, detail]) => (
+								<div key={term}>
+									<dt>{term}</dt>
+									<dd>{detail}</dd>
+								</div>
+							))}
+						</dl>
 					</div>
 				</div>
 			</section>
 
-			{/* CTA */}
-			<section className="px-6 py-24 lg:px-8">
-				<div className="mx-auto max-w-2xl text-center">
-					<Lock className="mx-auto h-8 w-8 text-fd-muted-foreground mb-6" />
-					<h2 className="text-2xl font-bold tracking-tight text-fd-foreground sm:text-3xl">
-						Own your data. Own your page.
-					</h2>
-					<p className="mt-4 text-fd-muted-foreground leading-relaxed">
-						No monthly fees. No tracking. No vendor lock-in. Deploy on your own Cloudflare account
-						and keep full control of your links, analytics, and visitor data.
-					</p>
-					<div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-						<Link
-							href="/docs"
-							className="group flex items-center gap-2 rounded-lg px-6 py-3 text-sm font-semibold text-fd-primary-foreground shadow-lg transition-all hover:shadow-xl"
-							style={{ backgroundColor: "var(--color-fd-primary)" }}
-						>
-							<Terminal className="h-4 w-4" />
-							Start Building
-						</Link>
-						<a
-							href="https://github.com/mrdemonwolf/linkden"
-							target="_blank"
-							rel="noopener noreferrer"
-							className="flex items-center gap-2 rounded-lg border border-fd-border px-6 py-3 text-sm font-semibold text-fd-foreground transition hover:border-fd-ring hover:bg-fd-accent"
-						>
-							<Github className="h-4 w-4" />
-							Star on GitHub
-						</a>
-					</div>
+			<section aria-labelledby="suits-title" className="ld-wrap ld-section">
+				<div className="ld-intro">
+					<h2 id="suits-title">Is it right for you?</h2>
+				</div>
+				<div className="ld-suits">
+					{suits.map(({ title, items }) => (
+						<div key={title}>
+							<h3>{title}</h3>
+							<ul>
+								{items.map((item) => (
+									<li key={item}>{item}</li>
+								))}
+							</ul>
+						</div>
+					))}
 				</div>
 			</section>
-		</main>
+
+			<section id="deploy" aria-labelledby="deploy-title" className="ld-wrap ld-section">
+				<div className="ld-intro">
+					<h2 id="deploy-title">Set it up</h2>
+					<p>
+						The first time takes some work. You need these four things to deploy, and only the first
+						two to try it on your computer.
+					</p>
+				</div>
+				<dl className="ld-needs">
+					{requirements.map(([term, detail]) => (
+						<div key={term}>
+							<dt>{term}</dt>
+							<dd>{detail}</dd>
+						</div>
+					))}
+				</dl>
+				<ol className="ld-steps">
+					{steps.map((step) => (
+						<li key={step.title}>
+							<div>
+								<h3>{step.title}</h3>
+								<p>{step.text}</p>
+							</div>
+							<div className="ld-commands">
+								{step.commands.map((command) => (
+									<Command key={command.code} {...command} />
+								))}
+								{step.after ? <p>{step.after}</p> : null}
+							</div>
+						</li>
+					))}
+				</ol>
+				<p className="ld-after">
+					The <Link href="/docs/self-hosting/deploy">deploy guide</Link> explains each value. The{" "}
+					<Link href="/docs/self-hosting/cloudflare">Cloudflare guide</Link> covers upgrades and
+					going back to an older version.
+				</p>
+			</section>
+
+			<section id="faq" aria-labelledby="faq-title" className="ld-wrap ld-section ld-faq">
+				<div className="ld-intro">
+					<h2 id="faq-title">Common questions</h2>
+					<p>
+						More answers are in the <Link href="/docs/reference/faq">full FAQ</Link>.
+					</p>
+				</div>
+				<div>
+					{questions.map(([question, answer]) => (
+						<details key={question}>
+							<summary>{question}</summary>
+							<p>{answer}</p>
+						</details>
+					))}
+				</div>
+			</section>
+
+			<section aria-labelledby="start-title" className="ld-closing">
+				<div className="ld-wrap">
+					<div>
+						<h2 id="start-title">Ready to move in?</h2>
+						<p>The guide takes you from the code to your page.</p>
+						<PrimaryAction />
+					</div>
+					<div className="ld-door ld-closing-door" aria-hidden="true" />
+				</div>
+			</section>
+		</div>
 	);
 }

@@ -1,0 +1,11 @@
+{
+	"extends": "../../apps/public/tsconfig.json",
+	"compilerOptions": {
+		"types": [
+			"node",
+			"../../apps/public/node_modules/@types/bun",
+			"../../node_modules/@cloudflare/workers-types"
+		]
+	},
+	"include": ["build-themes.ts", "../../apps/web/next-env.d.ts"]
+}

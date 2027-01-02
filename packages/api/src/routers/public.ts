@@ -1,25 +1,32 @@
 import { db } from "@linkden/db";
-import {
-	block,
-	contactSubmission,
-	linkClick,
-	pageView,
-	socialNetwork,
-	user,
-} from "@linkden/db/schema/index";
-import { createResendEmailService, renderContactNotification } from "@linkden/email";
+import { block, contactSubmission, socialNetwork, user } from "@linkden/db/schema/index";
+import { createEmailService, renderContactEmail } from "@linkden/email";
 import { env } from "@linkden/env/server";
 import { socialBrandMap } from "@linkden/ui/social-brands";
-import { contactSubmissionSchema } from "@linkden/validators/blocks";
+import {
+	type ContactSubmissionInput,
+	contactSubmissionSchema,
+	publicBlockConfig,
+} from "@linkden/validators/blocks";
+import { withoutLogin } from "@linkden/validators/primitives";
+import {
+	filledText,
+	PUBLIC_PAGE_SETTING_KEYS,
+	resolvePublicPageSettings,
+	resolvePublicProfile,
+} from "@linkden/validators/public-settings";
+import { isBlockFeatureEnabled, publicThemeSchema } from "@linkden/validators/publication";
+import { withoutSettingLogins } from "@linkden/validators/settings-registry";
 import { TRPCError } from "@trpc/server";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { publicProcedure, router } from "../index";
 import { logAudit } from "../utils/audit";
-import { CAPTCHA_VERIFY_URLS, type CaptchaProvider, verifyCaptcha } from "../utils/captcha";
+import { verifyCaptcha } from "../utils/captcha";
 import { resolveDeliveryMode } from "../utils/contact-delivery";
+import { reserveContactDelivery } from "../utils/contact-quota";
 import { EMAIL_TRANSPORT_SETTING_KEYS, resolveEmailTransport } from "../utils/email";
-import { ownHostnames, referrerHost, requestMeta } from "../utils/request-meta";
+import { requestMeta } from "../utils/request-meta";
 import { stripHtml } from "../utils/sanitize";
 import { publicBlockWhere } from "../utils/schedule";
 import { buildSettingsMap, settingsQuery, toSettingsMap } from "../utils/settings";
@@ -27,62 +34,15 @@ import { hasVcardContent, safeParseVcardData } from "./vcard";
 
 // Fail closed: without a parseable site origin a token's hostname can't be
 // checked, so CAPTCHA is treated as misconfigured rather than skipped.
-function expectedCaptchaHostname(): string {
+function expectedCaptchaHostname(origin: string): string {
 	try {
-		return new URL(env.CORS_ORIGIN).hostname;
+		return new URL(origin).hostname;
 	} catch {
 		throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "CAPTCHA is misconfigured" });
 	}
 }
 
-// Settings getPage actually returns. Read by key so a page view never pulls the
-// secret rows (wallet signer key, API keys) or large unused blobs out of D1.
-export const PUBLIC_PAGE_SETTING_KEYS = [
-	"profile_name",
-	"avatar_url",
-	"bio",
-	"verified_badge",
-	"theme",
-	"theme_preset",
-	"custom_primary",
-	"custom_secondary",
-	"custom_accent",
-	"custom_background",
-	"custom_css",
-	"social_icon_shape",
-	"default_color_mode",
-	"seo_title",
-	"seo_description",
-	"seo_og_image",
-	"seo_og_mode",
-	"seo_og_template",
-	"site_language",
-	"branding_enabled",
-	"branding_text",
-	"branding_link",
-	"branding_logo_url",
-	"branding_favicon_url",
-	"branding_site_name",
-	"branding_pp_url",
-	"branding_pp_mode",
-	"branding_pp_text",
-	"branding_tos_url",
-	"branding_tos_mode",
-	"branding_tos_text",
-	"banner_preset",
-	"banner_enabled",
-	"banner_mode",
-	"banner_custom_url",
-	"vcard_enabled",
-	"vcard_data",
-	"contact_form_enabled",
-	"captcha_provider",
-	"captcha_site_key",
-	"consent_banner_enabled",
-	"consent_banner_text",
-	"consent_privacy_url",
-	"consent_categories",
-] as const;
+export { PUBLIC_PAGE_SETTING_KEYS } from "@linkden/validators/public-settings";
 
 // Email keys are read only to report `emailConfigured`; their values never leave.
 const SETUP_STATUS_SETTING_KEYS = [
@@ -96,10 +56,6 @@ const SETUP_STATUS_SETTING_KEYS = [
 	"branding_pp_text",
 	"branding_tos_mode",
 	"branding_tos_text",
-	"branding_login_logo_url",
-	"branding_login_bg_mode",
-	"branding_login_bg_preset",
-	"branding_login_bg_custom_url",
 ] as const;
 
 const CONTACT_SETTING_KEYS = [
@@ -107,15 +63,8 @@ const CONTACT_SETTING_KEYS = [
 	"captcha_provider",
 	"captcha_secret_key",
 	"contact_delivery",
-	"email_provider",
-	"email_api_key",
-	"email_from",
+	...EMAIL_TRANSPORT_SETTING_KEYS,
 ] as const;
-
-/** The configured provider when it is one we can verify, else "none". */
-function publicCaptchaProvider(value: string | undefined): CaptchaProvider | "none" {
-	return value && Object.hasOwn(CAPTCHA_VERIFY_URLS, value) ? (value as CaptchaProvider) : "none";
-}
 
 /** Plain-text field: tags stripped, blank → null. */
 function optionalText(value: string | undefined): string | null {
@@ -146,39 +95,160 @@ async function storeSubmission(values: Submission): Promise<void> {
 	}
 }
 
+/** A visitor who got no answer sends again: the same message within this time counts once. */
+const REPEAT_WINDOW_MS = 15 * 60_000;
+
+async function isRepeat(s: Submission): Promise<boolean> {
+	const found = await db
+		.select({ id: contactSubmission.id })
+		.from(contactSubmission)
+		.where(
+			and(
+				gt(contactSubmission.createdAt, new Date(Date.now() - REPEAT_WINDOW_MS)),
+				eq(contactSubmission.email, s.email),
+				eq(contactSubmission.name, s.name),
+				eq(contactSubmission.message, s.message),
+				// `is`, because either side can be null.
+				sql`${contactSubmission.whereMet} is ${s.whereMet}`,
+				sql`${contactSubmission.blockId} is ${s.blockId}`,
+			),
+		)
+		.limit(1)
+		// Better twice than lost.
+		.catch(() => []);
+	return found.length > 0;
+}
+
 /**
  * Email the admin about a submission. Never throws: returns false (after
  * logging and writing an audit entry for the admin) when email is not
  * configured or the send fails, so the caller decides what "delivered" means.
  */
-async function notifyAdmin(settings: Record<string, string>, s: Submission): Promise<boolean> {
+async function notifyAdmin(
+	settings: Record<string, string>,
+	s: Submission,
+	siteUrl: string,
+): Promise<boolean> {
 	const transport = resolveEmailTransport(settings);
-	const [admin] = await db.select({ email: user.email }).from(user).limit(1);
-	let reason: string;
-	if (!transport || !admin?.email) {
-		reason = "Email delivery is not configured";
-	} else {
+	let reason = "Email delivery is not configured";
+	if (transport) {
+		// What the log says if a step throws. Only a send error's own words are used:
+		// they name the status or a code, while a database or rendering error can
+		// hold the visitor's text.
+		let failure = "Could not look up the notification address";
+		let sending = false;
 		try {
-			const html = await renderContactNotification({
-				name: s.name,
-				email: s.email,
-				message: s.message,
-				whereMet: s.whereMet,
-				blockTitle: s.blockTitle,
-			});
-			await createResendEmailService(transport.apiKey, transport.from).send({
-				to: admin.email,
-				subject: `New contact from ${s.name}`,
-				html,
-			});
-			return true;
-		} catch (err) {
-			reason = err instanceof Error ? err.message : "Failed to send notification email";
+			const [admin] = await db.select({ email: user.email }).from(user).limit(1);
+			if (admin?.email) {
+				failure = "Failed to send notification email";
+				const email = await renderContactEmail({
+					name: s.name,
+					email: s.email,
+					message: s.message,
+					whereMet: s.whereMet,
+					blockTitle: s.blockTitle,
+					siteUrl,
+				});
+				sending = true;
+				await createEmailService(transport, env.EMAIL).send({
+					to: admin.email,
+					// Reply in a mail app answers the visitor.
+					replyTo: s.email,
+					...email,
+				});
+				return true;
+			}
+		} catch (error) {
+			reason =
+				sending && error instanceof Error
+					? // An error from elsewhere could repeat the reply address or the admin's own.
+						error.message
+							.replaceAll(s.email, "[visitor]")
+							.replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+/g, "[address]")
+					: failure;
 		}
 	}
 	logContactFailure("email", reason);
 	await logAudit("contact.email_failed", "contact", undefined, { reason });
 	return false;
+}
+
+const FORM_CLOSED = "This form isn't accepting messages right now.";
+
+export async function submitContact(
+	input: ContactSubmissionInput,
+	options: {
+		headers: Headers;
+		expectedOrigin: string;
+		requireCaptcha?: boolean;
+	},
+) {
+	const settings = await buildSettingsMap(CONTACT_SETTING_KEYS);
+	if (settings.contact_form_enabled !== "true")
+		throw new TRPCError({ code: "FORBIDDEN", message: FORM_CLOSED });
+	if (input.website) return { success: true };
+	// The name of the form is read here: a visitor could send any text as the name.
+	const [form] = input.blockId
+		? await db
+				.select({ id: block.id, title: block.title })
+				.from(block)
+				.where(and(eq(block.id, input.blockId), eq(block.type, "connect")))
+				.limit(1)
+		: [];
+	// A published static page can be older than the blocks table, so only the live page's form is checked.
+	if (!options.requireCaptcha) {
+		const [open] = await db
+			.select({ type: block.type })
+			.from(block)
+			.where(
+				and(
+					eq(block.type, "connect"),
+					// The form the message names, or any form when it names none that exists.
+					form ? eq(block.id, form.id) : undefined,
+					publicBlockWhere(new Date()),
+				),
+			)
+			.limit(1);
+		if (!open) throw new TRPCError({ code: "FORBIDDEN", message: FORM_CLOSED });
+	}
+	const provider = settings.captcha_provider;
+	if (options.requireCaptcha && (!provider || provider === "none"))
+		throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "CAPTCHA is misconfigured" });
+	if (provider && provider !== "none") {
+		const { ip } = requestMeta(options.headers);
+		await verifyCaptcha({
+			provider,
+			secret: settings.captcha_secret_key || "",
+			token: input.captchaToken,
+			remoteip: ip || undefined,
+			expectedHostname: expectedCaptchaHostname(options.expectedOrigin),
+		});
+	}
+	const submission: Submission = {
+		name: stripHtml(`${input.firstName} ${input.lastName}`),
+		email: input.email,
+		message: input.message ? stripHtml(input.message) : "",
+		whereMet: optionalText(input.whereMet),
+		blockId: form?.id ?? null,
+		blockTitle: optionalText(form?.title ?? undefined),
+	};
+	const { wantDb, wantEmail } = resolveDeliveryMode(settings.contact_delivery);
+	// With email only, a stored message is one whose email failed, so a repeat is tried again.
+	if (wantDb && (await isRepeat(submission))) return { success: true };
+	try {
+		await reserveContactDelivery();
+	} catch (error) {
+		// Log only: an audit row per refusal would let anonymous callers grow audit_log.
+		if (error instanceof TRPCError && error.code === "TOO_MANY_REQUESTS")
+			logContactFailure("quota", "Daily contact limit reached; submission refused");
+		throw error;
+	}
+	if (wantDb) await storeSubmission(submission);
+	if (wantEmail) {
+		const emailed = await notifyAdmin(settings, submission, options.expectedOrigin);
+		if (!emailed && !wantDb) await storeSubmission(submission);
+	}
+	return { success: true };
 }
 
 // ─── Public Router ─────────────────────────────────────────────────────────
@@ -198,18 +268,30 @@ async function notifyAdmin(settings: Record<string, string>, s: Submission): Pro
 //   hCaptcha) is verified server-side and fails closed. A hidden honeypot field
 //   silently drops bots. Once a submission is saved, an email failure is logged
 //   and audited instead of failing the visitor; in email-only mode a failed
-//   send falls back to the Inbox so a lead is never dropped.
+//   send falls back to the Inbox so a lead is never dropped. When delivery keeps
+//   messages in the Inbox, the same one again within REPEAT_WINDOW_MS is answered,
+//   not taken twice.
 //
-// trackView/trackClick: Lightweight analytics endpoints — fire-and-forget from
-//   the client. No auth required so they work for all visitors.
+// trackView/trackClick: Retired collectors. Keep explicit errors for old clients;
+//   historical analytics remain readable through the protected analytics router.
 
 export const publicRouter = router({
 	getPage: publicProcedure.query(async () => {
 		const now = new Date();
 		const [profiles, pageBlocks, activeSocials, settingRows] = await db.batch([
-			db.select({ name: user.name, image: user.image }).from(user).limit(1),
+			db.select({ name: user.name }).from(user).limit(1),
 			db
-				.select()
+				.select({
+					id: block.id,
+					type: block.type,
+					title: block.title,
+					url: block.url,
+					icon: block.icon,
+					embedType: block.embedType,
+					embedUrl: block.embedUrl,
+					position: block.position,
+					config: block.config,
+				})
 				.from(block)
 				.where(publicBlockWhere(now))
 				// Ties (equal positions) need a stable order or they interleave.
@@ -222,11 +304,12 @@ export const publicRouter = router({
 				.select()
 				.from(socialNetwork)
 				.where(eq(socialNetwork.isActive, true))
-				.orderBy(asc(socialNetwork.addedAt)),
+				// The static page's order too (freezeSource in ./publication).
+				.orderBy(asc(socialNetwork.addedAt), asc(socialNetwork.slug)),
 			settingsQuery(PUBLIC_PAGE_SETTING_KEYS),
 		]);
 		const profile = profiles[0];
-		const settings = toSettingsMap(settingRows);
+		const settings = withoutSettingLogins(toSettingsMap(settingRows));
 
 		const socialNetworks = activeSocials.flatMap((s) => {
 			const brand = socialBrandMap.get(s.slug);
@@ -235,7 +318,8 @@ export const publicRouter = router({
 				{
 					slug: s.slug,
 					name: brand.name,
-					url: s.url,
+					// Cleaned like a block's address below.
+					url: withoutLogin(s.url),
 					hex: brand.hex,
 					svgPath: brand.svgPath,
 				},
@@ -243,93 +327,39 @@ export const publicRouter = router({
 		});
 
 		// Hide blocks for disabled features
-		const visibleBlocks = pageBlocks.filter((b) => {
-			if (b.type === "connect" && settings.contact_form_enabled !== "true") return false;
-			if (b.type === "vcard" && settings.vcard_enabled !== "true") return false;
-			return true;
-		});
+		const visibleBlocks = pageBlocks
+			.filter((b) => isBlockFeatureEnabled(b.type, settings))
+			.map((b) => ({
+				...b,
+				// An address saved before the rule can hold a password.
+				url: b.url && withoutLogin(b.url),
+				embedUrl: b.embedUrl && withoutLogin(b.embedUrl),
+				config: publicBlockConfig(b.type, b.config),
+			}));
 
-		// Parse theme
-		let theme = null;
+		// Rows stored before the setting had a shape check may hold anything.
+		let theme: z.infer<typeof publicThemeSchema> | null = null;
 		try {
-			theme = settings.theme ? JSON.parse(settings.theme) : null;
+			const parsed = publicThemeSchema.safeParse(JSON.parse(settings.theme || "null"));
+			if (parsed.success) theme = parsed.data;
 		} catch {
-			theme = null;
+			// Not JSON.
 		}
 
-		// The footer "Save vCard" pill shows only when /api/vcard (no block id)
-		// has a card to serve: a visible vCard block with content, else the
-		// global vCard. Same rule as resolvePublicVcard.
+		// The footer's contact card button shows only when /api/vcard (no block id)
+		// has a card to serve: the first visible card if it has content, else the
+		// global card. Same rule as resolvePublicVcard.
+		const firstCard = visibleBlocks.find((b) => b.type === "vcard")?.config;
 		const vcardDownloadAvailable =
 			settings.vcard_enabled === "true" &&
-			(visibleBlocks.some(
-				(b) => b.type === "vcard" && hasVcardContent(safeParseVcardData(b.config)),
-			) ||
-				hasVcardContent(safeParseVcardData(settings.vcard_data)));
-
-		const captchaProvider = publicCaptchaProvider(settings.captcha_provider);
-		// Legal documents: a link only in URL mode, the text only in text mode, so
-		// switching modes can never leave a stale link behind.
-		const ppMode = settings.branding_pp_mode === "text" ? "text" : "url";
-		const tosMode = settings.branding_tos_mode === "text" ? "text" : "url";
-		const ppUrl = ppMode === "url" ? settings.branding_pp_url || null : null;
+			[firstCard, settings.vcard_data].some((card) => hasVcardContent(safeParseVcardData(card)));
 
 		return {
-			profile: profile
-				? {
-						name: settings.profile_name || profile.name,
-						image: settings.avatar_url || profile.image,
-						bio: settings.bio || null,
-						isVerified: settings.verified_badge === "true",
-					}
-				: null,
+			profile: profile ? resolvePublicProfile(settings, profile) : null,
 			blocks: visibleBlocks,
 			socialNetworks,
 			theme,
-			settings: {
-				seoTitle: settings.seo_title || null,
-				seoDescription: settings.seo_description || null,
-				seoOgImage: settings.seo_og_image || null,
-				seoOgMode: settings.seo_og_mode || null,
-				seoOgTemplate: settings.seo_og_template || null,
-				brandingEnabled: settings.branding_enabled !== "false",
-				brandingText: settings.branding_text || "Powered by LinkDen · by MrDemonWolf, Inc.",
-				// http(s) only: the registry's url sanitizer guards every write.
-				brandingLink: settings.branding_link || null,
-				defaultColorMode: settings.default_color_mode || "system",
-				vcardEnabled: settings.vcard_enabled === "true",
-				vcardDownloadAvailable,
-				contactFormEnabled: settings.contact_form_enabled === "true",
-				captchaProvider,
-				captchaSiteKey: captchaProvider !== "none" ? settings.captcha_site_key || null : null,
-				bannerPreset: settings.banner_preset || null,
-				bannerEnabled: settings.banner_enabled === "true",
-				bannerMode: (settings.banner_mode as "preset" | "custom") || "preset",
-				bannerCustomUrl: settings.banner_custom_url || null,
-				themePreset: settings.theme_preset || "default",
-				customPrimary: settings.custom_primary || null,
-				customSecondary: settings.custom_secondary || null,
-				customAccent: settings.custom_accent || null,
-				customBackground: settings.custom_background || null,
-				customCss: settings.custom_css || null,
-				socialIconShape: (settings.social_icon_shape as "circle" | "rounded-square") || null,
-				brandingLogoUrl: settings.branding_logo_url || null,
-				brandingFaviconUrl: settings.branding_favicon_url || null,
-				brandingSiteName: settings.branding_site_name || null,
-				brandingPpUrl: ppUrl,
-				brandingTosUrl: tosMode === "url" ? settings.branding_tos_url || null : null,
-				brandingPpMode: ppMode,
-				brandingPpText: ppMode === "text" ? settings.branding_pp_text || null : null,
-				brandingTosMode: tosMode,
-				brandingTosText: tosMode === "text" ? settings.branding_tos_text || null : null,
-				consentBannerEnabled: settings.consent_banner_enabled !== "false",
-				consentBannerText: settings.consent_banner_text || null,
-				// One privacy-notice source: the banner falls back to the branding link.
-				consentPrivacyUrl: settings.consent_privacy_url || ppUrl,
-				consentCategories: settings.consent_categories || null,
-				/** BCP-47 page language; null = English. */
-				siteLanguage: settings.site_language || null,
-			},
+			settings: resolvePublicPageSettings(settings, vcardDownloadAvailable),
 		};
 	}),
 
@@ -337,83 +367,27 @@ export const publicRouter = router({
 	// `whereMet` is optional: the block's showWhereMet toggle decides whether
 	// the form asks for it.
 	submitContact: publicProcedure.input(contactSubmissionSchema).mutation(async ({ input, ctx }) => {
-		const settings = await buildSettingsMap(CONTACT_SETTING_KEYS);
-		if (settings.contact_form_enabled !== "true") {
-			throw new TRPCError({ code: "FORBIDDEN", message: "Contact form is disabled" });
-		}
-
-		// A filled honeypot gets the same success response, but nothing is
-		// stored or emailed.
-		if (input.website) return { success: true };
-
-		const provider = settings.captcha_provider;
-		if (provider && provider !== "none") {
-			const { ip } = requestMeta(ctx.headers);
-			await verifyCaptcha({
-				provider,
-				secret: settings.captcha_secret_key || "",
-				token: input.captchaToken,
-				remoteip: ip || undefined,
-				expectedHostname: expectedCaptchaHostname(),
-			});
-		}
-
-		// Tags are stripped as defence in depth (every sink escapes anyway).
-		const submission: Submission = {
-			name: stripHtml(`${input.firstName} ${input.lastName}`),
-			email: input.email,
-			message: input.message ? stripHtml(input.message) : "",
-			whereMet: optionalText(input.whereMet),
-			blockId: input.blockId ?? null,
-			blockTitle: optionalText(input.blockTitle),
-		};
-
-		const { wantDb, wantEmail } = resolveDeliveryMode(settings.contact_delivery);
-		// Persist first so a later email failure never drops the submission.
-		if (wantDb) await storeSubmission(submission);
-		if (wantEmail) {
-			const emailed = await notifyAdmin(settings, submission);
-			// Email-only mode: a failed send falls back to the Inbox rather than
-			// losing the lead. The visitor's message was received either way.
-			if (!emailed && !wantDb) await storeSubmission(submission);
-		}
-
-		return { success: true };
+		return submitContact(input, { headers: ctx.headers, expectedOrigin: env.CORS_ORIGIN });
 	}),
 
-	// Analytics tracking — country is derived from trusted Cloudflare request
-	// headers. The referrer is the one client-supplied field (the page's
-	// `document.referrer`; the request's own Referer is the link page itself),
-	// stored as a hostname only. The user agent is not collected.
 	trackView: publicProcedure
 		.input(z.object({ referrer: z.string().max(2048).optional() }).optional())
-		.mutation(async ({ input, ctx }) => {
-			await db.insert(pageView).values({
-				id: crypto.randomUUID(),
-				referrer: referrerHost(input?.referrer, ownHostnames(ctx.headers, env.CORS_ORIGIN)),
-				country: requestMeta(ctx.headers).country,
+		.mutation(() => {
+			throw new TRPCError({
+				code: "NOT_FOUND",
+				message:
+					"Profile analytics collection has been retired. Historical reports remain available.",
 			});
-			return { success: true };
 		}),
 
 	trackClick: publicProcedure
 		.input(z.object({ blockId: z.string().max(100), referrer: z.string().max(2048).optional() }))
-		.mutation(async ({ input, ctx }) => {
-			// Only record clicks for blocks that actually exist — prevents anyone
-			// from polluting stats or creating orphan rows with arbitrary ids.
-			const [target] = await db
-				.select({ id: block.id })
-				.from(block)
-				.where(eq(block.id, input.blockId));
-			if (!target) return { success: true };
-
-			await db.insert(linkClick).values({
-				id: crypto.randomUUID(),
-				blockId: input.blockId,
-				referrer: referrerHost(input.referrer, ownHostnames(ctx.headers, env.CORS_ORIGIN)),
-				country: requestMeta(ctx.headers).country,
+		.mutation(() => {
+			throw new TRPCError({
+				code: "NOT_FOUND",
+				message:
+					"Profile analytics collection has been retired. Historical reports remain available.",
 			});
-			return { success: true };
 		}),
 
 	hasUsers: publicProcedure.query(async () => {
@@ -427,9 +401,12 @@ export const publicRouter = router({
 			.from(user)
 			.limit(1);
 
-		const s = await buildSettingsMap(SETUP_STATUS_SETTING_KEYS);
+		const s = withoutSettingLogins(await buildSettingsMap(SETUP_STATUS_SETTING_KEYS));
 		// Only the boolean is exposed — never the provider, key or sender.
 		const emailConfigured = resolveEmailTransport(s) !== null;
+		// Only the link or text in use is sent, so an unfinished draft of the other stays private.
+		const ppMode: "text" | "url" = s.branding_pp_mode === "text" ? "text" : "url";
+		const tosMode: "text" | "url" = s.branding_tos_mode === "text" ? "text" : "url";
 
 		return {
 			completed: !!existingUser,
@@ -442,17 +419,13 @@ export const publicRouter = router({
 				s.magic_link_enabled === "true" && emailConfigured && !existingUser?.twoFactorEnabled,
 			branding: {
 				logoUrl: s.branding_logo_url || null,
-				siteName: s.branding_site_name || null,
-				ppUrl: s.branding_pp_url || null,
-				tosUrl: s.branding_tos_url || null,
-				ppMode: (s.branding_pp_mode as "url" | "text") || "url",
-				ppText: s.branding_pp_text || null,
-				tosMode: (s.branding_tos_mode as "url" | "text") || "url",
-				tosText: s.branding_tos_text || null,
-				loginLogoUrl: s.branding_login_logo_url || null,
-				loginBgMode: (s.branding_login_bg_mode as "default" | "preset" | "custom") || "default",
-				loginBgPreset: s.branding_login_bg_preset || null,
-				loginBgCustomUrl: s.branding_login_bg_custom_url || null,
+				siteName: filledText(s.branding_site_name),
+				ppUrl: ppMode === "url" ? s.branding_pp_url || null : null,
+				tosUrl: tosMode === "url" ? s.branding_tos_url || null : null,
+				ppMode,
+				ppText: ppMode === "text" ? filledText(s.branding_pp_text) : null,
+				tosMode,
+				tosText: tosMode === "text" ? filledText(s.branding_tos_text) : null,
 			},
 		};
 	}),

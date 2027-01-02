@@ -1,160 +1,140 @@
 "use client";
 
-import { PanelRightClose, PanelRightOpen, Smartphone } from "lucide-react";
-import { isValidElement, useEffect, useState } from "react";
-import { PagePreview } from "@/components/admin/page-preview";
-import { usePreviewRegistration } from "@/components/admin/preview-slot";
+import { PanelRightClose, PanelRightOpen } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+	LazyPagePreview,
+	PreviewFrameContext,
+	PreviewModeControl,
+	usePreviewMode,
+	usePreviewView,
+} from "@/components/admin/page-preview-viewport";
+import { type PreviewRegistration, usePreviewRegistration } from "@/components/admin/preview-slot";
 import { Button } from "@/components/ui/button";
 import { TooltipHint } from "@/components/ui/tooltip";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { LG_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 
 const COLLAPSED_KEY = "admin.preview.collapsed";
 
 /**
- * Shell-owned right column (≥lg) for pages that called `usePreviewSlot`.
- * Sticky under the top bar; one bordered panel on the dot-grid "desk" ground
- * with a "Preview" header row (controls + collapse chevron on the right) and
- * the phone centered under it. Collapse is persisted.
- * xl: the page's panel (block editor) stacks above the phone. lg–xl: the
- * column is a slot — panel OR phone, with a header toggle to peek at the phone.
- * The panel stays mounted (hidden) while peeking or collapsed: it owns the
- * block editor's in-progress fields, and unmounting it would discard them.
- * Returns null below lg so the page-owned Sheet is the only editor mounted.
+ * The right column from 1024px, for pages that called `usePreviewSlot`. Without a
+ * registration it draws nothing and downloads no page preview.
  */
 export function PreviewColumn() {
 	const reg = usePreviewRegistration();
-	const isLg = useMediaQuery("(min-width: 1024px)", true);
-	const isXl = useMediaQuery("(min-width: 1280px)", true);
-	const [collapsed, setCollapsed] = useState(false);
-	// Peek belongs to one panel (the editor is keyed by block id): opening another
-	// block ends it, and so does closing the editor — reopening the same block
-	// must show the editor, not the phone.
-	const panelKey = reg?.panel
-		? isValidElement(reg.panel) && reg.panel.key != null
-			? reg.panel.key
-			: "panel"
-		: null;
-	const [peekFor, setPeekFor] = useState<string | null>(null);
-	if (panelKey === null && peekFor !== null) setPeekFor(null);
-	const peek = panelKey !== null && peekFor === panelKey;
-	const [alt, setAlt] = useState(false);
+	const isLg = useMediaQuery(LG_QUERY, true);
+	return reg && isLg ? <PreviewRail reg={reg} /> : null;
+}
 
+/** Whether the column was hidden. Storage can throw (site data blocked), and this is the layout. */
+function isRemembered(): boolean {
+	try {
+		return localStorage.getItem(COLLAPSED_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * As tall as the window under the 64px header, less 32px above and 24px below, and
+ * sticky there: one 44px row, then the caption, the frame and the note, which
+ * `PagePreview` draws. In a window under 640px tall it scrolls with the page and the
+ * frame is 320px. Hiding it is remembered. It reaches 24px into the padding under the
+ * columns, or the page footer would push its first row under the header at the end of
+ * the page.
+ */
+function PreviewRail({ reg }: { reg: PreviewRegistration }) {
+	// Drawn only in the browser: a registration comes from an effect.
+	const [collapsed, setCollapsed] = useState(isRemembered);
+	const [mode, setMode] = usePreviewMode(reg);
+	const { showsAlt, control: viewControl } = usePreviewView(reg);
+	const showButton = useRef<HTMLButtonElement>(null);
+	const hideButton = useRef<HTMLButtonElement>(null);
+	const wasToggled = useRef(false);
+
+	// The pressed button goes away: its counterpart gets the focus.
 	useEffect(() => {
-		// Storage can throw (site data blocked); this column sits in the layout,
-		// where a throw would take down the whole console.
+		if (!wasToggled.current) return;
+		wasToggled.current = false;
+		(collapsed ? showButton : hideButton).current?.focus({ preventScroll: true });
+	}, [collapsed]);
+	const toggle = () => {
+		wasToggled.current = true;
+		setCollapsed(!collapsed);
 		try {
-			setCollapsed(localStorage.getItem(COLLAPSED_KEY) === "1");
+			localStorage.setItem(COLLAPSED_KEY, collapsed ? "0" : "1");
 		} catch {}
-	}, []);
-	const toggleCollapsed = () => {
-		setCollapsed((c) => {
-			try {
-				localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
-			} catch {}
-			return !c;
-		});
 	};
 
-	if (!reg || !isLg) return null;
+	const showsPage = !showsAlt && !reg.preview;
 
-	// lg–xl slot: the panel takes the phone's place unless the user peeks.
-	const panelOnly = !!reg.panel && !isXl && !peek;
-	const showPhone = !panelOnly;
-	const showPanel = !!reg.panel && (isXl || !peek);
-	const showAlt = showPhone && alt && !!reg.altView;
-	// At xl, when the phone is the first thing in the panel, its own toolbar row
-	// is the header (label + mode/copy/open + these controls). Otherwise the
-	// column draws the header itself (unscaled at lg) and the phone toolbar
-	// drops its label.
-	const phoneIsHeader = isXl && showPhone && !showAlt && !showPanel && !reg.preview;
-
-	const controls = (
-		<>
-			{reg.altView && showPhone && (
-				<Button variant="outline" size="sm" aria-pressed={alt} onClick={() => setAlt((a) => !a)}>
-					{alt ? "Phone" : reg.altView.label}
-				</Button>
-			)}
-			{reg.panel && !isXl && (
-				<Button variant="ghost" size="sm" onClick={() => setPeekFor(peek ? null : panelKey)}>
-					<Smartphone className="h-3.5 w-3.5" />
-					{peek ? "Back to editor" : "Show preview"}
-				</Button>
-			)}
-			<TooltipHint content="Hide preview" side="left">
-				<Button
-					variant="ghost"
-					size="icon"
-					onClick={toggleCollapsed}
-					aria-label="Hide preview"
-					className="text-muted-foreground"
-				>
-					<PanelRightClose className="h-4 w-4" />
-				</Button>
-			</TooltipHint>
-		</>
-	);
-
-	// One aside for both states so the width animates (220ms); the content that
-	// mounts on each side fades in over 120ms.
 	return (
 		<aside
 			aria-label="Preview"
 			className={cn(
-				"sticky top-[calc(52px+1.5rem)] max-h-[calc(100dvh-52px-3rem)] shrink-0 overflow-x-hidden overflow-y-auto transition-[width] duration-220 ease-out",
-				collapsed ? "w-10" : reg.size === "wide" ? "w-[425px]" : "w-[300px] xl:w-[372px]",
+				"sticky top-24 -mb-6 h-[calc(100dvh-7.5rem)] shrink-0 overflow-clip [overflow-clip-margin:6px] transition-[width] duration-base ease-out [@media(max-height:639.98px)]:static [@media(max-height:639.98px)]:mb-0 [@media(max-height:639.98px)]:h-auto",
+				collapsed
+					? "w-10 pointer-coarse:w-11"
+					: reg.size === "wide"
+						? "w-[320px] xl:w-[425px]"
+						: "w-[300px] xl:w-[390px]",
 			)}
 		>
 			{collapsed && (
 				<TooltipHint content="Show preview" side="left">
 					<button
+						ref={showButton}
 						type="button"
-						onClick={toggleCollapsed}
-						className="flex h-28 w-10 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:text-foreground animate-in fade-in-0 duration-120"
+						onClick={toggle}
+						className="flex h-10 w-full cursor-pointer items-center justify-center rounded-md border border-input-border bg-card text-muted-foreground transition-colors duration-fast state-layer focus-ring hover:text-foreground pointer-coarse:h-11"
 						aria-label="Show preview"
 					>
-						<PanelRightOpen className="h-4 w-4" />
-						<Smartphone className="h-4 w-4" />
+						<PanelRightOpen className="size-4" aria-hidden="true" />
 					</button>
 				</TooltipHint>
 			)}
-			{/* Always rendered (hidden while collapsed) so the panel below keeps its
-			    place in the tree — and with it the editor's unsaved state. */}
-			<div
-				className={cn(
-					"rounded-2xl border border-border bg-surface-2/60 bg-[radial-gradient(var(--canvas-dot)_1px,transparent_1px)] bg-[size:12px_12px] p-4 animate-in fade-in-0 duration-120",
-					collapsed && "hidden",
-				)}
-			>
-				{!phoneIsHeader && (
-					<div className="flex min-h-8 items-center justify-between gap-2">
-						<span className="text-small font-medium text-foreground">Preview</span>
-						<div className="flex shrink-0 items-center gap-1">{controls}</div>
+			<div className={cn("flex h-full min-w-0 flex-col", collapsed && "hidden")}>
+				{/* With large text the buttons go under the title, together. */}
+				<div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2">
+					<h2 className={cn("grow font-display text-heading", viewControl && "sr-only")}>
+						Preview
+					</h2>
+					{viewControl && <div className="min-w-0 grow basis-32">{viewControl}</div>}
+					<div className="ms-auto flex items-center gap-2">
+						{showsPage && <PreviewModeControl mode={mode} onModeChange={setMode} />}
+						<TooltipHint content="Hide preview" side="left">
+							<Button
+								ref={hideButton}
+								variant="ghost"
+								size="icon"
+								onClick={toggle}
+								aria-label="Hide preview"
+							>
+								<PanelRightClose aria-hidden="true" />
+							</Button>
+						</TooltipHint>
 					</div>
-				)}
-
-				{reg.panel && <div className={cn("mt-4", !showPanel && "hidden")}>{reg.panel}</div>}
-
-				{!collapsed && showAlt && reg.altView && <div className="mt-4">{reg.altView.node}</div>}
-
-				{!collapsed && showPhone && !showAlt && (
-					// One render, scaled down to fit the 300px column at lg.
+				</div>
+				{!collapsed && (
 					<div
 						className={cn(
-							!phoneIsHeader && "mt-4",
-							reg.size !== "wide" && "lg:max-xl:origin-top-left lg:max-xl:scale-[0.78]",
+							// With large text in a short window the parts can be taller than the column: then this
+							// scrolls, and no words are cut. The margin keeps focus outlines whole.
+							"-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pt-1",
+							// The page preview is never wider than the column. Another view's own content decides its height.
+							showsPage ? "overflow-x-hidden" : "pb-1",
+							// Its first label belongs to the card under it, not to the switch above.
+							showsAlt && "pt-3",
 						)}
 					>
-						{reg.preview ?? (
-							<PagePreview
-								overrides={reg.overrides}
-								mode={reg.mode}
-								onModeChange={reg.onModeChange}
-								headerLabel={phoneIsHeader ? undefined : null}
-								headerEnd={phoneIsHeader ? controls : undefined}
-							/>
-						)}
+						{showsAlt
+							? reg.altView?.node
+							: (reg.preview ?? (
+									<PreviewFrameContext value={{ place: "rail", mode }}>
+										<LazyPagePreview overrides={reg.overrides} focusBlockId={reg.focusBlockId} />
+									</PreviewFrameContext>
+								))}
 					</div>
 				)}
 			</div>

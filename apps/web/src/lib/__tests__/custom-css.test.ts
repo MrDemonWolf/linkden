@@ -1,3 +1,4 @@
+import { SETTING_REGISTRY } from "@linkden/validators/settings-registry";
 import { describe, expect, it } from "vitest";
 import {
 	hasBalancedBraces,
@@ -14,15 +15,17 @@ describe("liveCustomCss", () => {
 		expect(liveCustomCss("a{}</style><script>x</script>")).not.toMatch(/<\/style/i);
 	});
 
-	it("caps the size", () => {
-		expect(liveCustomCss("a".repeat(30_000))).toHaveLength(20_000);
+	it("caps the size at the limit the setting is saved with", () => {
+		const limit = SETTING_REGISTRY.custom_css?.maxLength ?? 0;
+		expect(limit).toBeGreaterThan(0);
+		expect(liveCustomCss("a".repeat(limit + 1))).toHaveLength(limit);
 	});
 });
 
 describe("previewCustomCss (admin preview)", () => {
-	it("scopes every rule to the page root so it can't restyle admin controls", () => {
+	it("scopes every rule to the preview's wrapper, so .ld-page rules work and admin controls are out of reach", () => {
 		const out = previewCustomCss("button{display:none}.admin-save{opacity:0}", ORIGINS);
-		expect(out.startsWith("@scope (.ld-page) {")).toBe(true);
+		expect(out.startsWith("@scope (.ld-editor-preview) {")).toBe(true);
 		expect(out.trimEnd().endsWith("}")).toBe(true);
 	});
 
@@ -31,6 +34,16 @@ describe("previewCustomCss (admin preview)", () => {
 			'a[href^="https://secret"]{background:url(https://attacker.example/x)}',
 			ORIGINS,
 		);
+		expect(out).not.toContain("attacker.example");
+		expect(out).toContain("background:none");
+	});
+
+	it.each([
+		"ht\ttps://attacker.example/x",
+		"/\t/attacker.example/x",
+		"\u0001https://attacker.example/x",
+	])("reads %j as the browser does, without its control characters", (address) => {
+		const out = previewCustomCss(`.a{background:url("${address}")}`, ORIGINS);
 		expect(out).not.toContain("attacker.example");
 		expect(out).toContain("background:none");
 	});
@@ -63,6 +76,45 @@ describe("previewCustomCss (admin preview)", () => {
 		expect(previewCustomCss("} body{display:none", ORIGINS)).toBe("");
 		expect(previewCustomCss(".a{color:red", ORIGINS)).toBe("");
 		expect(previewCustomCss("a{}</style><b>", ORIGINS)).not.toMatch(/<\/style/i);
+	});
+
+	it.each([
+		`.a{content:"url('";background:url(https://evil.example/x);--z:"')"}`,
+		"/* url(' */ .a{background:url(https://evil.example/x)} /* ') */",
+		".a{background:--url(url(https://evil.example/x))}",
+	])("finds the address behind a decoy url( in %j", (css) => {
+		const out = previewCustomCss(css, ORIGINS);
+		expect(out).toContain("background:");
+		expect(out).not.toContain("evil.example");
+	});
+
+	it.each(["/**/", "@import;"])("does not join image-set( when it takes out %j", (gap) => {
+		const out = previewCustomCss(`.a{background:image-${gap}set("https://x.test/a" 1x)}`, ORIGINS);
+		expect(out).not.toMatch(/(?<!invalid-)image-set\(/);
+	});
+
+	it("keeps strings, and a data: image with quotes and braces inside", () => {
+		const css = `.a{content:"/* } url(";background:url("data:image/svg+xml,<svg a='b'>{}</svg>")}`;
+		expect(previewCustomCss(css, ORIGINS)).toContain(css);
+	});
+
+	// Each one pairs up for a reader that takes the text differently than the browser does.
+	it.each([
+		["a form feed ends the string", '.a{content:"\f}} button{display:none} x{y{z:"}'],
+		["a carriage return ends the string", '.a{content:"\r}} button{display:none} x{y{z:"}'],
+		["@import in a string", '.a{content:"@import";--x:"}} button{display:none} x{y{z:"}'],
+	])("never lets a rule out of the scope: %s", (_, css) => {
+		const out = previewCustomCss(css, ORIGINS);
+		// Refused, or passed on unchanged with the braces still inside their string.
+		expect(["", `@scope (.ld-editor-preview) {\n${css}\n}`]).toContain(out);
+		if (/[\r\f]/.test(css)) expect(out).toBe("");
+	});
+
+	it.each([
+		["a brace in a bare address", ".a{b:url({)}} button{display:none}"],
+		["a space only JavaScript knows", '.a{b:url(\u00a0"a)}} button{display:none} x{y{z:")}'],
+	])("does not keep a url() the browser would end elsewhere: %s", (_, css) => {
+		expect(previewCustomCss(css, ORIGINS)).not.toMatch(/(?<!invalid-)url\(/);
 	});
 });
 

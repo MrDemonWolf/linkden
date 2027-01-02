@@ -1,35 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeUrl, stripHtml } from "../utils/sanitize";
-
-describe("sanitizeUrl", () => {
-	it("returns empty for empty input", () => {
-		expect(sanitizeUrl("")).toBe("");
-	});
-
-	it("accepts http", () => {
-		expect(sanitizeUrl("http://example.com")).toBe("http://example.com");
-	});
-
-	it("accepts https", () => {
-		expect(sanitizeUrl("https://example.com/x")).toBe("https://example.com/x");
-	});
-
-	it("rejects javascript: scheme", () => {
-		expect(sanitizeUrl("javascript:alert(1)")).toBe("");
-	});
-
-	it("rejects data: scheme", () => {
-		expect(sanitizeUrl("data:text/html,<script>alert(1)</script>")).toBe("");
-	});
-
-	it("rejects file: scheme", () => {
-		expect(sanitizeUrl("file:///etc/passwd")).toBe("");
-	});
-
-	it("rejects unparseable input", () => {
-		expect(sanitizeUrl("not a url")).toBe("");
-	});
-});
+import { stripHtml } from "../utils/sanitize";
 
 describe("stripHtml", () => {
 	it("strips basic tags", () => {
@@ -61,6 +31,23 @@ describe("stripHtml", () => {
 
 	it("does not decode entities a visitor typed", () => {
 		expect(stripHtml("&lt;3 and &lt;b&gt;")).toBe("&lt;3 and &lt;b&gt;");
+	});
+
+	it("strips a tag that has < in an attribute", () => {
+		expect(stripHtml('<img alt="<" src=x onerror=alert(1)>ok')).toBe("ok");
+	});
+
+	it("stays fast on nested and unclosed tags", () => {
+		// As long as a contact message may be; took many seconds with a scan per unclosed tag.
+		const text = "<a".repeat(500) + ">".repeat(500) + "<a ".repeat(1166);
+		const start = performance.now();
+		expect(stripHtml(text)).toBe("<a ".repeat(1166));
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
+	it("turns control characters into spaces and keeps tabs and line breaks", () => {
+		expect(stripHtml("a\u0001b\u0000c\u000bd\te\nf\rg\u007fh")).toBe("a b c d\te\nf\rg h");
+		expect(stripHtml("<scr\u0001ipt>x")).not.toMatch(/\p{Cc}/u);
 	});
 
 	it("leaves plain text untouched", () => {

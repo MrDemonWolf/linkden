@@ -30,12 +30,31 @@ describe("buildHealth", () => {
 		expect(report).toMatchObject({ status: "degraded", database: "ok", auth: "misconfigured" });
 	});
 
-	it("flips email to configured once an API key is stored", async () => {
+	it.each([
+		["resend", { email_api_key: "re_test_key" }],
+		["brevo", { brevo_api_key: "xkeysib-test" }],
+		["cloudflare", {}],
+	])("calls email configured once %s has all it needs", async (email_provider, own) => {
 		const { db } = await createTestDb();
-		await db.insert(siteSettings).values({ key: "email_api_key", value: "re_test_key" });
-		const report = await buildHealth(db);
-		expect(report.email).toBe("configured");
-		expect(report.status).toBe("ok");
+		const save = (settings: Record<string, string>) =>
+			db
+				.insert(siteSettings)
+				.values(Object.entries(settings).map(([key, value]) => ({ key, value })));
+		// Without a from address nothing can be sent.
+		await save({ email_provider, ...own });
+		expect(await buildHealth(db)).toMatchObject({ status: "ok", email: "missing" });
+		await save({ email_from: "site@example.com" });
+		expect(await buildHealth(db)).toMatchObject({ status: "ok", email: "configured" });
+	});
+
+	it("doesn't count another service's key", async () => {
+		const { db } = await createTestDb();
+		await db.insert(siteSettings).values([
+			{ key: "email_provider", value: "brevo" },
+			{ key: "email_api_key", value: "re_test_key" },
+			{ key: "email_from", value: "site@example.com" },
+		]);
+		expect((await buildHealth(db)).email).toBe("missing");
 	});
 
 	it("reports degraded when the database is unreachable, and logs why", async () => {

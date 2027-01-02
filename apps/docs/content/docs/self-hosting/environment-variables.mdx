@@ -1,160 +1,167 @@
 ---
-title: Environment Variables
-description: Complete reference for all LinkDen environment variables.
+title: Environment variables
+description: Every setting that goes in a file or in GitHub, what it does and when you need it.
 ---
 
-# Environment Variables
+These are the settings LinkDen needs before it starts. Everything else is in the editor; see [where to find each setting](/docs/getting-started/configuration#find-the-right-setting).
 
-A quick-reference for every environment variable used by LinkDen.
-
-## Quick Start
+For a deploy, copy the example file and change its values. If you already have `packages/infra/.env`, this command leaves it as it is. The example uses addresses for your own computer, which won't work for a live site.
 
 ```bash
-cp .env.example .env
+cp -n .env.example packages/infra/.env
 ```
 
-LinkDen uses a single `.env` file at the monorepo root. Five variables are required to run the app; a few more are needed to deploy it.
+A deploy reads `packages/infra/.env`, or the values you set in GitHub. On your own computer, Alchemy also reads the `.env` files in `apps/web` and `apps/server`. If you run the API and web app on their own, they read `apps/server/.dev.vars` and `apps/web/.env.local`. A deploy ignores those development files.
 
-## Required Variables
+## Always needed [#required-app-configuration]
 
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `BETTER_AUTH_SECRET` | Secret key for session signing. Generate with `openssl rand -base64 32`. Must be at least 32 characters (and not a placeholder) whenever `BETTER_AUTH_URL` is not a localhost URL, otherwise sign-in and the admin API answer 503 | `k3jf8s...` |
-| `BETTER_AUTH_URL` | Base URL of the API server | `http://localhost:3000` |
-| `CORS_ORIGIN` | Frontend URL (must match exactly, including protocol, no trailing slash) | `http://localhost:3001` |
-| `NEXT_PUBLIC_SERVER_URL` | Public URL of the API server, used by the Next.js frontend | `http://localhost:3000` |
-| `NEXT_PUBLIC_SITE_URL` | Public URL of the site itself. Used for `robots.txt`, `sitemap.xml`, and Open Graph URLs. Required for a production build and deploy (the deploy fails early when it is empty); only local dev falls back to `http://localhost:3001` | `http://localhost:3001` |
+| Variable | What it is |
+|----------|---------|
+| `BETTER_AUTH_SECRET` | The secret that protects sign-in. Make one with `openssl rand -base64 32`. A deploy needs at least 32 characters and refuses the well-known default. |
+| `BETTER_AUTH_URL` | The address your browser uses to sign in, with no path. |
+| `CORS_ORIGIN` | The editor's exact address, with the port if there is one and no slash at the end. It starts with `https://` on a live site; on your computer it's `http://localhost:3001`. |
+| `NEXT_PUBLIC_SERVER_URL` | The address your browser uses for API calls, with no path and no slash at the end. It's built into the web app. |
+| `NEXT_PUBLIC_SITE_URL` | Your page's address, used for links, the sitemap and sharing. It's built into the web app. |
 
-**In production these are all the same hostname.** LinkDen runs same-origin: the web Worker owns `SITE_DOMAIN` and the API Worker is routed under it at `/api/*` and `/trpc/*`. So with `SITE_DOMAIN=links.yourdomain.com`:
+A deploy needs HTTPS addresses that match each other. If the secret is missing or unsafe, sign-in and the editor are off, and `/api/health` reports `auth: "misconfigured"`. If you change the secret later, everyone is signed out.
+
+### Direct setup, the default [#legacy-serving-default]
+
+`LINKDEN_SERVING_MODE` is `legacy` unless you change it. All four addresses are your site's address, with or without your own domain. Never use the API Worker's own address.
 
 ```bash
-BETTER_AUTH_URL=https://links.yourdomain.com
-NEXT_PUBLIC_SERVER_URL=https://links.yourdomain.com
-CORS_ORIGIN=https://links.yourdomain.com
-NEXT_PUBLIC_SITE_URL=https://links.yourdomain.com
+LINKDEN_SERVING_MODE=legacy
+SITE_DOMAIN=links.example.com
+BETTER_AUTH_URL=https://links.example.com
+CORS_ORIGIN=https://links.example.com
+NEXT_PUBLIC_SERVER_URL=https://links.example.com
+NEXT_PUBLIC_SITE_URL=https://links.example.com
 ```
 
-Locally the web app (`:3001`) and API (`:3000`) are different origins, which is why the local examples differ.
+`SITE_DOMAIN` is optional. With it, the deploy connects that domain to the web Worker, sends `/api/*` and `/trpc/*` to the API Worker, and expects all four addresses to be `https://` plus that domain. Without it, your page and the editor run on the web Worker's `workers.dev` address, and the other three must equal `NEXT_PUBLIC_SITE_URL`. Read [Custom domain](/docs/self-hosting/custom-domain) before you change DNS or routes.
 
-### Deploy-time validation
+### Static publishing, optional [#split-serving-opt-in]
 
-`bun ship` (and the GitHub deploy) refuses to start, before touching any Cloudflare resource, when:
+| Variable | What it is |
+|----------|---------|
+| `LINKDEN_SERVING_MODE` | Set to `split`. |
+| `ADMIN_SITE_URL` | The editor's address: HTTPS, your own domain, no path. It must differ from the public one. |
+| `PUBLIC_SITE_URL` | Your page's address: HTTPS, no path. The contact form only accepts messages from here. |
+| `PUBLIC_CONTACT_URL` | Optional. The full HTTPS address for contact form messages. It ends in `/api/contact` and uses your own domain, on a different hostname from the editor. Without it, the API has no public address. |
 
-- any of the five required variables is empty or has surrounding whitespace (an unset GitHub secret arrives as an empty string);
-- `BETTER_AUTH_SECRET` is shorter than 32 characters or is Better Auth's public default;
-- `BETTER_AUTH_URL`, `CORS_ORIGIN`, `NEXT_PUBLIC_SERVER_URL` or `NEXT_PUBLIC_SITE_URL` is not an `https://` URL;
-- `CORS_ORIGIN` is more than a bare origin (no path, no trailing slash);
-- `SITE_DOMAIN` is set and `BETTER_AUTH_URL`, `CORS_ORIGIN` or `NEXT_PUBLIC_SITE_URL` is not exactly `https://SITE_DOMAIN`.
+Leave `SITE_DOMAIN` out. Set `BETTER_AUTH_URL`, `CORS_ORIGIN` and `NEXT_PUBLIC_SERVER_URL` to the editor's address, and `NEXT_PUBLIC_SITE_URL` to your page's address.
 
-A deploy reads the root `.env` (or the CI environment) only. `apps/web/.env` and `apps/server/.env` are loaded by `bun dev` alone and are never read by a deploy.
+The mode is built into the web app, so changing the variable on a running site does nothing until you deploy again. The deploy asks Cloudflare to switch off the other Worker addresses and checks that it worked. It doesn't make an Access policy for the editor. Follow [Static publishing](/docs/self-hosting/cloudflare#split-deployment-and-public-publication) for the checks to do yourself.
 
-## Cloudflare Deployment
+## Cloudflare and Alchemy
 
-Only needed when deploying with `bun ship` or the GitHub Actions deploy workflow:
+You need these to deploy.
 
-| Variable | Description |
-|----------|-------------|
-| `CLOUDFLARE_API_TOKEN` | API token with **Workers Scripts:Edit, Workers Routes:Edit, D1:Edit, R2:Edit, Zone:Read, DNS:Edit, SSL and Certificates:Edit**. The Zone permissions are only exercised when `SITE_DOMAIN` is set |
-| `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID |
-| `ALCHEMY_PASSWORD` | Encrypts secrets inside Alchemy's deploy state. Generate with `openssl rand -base64 32` and never change it once deployed |
-| `ALCHEMY_STATE_TOKEN` | Auth token for the `alchemy-state` `CloudflareStateStore` Worker. The one LinkDen is configured for is MrDemonWolf's; third-party self-hosters deploy their own state worker or switch `stateStore` in `packages/infra/alchemy.run.ts`. See the [Cloudflare guide](/docs/self-hosting/cloudflare) |
-| `ALCHEMY_STAGE` | Alchemy stage name. Defaults to `prod`. Any other value (for example `dev`) deploys a second, independent copy whose resources carry the stage as a suffix (`linkden-db-dev`, `linkden-images-dev`, `linkden-api-dev`, `linkden-dev`) so it can never adopt, overwrite, or destroy the production ones |
-| `LINKDEN_DB_NAME` / `LINKDEN_IMAGES_BUCKET` | **Upgrades and restores only, `prod` stage only.** Deploys made before 0.5.0 let Alchemy generate the D1/R2 names (a CI deploy produced `linkden-database-runner` and `linkden-images-runner`). Set these to those existing names so the `prod` stage adopts your data instead of creating an empty `linkden-db` / `linkden-images`. Any other stage ignores them (with a warning). The backup workflow and `bun reset:password --remote` read `LINKDEN_DB_NAME` too. See [upgrading an older deploy](/docs/self-hosting/cloudflare#upgrading-a-deploy-made-before-050) |
-| `LINKDEN_CONFIRM_DESTROY_PROD` | Set to `yes` to let `bun run destroy` tear down the `prod` stage. Without it the command refuses. Even then the production D1 database and R2 buckets are kept (`delete: false`) once a deploy from this version has recorded that |
-| `SETUP_TOKEN` | **Optional, recommended on a public deploy.** While no admin exists, sign-up must send this value in the `x-setup-token` header (the setup wizard's **Setup token** field does that); a wrong or missing token gets 403 "Invalid setup token". Unset = whoever reaches `/admin/setup` first becomes the admin. Generate with `openssl rand -base64 32`; store it as a `production` environment **secret** in GitHub |
-| `SITE_DOMAIN` | Your hostname, for example `links.yourdomain.com`. When set, Alchemy attaches a Custom Domain to the web Worker and `/api/*` + `/trpc/*` routes to the API Worker. Leave unset to deploy to `workers.dev` (staging; admin login does not work there) |
+| Variable | What it is |
+|----------|---------|
+| `CLOUDFLARE_API_TOKEN` | A token for your account, with [these permissions](#cloudflare-token-permissions). Never put it in a value the browser can see. |
+| `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID. |
+| `ALCHEMY_PASSWORD` | Encrypts the secrets in Alchemy's records. Keep it, and your state store, for later deploys. |
+| `LINKDEN_STATE_STORE` | Set it to `local` to [keep the state on your computer](/docs/self-hosting/cloudflare#local-alchemy-state). Leave it out if you use a shared store or deploy from GitHub. |
+| `ALCHEMY_STATE_TOKEN` | The token for your shared state store. Leave it out if you use `LINKDEN_STATE_STORE=local`. |
+| `ALCHEMY_STAGE` | `prod` unless you change it. Other stages add their name to every resource. Check the name before you deploy or delete. |
+| `LINKDEN_DB_NAME` | The name of a database you already have, for updates and restores. Only works on `prod`. |
+| `LINKDEN_IMAGES_BUCKET` | The name of an image bucket you already have. Only works on `prod`. |
+| `LINKDEN_CONFIRM_DESTROY_PROD` | Set to `yes` to let `bun run destroy` remove your live site. See [Remove LinkDen](/docs/self-hosting/cloudflare#remove-linkden). |
 
-## Runtime Configuration
+After a deploy has saved the setting, removing the live site keeps its database and buckets (`delete: false`). Don't rely on that instead of a backup.
 
-Most settings that were previously environment variables are now managed through the admin UI at `/admin/settings` and stored in the database:
+There's no variable that protects setup. Until your site has an account, it sends visitors to `/admin/setup`, and the first person to create an account owns it. Create your account right after your first deploy.
 
-| Setting | Location |
+### Cloudflare token permissions
+
+Create a custom token with these, limited to the account and domain you use. Cloudflare sometimes renames permissions, so pick the closest match.
+
+| Permission | Level | When you need it |
+|---|---|---|
+| Account: Workers Scripts | Edit | Always |
+| Account: D1 | Edit | Always |
+| Account: Workers R2 Storage | Edit | Always |
+| Zone: Zone | Read | With your own domain |
+| Zone: Workers Routes | Edit | With your own domain |
+| Zone: DNS | Edit | With your own domain |
+| Zone: SSL and Certificates | Edit | With your own domain |
+
+## Static publishing, on the API [#public-publisher-api-bindings]
+
+Only the server sees these. Set them with your deploy settings.
+
+| Variable | What it is |
+|----------|---------|
+| `PUBLICATION_ENABLED` | `true` turns publishing on. Leave it out, or set `false`, to keep it off. |
+| `PUBLICATION_TARGET` | `staging` or `production`. |
+| `PUBLICATION_RENDERER_SOURCE_ID` | The full 40-character commit on `main` that builds your page. |
+| `PUBLICATION_GITHUB_TOKEN` | A private token that can start the publishing workflow. Keep it out of the editor and anything public. |
+| `PUBLIC_SITE_URL` | Your page's address, used to build and check it. |
+| `PUBLICATION_SCHEDULER_ENABLED` | `true` checks for due blocks every five minutes. Publishing must be on too. |
+
+Setting these doesn't prove that the workflow, its access or your domain works. Publish once and look at the page. While publishing is off, the editor also works on a database that doesn't have the publishing tables yet. Only **Reset LinkDen** needs them: without them it fails and deletes nothing. Your next deploy adds them.
+
+## Static publishing, in GitHub [#public-publisher-environments]
+
+The workflow uses two GitHub environments, `public-staging` and `public-production`. To fill one in, open your repository on GitHub, then **Settings → Environments**, and choose it. In the table, the names marked Secret go under the environment secrets, and the others under the environment variables. Set the reviewers and branch rules of both environments before you turn publishing on. It only runs on `main` in `MrDemonWolf/linkden`. To use your own repository, [change that name in the code](/docs/self-hosting/cloudflare#split-deployment-and-public-publication) first.
+
+| Variable or secret | What it is |
+|--------------------|---------|
+| `PUBLICATION_RUNNER_APPROVED` | `true` is your opt-in. Nothing runs without it. |
+| `PUBLICATION_RENDERER_SOURCE_ID` | The same commit you gave the API. The job runs that commit, and only after its checks pass. |
+| `PUBLIC_SITE_URL` | Your page's exact address. |
+| `PUBLICATION_DATABASE_ID` | The database's ID, not its name. |
+| `PUBLICATION_IMAGES_BUCKET` | Optional. The bucket with your uploaded images. |
+| `PUBLICATION_IMAGE_ORIGINS` | Optional. A JSON list of older HTTPS addresses your uploads used. It doesn't allow images from any other site. |
+| `PUBLICATION_CONTACT_ACTION` | Optional. Where the contact form sends messages. Must match the API's `PUBLIC_CONTACT_URL`. |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret. Your Cloudflare account ID. |
+| `CLOUDFLARE_PUBLICATION_TOKEN` | Secret. The token for publishing. The job uses it as `CLOUDFLARE_API_TOKEN`. |
+
+The workflow fills in `PUBLICATION_TARGET`, `PUBLICATION_OPERATION`, `PUBLICATION_REVISION`, `PUBLICATION_SOURCE_DIGEST` and `PUBLICATION_JOB_RENDERER_SOURCE_ID`, along with GitHub's own `GITHUB_*` and `CI` values. Don't set those yourself.
+
+The staging site uses its `workers.dev` address and the live one uses your own domain. Both must already exist in your account with their preview addresses closed. Building files on your computer doesn't create them.
+
+### Test through an Access policy [#optional-access-smoke-test-credentials]
+
+If a Cloudflare Access policy protects your editor, the checks after a deploy need a way in. Add `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` as secrets in the `production` environment. Set both or neither. They're sent only to the editor's health, build (`/BUILD_ID`) and share image checks, never to your public page or a redirect. They don't make the policy.
+
+## Set in the editor instead [#settings-managed-in-the-editor]
+
+| Setting | Where |
 |---------|----------|
-| Email provider, API key, sender, contact-form delivery | Settings → Email (Resend; Cloudflare Email Workers coming soon) |
-| CAPTCHA provider and keys, MapKit | Settings → Integrations |
-| Apple Wallet pass design, Team ID, Pass Type ID, signing keys | Settings → Wallet |
-| Branding / whitelabel, vCard, consent banner | Design → Branding |
-| Magic link, two-factor, timezone | Settings → Account |
+| Email service, its key, if it needs one, the from address and where new messages go | **Settings → Email** |
+| CAPTCHA service and keys | **Settings → Spam protection** |
+| Wallet pass design, IDs and signing keys | **Settings → Wallet pass** |
+| Site name, logo, footer, contact card and privacy banner | **Design → Branding** |
+| Email sign-in links, two-factor sign-in, time zone and editor footer | **Settings → Account** |
 
-This keeps the `.env` file minimal and lets you change settings without redeploying.
+You can choose Resend, Brevo or Cloudflare as your [email service](/docs/guide/contact-form#set-up-an-email-service). The editor no longer shows MapKit, sign-in background or sign-in logo settings. LinkDen still restores them from a backup, except the MapKit token: like every saved key, it's left out of backups and skipped if an older file has one. Saving something else doesn't erase any of them.
 
-## Apple Wallet (Optional)
+## Apple Wallet keys, optional [#optional-apple-wallet-signing-fallback]
 
-Only required if you want to generate Apple Wallet passes. All five values are needed together — if any one is missing, pass downloads answer 503 and Settings → Wallet shows what is missing. You can also upload the same material in Settings → Wallet instead; a value saved there overrides the environment variable.
+You can add these in **Settings → Wallet pass** instead. What you save there wins. Only you can download the signed pass, while you're signed in.
 
-Certificates and the key can be **raw PEM**, **base64 of the PEM** (one line, easiest for `.env` and GitHub secrets), or, for certificates, **base64 of a DER `.cer`** file. The key must be an RSA key (PKCS#1 or PKCS#8); EC keys and `.p12` bundles are not supported.
+| Variable | What it is |
+|----------|---------|
+| `WALLET_SIGNER_CERT` | Your pass signing certificate |
+| `WALLET_SIGNER_KEY` | Its private key (RSA) |
+| `WALLET_SIGNER_KEY_PASSPHRASE` | The key's passphrase, if it has one |
+| `WALLET_WWDR_CERT` | Apple's WWDR certificate |
+| `WALLET_TEAM_ID` | Your Apple Developer Team ID |
+| `WALLET_PASS_TYPE_ID` | Your pass type ID |
 
-| Variable | Description |
-|----------|-------------|
-| `WALLET_SIGNER_CERT` | Your Pass Type signing certificate |
-| `WALLET_SIGNER_KEY` | Private key for the signing certificate |
-| `WALLET_SIGNER_KEY_PASSPHRASE` | Only if the key is encrypted (`-----BEGIN ENCRYPTED PRIVATE KEY-----`) |
-| `WALLET_WWDR_CERT` | Apple's WWDR intermediate certificate |
-| `WALLET_TEAM_ID` | Your Apple Developer Team ID (e.g. `ABC12DEF34`) |
-| `WALLET_PASS_TYPE_ID` | Your Pass Type Identifier (e.g. `pass.com.yourname.linkden`) |
+Certificates can be PEM, base64 PEM or base64 DER. Keys must be RSA in PEM form; `.p12` files don't work. If one is missing or can't be read, LinkDen can't sign the pass. The preview in the editor doesn't prove that Apple accepts it. See [Apple Wallet](/docs/guide/apple-wallet).
 
-> These are **secrets** — keep them in `.env` locally or in GitHub environment secrets. Never commit them to git.
->
-> See the [Apple Wallet guide](/docs/guide/apple-wallet) for step-by-step certificate setup.
+## For development only [#local-development-only]
 
-## Complete `.env` Example
+| Variable | What it is |
+|----------|---------|
+| `DEV_LOGIN` | `true` in `apps/server/.dev.vars` turns on the development sign-in, on your own computer over plain HTTP. [Security](/docs/guide/security#local-development-login) lists the checks. A deploy never uses it. |
+| `NEXT_PUBLIC_DEV_LOGIN` | Shows the button for it. It doesn't get around the server's checks and doesn't show on a live site. |
+| `INTERNAL_SERVER_URL` | How the web app reaches the API on your computer, such as `http://127.0.0.1:3000`. Plain HTTP with no path. Never a public or tunnel address. It also works when you test a production build on your computer. |
+| `DEV_API_ORIGIN` | Where the development server sends API requests. It must be a local `http://` address, such as `http://127.0.0.1:3000`. |
+| `PW_BASE_URL` / `PW_API_URL` | Other web and API addresses for the Playwright tests. |
+| `PW_ADMIN_REVIEW` | `1` runs the Playwright tests that sign in, which are skipped otherwise. They need a copy on your computer with `DEV_LOGIN=true`, and `PW_BASE_URL` must match `BETTER_AUTH_URL`. |
 
-```bash
-# Required
-BETTER_AUTH_SECRET=your-generated-secret-key
-BETTER_AUTH_URL=http://localhost:3000
-CORS_ORIGIN=http://localhost:3001
-NEXT_PUBLIC_SERVER_URL=http://localhost:3000
-NEXT_PUBLIC_SITE_URL=http://localhost:3001
-
-# Cloudflare deployment only
-# CLOUDFLARE_API_TOKEN=your-cloudflare-api-token
-# CLOUDFLARE_ACCOUNT_ID=your-cloudflare-account-id
-# ALCHEMY_PASSWORD=your-generated-state-secret
-# ALCHEMY_STATE_TOKEN=your-state-worker-token
-# ALCHEMY_STAGE=prod
-# SITE_DOMAIN=links.yourdomain.com
-# SETUP_TOKEN=your-generated-setup-token
-# LINKDEN_CONFIRM_DESTROY_PROD=yes   # only when you really mean to destroy prod
-
-# Apple Wallet (optional — all 5 required together)
-# WALLET_SIGNER_CERT=base64-of-signer_cert.pem
-# WALLET_SIGNER_KEY=base64-of-signer_key.pem
-# WALLET_WWDR_CERT=base64-of-AppleWWDRCAG4.cer
-# WALLET_SIGNER_KEY_PASSPHRASE=only-if-the-key-is-encrypted
-# WALLET_TEAM_ID=ABC12DEF34
-# WALLET_PASS_TYPE_ID=pass.com.yourname.linkden
-```
-
-## Setting Variables
-
-Alchemy binds these to the Workers at deploy time from your `.env` (local `bun ship`) or from the GitHub `production` environment (`deploy.yml`). In GitHub, store `SITE_DOMAIN`, `NEXT_PUBLIC_SITE_URL` (and `LINKDEN_DB_NAME` / `LINKDEN_IMAGES_BUCKET` if you need them) as **variables** and everything else as **secrets**. Values set by hand in the Cloudflare dashboard are overwritten on the next deploy.
-
-## First-Time Setup
-
-After deployment, navigate to `/admin/setup` to create your admin account. The first user becomes the admin and registration locks automatically (a database trigger enforces a single admin). Until then the setup page is open to anyone who finds it, so on a public deploy set `SETUP_TOKEN` and enter it in the wizard's **Setup token** field.
-
-## Local development only
-
-| Variable | Where | Description |
-|----------|-------|-------------|
-| `DEV_LOGIN` | `apps/server/.dev.vars` | `"true"` registers a credential-free `POST /api/auth/dev-login`. It works only when `BETTER_AUTH_URL` is plain `http://` on localhost / 127.0.0.1 / `[::1]`, and the endpoint 404s for any non-loopback Host, so it can't work through a tunnel or in production. Never bound by the deploy |
-| `NEXT_PUBLIC_DEV_LOGIN` | `apps/web/.env` | Shows the matching button on `/admin/login` |
-| `CLOUDFLARE_D1_DATABASE_ID`, `CLOUDFLARE_D1_TOKEN` (+ `CLOUDFLARE_ACCOUNT_ID`) | shell | Only for `bunx drizzle-kit push` / `studio` against a **throwaway** remote D1. Push bypasses the migration history, so never point it at production |
-
-## Troubleshooting
-
-### CORS errors
-
-`CORS_ORIGIN` must exactly match the web app URL — including protocol (`https://`), no trailing slash. In production it equals `https://SITE_DOMAIN`.
-
-### Authentication not working
-
-- Verify `BETTER_AUTH_SECRET` is set (32+ characters); `/api/health` shows `"auth": "misconfigured"` otherwise
-- Verify `BETTER_AUTH_URL` matches the URL the browser actually reaches the API on (`https://SITE_DOMAIN` in production)
-- If you are on `workers.dev`, the web and API Workers are different origins and the session cookie cannot cross them. Set `SITE_DOMAIN` and redeploy
-
-### Changes not taking effect
-
-- `NEXT_PUBLIC_SERVER_URL` and `NEXT_PUBLIC_SITE_URL` are baked into the frontend at build time. Changing either requires a redeploy (`bun ship` rebuilds).
-- Server-side variables take effect on the next request after a redeploy.
+Checks on your computer and checks on a live site prove different things. Don't turn on the development sign-in or change live addresses to make a test pass.

@@ -1,9 +1,10 @@
+import { isLinkStackExport } from "@linkden/validators/linkstack";
 import { SECRET_MASK } from "@linkden/validators/settings-registry";
 import { describe, expect, it } from "vitest";
 import { captchaErrors } from "../captcha-section";
-import { isLinkStackExport, prepareLinkStackImport } from "../linkstack-payload";
+import { prepareLinkStackImport } from "../linkstack-payload";
 import { mutationErrorMessage } from "../mutation-error";
-import { timezoneItems } from "../preferences-section";
+import { parsePreferences, serializePreferences, timezoneItems } from "../preferences-section";
 import { editMaskedSecret } from "../secret-input";
 import { seoErrors } from "../seo-section";
 
@@ -55,7 +56,10 @@ describe("captchaErrors", () => {
 	it("requires both keys once a provider is selected", () => {
 		expect(
 			captchaErrors({ captchaProvider: "hcaptcha", captchaSiteKey: " ", captchaSecretKey: "" }),
-		).toEqual({ captchaSiteKey: "Required", captchaSecretKey: "Required" });
+		).toEqual({
+			captchaSiteKey: "Enter the site key.",
+			captchaSecretKey: "Enter the secret key.",
+		});
 	});
 
 	it("treats a saved (masked) secret as filled", () => {
@@ -80,6 +84,25 @@ describe("seoErrors", () => {
 	});
 });
 
+describe("preferences", () => {
+	it("saves only current preferences without overwriting retained login settings", () => {
+		const stored = {
+			timezone: "America/Chicago",
+			admin_branding_enabled: "false",
+			branding_login_logo_url: "https://example.com/legacy-logo.png",
+			branding_login_bg_mode: "custom",
+			branding_login_bg_preset: "wolf-shadow",
+			branding_login_bg_custom_url: "https://example.com/legacy-background.png",
+		};
+		const preferences = parsePreferences(stored);
+		expect(preferences).toEqual({ timezone: "America/Chicago", adminBrandingEnabled: false });
+		expect(serializePreferences(preferences)).toEqual([
+			{ key: "timezone", value: "America/Chicago" },
+			{ key: "admin_branding_enabled", value: "false" },
+		]);
+	});
+});
+
 describe("timezoneItems", () => {
 	it("labels the unset option as UTC (what Insights buckets by)", () => {
 		expect(timezoneItems("", "UTC")[0]).toEqual({ value: "", label: "Not set (UTC)" });
@@ -93,6 +116,13 @@ describe("timezoneItems", () => {
 		expect(
 			timezoneItems("Asia/Tokyo", "Asia/Tokyo").filter((i) => i.value === "Asia/Tokyo"),
 		).toHaveLength(1);
+	});
+
+	it("writes those two as words, and keeps their values", () => {
+		expect(timezoneItems("America/Boa_Vista", "America/Phoenix").slice(1, 3)).toEqual([
+			{ label: "America/Phoenix (this device)", value: "America/Phoenix" },
+			{ label: "America/Boa Vista", value: "America/Boa_Vista" },
+		]);
 	});
 });
 
@@ -127,8 +157,6 @@ describe("prepareLinkStackImport", () => {
 
 	it("recognizes a LinkStack export", () => {
 		expect(isLinkStackExport(realExport)).toBe(true);
-		expect(isLinkStackExport({ links: [] })).toBe(false);
-		expect(isLinkStackExport(null)).toBe(false);
 	});
 
 	it("sends only the fields the importer reads, with the types it accepts", () => {

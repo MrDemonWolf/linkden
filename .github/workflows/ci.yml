@@ -11,43 +11,31 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR replaces its running checks. Every other run gets its own
+# group, so it is never queued or cancelled: deploy.yml, deploy-docs.yml,
+# release.yml and publish-public.yml need the CI result of the exact main commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  ci:
-    name: Lint, Type-check, Test & Build
+  # Jobs run side by side, and the cheap checks come first in theirs, so a lint
+  # or type error shows long before the tests finish.
+  checks:
+    name: Lint, format & type-check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@ecf28ddc73e819eb6fa29df6b34ef8921c743461 # v2.1.3
-        with:
-          bun-version-file: package.json
-
-      - name: Cache bun install
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            bun-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Type-check
-        run: bun run check-types
-
-      # One Vitest run: test:coverage executes the whole suite and enforces the
-      # coverage floors, so a separate `bun run test` step would only run every
-      # test twice.
-      - name: Test & coverage
-        run: bun run test:coverage
+      - name: Setup
+        uses: ./.github/actions/setup
 
       - name: Lint
         run: bun run lint
@@ -55,18 +43,123 @@ jobs:
       - name: Format check
         run: bun run format:check
 
+      - name: Type-check
+        run: bun run check-types
+
+  # The whole suite, split over four runners. To change the count, change only the
+  # matrix (1 to N, no gaps): the rest reads its length.
+  test:
+    name: Test (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # One failing shard must not hide failures in the others.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    outputs:
+      shards: ${{ strategy.job-total }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # The floors are off here because one shard covers only part of the code.
+      # The coverage job enforces them on the merged report.
+      - name: Test shard
+        run: >-
+          bun run test:coverage --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --coverage.thresholds=false --coverage.reporter=text-summary
+          --reporter=default --reporter=github-actions --reporter=blob
+          --outputFile.blob=vitest-blobs/blob-${{ matrix.shard }}.json
+
+      - name: Upload shard report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-blob-${{ matrix.shard }}
+          path: vitest-blobs/
+          if-no-files-found: error
+          # A re-run of this job replaces the report of the earlier attempt.
+          overwrite: true
+          retention-days: 1
+
+  coverage:
+    name: Coverage floors
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Download shard reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: vitest-blob-*
+          path: vitest-blobs
+          merge-multiple: true
+
+      # Vitest does not notice a missing report, and the floors are low enough
+      # to pass without one. Each shard's own file must be there, and nothing else.
+      - name: Check that every shard reported
+        run: |
+          [ "$SHARDS" -ge 1 ]
+          for shard in $(seq 1 "$SHARDS"); do
+            report="vitest-blobs/blob-$shard.json"
+            if [ ! -f "$report" ] || [ -L "$report" ] || [ ! -s "$report" ]; then
+              echo "::error title=Missing shard report::$report is missing, empty or not a file."
+              exit 1
+            fi
+          done
+          if [ "$(find vitest-blobs -mindepth 1 | wc -l)" -ne "$SHARDS" ]; then
+            echo "::error title=Unexpected shard report::vitest-blobs holds more than the $SHARDS shard reports."
+            exit 1
+          fi
+        env:
+          SHARDS: ${{ needs.test.outputs.shards }}
+
+      # Runs no tests: it merges the reports and enforces every floor in
+      # vitest.config.ts on the whole suite.
+      - name: Merge reports & enforce coverage floors
+        run: bun run test:coverage --merge-reports=vitest-blobs
+
+  build:
+    name: Build & page size
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # No Turbo or Next cache: the build finishes well before the tests, so a
+      # cache would not make the run shorter, and main must build from clean.
       - name: Build
         run: bun run build
         env:
           NEXT_PUBLIC_SERVER_URL: http://localhost:3000
           NEXT_PUBLIC_SITE_URL: http://localhost:3001
-          BETTER_AUTH_URL: http://localhost:3000
-          BETTER_AUTH_SECRET: ci-placeholder-secret-for-build
-          CORS_ORIGIN: http://localhost:3001
+
+      - name: Check the public page's download size
+        run: bun scripts/public-page-js.ts
 
   security:
     name: Security scan & SBOM
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -78,15 +171,11 @@ jobs:
       # The action lives in a subdirectory — the repo root action.yml is a
       # branding stub with no `runs:` section and fails at resolution time.
       #
-      # Report-only on purpose (2026-08-21): ~100 open advisories are all in
-      # dev tooling transitives (jsdom, miniflare, wrangler, shadcn CLI) with no
-      # fix inside their ranges, and none of that ships to the Workers runtime.
-      # Runtime deps (next, hono) are kept current by hand. Flip this to
-      # blocking once `osv-scanner scan --lockfile=bun.lock` is clean, and use
-      # osv-scanner.toml dated ignores for anything triaged after that.
+      # Blocking: a new advisory fails this job, and CI OK with it. Update the package, or
+      # give an advisory that does not apply here a dated ignore with a reason in
+      # osv-scanner.toml. Never let this step fail quietly again.
       - name: Dependency & advisory scan (OSV)
         uses: google/osv-scanner-action/osv-scanner-action@9a498708959aeaef5ef730655706c5a1df1edbc2 # v2.3.8
-        continue-on-error: true
         with:
           scan-args: |-
             --recursive
@@ -99,3 +188,21 @@ jobs:
           format: cyclonedx-json
           output-file: sbom.cyclonedx.json
           artifact-name: sbom.cyclonedx.json
+
+  # The one check of this workflow to require on main. GitHub counts a skipped job as passed, so
+  # this one always runs and accepts nothing but success. Add new jobs to needs. The browser tests
+  # are a check of their own, Playwright in e2e.yml: a merge can wait for it, a deploy does not.
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [checks, test, coverage, build, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job must have succeeded
+        run: |
+          echo "$NEEDS" | jq 'map_values(.result)'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")'
+        env:
+          NEEDS: ${{ toJSON(needs) }}

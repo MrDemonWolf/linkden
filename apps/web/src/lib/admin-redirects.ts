@@ -15,7 +15,7 @@ const ROOT: Record<string, string> = {
 	"/admin/builder": "/admin/links",
 	"/admin/social": "/admin/links/social",
 	"/admin/appearance": "/admin/design",
-	"/admin/analytics": "/admin/insights",
+	"/admin/analytics": "/admin/links",
 	"/admin/connections": "/admin/inbox",
 	"/admin/forms": "/admin/inbox",
 	"/admin/account": "/admin/settings",
@@ -40,10 +40,16 @@ const TABS: Record<string, Record<string, string>> = {
 	},
 };
 
+/** Own keys only: `?tab=constructor` must not find an inherited property. */
+function tabTarget(path: string, tab?: string | null): string | undefined {
+	const tabs = TABS[path];
+	return tab && tabs && Object.hasOwn(tabs, tab) ? tabs[tab] : undefined;
+}
+
 /** Map an old admin path (+ optional legacy `?tab=`) to its new route. Unknown tabs land on the destination root. */
 export function legacyAdminPath(from: string, tab?: string | null): string {
 	const path = from.replace(/\/+$/, "") || "/admin";
-	return (tab && TABS[path]?.[tab]) || ROOT[path] || "/admin/links";
+	return tabTarget(path, tab) || ROOT[path] || "/admin/links";
 }
 
 /**
@@ -54,7 +60,7 @@ export function legacyAdminPath(from: string, tab?: string | null): string {
  */
 export function legacyAdminRedirect(pathname: string, tab?: string | null): string | null {
 	const path = pathname.replace(/\/+$/, "") || "/admin";
-	const tabbed = (tab && TABS[path]?.[tab]) || null;
+	const tabbed = tabTarget(path, tab);
 	if (tabbed) return tabbed;
 	const root = ROOT[path];
 	if (!root || root === path) return null;

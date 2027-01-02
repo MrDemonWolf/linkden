@@ -1,19 +1,15 @@
-import type { ThemeColors } from "./public-page";
+import { classFor } from "./action-button";
+import { palette } from "./page-colors";
 
 interface DividerBlockProps {
-	block: {
-		id: string;
-	};
 	config: Record<string, unknown>;
-	colorMode: "light" | "dark";
-	themeColors: ThemeColors;
 }
 
 const spaceClasses: Record<string, string> = { sm: "h-4", md: "h-8", lg: "h-12" };
 
-export function DividerBlock({ config, themeColors }: DividerBlockProps) {
+export function DividerBlock({ config }: DividerBlockProps) {
 	const style = (config.style as string) || "line";
-	const size = spaceClasses[(config.size as string) || "md"] || "h-8";
+	const size = classFor(spaceClasses, config.size) ?? "h-8";
 
 	if (style === "space") {
 		return <div className={`ld-divider-block ${size}`} aria-hidden="true" />;
@@ -27,7 +23,7 @@ export function DividerBlock({ config, themeColors }: DividerBlockProps) {
 				<div
 					aria-hidden="true"
 					className="flex items-center justify-center gap-2"
-					style={{ color: themeColors.mutedFg }}
+					style={{ color: palette.mutedFg }}
 				>
 					{[0, 1, 2].map((i) => (
 						<span key={i} className="h-1 w-1 rounded-full bg-current" />
@@ -40,7 +36,7 @@ export function DividerBlock({ config, themeColors }: DividerBlockProps) {
 	return (
 		<hr
 			className="ld-divider-block my-2 h-px w-full border-0"
-			style={{ backgroundColor: themeColors.border }}
+			style={{ backgroundColor: palette.border }}
 		/>
 	);
 }

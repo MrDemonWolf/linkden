@@ -1,1006 +1,124 @@
-# LinkDen — Full Redesign Prompts (Google Stitch)
+# LinkDen design system
+
+The current system is documented in the docs app at **[/docs/design-system](/docs/design-system)**, with screenshots of the running app in light and dark. This file is the repository entry point. The app source owns the actual values and behavior.
+
+- [Overview](apps/docs/content/docs/design-system/index.mdx): the admin and public layers side by side, numbered anatomy of the editor and the public page, where each scope applies, breakpoints, the source map, and how the screenshots are made.
+- [Foundations](apps/docs/content/docs/design-system/foundations.mdx): tokens, type, spacing, controls, radii, and motion.
+- [Shared components](apps/docs/content/docs/design-system/components.mdx): primitives, form sections, navigation, feedback, and confirmations.
+- [Layout and interaction patterns](apps/docs/content/docs/design-system/patterns.mdx): editing, saving, previews, Wallet, and public layouts.
+
+Read those pages for exact values, states and captures. The summary below is the short version, with the visual direction and the [craft rules](#craft).
+
+## Source ownership
+
+| Source | Owns |
+| --- | --- |
+| `apps/web/src/index.css` | Semantic tokens, admin/public scope overrides, sizing, reduced motion |
+| `apps/web/src/app/admin/layout.tsx` | Montserrat/Roboto admin font variables |
+| `apps/web/src/public-fonts.css` and `apps/web/public/fonts/` | Local Sora/DM Sans fonts shared by Next and static output |
+| `apps/web/public/og-fonts/` | Fonts for the generated share images ([README](apps/web/public/og-fonts/README.md)) |
+| `packages/ui/brand/` with `scripts/brand-icons.ts` | The LinkDen mark's master files, and the script that makes every icon from them ([README](packages/ui/brand/README.md)) |
+| `apps/web/src/components/ui/` | Base UI/Tailwind web primitives |
+| `packages/ui/src/` | Shared Checkbox, Switch, Avatar, Tabs, the den scenes, class merging, theme and banner catalogues |
+| `apps/docs/src/app/global.css` | The docs and landing page's copy of the palette |
+| `apps/web/src/components/admin/` | Shell, pages, forms, navigation, and previews |
+| `apps/web/src/components/public/` | Public renderer shared by preview, live page, and static output |
+| `packages/validators/src/` | Accepted settings, limits, block configuration, and pass rules |
+
+Reuse these sources. Do not add a parallel token file, component library, renderer, or design-system route in the product app.
+
+## Current visual direction
+
+LinkDen is a dark den with the light on. The frame is navy in light mode and near-black in dark, the work is on calm Ice or near-black ground, and one thing is lit. When two choices both follow the rules in this file, pick the one that fits this table.
+
+| Subject | Direction |
+| --- | --- |
+| Rank | On Page and Design the owner's page is the richest thing on screen. The work column is at most 760px, beside a preview of 300px, or 390px on wide windows. Editor controls stay flat and matte beside it. |
+| Accent | One filled primary button per view, and one more in an open dialog. Selected items use the accent fill with an `accent-foreground` edge, or a 3px bar in list rows. A switch that is on has a primary edge and thumb on the accent fill, never a primary track. |
+| Rhythm | 8 to 16px inside a group, 24px between groups. A Heading block starts a visible section. |
+| Type | Montserrat 700 at 28, 24 and 18px for page, card, dialog and Heading block titles, and for the owner's initials. The site's name beside the mark is Montserrat 600. The title at the top of the landing page is Montserrat 800. Roboto at 14, 13 and 12px for everything a person reads or presses. JetBrains Mono for exact values. Size carries the rank, not color. |
+| Edges | One frame around a group, dividers inside it. No card in a card. |
+| Doorway arch | The landing page only: hero, theme picker, closing band. Never in the editor or on sign-in. |
+| Den scenes | The 404, error and offline pages only. |
+| Empty states | Words and the next action. No scenes and no mascot in the editor. |
+| Motion | The editor moves only to explain a change, in 120, 180 or 260ms. The landing hero lights up once. System scenes play once. |
+
+### Color
+
+- The palette comes from the MrDemonWolf brand guide. Values and roles are in [Foundations](apps/docs/content/docs/design-system/foundations.mdx).
+- Light: Ice ground `#EFF7FF`, white cards, Brand Navy text `#0A1633`, Deep Blue actions and focus `#0D4D8C`. Sky Blue `#3AAEE3` is only 2.52:1 on white, so in light mode it is never text, a focus outline or a fill under white text.
+- Dark: near-black with a hint of blue, in five planes. Each is one step lighter than the one under it: sidebar `#090B10`, ground `#0D1017`, cards `#161A23`, inset `#212631`, dialogs, sheets and menus `#252B38`. Text is `#E9EEF5` and borders are `#323A4A`. On a dialog, sheet or menu the inset takes the card color: a well, like the fields.
+- In dark, blue marks what is live, selected or ready to press, and links and neutral facts (`info`): Sky Blue actions `#3AAEE3` with navy text, Frost links and Frost text `#90DDFC` on the selected fill `#16324F` (8.69:1), and the Frost focus outline. The current sidebar item is the exception: a neutral fill `#1B212C` with a Sky Blue bar and icon. Keep the planes at their hint of blue and no bluer. On navy planes that blue had nothing to stand out from.
+- The sidebar is dark in both modes: navy `#0A1633` in light, near-black `#090B10` in dark. `.admin-scope [data-slot="sidebar"]` gives the shared roles their on-dark values, and a second rule for dark makes its quiet text and control edges neutral.
+- Several tokens share a value. Pick one by what you are drawing, not by its color. The table is in [Foundations](apps/docs/content/docs/design-system/foundations.mdx#pick-a-token-by-its-meaning).
+- Only two small marks are filled with `--primary` besides the main button: the 16px switch thumb and the 18px checked checkbox. Everything else that is on or selected uses `--accent` with an `--accent-foreground` edge.
+- Hover and pressed come from the `state-layer` utility on the control itself. Never put it on an element that contains another control. There is no background utility for the state tokens.
+- Status text sits on its own subtle fill, such as `text-destructive` on `bg-destructive-subtle`. In dark the four fills are quiet tints of their own hue: blue, green, amber and red. Color alone does not replace words or an icon.
+- Focus is a 2px outline in `--ring` at full strength, from the `focus-ring` utilities. Do not draw a second one.
+- In dark, selected text is white on `#397AB1`: 4.6:1 for the text, and the highlight at least 3:1 against every plane, from the sidebar to a dialog. The two limits leave little room, so change the color only with the test. The browsers' own dark highlight left quiet text under 4.5:1 and showed at 1.9:1 on a dialog. Light mode keeps the browser's highlight.
+- `--input-border` marks form controls and outline Buttons. `--input` is a fill only.
+- The owner's picture is a circle with a thin ring: Deep Blue on the light header, Sky Blue in the sidebar and in dark mode. With no photo it shows the owner's initials in Ice on a Deep Blue to Navy gradient. `OwnerAvatar` and the `--avatar-*` tokens carry it, and no other part of the editor uses that gradient.
+- `admin-palette-contrast.test.ts` checks the pairs in both modes, at rest, hovered and pressed. Keep the tokens it reads as plain `#RRGGBB` values.
+- Public pages keep their own theme and saved colors. `.public-scope` restores public type, radii and controls inside the editor's preview. Public color settings never recolor the editor.
+- The docs and landing page repeat the editor's palette in `apps/docs/src/app/global.css`. The pairs are listed in Foundations.
+
+### Type and controls
+
+- Never go below 12px in the editor. Instructions are 13px. Controls and body text are 14px, and fields have 16px text on touch and narrow windows.
+- Public headings and body use Sora and DM Sans. The Wallet pass uses the system font, because it is a picture of an Apple product.
+- With a mouse from 768px, controls are 36px high, compact ones 32px and large ones 44px. On touch and on narrow windows all are 44px. Use the shared components, never a height for one page.
+- An error message is a sentence and ends with a full stop: "Enter your email.", "Fill this in." One that ends with an example, such as an address, has none ("Enter a web address, like https://example.com"), so the full stop is not read as part of the example. Labels, buttons, titles and the count in the save bar ("1 field needs fixing") have no full stop.
+
+### Pages outside the editor
+
+- The 404, root error and `/offline` pages use the editor's palette and fonts through `BrandPage`, with a den scene above the message (`DenScene` in `packages/ui`) and no logo. The den's light carries the meaning. Lit, the site is fine and the address is wrong. Dark, the site has a fault. A broken cable means the reader's connection.
+- The docs 404 uses the `signpost` scene. Do not use a scene in the editor, on the card shown when an owner's page can't load, or in the static 404. That card (`PageLoadError`) and that page stand in for the owner's site, so they carry no LinkDen name or mark.
+- Sign-in, reset and setup share `AuthFrame`: one 420px card with the site's own logo, 960px for the setup step that has a preview. Keep the code and backup-code step, and keep the development sign-in local.
+
+## Craft
+
+These rules hold for every surface. When one has a token or a component, use that and do not write the value again.
+
+- **Radius follows size.** In the editor: 6px for items inside a control or menu (`rounded-sm`), 8px for buttons, fields and tiles (`rounded-md`), 12px for menus, dialogs, toasts, the save bar, alerts, notice strips and the items of the sidebar (`rounded-lg`), 16px for cards (`rounded-xl`). A part that follows its frame's corner has the frame's radius less the gap between them. Parts of one kind share one radius. Only pictures of people, badges, filter chips, dots, switch tracks, the pill behind the current tab of the phone tab bar and the publishing status are fully round. Buttons and fields are not. The public page's dialogs have a 28px corner at every text size (`DIALOG_RADIUS`), so it never cuts the focus ring of Close.
+- **Layout spacing has seven steps:** 4, 8, 12, 16, 24, 32 and 48px. Parts of a group are 8 to 16px apart and groups 24px, so the group is visible without a frame. `Card` and `PageShell` carry these. Text never touches an edge, and spare space goes to the outside of the window.
+- **Everything lines up.** A heading, its text and its controls share one left edge. A card's icon is 16px, muted, 8px before its title, and has no tile behind it. The parts of a list row are in the same place in every row. A drag handle is 28px wide, 44px on touch.
+- **One thing leads.** Each view has one title, one filled button and one place to look first. Weight is for titles and what is current. Secondary text uses `--muted-foreground`, which stays above 4.5:1. Numbers in a list or a count use tabular figures.
+- **Color and decoration explain.** No glow and no blur in the editor, and no gradient besides the owner's picture and the picture of a theme or banner. Shadows come from `--shadow-surface`, `--shadow-overlay` and `--shadow-modal`. A state always has words, an icon or a shape besides its color. Put dividers inside one frame before you add a second frame.
+- **It looks like LinkDen.** The dark den with one light on, the wolf, the doorway on the landing page and the owner's own page are the identity. Pictures show the real product with the sample profile. Do not write numbers, quotes or features that are not true.
+- **Look at it before you call it done.** Open a browser and take real screenshots at a computer, a tablet and a phone size (1440 × 900, 820 × 1180 and 390 × 844), in light and dark. Check radius, spacing, alignment, focus, decoration and overflow in them. Fix what you see and take them again. Reading the code is not a check.
+
+## Layout contracts
+
+- `AdminShell` owns one main landmark, the navigation, a top bar of at least 64px, the shared footer and the preview slot. `PageShell` gives 16px between a page's parts, 24px from `sm`. `DestinationHeader` gives the heading, its description, the actions and the section tabs, all from `NAV_ITEMS`.
+- The sidebar is 224px from 1280px, where it can be folded, and an 80px rail with labels from 768px. Below that there are four bottom tabs. Name, version and development details belong in `AdminFooter`, not in the account menu.
+- `CardHeader` and `CardContent` own the aligned gutters. `CardTitle` is a native `h2`, or `h3` for a subsection. Do not nest it inside another heading. `FieldGroup columns={2}` splits at its own 480px container width. Theme choices keep their sample colors visible, and layout choices show small diagrams.
+- Every settings page has one `StickySaveBar`, also when it holds more than one form. An error never disables Save. A save stores the owner's changes. "Published" needs a verified publish.
+- Sections of a destination, Settings among them, are `SubTabs` at every width. There is no second column of navigation.
+- Editing pages call `usePreviewSlot`, and the shell draws the same registration in the preview column and in the sheet below 1024px. `PagePreview` draws the real `PublicPage` through `PublicPagePreview`, 390px wide, scaled down to fit and never up. Keep its controls unscaled, add no phone around it, and keep entrance animation off inside the editor. The column is 300px at `lg` and 390px at `xl`. Wallet uses 320px and 425px.
+- Settings → Wallet pass previews the pass itself. Shared limits and content rules stay in `packages/validators/src/wallet.ts`. The preview does not prove signing or installation, and downloads are for the signed-in owner only.
+- From 1024px (64rem, so later when the browser has larger text) the block editor takes the place of the block list in the work column, and the preview stays beside it. Below that it opens in a sheet with its own Preview button. Its footer has the same words as the save bar.
+- A choice tile has an `--input-border` edge when off. When on it has an `--accent-foreground` edge, the accent fill and a check mark.
+- A row that is hidden from the page has a muted title. Do not fade the text of a row that can still be edited.
+- In the editor, a link or button that stands alone and opens the public page or another site in a new tab has the `ArrowUpRight` icon. A button has it before the words, a text link after them. A link inside a sentence, a link to the LinkDen guide and a link to another admin page have none. The privacy and terms links on the sign-in pages, a toast's button and the public page do not take it. Every link that opens a new tab ends with the hidden words " (opens in new tab)".
+- The public page is `PublicPage`, rendered on the server. Six small parts run in the browser: `share-button`, `consent-loader`, `embed-gate`, `contact-form-loader`, `privacy-button` and `shader-banner`. `pagePalette` gives both color modes as CSS variables, so the page needs no script to show the right one.
+- Public `page_layout=split` gives a sticky 320px profile column and one list of blocks from a container width of 896px, with a 32px gap. `stacked` puts the profile above the blocks. Narrow pages always stack.
+- Public Admin, Share and color mode controls share one row above the content: Admin at the left for the signed-in owner, Share and color mode at the right. They scroll with the page and never cover it.
+- Public images default to contain. Cover crops to fill. The same renderer serves the live page, the preview and static output.
 
-> Each code block below is **fully self-contained** — just copy-paste one block at a time into Google Stitch. No need to combine anything. Each includes the full design system + that screen's specs.
+## Screenshots
 
----
+Every image in the design-system docs is a capture of the real app with synthetic sample content (Rowan Ellis of Ellis Studio, `example.com` links, generated images). The workflow lives in `scripts/design-screenshots/` and its [README](scripts/design-screenshots/README.md):
 
-## Progress Tracker
+1. Start a disposable stack from a separate worktree (API on `127.0.0.1:3100` with `DEV_LOGIN=true`, web on `127.0.0.1:3101`). Never use your normal `bun dev` stack on 3000/3001.
+2. `bunx --package=tsx tsx scripts/design-screenshots/seed.ts` resets that stack to the sample state. It replaces all content.
+3. `bunx --package=tsx tsx scripts/design-screenshots/capture.ts [group...]` writes WebP files to `apps/docs/content/docs/design-system/images/<group>/` (`overview`, `foundations`, `components`, `patterns`, `stateful`) and records each in the group's `manifest.json`.
 
-- [x] Screen 1: Public Link-in-Bio Page (desktop + mobile)
-- [x] Screen 2: Login Page (desktop + mobile)
-- [ ] Screen 3: Setup Wizard (desktop + mobile)
-- [ ] Screen 4: Dashboard (desktop + mobile)
-- [ ] Screen 5: Builder (desktop + mobile)
-- [ ] Screen 6: Analytics (desktop + mobile)
-- [ ] Screen 7: Forms Inbox (desktop + mobile)
-- [ ] Screen 8: Appearance Settings (desktop + mobile)
-- [ ] Screen 9: Social Networks (desktop + mobile)
-- [ ] Screen 10: Wallet Pass (desktop + mobile)
-- [ ] Screen 11: Settings (desktop + mobile)
-- [ ] Screen 12: Profile (desktop + mobile)
+Captures are read-only (open, type, discard; never save or toggle instant-save switches); anything that needs saved state belongs to the `stateful` group. Budgets: 250 KB per image and 8 MB for the images folder. Look at every changed image before committing it. Embed captures with `<Screenshot light dark alt caption>` and `<ScreenshotGrid>` (`apps/docs/src/components/screenshot.tsx`); the overview page's Screenshots section has the details.
 
----
+## Change and verify
 
-## Screen 1: Public Link-in-Bio Page
+Update source first, then the relevant docs page, then recapture the affected screenshot group. Reuse validators for accepted values and limits. Check light/dark, desktop/touch, focus and error states, actual public output, and reduced motion for affected surfaces. A screenshot or local preview is not proof of publication, pass signing, or a live integration.
 
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
+## Editor references
 
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur on admin cards
-- Sidebar: Solid #0f1320 with right border rgba(255,255,255,0.06)
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Sidebar: Solid #ffffff with right border #e2e8f0
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES (STRICT):
-- ALLOWED on: Public link-in-bio page, phone preview frames, wallet pass preview
-- BANNED on: Admin sidebar, admin cards, admin modals, admin forms, settings panels
-- When used: backdrop-blur-xl, bg-white/10 (dark) or bg-white/60 (light), subtle white inner border
-
-SPACING:
-- Page padding: 24px desktop, 16px mobile
-- Card padding: 24px internal
-- Section gaps: 24px between card groups
-
-ANIMATIONS:
-- Card entrance: Staggered slide-up + fade (50ms delay between cards)
-- Hover: Cards lift 2px + shadow. Buttons darken 10%
-
----
-
-SCREEN: PUBLIC LINK-IN-BIO PAGE
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-This is the visitor-facing page. Glass effects ARE allowed here.
-
-DESKTOP (centered content, max-width 480px on gradient/shader background):
-- Background: User-chosen color/gradient OR animated shader banner
-- Avatar: 96px circle, centered, subtle white ring, drop shadow
-- Display name: 22px bold, centered below avatar
-- Bio: 14px, secondary color, centered, max 2 lines
-- Social icons row: Horizontal row of circular icon buttons (36px each), subtle glass background pill behind the row
-- Link blocks: Full-width rounded cards, 48px tall, centered text, glass background (bg-white/10 backdrop-blur-xl), hover: slight scale + glow
-- Spacing: 12px between link blocks, 24px between sections
-
-MOBILE (full viewport width):
-- Same layout, avatar scales to 80px
-- Link blocks have 16px horizontal margin
-- Social icons wrap to second line if more than 6
-- Full-bleed background
-
-Show example content: avatar, "Alex Chen" name, short bio, 5 social icons (Twitter, GitHub, LinkedIn, Instagram, YouTube), 4 link blocks (Portfolio, Blog, Newsletter, Contact).
-```
-
----
-
-## Screen 2: Login Page
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES: Glass effects BANNED on this screen. Solid card only.
-
-SPACING:
-- Card padding: 24px internal
-
-ANIMATIONS:
-- Card entrance: Fade-in + slight scale (95%→100% over 200ms)
-
----
-
-SCREEN: LOGIN PAGE
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-DESKTOP:
-- Layout: Centered card (400px wide) on the subtle gradient background
-- Card: Solid background (NOT glass), 12px border-radius, subtle shadow
-- Content top-to-bottom:
-  - LinkDen logo + "Welcome back" heading (20px semibold)
-  - Email input field (full-width)
-  - Password input field with show/hide eye toggle
-  - "Forgot password?" link (right-aligned, small, muted text)
-  - "Sign in" button (full-width, indigo solid, 8px radius)
-- Below card: "Don't have an account? Set up LinkDen" link (muted, centered)
-
-MOBILE:
-- Card goes full-width with 16px side margins
-- Same content stacked vertically
-- "Sign in" button remains full-width
-
-Clean, minimal, no distractions.
-```
-
----
-
-## Screen 3: Setup Wizard
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES: Glass effects BANNED on this screen. Solid card only.
-
-SPACING:
-- Card padding: 24px internal
-- Section gaps: 24px between field groups
-
-ANIMATIONS:
-- Step transition: Slide left/right + fade (200ms)
-- Card entrance: Fade-in + slight scale
-
----
-
-SCREEN: SETUP WIZARD (4-step onboarding)
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-No sidebar shown. Centered card layout.
-
-DESKTOP (centered card, 520px wide):
-- Stepper at top: 4 circles connected by lines
-  - Active step = indigo filled circle
-  - Completed = checkmark in circle
-  - Upcoming = muted outline circle
-- Step 1 — Account: Email, password, confirm password fields
-- Step 2 — Profile: Display name input, bio textarea, avatar upload (drag-drop zone with dashed border)
-- Step 3 — First Links: Add 1-3 links with URL + title fields, "Add another" ghost button
-- Step 4 — Appearance: Grid of 6 theme preset thumbnails (small cards showing color combos), light/dark toggle
-- Bottom navigation: "Back" ghost button (left) + "Continue" solid indigo button (right). Final step shows "Launch your page"
-
-MOBILE:
-- Full-width card, 16px padding
-- Stepper becomes "Step 2 of 4" text with progress bar below
-- All fields stack vertically
-- Navigation buttons stack: Continue full-width on top, Back below
-
-Show Step 2 (Profile) as the active step in the mockup. Card has solid background, no glass.
-```
-
----
-
-## Screen 4: Dashboard
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Admin background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Sidebar: Solid #0f1320 with right border rgba(255,255,255,0.06)
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Admin background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Sidebar: Solid #ffffff with right border #e2e8f0
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES: Glass effects BANNED on this screen. All solid backgrounds.
-
-SPACING:
-- Page padding: 24px desktop, 16px mobile
-- Card padding: 24px internal
-- Section gaps: 24px between card groups
-- Max content width: 1200px centered
-
-DESKTOP ADMIN LAYOUT:
-- Sidebar: Fixed left, 260px wide, solid #0f1320
-  - Logo: "LinkDen" wordmark + icon, 16px font, medium weight
-  - Nav items: 14px font, 36px row height, 8px padding, 8px border-radius. NORMAL SIZE — not oversized
-  - Nav groups: Main (Dashboard, Builder, Appearance) | Engage (Analytics, Social Networks, Forms) | Extras (Wallet Pass) | Bottom pinned (Settings, Profile with avatar)
-  - Active: Indigo-500/10 bg, indigo-500 2px left border, white text
-  - Hover: rgba(255,255,255,0.04) bg
-  - Collapses to icon-only (48px) below 1024px
-- Top bar: Sticky, 56px, page title left, theme toggle + "View Public Page" button right
-- Content: Scrollable, max-width 1200px, centered
-
-MOBILE ADMIN LAYOUT:
-- Bottom nav: Fixed, 56px, 5 items (Dashboard, Builder, Appearance, Analytics, More)
-  - Icons 20px, label 10px below, active = indigo color
-- Top bar: 48px, back arrow left, title center, theme toggle right
-- Content: Full-width cards, 16px padding, 16px gap
-
-ANIMATIONS:
-- Card entrance: Staggered slide-up + fade (50ms delay between cards)
-- Hover: Cards lift 2px + shadow. Buttons darken 10%
-
----
-
-SCREEN: DASHBOARD
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-Admin home screen with sidebar navigation visible.
-
-DESKTOP (sidebar + content area):
-- Welcome header: "Welcome back, Alex" (20px semibold) with today's date below (14px muted)
-- Stats row: 4 StatCards in a 4-column grid
-  - Total Views — eye icon, indigo accent, "12,847"
-  - Link Clicks — cursor-click icon, emerald accent, "3,291"
-  - CTR — percent icon, amber accent, "25.6%"
-  - Form Submissions — mail icon, rose accent, "48"
-  - Each card: Solid background, icon top-left with colored bg circle, large number (28px bold), label below (12px muted), subtle trend arrow
-- Quick actions row: 3 shortcut cards in a row — "Add a Link" (plus icon), "Customize Appearance" (palette icon), "View Analytics" (chart icon) — with icon + label, hover lift effect
-- Recent activity card: List of last 5 events with timestamp + description (e.g., "Link clicked: Portfolio — 2 min ago")
-
-MOBILE:
-- Stats: 2×2 grid
-- Quick actions: Horizontal scroll row (snap scrolling)
-- Recent activity: Full-width card below
-- Bottom navigation visible
-
-All cards are solid backgrounds, no glass effects.
-```
-
----
-
-## Screen 5: Builder
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Admin background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Sidebar: Solid #0f1320 with right border rgba(255,255,255,0.06)
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Admin background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Sidebar: Solid #ffffff with right border #e2e8f0
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES (STRICT):
-- Glass ALLOWED on: Phone preview frame and the public page content inside it
-- Glass BANNED on: Admin sidebar, block list panel, edit forms, all admin cards
-- When used: backdrop-blur-xl, bg-white/10 (dark) or bg-white/60 (light), subtle white inner border
-
-SPACING:
-- Page padding: 24px desktop, 16px mobile
-- Card padding: 24px internal
-- Section gaps: 24px between card groups
-- Max content width: 1200px centered
-
-DESKTOP ADMIN LAYOUT:
-- Sidebar: Fixed left, 260px wide, solid #0f1320
-  - Logo: "LinkDen" wordmark + icon, 16px font, medium weight
-  - Nav items: 14px font, 36px row height, 8px padding, 8px border-radius. NORMAL SIZE — not oversized
-  - Nav groups: Main (Dashboard, Builder, Appearance) | Engage (Analytics, Social Networks, Forms) | Extras (Wallet Pass) | Bottom pinned (Settings, Profile with avatar)
-  - Active: Indigo-500/10 bg, indigo-500 2px left border, white text
-  - Hover: rgba(255,255,255,0.04) bg
-- Top bar: Sticky, 56px, page title left, theme toggle + "View Public Page" button right
-- Content: Scrollable, max-width 1200px, centered
-
-MOBILE ADMIN LAYOUT:
-- Bottom nav: Fixed, 56px, 5 items (Dashboard, Builder, Appearance, Analytics, More)
-  - Icons 20px, label 10px below, active = indigo color
-- Top bar: 48px, back arrow left, title center, theme toggle right
-- Content: Full-width cards, 16px padding, 16px gap
-
-ANIMATIONS:
-- Card entrance: Staggered slide-up + fade (50ms delay between cards)
-- Hover: Cards lift 2px + shadow. Buttons darken 10%
-- Drag-and-drop: Ghost preview follows cursor, indigo dashed drop target
-
----
-
-SCREEN: BUILDER (Link/Block Editor)
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-Phone preview frame uses glass effects. Admin panels do NOT.
-
-DESKTOP — Split layout:
-Left panel (60% width) — Block list:
-  - "Add Block" button at top (indigo, full-width of panel)
-  - Block list: Draggable rows, each showing: drag handle (grip dots) → block type icon → title text → enabled/disabled toggle → edit pencil button → delete trash button
-  - Block types available: Link, Header, Text, Embed, Contact Form, vCard
-  - One block shown expanded/editing: inline form with URL input, title input, icon picker
-  - Show 5-6 example blocks in the list
-  - Solid card backgrounds on all list items
-
-Right panel (40% width, sticky):
-  - iPhone-style phone frame (rounded rect bezel, dynamic island notch at top)
-  - Inside the frame: Live preview of the public page WITH glass effects (bg-white/10 backdrop-blur-xl on link cards)
-  - Frame border itself: Subtle glass effect (backdrop-blur-md bg-white/5 border border-white/10)
-  - Preview is scrollable within the frame
-
-MOBILE:
-- Full-width block list only, no phone preview visible
-- Floating circular "Preview" button (bottom-right, above bottom nav, indigo bg)
-- When tapped: Full bottom sheet (90vh) showing the phone preview, drag handle to dismiss
-- Bottom navigation visible
-
-Show the builder with real content: a header block, 3 link blocks, a social block.
-```
-
----
-
-## Screen 6: Analytics
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Admin background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Sidebar: Solid #0f1320 with right border rgba(255,255,255,0.06)
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Admin background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Sidebar: Solid #ffffff with right border #e2e8f0
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES: Glass effects BANNED on this screen. All solid backgrounds.
-
-SPACING:
-- Page padding: 24px desktop, 16px mobile
-- Card padding: 24px internal
-- Section gaps: 24px between card groups
-- Max content width: 1200px centered
-
-DESKTOP ADMIN LAYOUT:
-- Sidebar: Fixed left, 260px wide, solid #0f1320
-  - Logo: "LinkDen" wordmark + icon, 16px font, medium weight
-  - Nav items: 14px font, 36px row height, 8px padding, 8px border-radius. NORMAL SIZE — not oversized
-  - Nav groups: Main (Dashboard, Builder, Appearance) | Engage (Analytics, Social Networks, Forms) | Extras (Wallet Pass) | Bottom pinned (Settings, Profile with avatar)
-  - Active: Indigo-500/10 bg, indigo-500 2px left border, white text
-  - Hover: rgba(255,255,255,0.04) bg
-- Top bar: Sticky, 56px, page title left, theme toggle + "View Public Page" button right
-- Content: Scrollable, max-width 1200px, centered
-
-MOBILE ADMIN LAYOUT:
-- Bottom nav: Fixed, 56px, 5 items (Dashboard, Builder, Appearance, Analytics, More)
-  - Icons 20px, label 10px below, active = indigo color
-- Top bar: 48px, back arrow left, title center, theme toggle right
-- Content: Full-width cards, 16px padding, 16px gap
-
-ANIMATIONS:
-- Card entrance: Staggered slide-up + fade (50ms delay between cards)
-- Hover: Cards lift 2px + shadow. Buttons darken 10%
-
----
-
-SCREEN: ANALYTICS
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-DESKTOP (sidebar + content):
-- Period selector: Pill toggle row top-right — "24h | 7d | 30d | 90d | All time" — active pill has indigo bg
-- Stats row: 4 StatCards (same style as below): Views "8,432", Clicks "2,156", CTR "25.6%", Submissions "32"
-  - Each card: Solid background, icon top-left with colored bg circle, large number (28px bold), label below (12px muted)
-- Charts section: 2-column grid
-  - Views over time: Line/area chart with indigo line, gradient fill under the line, x-axis = dates, y-axis = count
-  - Clicks over time: Bar chart with emerald bars
-- Top links table card: Table with columns — Rank (#), Link Title, Clicks, CTR — show 5 rows of sample data, sortable column headers, "View all" link at bottom
-- Referrers card: Horizontal bar chart showing top 5 referrer domains (google.com, twitter.com, linkedin.com, direct, github.com)
-
-MOBILE:
-- Period selector: Horizontal scroll pills
-- Stats: 2×2 grid
-- Charts: Stack vertically, full-width
-- Table: Card-per-row layout (each link as its own mini card with stats)
-
-All admin elements use solid backgrounds. "30d" period selected as active state.
-```
-
----
-
-## Screen 7: Forms Inbox
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Admin background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Sidebar: Solid #0f1320 with right border rgba(255,255,255,0.06)
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Admin background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Sidebar: Solid #ffffff with right border #e2e8f0
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES: Glass effects BANNED on this screen. All solid backgrounds.
-
-SPACING:
-- Page padding: 24px desktop, 16px mobile
-- Card padding: 24px internal
-- Section gaps: 24px between card groups
-- Max content width: 1200px centered
-
-DESKTOP ADMIN LAYOUT:
-- Sidebar: Fixed left, 260px wide, solid #0f1320
-  - Logo: "LinkDen" wordmark + icon, 16px font, medium weight
-  - Nav items: 14px font, 36px row height, 8px padding, 8px border-radius. NORMAL SIZE — not oversized
-  - Nav groups: Main (Dashboard, Builder, Appearance) | Engage (Analytics, Social Networks, Forms) | Extras (Wallet Pass) | Bottom pinned (Settings, Profile with avatar)
-  - Active: Indigo-500/10 bg, indigo-500 2px left border, white text
-  - Hover: rgba(255,255,255,0.04) bg
-- Top bar: Sticky, 56px, page title left, theme toggle + "View Public Page" button right
-- Content: Scrollable, max-width 1200px, centered
-
-MOBILE ADMIN LAYOUT:
-- Bottom nav: Fixed, 56px, 5 items (Dashboard, Builder, Appearance, Analytics, More)
-  - Icons 20px, label 10px below, active = indigo color
-- Top bar: 48px, back arrow left, title center, theme toggle right
-- Content: Full-width cards, 16px padding, 16px gap
-
-ANIMATIONS:
-- Card entrance: Staggered slide-up + fade (50ms delay between cards)
-- Hover: Cards lift 2px + shadow. Buttons darken 10%
-
----
-
-SCREEN: FORMS INBOX
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-DESKTOP (sidebar + content):
-- Two-panel layout within content area
-- Left panel (40%): List of form submissions
-  - Each row: Sender name (bold, 14px) + message preview (truncated, muted) + timestamp right-aligned (12px muted)
-  - Unread rows: Slightly brighter background tint + bold name
-  - Selected row: Indigo 2px left border accent
-  - Show 6-8 example submissions
-- Right panel (60%): Full message detail
-  - Header: Sender name (18px), email (14px muted), timestamp
-  - Separator line
-  - Message body (14px, normal line height)
-  - Action buttons row at bottom: "Reply" (indigo outline, opens mailto), "Delete" (rose ghost), "Mark as unread" (ghost)
-- Empty state alternative: Mail illustration + "No messages yet" + "Enable contact form in Settings" link
-
-MOBILE:
-- Single panel: List view fills the screen
-- Tapping a row → full screen detail view with back arrow in top bar
-- Swipe hints: left to delete (rose bg peek), right to mark read (emerald bg peek)
-- Bottom navigation visible
-
-Show the 3rd message selected with a real-looking message about a collaboration inquiry. All solid backgrounds.
-```
-
----
-
-## Screen 8: Appearance Settings
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Admin background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Sidebar: Solid #0f1320 with right border rgba(255,255,255,0.06)
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Admin background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Sidebar: Solid #ffffff with right border #e2e8f0
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES: Glass effects BANNED on this screen. All solid backgrounds.
-
-SPACING:
-- Page padding: 24px desktop, 16px mobile
-- Card padding: 24px internal
-- Section gaps: 24px between card groups
-- Max content width: 1200px centered
-
-DESKTOP ADMIN LAYOUT:
-- Sidebar: Fixed left, 260px wide, solid #0f1320
-  - Logo: "LinkDen" wordmark + icon, 16px font, medium weight
-  - Nav items: 14px font, 36px row height, 8px padding, 8px border-radius. NORMAL SIZE — not oversized
-  - Nav groups: Main (Dashboard, Builder, Appearance) | Engage (Analytics, Social Networks, Forms) | Extras (Wallet Pass) | Bottom pinned (Settings, Profile with avatar)
-  - Active: Indigo-500/10 bg, indigo-500 2px left border, white text
-  - Hover: rgba(255,255,255,0.04) bg
-- Top bar: Sticky, 56px, page title left, theme toggle + "View Public Page" button right
-- Content: Scrollable, max-width 1200px, centered
-
-MOBILE ADMIN LAYOUT:
-- Bottom nav: Fixed, 56px, 5 items (Dashboard, Builder, Appearance, Analytics, More)
-  - Icons 20px, label 10px below, active = indigo color
-- Top bar: 48px, back arrow left, title center, theme toggle right
-- Content: Full-width cards, 16px padding, 16px gap
-
-ANIMATIONS:
-- Card entrance: Staggered slide-up + fade (50ms delay between cards)
-- Hover: Cards lift 2px + shadow. Buttons darken 10%
-
----
-
-SCREEN: APPEARANCE SETTINGS
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-DESKTOP (sidebar + content):
-- Vertical stack of collapsible section cards:
-
-1. Profile section card:
-   - Avatar upload: Drag-drop zone (dashed border) with circular preview of current avatar, "Change" and "Remove" buttons
-   - Display name input (full-width)
-   - Bio textarea with character count (e.g., "124/300") bottom-right
-
-2. Banner section card:
-   - Toggle switch: "Image" vs "Shader"
-   - If image: Banner image upload zone (wide rectangle, dashed border)
-   - If shader: Animated preview strip showing shader effect + shader selector dropdown
-
-3. Colors section card:
-   - 2-column grid of color pickers: Background, Card BG, Text, Accent, Social Icon
-   - Each picker: Hex text input (left, monospace) + native color swatch square (right, 32px)
-
-4. Theme presets card:
-   - Grid of 6-8 preset thumbnails (small rounded rectangles showing the color scheme preview)
-   - Active preset has indigo ring/border
-   - Click to apply
-
-5. Custom CSS card:
-   - Code editor textarea (monospace font, dark inner background even in light mode)
-   - "Apply" button (indigo, right-aligned)
-
-MOBILE:
-- All sections stack vertically as full-width cards
-- Color pickers: Single column
-- Theme presets: 2-column grid of thumbnails
-- Each section card is collapsed by default with chevron to expand
-
-Solid card backgrounds throughout. Show the Colors section expanded with some custom colors filled in.
-```
-
----
-
-## Screen 9: Social Networks
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Admin background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Sidebar: Solid #0f1320 with right border rgba(255,255,255,0.06)
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Admin background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Sidebar: Solid #ffffff with right border #e2e8f0
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES: Glass effects BANNED on this screen. All solid backgrounds.
-
-SPACING:
-- Page padding: 24px desktop, 16px mobile
-- Card padding: 24px internal
-- Section gaps: 24px between card groups
-- Max content width: 1200px centered
-
-DESKTOP ADMIN LAYOUT:
-- Sidebar: Fixed left, 260px wide, solid #0f1320
-  - Logo: "LinkDen" wordmark + icon, 16px font, medium weight
-  - Nav items: 14px font, 36px row height, 8px padding, 8px border-radius. NORMAL SIZE — not oversized
-  - Nav groups: Main (Dashboard, Builder, Appearance) | Engage (Analytics, Social Networks, Forms) | Extras (Wallet Pass) | Bottom pinned (Settings, Profile with avatar)
-  - Active: Indigo-500/10 bg, indigo-500 2px left border, white text
-  - Hover: rgba(255,255,255,0.04) bg
-- Top bar: Sticky, 56px, page title left, theme toggle + "View Public Page" button right
-- Content: Scrollable, max-width 1200px, centered
-
-MOBILE ADMIN LAYOUT:
-- Bottom nav: Fixed, 56px, 5 items (Dashboard, Builder, Appearance, Analytics, More)
-  - Icons 20px, label 10px below, active = indigo color
-- Top bar: 48px, back arrow left, title center, theme toggle right
-- Content: Full-width cards, 16px padding, 16px gap
-
-ANIMATIONS:
-- Card entrance: Staggered slide-up + fade (50ms delay between cards)
-- Hover: Cards lift 2px + shadow. Buttons darken 10%
-- Drag-and-drop: Ghost preview follows cursor, indigo dashed drop target
-
----
-
-SCREEN: SOCIAL NETWORKS
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-DESKTOP (sidebar + content):
-- Single card containing the network list
-- Page header: "Social Networks" title + "Drag to reorder" helper text (muted)
-- Each row: Drag grip handle → Platform icon (in brand color: Twitter blue, GitHub dark, Instagram gradient, etc.) → Platform name (14px) → URL input field (flex-grow) → Show/hide toggle switch → Delete icon button (muted, hover rose)
-- Show 6 example networks: Twitter/X, GitHub, Instagram, LinkedIn, YouTube, Discord
-- "Add Network" button at bottom of list (indigo outline, plus icon)
-  - When clicked: Dropdown/popover showing a grid of available platform icons (Twitter/X, GitHub, Instagram, LinkedIn, YouTube, TikTok, Discord, Mastodon, Bluesky, Email, Phone, WhatsApp, Telegram, Twitch, Spotify, etc.)
-- Save button: Sticky at card bottom, appears when changes are made (indigo solid, full-width of card)
-
-MOBILE:
-- Full-width card
-- Each row stacks: Icon + platform name on first line, URL input full-width on second line, toggle right-aligned on first line
-- "Add Network" → Full bottom sheet with icon grid (4 columns)
-- Save button fixed at bottom of screen above bottom nav
-
-All solid backgrounds, no glass.
-```
-
----
-
-## Screen 10: Wallet Pass
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Admin background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Sidebar: Solid #0f1320 with right border rgba(255,255,255,0.06)
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Admin background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Sidebar: Solid #ffffff with right border #e2e8f0
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES (STRICT):
-- Glass ALLOWED on: Phone preview frame and the wallet pass card inside it
-- Glass BANNED on: Admin sidebar, form panels, config cards
-- When used: backdrop-blur-xl, bg-white/10 (dark) or bg-white/60 (light), subtle white inner border
-
-SPACING:
-- Page padding: 24px desktop, 16px mobile
-- Card padding: 24px internal
-- Section gaps: 24px between card groups
-- Max content width: 1200px centered
-
-DESKTOP ADMIN LAYOUT:
-- Sidebar: Fixed left, 260px wide, solid #0f1320
-  - Logo: "LinkDen" wordmark + icon, 16px font, medium weight
-  - Nav items: 14px font, 36px row height, 8px padding, 8px border-radius. NORMAL SIZE — not oversized
-  - Nav groups: Main (Dashboard, Builder, Appearance) | Engage (Analytics, Social Networks, Forms) | Extras (Wallet Pass) | Bottom pinned (Settings, Profile with avatar)
-  - Active: Indigo-500/10 bg, indigo-500 2px left border, white text
-  - Hover: rgba(255,255,255,0.04) bg
-- Top bar: Sticky, 56px, page title left, theme toggle + "View Public Page" button right
-- Content: Scrollable, max-width 1200px, centered
-
-MOBILE ADMIN LAYOUT:
-- Bottom nav: Fixed, 56px, 5 items (Dashboard, Builder, Appearance, Analytics, More)
-  - Icons 20px, label 10px below, active = indigo color
-- Top bar: 48px, back arrow left, title center, theme toggle right
-- Content: Full-width cards, 16px padding, 16px gap
-
-ANIMATIONS:
-- Card entrance: Staggered slide-up + fade (50ms delay between cards)
-- Hover: Cards lift 2px + shadow. Buttons darken 10%
-
----
-
-SCREEN: WALLET PASS
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-Phone preview uses glass effects. Form panels do NOT.
-
-DESKTOP — Split layout:
-Left panel (60%) — Configuration form:
-  - Header fields card: Label input + Value input (e.g., "Event" / "LinkDen")
-  - Primary fields card: Label input + Value input (e.g., "Name" / "Alex Chen")
-  - Secondary fields card: Up to 4 field pairs (label + value), "Add field" button. Show 2 filled
-  - Colors card: 3 color pickers in a row — Background color, Foreground color, Label color — hex input + swatch each
-  - Logo upload: ImageUploadField (square aspect ratio, ~80px preview)
-  - QR section: Auto-generated QR code preview (small, centered in a card)
-  - Action buttons: "Save" (indigo) + "Download .pkpass" (outline) side by side
-
-Right panel (40%, sticky):
-  - iPhone phone frame (rounded rect bezel, dynamic island notch at top)
-  - Inside: Apple Wallet-style pass card with glass effect
-    - Pass layout: Header row (small label + value) → Primary field (large bold text) + thumbnail/logo → Secondary fields row (small labels + values) → QR code centered at bottom
-  - Pass card uses glass styling within the preview frame
-  - Show with a dark purple pass background color as example
-
-MOBILE:
-- Full-width form only, no preview
-- Floating "Preview" button (indigo circle, bottom-right)
-- Bottom sheet for preview when tapped
-- "Download .pkpass" button prominent and full-width at bottom of form
-
-Show realistic pass content filled in.
-```
-
----
-
-## Screen 11: Settings
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Admin background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Sidebar: Solid #0f1320 with right border rgba(255,255,255,0.06)
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Admin background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Sidebar: Solid #ffffff with right border #e2e8f0
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES: Glass effects BANNED on this screen. All solid backgrounds.
-
-SPACING:
-- Page padding: 24px desktop, 16px mobile
-- Card padding: 24px internal
-- Section gaps: 24px between card groups
-- Max content width: 1200px centered
-
-DESKTOP ADMIN LAYOUT:
-- Sidebar: Fixed left, 260px wide, solid #0f1320
-  - Logo: "LinkDen" wordmark + icon, 16px font, medium weight
-  - Nav items: 14px font, 36px row height, 8px padding, 8px border-radius. NORMAL SIZE — not oversized
-  - Nav groups: Main (Dashboard, Builder, Appearance) | Engage (Analytics, Social Networks, Forms) | Extras (Wallet Pass) | Bottom pinned (Settings, Profile with avatar)
-  - Active: Indigo-500/10 bg, indigo-500 2px left border, white text
-  - Hover: rgba(255,255,255,0.04) bg
-- Top bar: Sticky, 56px, page title left, theme toggle + "View Public Page" button right
-- Content: Scrollable, max-width 1200px, centered
-
-MOBILE ADMIN LAYOUT:
-- Bottom nav: Fixed, 56px, 5 items (Dashboard, Builder, Appearance, Analytics, More)
-  - Icons 20px, label 10px below, active = indigo color
-- Top bar: 48px, back arrow left, title center, theme toggle right
-- Content: Full-width cards, 16px padding, 16px gap
-
-ANIMATIONS:
-- Card entrance: Staggered slide-up + fade (50ms delay between cards)
-- Hover: Cards lift 2px + shadow. Buttons darken 10%
-
----
-
-SCREEN: SETTINGS
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-DESKTOP (sidebar + content):
-Vertical stack of section cards:
-
-1. SEO card:
-   - Page title input (full-width)
-   - Meta description textarea (3 rows)
-   - OG image upload (ImageUploadField — drag zone with landscape preview)
-   - Favicon upload (small square drag zone, 32px preview)
-
-2. Contact Form card:
-   - Enable/disable toggle (top-right of card header)
-   - Notification email input
-   - CAPTCHA provider: Select dropdown (None, Cloudflare Turnstile, hCaptcha)
-   - Conditional fields: Site key input + Secret key input (shown when provider selected)
-
-3. Email (SMTP) card:
-   - 2-column grid: Host input, Port input, Username input, Password input (masked)
-   - Full-width row: From name input, From email input
-   - "Send test email" button (outline, right-aligned)
-
-4. vCard card:
-   - Enable/disable toggle (top-right)
-   - Fields: Full name, Email, Phone, Organization, Title, Website — all in 2-column grid
-   - "Download preview" button (outline)
-
-5. Data Management card:
-   - "Export data" button (outline, download icon) + description text
-   - "Import data" drag-drop file zone
-   - Danger zone (separated by red-tinted border):
-     - "Delete all data" button (rose/red solid) with warning text
-     - Requires confirmation dialog
-
-MOBILE:
-- All cards stack full-width
-- 2-column grids become single column
-- Danger zone card has red left border for visual warning
-- Each card collapsible with chevron
-
-Solid backgrounds everywhere. Show the Email card expanded with example SMTP settings filled in.
-```
-
----
-
-## Screen 12: Profile
-
-```
-DESIGN SYSTEM — LinkDen (self-hosted link-in-bio app)
-
-BRAND:
-- App name: LinkDen
-- Personality: Clean, modern, professional — not playful, not corporate
-- Typography: Inter (or system sans-serif). Tight letter-spacing on headings, relaxed on body
-- Border radius: 12px on cards, 8px on inputs/buttons, full-round on avatars and pills
-- Icons: Lucide icon set, 20px default, 1.5px stroke weight
-
-DARK MODE (primary):
-- Admin background: Subtle linear gradient — dark navy (#0a0e1a) top-left → slightly lighter navy (#111827) bottom-right. Clean diagonal gradient
-- Cards/panels: Solid #1a1f2e with 1px rgba(255,255,255,0.06) border. NO backdrop-blur
-- Sidebar: Solid #0f1320 with right border rgba(255,255,255,0.06)
-- Text: Primary #f1f5f9, secondary #94a3b8, muted #64748b
-- Accent: Indigo-500 (#6366f1) primary, emerald-500 success, amber-500 warning, rose-500 destructive
-
-LIGHT MODE:
-- Admin background: Subtle gradient — #f8fafc → #f1f5f9
-- Cards/panels: Solid white with 1px #e2e8f0 border
-- Sidebar: Solid #ffffff with right border #e2e8f0
-- Text: Primary #0f172a, secondary #475569, muted #94a3b8
-
-GLASS/BLUR RULES: Glass effects BANNED on this screen. All solid backgrounds.
-
-SPACING:
-- Page padding: 24px desktop, 16px mobile
-- Card padding: 24px internal
-- Max content width: 600px centered within content area
-
-DESKTOP ADMIN LAYOUT:
-- Sidebar: Fixed left, 260px wide, solid #0f1320
-  - Logo: "LinkDen" wordmark + icon, 16px font, medium weight
-  - Nav items: 14px font, 36px row height, 8px padding, 8px border-radius. NORMAL SIZE — not oversized
-  - Nav groups: Main (Dashboard, Builder, Appearance) | Engage (Analytics, Social Networks, Forms) | Extras (Wallet Pass) | Bottom pinned (Settings, Profile with avatar)
-  - Active: Indigo-500/10 bg, indigo-500 2px left border, white text
-  - Hover: rgba(255,255,255,0.04) bg
-- Top bar: Sticky, 56px, page title left, theme toggle + "View Public Page" button right
-- Content: Scrollable, max-width 1200px, centered
-
-MOBILE ADMIN LAYOUT:
-- Bottom nav: Fixed, 56px, 5 items (Dashboard, Builder, Appearance, Analytics, More)
-  - Icons 20px, label 10px below, active = indigo color
-- Top bar: 48px, back arrow left, title center, theme toggle right
-- Content: Full-width cards, 16px padding, 16px gap
-
-ANIMATIONS:
-- Card entrance: Fade-in + slight scale (95%→100% over 200ms)
-- Hover: Cards lift 2px + shadow. Buttons darken 10%
-
----
-
-SCREEN: PROFILE
-Generate high-fidelity mockups — desktop (1440×900) and mobile (390×844). Use dark mode as primary.
-
-DESKTOP (sidebar + content):
-- Single centered card (max-width 600px, centered in content area)
-- Avatar section: Large avatar (80px circle) with hover overlay showing camera/change icon
-- Fields below avatar:
-  - Display name input (full-width)
-  - Email input (full-width) with small "Verified" emerald badge next to label if verified
-  - Separator line
-  - "Change password" collapsible section (click to expand):
-    - Current password input
-    - New password input
-    - Confirm new password input
-  - Separator line
-- Action buttons:
-  - "Save changes" (indigo solid, right-aligned)
-  - "Sign out" (ghost/outline button, muted color, left-aligned or below save with spacing)
-
-MOBILE:
-- Full-width card, 16px padding
-- Avatar centered at top of card (80px)
-- All fields single column, full-width
-- "Save changes" full-width button
-- "Sign out" full-width button below with extra 24px top margin (muted style)
-- Bottom navigation visible
-
-Show the profile filled out with "Alex Chen" name, verified email. Password section collapsed. Solid card background.
-```
-
----
-
-## Glass vs Solid Quick Reference
-
-| Area | Glass/Blur? | Background Style |
-|------|------------|-----------------|
-| Public page | YES | User gradient/shader |
-| Phone previews (Builder, Wallet) | YES | Glass frame border |
-| Wallet pass card in preview | YES | Glass card |
-| Admin sidebar | NO | Solid #0f1320 |
-| Admin cards & content | NO | Solid + subtle gradient bg |
-| Admin modals | NO | Solid + backdrop dim only |
-| Login / Setup wizard | NO | Solid card + gradient bg |
+The November 2026 layout pass uses [Linktree's edit, preview and publish flow](https://linktr.ee/help/articles/af29e4df-preview-publish-changes), [Carrd's canvas and contextual properties panel](https://carrd.com/docs/building/overview), and [Bio Sites section organization](https://mobbin.com/screens/8e402b26-17d8-47ca-954b-cd5b0be88ca3) as workflow references. Keep LinkDen's existing Wallet, Inbox, embed and publication contracts. The primary editing action belongs above the content list; detailed controls stay beside their subject.

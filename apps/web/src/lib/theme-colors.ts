@@ -1,5 +1,5 @@
 import { getContrastRatio, getReadableTextColor, hexToRgb } from "@linkden/ui/color-contrast";
-import { themePresets } from "@linkden/ui/themes";
+import { findThemePreset, themePresets } from "@linkden/ui/themes";
 
 /** The public page's resolved palette for one colour mode (inline-styled, see public-page.tsx). */
 export interface ThemeColors {
@@ -17,24 +17,28 @@ export interface ThemeColors {
 
 const AA = 4.5;
 
-/** Linear sRGB-space mix of two #RRGGBB colours; `t` = share of `b`. Non-hex input returns `a`. */
+/** The only shape a saved color may have. Anything else could end the style attribute's declaration and start another. */
+const isHexColor = (value: string | null | undefined): value is string =>
+	!!value && /^#[0-9a-f]{6}$/i.test(value);
+
 /**
  * The page's primary colour for places that take one colour (OG card, browser
- * chrome, manifest): the custom colour when set, else the active preset's
- * light-mode primary. An empty custom colour means "inherit the preset", so a
- * fixed brand colour here would disagree with the page itself.
+ * chrome): the custom colour when set, else the active preset's light-mode
+ * primary. An empty custom colour means "inherit the preset", so a fixed brand
+ * colour here would disagree with the page itself. The manifest follows the
+ * page's default mode instead (public-manifest.ts).
  */
 export function pagePrimaryColor(
 	settings: { customPrimary?: string | null; themePreset?: string | null } | null | undefined,
 	fallback: string,
 ): string {
-	if (settings?.customPrimary && /^#[0-9a-f]{6}$/i.test(settings.customPrimary)) {
-		return settings.customPrimary;
-	}
-	const preset = themePresets.find((t) => t.name === settings?.themePreset);
+	const customPrimary = settings?.customPrimary;
+	if (isHexColor(customPrimary)) return customPrimary;
+	const preset = findThemePreset(settings?.themePreset);
 	return preset?.cssVars.light["--ld-primary"] ?? fallback;
 }
 
+/** Linear sRGB-space mix of two #RRGGBB colours; `t` = share of `b`. Non-hex input returns `a`. */
 export function mixHex(a: string, b: string, t: number): string {
 	const ca = hexToRgb(a);
 	const cb = hexToRgb(b);
@@ -75,26 +79,28 @@ export function getThemeColors(
 		background?: string | null;
 	},
 ): ThemeColors {
-	const theme = themePresets.find((t) => t.name === themePresetName) ?? themePresets[0];
-	const vars = theme.cssVars[colorMode];
+	const theme = findThemePreset(themePresetName) ?? themePresets[0];
+	// Every preset defines all ten (packages/ui theme tests). A missing one would be an
+	// empty value, which a browser drops, so the page keeps its stylesheet colour.
+	const read = (name: string) => theme?.cssVars[colorMode][name] ?? "";
 	const colors: ThemeColors = {
-		primary: vars["--ld-primary"],
-		secondary: vars["--ld-secondary"],
-		accent: vars["--ld-accent"],
-		bg: vars["--ld-background"],
-		fg: vars["--ld-foreground"],
-		card: vars["--ld-card"],
-		cardFg: vars["--ld-card-foreground"],
-		border: vars["--ld-border"],
-		muted: vars["--ld-muted"],
-		mutedFg: vars["--ld-muted-foreground"],
+		primary: read("--ld-primary"),
+		secondary: read("--ld-secondary"),
+		accent: read("--ld-accent"),
+		bg: read("--ld-background"),
+		fg: read("--ld-foreground"),
+		card: read("--ld-card"),
+		cardFg: read("--ld-card-foreground"),
+		border: read("--ld-border"),
+		muted: read("--ld-muted"),
+		mutedFg: read("--ld-muted-foreground"),
 	};
 	// Custom overrides apply in both color modes
 	if (customColors) {
-		if (customColors.primary) colors.primary = customColors.primary;
-		if (customColors.secondary) colors.secondary = customColors.secondary;
-		if (customColors.accent) colors.accent = customColors.accent;
-		if (customColors.background) {
+		if (isHexColor(customColors.primary)) colors.primary = customColors.primary;
+		if (isHexColor(customColors.secondary)) colors.secondary = customColors.secondary;
+		if (isHexColor(customColors.accent)) colors.accent = customColors.accent;
+		if (isHexColor(customColors.background)) {
 			colors.bg = customColors.background;
 			// A custom background can leave the preset's foreground unreadable
 			// (e.g. a light custom bg paired with dark-mode's near-white fg) —
@@ -107,12 +113,19 @@ export function getThemeColors(
 			// under the re-derived black text. When the card sits on the other side
 			// of the light/dark line, rebuild the surfaces from the background.
 			if (isLightSurface(colors.card) !== isLightSurface(colors.bg)) {
-				colors.card = mixHex(colors.bg, colors.fg, 0.04);
-				colors.muted = mixHex(colors.bg, colors.fg, 0.08);
+				// A little toward the text; away from it when a mid-tone leaves no room for that.
+				const toward =
+					getContrastRatio(colors.fg, mixHex(colors.bg, colors.fg, 0.08)) >= AA
+						? colors.fg
+						: getReadableTextColor(colors.fg);
+				colors.card = mixHex(colors.bg, toward, 0.04);
+				colors.muted = mixHex(colors.bg, toward, 0.08);
 				colors.border = mixHex(colors.bg, colors.fg, 0.16);
 				colors.cardFg = colors.fg;
 			}
-			if (getContrastRatio(colors.cardFg, colors.card) < AA) {
+			// A field on the see-through contact card lets 40% of the page through.
+			const field = mixHex(colors.card, colors.bg, 0.4);
+			if ([colors.card, field].some((s) => getContrastRatio(colors.cardFg, s) < AA)) {
 				colors.cardFg = getReadableTextColor(colors.card);
 			}
 			// mutedFg is drawn on the page background (captions, footer, location

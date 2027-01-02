@@ -1,96 +1,85 @@
 ---
-title: FAQ
-description: Frequently asked questions about LinkDen.
+title: Questions and answers
+description: Short answers about LinkDen, hosting, privacy and getting back into your account.
 ---
 
-# ❓ Frequently Asked Questions
+## What is LinkDen?
 
-## 🌟 General
+A page for your links that you host yourself, with a private editor for one person. It's open source under the MIT license.
 
-### What is LinkDen?
-A self-hosted, open-source link-in-bio platform. Think Linktree, but you own everything and it runs on the edge.
+## Is hosting free?
 
-### Is LinkDen free?
-**Yes.** MIT licensed, zero cost. Cloudflare's free tier covers Workers, D1, and Pages -- so hosting is free too.
+LinkDen is free: the software has no price. Cloudflare, a domain, email and an Apple Developer membership can cost money and have limits of their own. The free Cloudflare plan may not be enough for every feature or for a busy page. See [Workers Free and Paid](/docs/self-hosting/cloudflare#workers-free-and-paid).
 
-### Can I use LinkDen commercially?
-**Absolutely.** The MIT license allows unrestricted commercial use. Remove all branding, use it for clients -- no strings attached.
+## Can I use it for work, or remove the LinkDen name? [#can-i-use-it-commercially-or-remove-branding]
 
-### How is LinkDen different from Linktree?
+Yes to both, under the MIT license. The footer on your page is under **Design → Branding**, and the line at the bottom of the editor is under **Settings → Account**. If you share the code, keep its license notice.
 
-| Feature | LinkDen | Linktree |
-|---------|---------|----------|
-| 💰 **Pricing** | Free (self-hosted) | Free tier + paid plans |
-| 🏠 **Data ownership** | **You own it all** | Linktree owns it |
-| 🌐 **Custom domain** | Full support | Paid plans only |
-| 🏷️ **Whitelabel** | **100% (Fully Allowed)** | Not available |
-| 📊 **Analytics** | Private & Built-in | Linktree has access |
-| 🎨 **Customization** | Full code access | Limited editor |
-| 🍏 **Apple Wallet** | Built-in | Not available |
+## Where does it run?
 
----
+In your own Cloudflare account. Two Workers, small programs that Cloudflare runs, serve your page and the editor. Your content is in a database, which Cloudflare calls D1. Your images and your nightly copies are in two storage buckets, which Cloudflare calls R2. Alchemy, the deploy tool, sets them all up. With static publishing, your page is a set of files with no Worker behind it. This documentation is a static site too. See [Deploy your page](/docs/self-hosting/deploy).
 
-## 🚀 Deployment
+## Can several people edit the page? [#does-it-support-multiple-administrators]
 
-### Do I need a Cloudflare account?
-**Yes.** LinkDen runs on Cloudflare Workers + Pages (D1 and R2), so a Cloudflare account is required.
+No. Each site has one account, and the database refuses a second one. If you want another page, deploy another copy.
 
-### Does LinkDen support multiple users?
-**No.** LinkDen is a **single-user** platform.
-- One instance = One link page.
-- Need more? Deploy separate instances.
+## Why can't I see my change on my page? [#why-did-saving-not-change-my-public-page]
 
-### How does authentication work?
-LinkDen uses **Better Auth**.
-- No external services needed.
-- First user to `/admin/setup` becomes the admin.
-- Registration locks automatically after that.
+New blocks start as drafts. Open the block's **More** menu and select **Add to page**. If you can't select it, the menu says what the draft still needs. Check that the block isn't hidden or scheduled for later. If you use static publishing, select **Publish** too.
 
-### How do I reset my password?
-Use the "Forgot password?" link at `/admin/login`. Resetting signs out every device.
-> **Note:** Requires email (Resend) to be configured in Settings. Without email, run `bun reset:password -- --email you@example.com --remote` from the repo root; you are prompted for the new password.
+## Why don't links work in the preview? [#is-the-preview-interactive]
 
-### I lost my two-factor device
-Sign in with one of the backup codes you saved when you turned 2FA on. If you have none left, run `bun reset:password -- --email you@example.com --remote --disable-2fa`, then turn 2FA back on under Settings → Account.
+The preview shows how your page looks, including drafts and changes you haven't saved. You can scroll it and switch between light and dark. To try links, forms, embeds and downloads, select **View page**.
 
----
+## Can phones and computers have different layouts? [#can-desktop-and-mobile-have-different-layouts]
 
-## ✨ Features
+Wide screens can show your page **Side by side** or **Stacked**; choose under **Design → Theme**. Phones always show your profile above one column of blocks.
 
-### What block types are available?
-Nine types: **Link**, **Header**, **Embed**, **Connect** (contact form), **vCard**, **Location**, **Image**, **Text**, and **Divider**. Social icons are not a block: they show under your profile once you add them at `/admin/links/social`.
+## How many themes and blocks are there? [#how-many-themes-and-block-types-are-available]
 
-### How many themes are there?
-**11 built-in themes**, each with light and dark variants: Classic, Graphite, Ocean Blue, Sunset, Forest, Minimal, Corporate Classic, Blood Moon, Hacker Terminal, Hellfire, and Abyssal.
-- Override any colour on top of a preset.
-- Custom CSS is also supported.
+There are 8 themes, each with light and dark colors, or you can use your own colors. You can add your own CSS too. There are nine blocks: Link, Heading, Text, Image, Embed, Divider, Contact form, Contact card and Location. Social links are separate.
 
-### Can I use my own domain?
-**Yes.** See the [custom domain guide](/docs/self-hosting/custom-domain).
+The editor has light and dark colors of its own. Changing them doesn't change your page.
 
----
+## Does LinkDen track my visitors? [#does-linkden-collect-profile-analytics]
 
-## 🛠️ Troubleshooting
+No. LinkDen doesn't record visits or clicks, so there are no numbers for you to see either. If you used an older version that did, the daily cleanup deletes those records once they're more than 365 days old. You can delete them sooner under **Settings → Data**, along with your blocks and messages.
 
-### "Failed to..." errors in Admin Panel
-1. **Is the server running?** Check your terminal.
-2. **Check `NEXT_PUBLIC_SERVER_URL`:** Should be `http://localhost:3000` locally.
+## How do I reset my password?
 
-### CORS errors in browser
-Set `CORS_ORIGIN` to your frontend URL (e.g., `http://localhost:3001`).
-> **Tip:** No trailing slash!
+Select **Forgot password?** on the sign-in page. That needs email set up under **Settings → Email**. A reset signs you out everywhere.
 
-### Build fails with type errors
-Run `bun run check-types`. Usually fixed by:
-- Adding missing environment variables.
-- Running `bun install`.
+Without email, [sign in to Cloudflare in your terminal](/docs/self-hosting/cloudflare#terminal-sign-in), then [look up your site's database name](/docs/self-hosting/cloudflare#database-name). Run this in your `linkden` folder, with that name in place of `your-database-name`:
 
----
+```bash
+bun run reset:password -- --email you@example.com --remote --db your-database-name
+```
 
-## 🔄 Updating LinkDen
+It asks for the new password. For a copy on your computer, see [Locked out or forgot your password](/docs/guide/security#account-recovery).
 
-1. `git pull origin main`
-2. `bun install`
-3. `bun run deploy` (Alchemy applies any new migrations during the deploy)
+## What if I lose my authenticator app? [#what-if-i-lose-my-authenticator]
 
-> `bun db:generate` is for contributors who change the schema. Don't run it on an install you only update.
+Sign in with one of your backup codes. If you don't have any left, add `--disable-2fa` to the command above. It resets your password and turns off two-factor sign-in (2FA). Then turn it on again and save the new codes.
+
+## Why can't I use the development sign-in? [#why-is-dev-sign-in-unavailable]
+
+It only works on your own computer, and only when you turn it on. It never works on a live site or through a tunnel. Use your real password there. See [Security](/docs/guide/security#local-development-login).
+
+## Why can't the editor reach the server? [#how-do-i-troubleshoot-failed-admin-requests]
+
+On your own computer, check that:
+
+1. Both servers are running.
+2. `BETTER_AUTH_URL`, `NEXT_PUBLIC_SERVER_URL` and `CORS_ORIGIN` are all `http://localhost:3001`.
+3. `INTERNAL_SERVER_URL=http://127.0.0.1:3000` is set for the web app.
+4. You restarted the web app after changing its settings.
+
+If the secret is too weak, you'll see an error that says so. [Configuration](/docs/getting-started/configuration) has the full list. For an error in the code itself, run `bun run check-types` and read what it says.
+
+On a live site, see [Troubleshooting](/docs/self-hosting/troubleshooting).
+
+## How do I update LinkDen? [#how-do-i-update-an-existing-installation]
+
+Back up first, read the [changelog](/docs/changelog), then get the new code and deploy again. [The steps are here](/docs/self-hosting/cloudflare#update-linkden).
+
+If a database update fails, don't reset the database or make a new migration to get past it. Going back to older code doesn't undo changes to your data.

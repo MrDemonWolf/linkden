@@ -19,3 +19,9 @@ export const DEFAULT_RETENTION: RetentionPolicy = {
 	contactsDays: 365,
 	auditDays: 180,
 };
+
+/** Days the backup bucket keeps each nightly database copy (an R2 lifecycle rule). */
+export const NIGHTLY_COPY_DAYS = 30;
+
+/** UTC hour of the daily job: the retention sweep, then the nightly database copy. */
+export const DAILY_JOB_HOUR_UTC = 3;
