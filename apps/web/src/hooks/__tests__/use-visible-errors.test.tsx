@@ -2,7 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FormField } from "@/components/ui/form-field";
+import type * as AfterPress from "@/lib/after-press";
+import { afterPress } from "@/lib/after-press";
 import { useVisibleErrors } from "../use-visible-errors";
+
+vi.mock("@/lib/after-press", { spy: true });
 
 afterEach(cleanup);
 
@@ -173,6 +177,107 @@ describe("when an error shows", () => {
 		press("Clear");
 		expect(isInvalid("title")).toBe(false);
 		expect(status()).toBe("count 0");
+	});
+});
+
+describe("a field left by a mouse press", () => {
+	/** The button goes down elsewhere and takes the focus from a wrong Title. */
+	function leaveTitleByPress() {
+		type("title", "bad");
+		fireEvent.mouseDown(document.body, { buttons: 1 });
+		fireEvent.blur(input("title"));
+	}
+	const release = () => fireEvent.mouseUp(document.body);
+	afterEach(release);
+
+	it("shows its error, and says it once, when the press ends", () => {
+		render(<Form />);
+		leaveTitleByPress();
+		fireEvent.mouseMove(document.body, { buttons: 1 });
+		expect(isInvalid("title")).toBe(false);
+		expect(status()).toBe("count 0");
+		release();
+		expect(isInvalid("title")).toBe(true);
+		expect(status()).toBe("Title: Check this value.");
+		// The press is over: leaving by key shows the error at once.
+		type("url", "bad");
+		fireEvent.blur(input("url"));
+		expect(isInvalid("url")).toBe(true);
+		expect(status()).toBe("Web address: Check this value.");
+		release();
+		expect(status()).toBe("Web address: Check this value.");
+	});
+
+	it.each([
+		["press", () => fireEvent.mouseDown(document.body, { buttons: 1 })],
+		["key", () => fireEvent.keyDown(document.body, { key: "Tab" })],
+		["move without a button", () => fireEvent.mouseMove(document.body, { buttons: 0 })],
+	])("shows its error on the next %s when the release never came", (_, next) => {
+		render(<Form />);
+		leaveTitleByPress();
+		expect(isInvalid("title")).toBe(false);
+		next();
+		expect(isInvalid("title")).toBe(true);
+	});
+
+	it("keeps waiting while a held key repeats", () => {
+		render(<Form />);
+		leaveTitleByPress();
+		fireEvent.keyDown(document.body, { key: "Control", repeat: true });
+		expect(isInvalid("title")).toBe(false);
+		release();
+		expect(isInvalid("title")).toBe(true);
+	});
+
+	it("stays neutral when clear comes before the release", () => {
+		render(<Form />);
+		leaveTitleByPress();
+		act(() => form.clear());
+		release();
+		expect(isInvalid("title")).toBe(false);
+		expect(status()).toBe("count 0");
+	});
+
+	it("stays neutral when forget comes before the release, and only that field", () => {
+		render(<Form />);
+		type("url", "bad");
+		leaveTitleByPress();
+		fireEvent.blur(input("url"));
+		act(() => form.forget("title"));
+		release();
+		expect(isInvalid("title")).toBe(false);
+		expect(isInvalid("url")).toBe(true);
+	});
+
+	it("adds nothing to a save attempt that came before the release", () => {
+		render(<Form />);
+		leaveTitleByPress();
+		press("Save");
+		expect(status()).toBe("count 2");
+		release();
+		expect(status()).toBe("count 2");
+		expect(isInvalid("title")).toBe(true);
+	});
+
+	it("does nothing to a form that has gone away", async () => {
+		const { afterPress: real } = await vi.importActual<typeof AfterPress>("@/lib/after-press");
+		const shown = vi.fn();
+		vi.mocked(afterPress).mockImplementation((run) =>
+			real(() => {
+				shown();
+				run();
+			}),
+		);
+		for (const isGone of [false, true]) {
+			shown.mockClear();
+			const { unmount } = render(<Form />);
+			leaveTitleByPress();
+			if (isGone) unmount();
+			release();
+			expect(shown).toHaveBeenCalledTimes(isGone ? 0 : 1);
+			cleanup();
+		}
+		vi.mocked(afterPress).mockReset();
 	});
 });
 

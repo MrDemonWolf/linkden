@@ -1,6 +1,7 @@
 "use client";
 
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { afterPress } from "@/lib/after-press";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 export interface VisibleErrorsOptions {
@@ -77,11 +78,27 @@ export function useVisibleErrors(
 		return () => cancelAnimationFrame(frame);
 	}, [focus]);
 
-	/** Call when the person leaves a field. The label starts the spoken message. */
+	/** Fields left by a mouse press that has not ended, each with what drops it. */
+	const waiting = useRef(new Map<string, () => void>());
+	const dropWaiting = useCallback(() => {
+		for (const drop of waiting.current.values()) drop();
+		waiting.current.clear();
+	}, []);
+	useEffect(() => dropWaiting, [dropWaiting]);
+
+	/**
+	 * Call when the person leaves a field. The label starts the spoken message.
+	 * Left by a mouse press, the field shows its error when the press ends: the error
+	 * moves what is under it, and the press would miss.
+	 */
 	const touch = useCallback((name: string, label?: string) => {
-		const wasVisible = latest.current.visibleErrors[name] !== undefined;
-		setTouched((names) => (names.has(name) ? names : new Set(names).add(name)));
-		if (!wasVisible) setLeft({ name, label });
+		waiting.current.get(name)?.();
+		const drop = afterPress(() => {
+			const wasVisible = latest.current.visibleErrors[name] !== undefined;
+			setTouched((names) => (names.has(name) ? names : new Set(names).add(name)));
+			if (!wasVisible) setLeft({ name, label });
+		});
+		waiting.current.set(name, drop);
 	}, []);
 
 	/** Shows every error of `checked` and focuses the first. True when there is none. */
@@ -101,15 +118,17 @@ export function useVisibleErrors(
 	const attempt = useCallback(() => check(latest.current.errors), [check]);
 
 	const clear = useCallback(() => {
+		dropWaiting();
 		setAttempted(NONE);
 		setIsCounting(false);
 		setTouched(NONE);
 		setAnnounced(null);
 		setLeft(null);
-	}, []);
+	}, [dropWaiting]);
 
 	/** For a field whose value something other than the person put there: it starts neutral again. */
 	const forget = useCallback((name: string) => {
+		waiting.current.get(name)?.();
 		const without = (names: ReadonlySet<string>) =>
 			names.has(name) ? new Set([...names].filter((other) => other !== name)) : names;
 		setAttempted(without);

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { devLogin, screenSize } from "./dev-login";
-import { pressTab } from "./page-checks";
+import { pressTab, slowPress } from "./page-checks";
 
 // In Safari's engine, requests pass a built app's service worker without reaching page.route.
 test.use({ serviceWorkers: "block" });
@@ -66,6 +66,26 @@ test("signing in goes to the first problem, then to the page that was asked for"
 	await signedIn(page.getByRole("heading", { level: 1, name: "Data" })).toBeVisible();
 	expect(sent.map(({ password }) => password)).toEqual(["a wrong one", "the right one"]);
 	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("one press on Forgot password works straight from a wrong email", async ({
+	page,
+	isMobile,
+}) => {
+	// biome-ignore lint/suspicious/noUndeclaredEnvVars: opt-in Playwright check, not a cached turbo task
+	test.skip(process.env.PW_ADMIN_REVIEW !== "1", "Requires an existing local review stack");
+	await page.setViewportSize(screenSize(isMobile));
+	// By way of the reset screen: a form that came from the server may not listen yet.
+	await page.goto("/admin/login?forgot=1");
+	const heading = page.getByRole("heading", { level: 1 });
+	const back = page.getByRole("button", { name: "Back to sign-in" });
+	await expect(async () => {
+		if (await back.isVisible()) await back.click();
+		await expect(heading).toHaveText("Sign in", { timeout: 500 });
+	}).toPass();
+	await page.getByRole("textbox", { name: "Email" }).fill("not an address");
+	await slowPress(page, page.getByRole("button", { name: "Forgot password?" }));
+	await expect(heading).toHaveText(/^(Reset your password|Email isn't set up)$/);
 });
 
 test("an address with no page says so and leads back", async ({ page, isMobile }) => {

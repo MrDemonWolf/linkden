@@ -424,10 +424,11 @@ The version you run is at the bottom of the editor. This page follows
   whole field: a block's schedule and the Wallet's date could be saved without
   their date. In Safari, "Clear" now also clears a date that is only half typed.
   One press on "Clear schedule" or on the "Advanced" heading is enough while a
-  half-typed date shows its error. The same goes for "Undo my changes to these
-  settings" and "Delete block" under a block's settings as JSON, and for "Add a
-  link" and the buttons that remove a link in a contact card, while a field
-  shows a mistake.
+  half-typed date shows its error.
+- Everywhere in the editor and on the sign-in page, a button, switch, list or
+  menu under a field with a mistake in it works at the first press or tap. The
+  error used to appear in the middle of the press and move the control away, so
+  you had to press twice, and a list opened and closed again.
 - A half-typed Birthday on the contact card is no longer saved as no birthday,
   in any browser: Save asks for the whole date. In Firefox, the field keeps its
   other parts while you retype one. A year such as 0090 or 12345 is refused
@@ -1044,9 +1045,16 @@ The version you run is at the bottom of the editor. This page follows
   `CollapsibleSection`'s heading and "Clear schedule" use `FOCUS_ON_RELEASE`.
   So do the two buttons under the JSON box and the contact card's "Add a link"
   and "Remove link" buttons in `block-edit-panel.tsx`: an error that appears
-  when the field is left moved the button away from the press. In
-  `e2e/block-editor.spec.ts`, `slowPress` holds the press until the layout is
-  drawn.
+  when the field is left moved the button away from the press.
+- `useVisibleErrors` shows the error of a field left by a mouse press or a tap
+  when the press ends, through `afterPress` (`apps/web/src/lib/after-press.ts`).
+  Nothing moves while the button is down, so every control under a field takes
+  the first press and a Select or menu stays open. Leaving a field by key or
+  from code is unchanged. A release that never reaches the page is made up for
+  by the next press, the next key or a mouse move without a button. `clear`,
+  `forget` and unmounting drop an error that still waits. `FOCUS_ON_RELEASE`
+  stays for movement that does not come from the hook. In the browser tests
+  `slowPress` (`e2e/page-checks.ts`) holds a press until the layout is drawn.
   With `type="date"` it is also the Birthday field of the contact card (Design
   → Branding and the block editor), whose checks refuse `UNFINISHED_DATE`: the
   card's schema takes any ten letters. No plain `Input` is a date field now.

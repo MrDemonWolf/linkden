@@ -1,6 +1,7 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { devLogin, screenSize } from "./dev-login";
 import { ApiError, answerApi, blocksInMemory, type TestBlock } from "./editor-api";
+import { slowPress } from "./page-checks";
 
 /** The Blocks page over a list in memory: nothing is written to the developer's database. */
 async function openBlocks(page: Page, blocks: Partial<TestBlock>[]) {
@@ -368,16 +369,6 @@ test("in the sheet the JSON error shows above the footer once the box is left", 
 	await page.unrouteAll({ behavior: "wait" });
 });
 
-/** A press takes time: what leaving the field changes is drawn before the release. */
-async function slowPress(page: Page, button: Locator) {
-	await button.hover();
-	await page.mouse.down();
-	await page.evaluate(
-		() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-	);
-	await page.mouse.up();
-}
-
 test("one press straight from a broken JSON box reaches the button under it", async ({
 	page,
 	baseURL,
@@ -426,6 +417,50 @@ test("one press straight from a broken card link adds or removes a link", async 
 		await slowPress(page, page.getByRole("button", { name }));
 		await expect(addresses).toHaveCount(left);
 	}
+	expect(writes).toEqual([]);
+	await page.unrouteAll({ behavior: "wait" });
+});
+
+test("one press straight from a wrong value turns a switch and opens a list", async ({
+	page,
+	baseURL,
+}) => {
+	await devLogin(page, baseURL);
+	const { writes } = await openBlocks(page, [
+		{ title: "Shop", url: shop.url },
+		{
+			title: "Film",
+			type: "embed",
+			embedType: "youtube",
+			embedUrl: "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+		},
+	]);
+	await page.getByRole("button", { name: "Edit Shop" }).click();
+	const address = page.getByRole("textbox", { name: "Address" });
+	await address.fill("not valid");
+	await slowPress(page, page.getByRole("switch", { name: "Highlight" }));
+	await expect(address).toHaveAttribute("aria-invalid", "true");
+	await expect(page.getByRole("switch", { name: "Highlight" })).toBeChecked();
+
+	await page.goto("/admin/links");
+	await page.getByRole("button", { name: "Edit Film" }).click();
+	// On a phone, Chrome and Firefox scroll along with the error above. Here they don't.
+	const showTitle = page.getByRole("switch", { name: "Show title" });
+	const wasShown = await showTitle.isChecked();
+	await title(page).fill("x".repeat(2500));
+	await slowPress(page, showTitle);
+	await expect(title(page)).toHaveAttribute("aria-invalid", "true");
+	await expect(showTitle).toBeChecked({ checked: !wasShown });
+	// An open list hides the page behind it from screen readers.
+	const video = page.getByRole("textbox", { name: /^Link to the video/, includeHidden: true });
+	const shape = page.getByRole("combobox", { name: "Shape", includeHidden: true });
+	await video.fill("not valid");
+	await slowPress(page, shape);
+	await expect(video).toHaveAttribute("aria-invalid", "true");
+	await expect(shape).toHaveAttribute("aria-expanded", "true");
+	await page.getByRole("option", { name: "Classic (4:3)" }).click({ delay: 50 });
+	await expect(shape).toHaveAttribute("aria-expanded", "false");
+	await expect(shape).toHaveText("Classic (4:3)");
 	expect(writes).toEqual([]);
 	await page.unrouteAll({ behavior: "wait" });
 });

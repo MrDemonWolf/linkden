@@ -13,6 +13,14 @@ export const twoFrames = (page: Page) =>
 		() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
 	);
 
+/** A press takes time: what leaving the field changes is drawn before the release. */
+export async function slowPress(page: Page, button: Locator) {
+	await button.hover();
+	await page.mouse.down();
+	await twoFrames(page);
+	await page.mouse.up();
+}
+
 /** Tabs on until the element has focus. */
 export async function tabTo(page: Page, target: Locator) {
 	const isThere = () => target.evaluate((element) => element === document.activeElement);
