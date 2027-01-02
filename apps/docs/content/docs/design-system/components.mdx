@@ -399,7 +399,7 @@ Use `ImageUploadField` (`components/admin/image-upload-field.tsx`) for every ima
 
 ## SecretInput
 
-`SecretInput` (`components/admin/settings/secret-input.tsx`) is the input for write-only secrets: the key of the chosen email service (Settings → Email), which is a Resend API key, a Brevo API key or a Cloudflare API token, the secret key (Settings → Spam protection) and the signing keys (Settings → Wallet pass).
+`SecretInput` (`components/admin/settings/secret-input.tsx`) is the input for write-only secrets: the key of the chosen email service (Settings → Email), which is a Resend or Brevo API key, the secret key (Settings → Spam protection) and the signing keys (Settings → Wallet pass).
 
 <Screenshot
   light={emailCardLight}
@@ -417,7 +417,7 @@ Use `ImageUploadField` (`components/admin/image-upload-field.tsx`) for every ima
 
 - The server returns a saved secret as `SECRET_MASK` (`"••••••"`) and ignores the mask on save.
 - Focusing a masked field selects the mask, so the next keystroke or paste replaces it. `editMaskedSecret` strips any remaining mask characters from an edit.
-- Put it in a `FormField` with `secretHint` as the hint. For a saved value it reads "Saved. Paste a new key to replace it." The Cloudflare field says token instead of key. Spaces around a pasted key are dropped.
+- Put it in a `FormField` with `secretHint` as the hint. For a saved value it reads "Saved. Paste a new key to replace it." Spaces around a pasted key are dropped.
 - `type="password"` fields use `autoComplete="new-password"`; others use `off`. Spell checking is always off.
 
 ## Cards and section headers

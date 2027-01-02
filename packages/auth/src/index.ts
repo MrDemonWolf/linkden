@@ -15,7 +15,7 @@ export { authSecretProblem } from "./auth-options";
 
 /**
  * The same rule as the contact notification (resolveEmailTransport): the chosen
- * service, with its own key and a sender.
+ * service, with its own key (Cloudflare has none) and a sender.
  */
 async function getEmailTransport() {
 	return resolveEmailTransport(await readSettings(db, EMAIL_TRANSPORT_SETTING_KEYS));
@@ -28,10 +28,10 @@ async function sendAuthEmail({ to, subject, html, text }: AuthEmail): Promise<vo
 	const transport = await getEmailTransport();
 	if (!transport) {
 		throw new Error(
-			"email delivery is not configured (Settings › Email: service, key and sender). Use `bun reset:password` to recover access without email.",
+			"email delivery is not configured (Settings › Email). Use `bun reset:password` to recover access without email.",
 		);
 	}
-	await createEmailService(transport).send({
+	await createEmailService(transport, env.EMAIL).send({
 		to,
 		subject,
 		html,

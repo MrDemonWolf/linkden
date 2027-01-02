@@ -6,7 +6,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 // cf-connecting-ip), sanitising, the optional connect fields and every delivery
 // mode. The email service is mocked at the @linkden/email boundary; CAPTCHA siteverify goes
 // through a stubbed global fetch.
-vi.mock("@linkden/env/server", () => ({ env: { CORS_ORIGIN: "https://links.example.com" } }));
+const { EMAIL } = vi.hoisted(() => ({ EMAIL: { send: () => {} } }));
+vi.mock("@linkden/env/server", () => ({
+	env: { CORS_ORIGIN: "https://links.example.com", EMAIL },
+}));
 vi.mock("@linkden/db", async () => {
 	const { createTestDb } = await import("@linkden/db/testing");
 	const { db } = await createTestDb();
@@ -239,11 +242,10 @@ describe("public.submitContact delivery", () => {
 	it("email: sends to the admin and stores nothing on success", async () => {
 		await setSettings({ contact_delivery: "email", ...email });
 		await caller.public.submitContact(validInput);
-		expect(createEmailService).toHaveBeenCalledWith({
-			provider: "resend",
-			apiKey: "re_live",
-			from: "site@example.com",
-		});
+		expect(createEmailService).toHaveBeenCalledWith(
+			{ provider: "resend", apiKey: "re_live", from: "site@example.com" },
+			EMAIL,
+		);
 		expect(send).toHaveBeenCalledWith({
 			to: "owner@example.com",
 			replyTo: "ada@example.com",
@@ -312,36 +314,32 @@ describe("public.submitContact delivery", () => {
 
 	const services = [
 		[{ email_provider: "brevo", brevo_api_key: "xkeysib-live" }, { apiKey: "xkeysib-live" }],
-		[
-			{
-				email_provider: "cloudflare",
-				cloudflare_email_token: "cf-live",
-				cloudflare_account_id: "0123456789abcdef0123456789abcdef",
-			},
-			{ apiKey: "cf-live", accountId: "0123456789abcdef0123456789abcdef" },
-		],
+		[{ email_provider: "cloudflare" }, {}],
 	] as const;
 
-	it.each(services)("sends through the chosen service with its own key: %o", async (own, keys) => {
-		await setSettings({ contact_delivery: "email", ...email, ...own });
-		await caller.public.submitContact(validInput);
-		expect(createEmailService).toHaveBeenCalledExactlyOnceWith({
-			provider: own.email_provider,
-			from: email.email_from,
-			...keys,
-		});
-		expect(send).toHaveBeenCalledOnce();
-		expect(await rows()).toHaveLength(0);
+	it.each(services)(
+		"sends through the chosen service with its own key, if it needs one: %o",
+		async (own, keys) => {
+			await setSettings({ contact_delivery: "email", ...email, ...own });
+			await caller.public.submitContact(validInput);
+			expect(createEmailService).toHaveBeenCalledExactlyOnceWith(
+				{ provider: own.email_provider, from: email.email_from, ...keys },
+				// The same object, or Cloudflare can't send.
+				EMAIL,
+			);
+			expect(send).toHaveBeenCalledOnce();
+			expect(await rows()).toHaveLength(0);
 
-		send.mockRejectedValueOnce(new Error("Failed to send email (402): not_enough_credits"));
-		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-		await caller.public.submitContact(validInput);
-		logged.mockRestore();
-		expect(await rows()).toHaveLength(1);
-		expect(await db.select().from(auditLog)).toMatchObject([
-			{ action: "contact.email_failed", details: expect.stringContaining("not_enough_credits") },
-		]);
-	});
+			send.mockRejectedValueOnce(new Error("Failed to send email (402): not_enough_credits"));
+			const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+			await caller.public.submitContact(validInput);
+			logged.mockRestore();
+			expect(await rows()).toHaveLength(1);
+			expect(await db.select().from(auditLog)).toMatchObject([
+				{ action: "contact.email_failed", details: expect.stringContaining("not_enough_credits") },
+			]);
+		},
+	);
 
 	it("email: an unconfigured transport falls back to the Inbox", async () => {
 		await setSettings({ contact_delivery: "email" });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderContactEmail } from "../render";
 import { createEmailService, EmailSendError, type EmailService } from "../service";
 import { type EmailTransport, resolveEmailTransport } from "../transport";
@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 const message = { to: "admin@example.com", subject: "Hi", html: "<p>hi</p>", text: "hi" };
 
 const resend = (apiKey: string, from: string) =>
-	createEmailService({ provider: "resend", apiKey, from });
+	createEmailService({ provider: "resend", apiKey, from }, undefined);
 
 describe("Resend", () => {
 	it("posts to Resend with a timeout signal and resolves on a 2xx response", async () => {
@@ -145,16 +145,10 @@ describe("Resend", () => {
 });
 
 const FROM = "Rowan <me@example.com>";
-const ACCOUNT = "0123456789abcdef0123456789abcdef";
-const KEYS = { resend: "re_planted", brevo: "xkeysib-planted", cloudflare: "cf-planted" };
-const TRANSPORTS: EmailTransport[] = [
-	{ provider: "resend", apiKey: KEYS.resend, from: FROM },
-	{ provider: "brevo", apiKey: KEYS.brevo, from: FROM },
-	{ provider: "cloudflare", apiKey: KEYS.cloudflare, accountId: ACCOUNT, from: FROM },
-];
-const [, BREVO, CLOUDFLARE] = TRANSPORTS as [EmailTransport, EmailTransport, EmailTransport];
-const NEW_SERVICES = [BREVO, CLOUDFLARE];
-const CLOUDFLARE_URL = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/email/sending/send`;
+const KEYS = { resend: "re_planted", brevo: "xkeysib-planted" };
+type KeyedTransport = Extract<EmailTransport, { apiKey: string }>;
+const RESEND: KeyedTransport = { provider: "resend", apiKey: KEYS.resend, from: FROM };
+const BREVO: KeyedTransport = { provider: "brevo", apiKey: KEYS.brevo, from: FROM };
 
 function answerWith(answer: () => Response | Promise<Response>) {
 	const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => answer());
@@ -162,21 +156,21 @@ function answerWith(answer: () => Response | Promise<Response>) {
 	return fetchMock;
 }
 const json = (body: unknown, status = 200) => Response.json(body, { status, statusText: "" });
-const ok = () => json({ success: true, result: {} });
+const ok = () => json({});
 
 async function requestOf(
 	transport: EmailTransport,
 	email = message as Parameters<EmailService["send"]>[0],
 ) {
 	const fetchMock = answerWith(ok);
-	await createEmailService(transport).send(email);
+	await createEmailService(transport, undefined).send(email);
 	expect(fetchMock).toHaveBeenCalledOnce();
 	const [url, { body, ...init }] = fetchMock.mock.calls[0] ?? ["", {} as RequestInit];
 	return { url, init, text: String(body), body: JSON.parse(String(body)) };
 }
 
 async function failure(transport: EmailTransport): Promise<Error> {
-	const result = await createEmailService(transport)
+	const result = await createEmailService(transport, undefined)
 		.send({ ...message, replyTo: "ada@example.com" })
 		.catch((error: unknown) => error);
 	expect(result).toBeInstanceOf(EmailSendError);
@@ -191,8 +185,6 @@ it.each([{}, { email_provider: "" }, { email_provider: "resend" }])(
 			email_api_key: "re_key",
 			email_from: FROM,
 			brevo_api_key: KEYS.brevo,
-			cloudflare_email_token: KEYS.cloudflare,
-			cloudflare_account_id: ACCOUNT,
 		});
 		if (!transport) throw new Error("no transport");
 		const { url, init, text } = await requestOf(transport, {
@@ -214,7 +206,7 @@ it.each([{}, { email_provider: "" }, { email_provider: "resend" }])(
 	},
 );
 
-describe("Brevo and Cloudflare requests", () => {
+describe("Brevo requests", () => {
 	const email = { ...message, subject: "Hi\r\nBcc: x@evil.example", replyTo: "ada@example.com" };
 
 	it("posts what Brevo documents", async () => {
@@ -236,31 +228,10 @@ describe("Brevo and Cloudflare requests", () => {
 		});
 	});
 
-	it("posts what Cloudflare documents", async () => {
-		const { url, init, body } = await requestOf(CLOUDFLARE, email);
-		expect(url).toBe(CLOUDFLARE_URL);
-		expect(init.headers).toStrictEqual({
-			"Content-Type": "application/json",
-			"User-Agent": "LinkDen",
-			Authorization: `Bearer ${KEYS.cloudflare}`,
-		});
-		expect(body).toStrictEqual({
-			from: { address: "me@example.com", name: "Rowan" },
-			to: "admin@example.com",
-			reply_to: "ada@example.com",
-			subject: "Hi Bcc: x@evil.example",
-			html: "<p>hi</p>",
-			text: "hi",
-		});
-	});
-
 	it("leaves out a name and a reply address that are not there, and cuts a long name", async () => {
 		const plain = await requestOf({ ...BREVO, from: "me@example.com" });
 		expect(plain.body.sender).toStrictEqual({ email: "me@example.com" });
 		expect(plain.body).not.toHaveProperty("replyTo");
-		const cloudflare = await requestOf({ ...CLOUDFLARE, from: "me@example.com" });
-		expect(cloudflare.body.from).toStrictEqual({ address: "me@example.com" });
-		expect(cloudflare.body).not.toHaveProperty("reply_to");
 		const long = await requestOf({ ...BREVO, from: `${"n".repeat(90)} <me@example.com>` });
 		expect(long.body.sender.name).toBe("n".repeat(70));
 	});
@@ -292,20 +263,22 @@ describe("template code in a visitor's words", () => {
 
 	it("reaches Resend and Cloudflare as it was written", async () => {
 		const rendered = await contact();
-		for (const transport of [TRANSPORTS[0] as EmailTransport, CLOUDFLARE]) {
-			const { body } = await requestOf(transport, { ...message, ...rendered });
-			expect(body).toMatchObject(rendered);
-		}
+		const { body } = await requestOf(RESEND, { ...message, ...rendered });
+		expect(body).toMatchObject(rendered);
+		const send = vi.fn(async (_sent: unknown) => {});
+		await createEmailService({ provider: "cloudflare", from: FROM }, { send }).send({
+			...message,
+			...rendered,
+		});
+		expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(rendered));
 	});
 });
 
-describe.each(TRANSPORTS)("$provider", (transport) => {
+describe.each([RESEND, BREVO])("$provider", (transport) => {
 	it("gives its key to its own API only, and follows no redirect", async () => {
 		const { url, init, body } = await requestOf(transport);
 		expect(new URL(url).host).toBe(
-			{ resend: "api.resend.com", brevo: "api.brevo.com", cloudflare: "api.cloudflare.com" }[
-				transport.provider
-			],
+			{ resend: "api.resend.com", brevo: "api.brevo.com" }[transport.provider],
 		);
 		const sent = JSON.stringify([url, init.headers, body]);
 		for (const [service, key] of Object.entries(KEYS))
@@ -327,7 +300,7 @@ describe.each(TRANSPORTS)("$provider", (transport) => {
 
 	it.each([401, 403, 429, 500])("keeps the key and every address out of a %i", async (status) => {
 		const text = `${transport.apiKey} refused admin@example.com`;
-		answerWith(() => json({ code: text, message: text, errors: [{ message: text }] }, status));
+		answerWith(() => json({ code: text, message: text }, status));
 		const error = await failure(transport);
 		expect(error).toMatchObject({ status });
 		expect(error.message).toContain(`(${status})`);
@@ -341,36 +314,15 @@ describe.each(TRANSPORTS)("$provider", (transport) => {
 	});
 });
 
-describe("the reason of Brevo and Cloudflare", () => {
+describe("the reason of Brevo", () => {
 	it("is the machine code, never the sentence beside it", async () => {
 		answerWith(() => json({ code: "not_enough_credits", message: "Ada wrote: hi!" }, 402));
 		expect((await failure(BREVO)).message).toBe("Failed to send email (402): not_enough_credits");
-		const message = "email.sending.error.email.sender_not_configured";
-		answerWith(() => json({ success: false, errors: [{ code: 10204, message }] }, 403));
-		expect((await failure(CLOUDFLARE)).message).toBe(`Failed to send email (403): ${message}`);
 	});
 
-	it.each(NEW_SERVICES)(
-		"is never a sentence in the place of $provider's code",
-		async (transport) => {
-			const text = "Refused: Ada wrote <b>hi</b>!";
-			answerWith(() => json({ code: text, errors: [{ message: text }] }, 400));
-			expect((await failure(transport)).message).toBe(
-				"Failed to send email (400): no reason given",
-			);
-		},
-	);
-
-	it.each([
-		`Key ${KEYS.cloudflare} on ${ACCOUNT} says Hello from Ada Lovelace`,
-		"Hello from Ada Lovelace",
-		ACCOUNT,
-	])("is never words without a mark, or the account ID, from Cloudflare: %s", async (text) => {
-		const refused = { success: false, errors: [{ message: text }] };
-		answerWith(() => json(refused, 403));
-		expect((await failure(CLOUDFLARE)).message).toBe("Failed to send email (403): no reason given");
-		answerWith(() => json(refused));
-		expect((await failure(CLOUDFLARE)).message).toBe("Failed to send email: no reason given");
+	it("is never a sentence in the place of the code", async () => {
+		answerWith(() => json({ code: "Refused: Ada wrote <b>hi</b>!" }, 400));
+		expect((await failure(BREVO)).message).toBe("Failed to send email (400): no reason given");
 	});
 
 	it("may hold spaces from Brevo, whose documented codes do", async () => {
@@ -378,11 +330,11 @@ describe("the reason of Brevo and Cloudflare", () => {
 		expect((await failure(BREVO)).message).toBe("Failed to send email (402): Insufficient credits");
 	});
 
-	it.each(NEW_SERVICES)("is a fixed word when $provider can't be reached", async (transport) => {
+	it("is a fixed word when Brevo can't be reached", async () => {
 		answerWith(() => {
-			throw new TypeError(`Invalid header ${transport.apiKey} for ${CLOUDFLARE_URL}`);
+			throw new TypeError(`Invalid header ${KEYS.brevo}`);
 		});
-		expect((await failure(transport)).message).toBe("Failed to send email: network error");
+		expect((await failure(BREVO)).message).toBe("Failed to send email: network error");
 	});
 
 	it("cuts the key out of what the runtime says about a call to Resend", async () => {
@@ -390,56 +342,122 @@ describe("the reason of Brevo and Cloudflare", () => {
 			throw new TypeError("Invalid header: Bearer re_planted");
 		});
 		// A pasted space at the end is not in what the runtime repeats.
-		const transport = { ...(TRANSPORTS[0] as EmailTransport), apiKey: "re_planted " };
+		const transport = { ...RESEND, apiKey: "re_planted " };
 		expect((await failure(transport)).message).toBe(
 			"Failed to send email: Invalid header: Bearer [key]",
 		);
 	});
 });
 
-describe("a 200 from Cloudflare", () => {
-	const answer = (result: object, rest: object = {}) => ({
-		success: true,
-		errors: [],
-		messages: [],
-		result: {
-			message_id: "<id@example.com>",
-			delivered: [],
-			permanent_bounces: [],
-			queued: [],
-			suppressed_recipients: [],
-			...result,
-		},
-		...rest,
+describe("Cloudflare", () => {
+	const email = { ...message, subject: "Hi\r\nBcc: x@evil.example", replyTo: "ada@example.com" };
+	const service = (send?: (sent: unknown) => Promise<unknown>, from = FROM) =>
+		createEmailService({ provider: "cloudflare", from }, send && { send });
+	const fetchMock = vi.fn();
+	beforeEach(() => vi.stubGlobal("fetch", fetchMock));
+	afterEach(() => {
+		expect(fetchMock).not.toHaveBeenCalled();
+		vi.useRealTimers();
 	});
-	const address = ["admin@example.com"];
+	const failed = async (send?: (sent: unknown) => Promise<unknown>) => {
+		const error = await service(send)
+			.send(email)
+			.catch((thrown: unknown) => thrown);
+		expect(error).toBeInstanceOf(EmailSendError);
+		return error as EmailSendError;
+	};
+
+	it("hands the binding these fields and no other", async () => {
+		const send = vi.fn(async (_sent: unknown) => ({ messageId: "x" }));
+		await expect(service(send).send(email)).resolves.toBeUndefined();
+		await service(send, "me@example.com").send(message);
+		expect(send.mock.calls).toStrictEqual([
+			[
+				{
+					from: { email: "me@example.com", name: "Rowan" },
+					to: "admin@example.com",
+					replyTo: "ada@example.com",
+					subject: "Hi Bcc: x@evil.example",
+					html: "<p>hi</p>",
+					text: "hi",
+				},
+			],
+			// Cloudflare refuses an address object without a name.
+			[{ from: "me@example.com", ...message }],
+		]);
+	});
+
+	it("never takes a sender, a recipient or a header from a visitor's words", async () => {
+		const words = "x <evil@evil.example>\r\nBcc: evil@evil.example";
+		const send = vi.fn(async (_sent: unknown) => {});
+		const rendered = await renderContactEmail({
+			name: words,
+			email: "ada@example.com",
+			message: words,
+		});
+		const extra = { from: words, cc: words, bcc: words, headers: { Bcc: words } };
+		await service(send).send({ ...extra, ...message, ...rendered, replyTo: "ada@example.com" });
+		const sent = send.mock.calls[0]?.[0] as Record<string, unknown>;
+		expect(Object.keys(sent).sort()).toEqual(["from", "html", "replyTo", "subject", "text", "to"]);
+		expect(sent).toMatchObject({
+			from: { email: "me@example.com", name: "Rowan" },
+			to: message.to,
+			replyTo: "ada@example.com",
+		});
+		expect(sent.subject).not.toMatch(/[\r\n]/);
+	});
+
+	it("gives the code as the status, and never reads the message", async () => {
+		const read = vi.fn(() => "admin@example.com bounced");
+		const error = Object.defineProperty({ code: "E_DELIVERY_FAILED" }, "message", { get: read });
+		expect(await failed(() => Promise.reject(error))).toMatchObject({
+			message: "Failed to send email: E_DELIVERY_FAILED",
+			status: "E_DELIVERY_FAILED",
+		});
+		expect(read).not.toHaveBeenCalled();
+	});
 
 	it.each([
-		["bounced", answer({ permanent_bounces: address }), "the address bounced"],
-		[
-			"suppressed",
-			answer({ suppressed_recipients: address }),
-			"the address is on the suppression list",
-		],
-		// Longer than the cap on an error body: cut, it would not parse and count as sent.
-		[
-			"bounced in a long answer",
-			answer({ message_id: "x".repeat(600), permanent_bounces: address }),
-			"the address bounced",
-		],
-		["no success", { success: false, errors: [], result: null }, "no reason given"],
-	])("is a failure: %s", async (_name, body, reason) => {
-		answerWith(() => json(body));
-		expect((await failure(CLOUDFLARE)).message).toBe(`Failed to send email: ${reason}`);
+		["a code of another form", { code: "E_X admin@example.com" }],
+		["a number", { code: 10204 }],
+		["no code", new TypeError("admin@example.com is no address")],
+		["nothing", undefined],
+	])("has no reason for %s", async (_name, thrown) => {
+		const error = await failed(() => Promise.reject(thrown));
+		expect(error.message).toBe("Failed to send email: no reason given");
+		expect(error.status).toBeUndefined();
 	});
 
-	it.each([
-		["queued", () => json(answer({ queued: address }))],
-		["delivered", () => json(answer({ delivered: address }))],
-		["unreadable", () => new Response("<html>")],
-		["empty", () => new Response(null)],
-	])("counts as sent: %s", async (_name, response) => {
-		answerWith(response);
-		await expect(createEmailService(CLOUDFLARE).send(message)).resolves.toBeUndefined();
+	it("says that the binding is missing", async () => {
+		expect(await failed()).toMatchObject({
+			message: "Failed to send email: no EMAIL binding",
+			status: "NO_BINDING",
+		});
+	});
+
+	it("gives up after 10 seconds, and a refusal after that is harmless", async () => {
+		vi.useFakeTimers();
+		let refuse: (reason: unknown) => void = () => {};
+		const send = vi.fn(() => new Promise((_resolve, reject) => (refuse = reject)));
+		let error: EmailSendError | undefined;
+		const done = failed(send).then((thrown) => {
+			error = thrown;
+		});
+		await vi.advanceTimersByTimeAsync(9_999);
+		expect(error).toBeUndefined();
+		await vi.advanceTimersByTimeAsync(1);
+		await done;
+		expect(error?.message).toBe("Failed to send email: no response within 10s");
+		expect(error?.status).toBeUndefined();
+		expect(send).toHaveBeenCalledOnce();
+		// Vitest fails the run on an unhandled rejection.
+		refuse(new Error("too late"));
+		await vi.advanceTimersByTimeAsync(0);
+	});
+
+	it("leaves no timer behind a finished send", async () => {
+		vi.useFakeTimers();
+		await service(async () => {}).send(message);
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });

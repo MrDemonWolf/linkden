@@ -46,7 +46,7 @@ In the normal setup the form works without a CAPTCHA. With [static publishing](#
 Open **Settings → Email**:
 
 1. Under **Email service**, choose **Resend**, **Brevo** or **Cloudflare**. [Set up an email service](#set-up-an-email-service) helps you choose and says what to do there first.
-2. Paste the key from that service. Cloudflare calls it a token, and also needs your account ID.
+2. Paste the key from that service. Cloudflare needs none.
 3. Set the from address. The service must be able to send from it.
 4. Under **New messages**, choose where they go:
    - **Inbox only** is the default.
@@ -67,7 +67,7 @@ LinkDen doesn't send email by itself. It uses one service, and you choose which.
 
 - **Resend** sends from a domain you own and verify.
 - **Brevo** can send from one address you verify, or from a whole domain.
-- **Cloudflare** is in beta. It sends from a domain that uses Cloudflare DNS.
+- **Cloudflare** is in beta. It needs no key. It sends from a domain that uses Cloudflare DNS, in the account LinkDen runs on.
 
 Free plans can have a daily limit. Password resets and sign-in links count toward the same limit as message alerts. On a busy day, alerts can use it up, and then a password reset isn't sent until the limit starts again.
 
@@ -107,7 +107,7 @@ Brevo reads text such as `{{name}}` as a blank to fill in. LinkDen breaks up suc
 
 ### Cloudflare [#set-up-cloudflare]
 
-Cloudflare Email Sending is in **beta**. You need to set it up even if your LinkDen site already runs on Cloudflare. Your domain must use Cloudflare DNS, which means you manage its records in Cloudflare.
+Cloudflare Email Sending is in **beta**. LinkDen already runs on Cloudflare, so it needs no key. You add your domain and, on the Workers Free plan, verify the address you sign in with. The domain must use Cloudflare DNS, which means you manage its records in Cloudflare, and it must be in the Cloudflare account LinkDen runs on.
 
 <Callout type="warn" title="Do you already send email from this domain?">
 
@@ -124,14 +124,7 @@ If Cloudflare has already added the strict one, you can change `p=reject` to `p=
 
 1. In Cloudflare, open [Email Sending](https://dash.cloudflare.com/?to=/:account/email-service/sending) and select **Onboard Domain**. Choose your domain and select **Done**. This is often ready within 15 minutes, but can take up to 24 hours.
 2. On the Workers Free plan, verify the address you sign in to LinkDen with. Open **Compute → Email Service → Email Routing → Destination Addresses** and add it. Then open the email from Cloudflare and select **Verify email address**.
-3. Make a token with one permission, **Email Sending: Edit**. Use it only for LinkDen, because this permission also lets a token manage your sending domains.
-   - Open [API tokens](https://dash.cloudflare.com/profile/api-tokens) and select **Create token**. Give it a name, such as LinkDen.
-   - Select **Start from scratch**, then **Start with an Account policy**. Choose the account that has your domain.
-   - Find **Email Sending** in the list of permissions and set it to **Edit**.
-   - Select **Continue to summary**, then **Create token**. Copy the token right away, because Cloudflare shows it only once.
-4. Copy your account ID. Open [dash.cloudflare.com](https://dash.cloudflare.com/). The ID is the 32 letters and numbers after `dash.cloudflare.com/` in the address bar.
-5. In **Settings → Email**, choose **Cloudflare**. Paste the token into **Cloudflare API token** and the ID into **Cloudflare account ID**. You can paste the whole address there.
-6. Set a from address on the domain you added. Save, then select **Send a test email**.
+3. In **Settings → Email**, choose **Cloudflare**. Set a from address on the domain you added. Save, then select **Send a test email**.
 
 **Workers Free plan:** Cloudflare sends only to addresses you verified in your account. LinkDen only emails you, so this is enough. Emails to those addresses don't count toward Cloudflare's daily limit. If you change the address you sign in with, verify the new one first, or password resets can't reach you. See [Cloudflare's current limits](https://developers.cloudflare.com/email-service/platform/limits/).
 
@@ -142,17 +135,19 @@ If Cloudflare has already added the strict one, you can change `p=reject` to `p=
 ### Switch to another service [#switch-email-service]
 
 1. Set up the new service first, with the steps above.
-2. In **Settings → Email**, choose it. Add its key, and the account ID for Cloudflare.
+2. In **Settings → Email**, choose it. Add its key, if it needs one.
 3. Check the from address. All three services share this one field, and the new service must be able to send from it.
 4. Save, then select **Send a test email**.
 
-LinkDen doesn't save the switch until the new service has everything it needs. Until you save, email still goes through the old one. Each service keeps its own key in LinkDen, so you can switch back later.
+LinkDen doesn't save the switch while a key or the from address is missing. It can't check that your domain is ready in Cloudflare, so add the domain before you switch. Until you save, email still goes through the old service.
+
+LinkDen keeps your Resend and Brevo keys apart. When you go from Cloudflare back to Resend, paste the Resend key again.
 
 Then change the service's name, and what it says about that service, in your [privacy policy](/docs/guide/appearance#privacy-policy-and-terms). The old service can still have the emails it sent before.
 
 ### About the test email [#test-email]
 
-The button shows once the saved service has everything it needs. The test uses what is saved, so save your changes first. It goes only to the address you sign in with. You can send up to 5 a minute. If it fails, see [Email doesn't send or arrive](/docs/self-hosting/troubleshooting#email-does-not-arrive).
+The button shows once your email service, its key if it needs one, and the from address are saved. The test uses what is saved, so save your changes first. It goes only to the address you sign in with. You can send up to 5 a minute. If it fails, see [Email doesn't send or arrive](/docs/self-hosting/troubleshooting#email-does-not-arrive).
 
 ## What happens to a message [#how-it-works]
 

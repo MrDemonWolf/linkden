@@ -18,11 +18,11 @@ Keep framework-neutral contracts here. Consumers in [API procedures](../api/AGEN
   `readSettings` from `@linkden/db/settings-read`.
   Explicit magic-link enablement uses `assertMagicLinkAllowed` in the shared API settings
   utility for scalar/bulk saves and backup imports. It checks the resulting email transport
-  and 2FA state; a replace restore keeps the secrets, `email_provider` and
-  `cloudflare_account_id`, and removes `email_from` when the file has none. A rejected
+  and 2FA state; a replace restore keeps the secrets and
+  `email_provider`, and removes `email_from` when the file has none. A rejected
   enablement is skipped during restore, while a database failure aborts the operation.
   `assertEmailSwitchAllowed` (same file, scalar and bulk saves) refuses a change to a service
-  whose key, account ID or from address is missing after the save. A restore does not run it: a
+  whose key (Cloudflare has none) or from address is missing after the save. A restore does not run it: a
   service named in the file wins, so email can stop until its key is added, and a file that names
   Resend makes an old `email_api_key` count as a Resend key.
 
@@ -43,5 +43,5 @@ All settings stored as key-value in `site_settings` table. Per-key metadata (whi
 - **Branding:** `branding_enabled`, `branding_text`, `branding_link`, `branding_logo_url`, `branding_favicon_url`, `branding_site_name`, `branding_pp_url`, `branding_tos_url`, `admin_branding_enabled`
 - **Features:** `wallet_pass_enabled`, `vcard_enabled`, `vcard_data`, `contact_form_enabled`, `mapkit_enabled`, `mapkit_token`
 - **Auth/CAPTCHA:** `magic_link_enabled` (can't be turned on without email or while 2FA is on; the settings router rejects it too), `captcha_provider`, `captcha_site_key`, `captcha_secret_key`
-- **Email:** `email_provider` (`resend`, `brevo` or `cloudflare`; unset = Resend; `sendgrid`, `mailgun`, `smtp` and `none` stay valid for old rows and never send), `email_api_key` (the Resend key), `brevo_api_key`, `cloudflare_email_token`, `cloudflare_account_id` (not a secret; exactly 32 hex characters, checked at the save and again in `resolveEmailTransport`, because it goes into a URL path), `email_from`, `contact_delivery` (`database` / `email` / `both`; a failed or unconfigured email send falls back to the Inbox and is audited as `contact.email_failed`). One key name per service (`EMAIL_KEY_SETTINGS` in `packages/email/src/transport.ts`): a key is never read for another service. `sanitizeSetting` trims every `apiKey` value, so a key of only spaces is no key. Sending follows [API guidance](../api/AGENTS.md).
+- **Email:** `email_provider` (`resend`, `brevo` or `cloudflare`; unset = Resend; `sendgrid`, `mailgun`, `smtp` and `none` stay valid for old rows and never send), `email_api_key` (the Resend key), `brevo_api_key`, `email_from`, `contact_delivery` (`database` / `email` / `both`; a failed or unconfigured email send falls back to the Inbox and is audited as `contact.email_failed`). One key name per service (`EMAIL_KEY_SETTINGS` in `packages/email/src/transport.ts`): a key is never read for another service, and Cloudflare has none. `sanitizeSetting` trims every `apiKey` value, so a key of only spaces is no key. Sending follows [API guidance](../api/AGENTS.md).
 - **System:** `default_color_mode`, `timezone` (historical analytics API day buckets; unset = UTC; Inbox timestamps use the same preference), `consent_banner_enabled`, `consent_banner_text`, `consent_categories`

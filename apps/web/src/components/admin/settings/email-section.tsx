@@ -9,10 +9,13 @@ import {
 	hasUnknownKey,
 	isEmailSetUp,
 	KEY_FIELDS,
-	readAccountId,
 	serviceOf,
 } from "@/app/admin/settings/email/email-form";
-import { EMAIL_SERVICE_IDS, EMAIL_SERVICES } from "@/app/admin/settings/email/email-services";
+import {
+	EMAIL_SERVICE_IDS,
+	EMAIL_SERVICES,
+	type KeyServiceId,
+} from "@/app/admin/settings/email/email-services";
 import { GUIDE_LINK } from "@/components/admin/wallet/guide";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ChoiceGroup, ChoiceTile } from "@/components/ui/choice-group";
@@ -40,24 +43,11 @@ function NewTabLink({ href, children }: { href: string; children: string }) {
 
 function Steps({ service }: { service: EmailServiceId }) {
 	const { name, steps, approval } = EMAIL_SERVICES[service];
-	const guide = `${EMAIL_GUIDE}#set-up-${service}`;
 	return (
 		<div className="space-y-3">
 			<p id="email-steps" className="text-ui font-medium">
 				Connect {name}
 			</p>
-			{service === "cloudflare" && (
-				<Alert variant="warning">
-					<TriangleAlert aria-hidden="true" />
-					<AlertDescription>
-						<p>
-							If you already send email from this domain, read{" "}
-							<NewTabLink href={guide}>the LinkDen guide</NewTabLink> first. Cloudflare can add a
-							rule that makes other mail from it bounce.
-						</p>
-					</AlertDescription>
-				</Alert>
-			)}
 			<ol aria-labelledby="email-steps" className="list-decimal space-y-3 ps-6 text-ui">
 				{steps.map(({ before, link, href, after }) => (
 					<li key={href}>
@@ -70,7 +60,9 @@ function Steps({ service }: { service: EmailServiceId }) {
 			{approval && <p className="text-ui">{approval}</p>}
 			{service !== "cloudflare" && (
 				<p className="text-helper text-muted-foreground">
-					<NewTabLink href={guide}>{`How to set up ${name}`}</NewTabLink>
+					<NewTabLink
+						href={`${EMAIL_GUIDE}#set-up-${service}`}
+					>{`How to set up ${name}`}</NewTabLink>
 				</p>
 			)}
 		</div>
@@ -109,6 +101,8 @@ export function EmailSection({
 	const savedService = serviceOf(saved);
 	const isSwitch = service !== savedService;
 	const isReady = isEmailSetUp(saved);
+	const turnsOff =
+		isReady && !isSwitch && savedService === "cloudflare" && state.emailFrom.trim() === "";
 	return (
 		<div className="space-y-4">
 			{savedService ? (
@@ -117,7 +111,9 @@ export function EmailSection({
 						? "Email isn't set up. LinkDen can't send password resets, sign-in links or message alerts."
 						: isSwitch
 							? `Email still goes through ${serviceName(savedService)} until you save.`
-							: `Your ${savedService === "cloudflare" ? "token, account ID" : "key"} and from address are saved. Send a test email to check them.`}
+							: savedService === "cloudflare"
+								? "Your from address is saved. Send a test email to check that Cloudflare can send from it."
+								: "Your key and from address are saved. Send a test email to check them."}
 				</p>
 			) : (
 				<Alert variant="warning">
@@ -139,7 +135,7 @@ export function EmailSection({
 					label="Email service"
 					layout="row"
 					group
-					hint="Each service keeps its own key here. The from address is shared, so check it when you switch."
+					hint="All three services share the from address, so check it when you switch."
 				>
 					{(control) => (
 						<ChoiceGroup
@@ -165,9 +161,26 @@ export function EmailSection({
 				</FormField>
 				{service && (isSwitch || !isReady || policyService || EMAIL_SERVICES[service].limit) && (
 					<div className="space-y-4">
-						{(isSwitch || !isReady) && <Steps service={service} />}
-						{EMAIL_SERVICES[service].limit && (
-							<p className="text-ui">{EMAIL_SERVICES[service].limit}</p>
+						{service === "cloudflare" && (
+							<Alert variant="warning">
+								<TriangleAlert aria-hidden="true" />
+								<AlertDescription>
+									<p>
+										If you already send email from this domain, read{" "}
+										<NewTabLink href={`${EMAIL_GUIDE}#set-up-cloudflare`}>
+											the LinkDen guide
+										</NewTabLink>{" "}
+										first. Cloudflare can add a rule that makes other mail from it bounce.
+									</p>
+								</AlertDescription>
+							</Alert>
+						)}
+						{isSwitch || !isReady ? (
+							<Steps service={service} />
+						) : (
+							EMAIL_SERVICES[service].limit && (
+								<p className="text-ui">{EMAIL_SERVICES[service].limit}</p>
+							)
 						)}
 						{policyService && (
 							<p className="text-ui">
@@ -180,7 +193,7 @@ export function EmailSection({
 						)}
 					</div>
 				)}
-				{service && (
+				{service && service !== "cloudflare" && (
 					<KeyField
 						key={service}
 						service={service}
@@ -191,47 +204,28 @@ export function EmailSection({
 						touch={touch}
 					/>
 				)}
-				{service === "cloudflare" && (
-					<FormField
-						id="cloudflareAccountId"
-						label="Cloudflare account ID"
-						layout="row"
-						hint="Open dash.cloudflare.com. Your account ID is the 32 letters and numbers after dash.cloudflare.com/ in the address bar. You can paste the whole address."
-						error={errors.cloudflareAccountId}
-						onBlur={() => touch("cloudflareAccountId", "Cloudflare account ID")}
-					>
-						{(control) => (
-							<Input
-								{...control}
-								name="cloudflareAccountId"
-								// Tight, so all 32 characters show at once on a phone 390px wide.
-								className="font-mono tracking-tight"
-								autoComplete="off"
-								autoCapitalize="none"
-								spellCheck={false}
-								value={state.cloudflareAccountId}
-								onChange={(event) =>
-									onChange({ cloudflareAccountId: readAccountId(event.target.value) })
-								}
-							/>
-						)}
-					</FormField>
-				)}
 				<FormField
 					id="emailFrom"
 					label="From address"
 					layout="row"
 					hint={
-						<>
-							{service && `${EMAIL_SERVICES[service].fromHint} `}
-							{"To add a name: Rowan <hi@example.com>"}
-							{service && isSwitch && state.emailFrom && state.emailFrom === saved.emailFrom && (
-								<span className="mt-2 block text-foreground">
-									This address was set up for {serviceName(savedService)}. Check that{" "}
-									{serviceName(service)} can send from it too.
-								</span>
-							)}
-						</>
+						turnsOff ? (
+							<span className="text-foreground">
+								Saving now turns email off. Password resets, sign-in links and message alerts then
+								stop.
+							</span>
+						) : (
+							<>
+								{service && `${EMAIL_SERVICES[service].fromHint} `}
+								{"To add a name: Rowan <hi@example.com>"}
+								{service && isSwitch && state.emailFrom && state.emailFrom === saved.emailFrom && (
+									<span className="mt-2 block text-foreground">
+										This address was set up for {serviceName(savedService)}. Check that{" "}
+										{serviceName(service)} can send from it too.
+									</span>
+								)}
+							</>
+						)
 					}
 					error={errors.emailFrom}
 					onBlur={() => touch("emailFrom", "From address")}
@@ -259,7 +253,7 @@ type KeyFieldProps = Pick<
 	EmailSectionProps,
 	"state" | "saved" | "onChange" | "errors" | "touch"
 > & {
-	service: EmailServiceId;
+	service: KeyServiceId;
 };
 
 /** The key of the chosen service, and what happens to one that is saved. */
@@ -268,16 +262,17 @@ function KeyField({ service, state, saved, onChange, errors, touch }: KeyFieldPr
 	const name = KEY_FIELDS[service];
 	const value = state[name];
 	const isSaved = service === serviceOf(saved);
-	const word = service === "cloudflare" ? "token" : "key";
-	let hint = secretHint(value, keyHint);
-	if (value === SECRET_MASK && service === "cloudflare") {
-		hint = "Saved. Paste a new token to replace it.";
-	} else if (value === SECRET_MASK && service === "resend" && !isSaved) {
+	let hint: React.ReactNode = secretHint(value, keyHint);
+	if (value === SECRET_MASK && service === "resend" && !isSaved) {
 		hint = "This key was saved earlier. Check that it is from Resend, or paste a new one.";
 	} else if (!value && service === "resend" && hasUnknownKey(saved)) {
 		hint = `The key saved earlier may be from another service, so LinkDen won't use it. Paste a key from Resend. ${keyHint}`;
 	} else if (!value && saved[name] && isSaved) {
-		hint = `Saving now removes the ${word}. Password resets, sign-in links and message alerts then stop.`;
+		hint = (
+			<span className="text-foreground">
+				Saving now removes the key. Password resets, sign-in links and message alerts then stop.
+			</span>
+		);
 	}
 	return (
 		<FormField

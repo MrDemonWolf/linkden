@@ -22,7 +22,7 @@ The editor can restore a file of up to 64 MB. A site with many thousands of long
 ### What's not in it [#whats-not-included]
 
 - **Your image files.** Keep the originals. The backup only has their `/api/images/...` paths, so on another site those images are missing until you upload them again. After a reset, the daily cleanup deletes images that nothing uses once they're at least 24 hours old.
-- **Passwords and keys:** your account, email service keys, CAPTCHA secret, MapKit token, Wallet signing keys and environment variables. Your Cloudflare account ID is in the file, because it isn't a secret.
+- **Passwords and keys:** your account, email service keys, CAPTCHA secret, MapKit token, Wallet signing keys and environment variables.
 - Old visit and click records
 - Published versions and publishing keys, if you use static publishing
 
@@ -44,7 +44,7 @@ LinkDen skips anything it can't use, such as a link that starts with `javascript
 
 If your site has a CAPTCHA secret key and the backup has another service or site key, your CAPTCHA settings stay as they are and the backup's count as skipped. To use the other service, set it up again under **Settings → Spam protection**.
 
-A backup can change your email service, but it never brings that service's key. Email can then stop without a warning. After you restore, open **Settings → Email** and check the service, its key and the from address. Then select **Send a test email**.
+A backup can change your email service, but it never brings that service's key. Email can then stop without a warning. After you restore, open **Settings → Email** and check the service, its key and the from address. Cloudflare needs no key, but its domain must be added in the account this LinkDen runs on. Then select **Send a test email**.
 
 If you once saved a key for a service LinkDen can't use, such as SendGrid, and the backup names Resend, paste your Resend key right away. Otherwise LinkDen uses the old key and sends it to Resend.
 
@@ -52,7 +52,7 @@ If you once saved a key for a service LinkDen can't use, such as SendGrid, and t
 
 The editor never deletes things when you restore. If you use the [API](/docs/reference/api#backup), `backup.import` also has a `replace` mode, which does. It changes only the parts you send:
 
-- Settings are replaced, and ones that aren't in the backup go back to their defaults. Your saved passwords and secret keys stay. So do your email service and your Cloudflare account ID, unless the backup has others. The from address goes if the backup doesn't have one, and then no email is sent until you add it again. If the settings you send have no CAPTCHA settings, your CAPTCHA goes off.
+- Settings are replaced, and ones that aren't in the backup go back to their defaults. Your saved passwords and secret keys stay. So does your email service, unless the backup has another. The from address goes if the backup doesn't have one, and then no email is sent until you add it again. If the settings you send have no CAPTCHA settings, your CAPTCHA goes off.
 - Blocks that match are updated and keep their old click records. Blocks that aren't in the backup are deleted.
 - Social links that aren't in the backup, or have no address in it, are deleted.
 - Messages that aren't in the backup are deleted. One call adds the 500 newest ones in the backup. Older ones you already have stay as they are.

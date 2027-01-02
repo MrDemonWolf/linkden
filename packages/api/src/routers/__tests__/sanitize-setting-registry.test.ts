@@ -80,22 +80,6 @@ describe("sanitizeSetting: email services", () => {
 			expect(sanitizeSetting("email_provider", name), name).toBe(name);
 		expect(() => sanitizeSetting("email_provider", "postmark")).toThrow(/Invalid value/);
 	});
-
-	it("takes only a whole Cloudflare account ID, because it goes into an address", () => {
-		const id = "0123456789abcdef0123456789ABCDEF";
-		for (const value of ["", id])
-			expect(sanitizeSetting("cloudflare_account_id", value)).toBe(value);
-		for (const value of [
-			id.slice(1),
-			`${id}0`,
-			`${id.slice(1)}/`,
-			`${id.slice(2)}..`,
-			`${id.slice(1)}g`,
-			`${id.slice(1)}\n`,
-			`${id}\n`,
-		])
-			expect(() => sanitizeSetting("cloudflare_account_id", value), value).toThrow();
-	});
 });
 
 describe("sanitizeSetting: site_language", () => {

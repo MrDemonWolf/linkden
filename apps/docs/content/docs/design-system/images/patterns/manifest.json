@@ -331,16 +331,16 @@
 		"group": "patterns",
 		"name": "settings-form-dark",
 		"width": 1440,
-		"height": 1127,
-		"bytes": 39446,
+		"height": 1447,
+		"bytes": 52680,
 		"description": "Settings → Email at 1440px: section tabs, form cards, no preview rail (dark)"
 	},
 	{
 		"group": "patterns",
 		"name": "settings-form-light",
 		"width": 1440,
-		"height": 1127,
-		"bytes": 43580,
+		"height": 1447,
+		"bytes": 58344,
 		"description": "Settings → Email at 1440px: section tabs, form cards, no preview rail (light)"
 	},
 	{
@@ -348,7 +348,7 @@
 		"name": "settings-form-mobile-light",
 		"width": 780,
 		"height": 1688,
-		"bytes": 65028,
+		"bytes": 67742,
 		"description": "Settings → Email on a phone: section tabs above the form"
 	},
 	{
@@ -356,7 +356,7 @@
 		"name": "settings-invalid-light",
 		"width": 1584,
 		"height": 1056,
-		"bytes": 49496,
+		"bytes": 48402,
 		"description": "Settings → Email with Email only and no key: field error and a save bar that says 1 field needs fixing"
 	},
 	{

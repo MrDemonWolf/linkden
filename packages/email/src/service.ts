@@ -25,20 +25,37 @@ export function singleLine(value: string): string {
 
 /** A stalled call must not hold a visitor's request (or an auth email) open. */
 export const EMAIL_TIMEOUT_MS = 10_000;
+const NO_RESPONSE = `no response within ${EMAIL_TIMEOUT_MS / 1000}s`;
 /** Cap on how much of an error body is read into the thrown message. */
 const ERROR_BODY_LIMIT = 500;
 
 /** Why an email was not sent. Safe to log: no key, no address and no raw answer. */
 export class EmailSendError extends Error {
-	/** The HTTP status the service refused with. Missing when it gave no answer. */
-	readonly status?: number;
-	constructor(message: string, status?: number) {
+	/** The HTTP status the service refused with, or Cloudflare's own code. Missing without an answer. */
+	readonly status?: number | string;
+	constructor(message: string, status?: number | string) {
 		super(message);
 		this.status = status;
 	}
 }
 
 type Email = Parameters<EmailService["send"]>[0];
+type KeyedTransport = Extract<EmailTransport, { apiKey: string }>;
+
+/**
+ * What LinkDen uses of the Worker's `send_email` binding. Written out, because the docs
+ * site type-checks this file without the Workers types.
+ */
+interface EmailBinding {
+	send(message: {
+		from: string | { email: string; name: string };
+		to: string;
+		replyTo?: string;
+		subject: string;
+		html: string;
+		text: string;
+	}): Promise<unknown>;
+}
 
 interface EmailRequest {
 	url: string;
@@ -46,8 +63,6 @@ interface EmailRequest {
 	body: Record<string, unknown>;
 	/** The service's own reason in its JSON answer. Only words that are safe to log. */
 	readReason: (answer: unknown) => unknown;
-	/** Why a 2xx answer is still a refusal. */
-	refusal?: (answer: unknown) => string | undefined;
 }
 
 const parseJson = (text: string): unknown => {
@@ -62,7 +77,7 @@ const parseJson = (text: string): unknown => {
  * Callers log the reason and keep it in the audit log, and a service may repeat the
  * recipient's or the visitor's address, or the key, so all of them are cut out here.
  */
-function sendError({ apiKey }: EmailTransport, reason: string, status?: number): EmailSendError {
+function sendError({ apiKey }: KeyedTransport, reason: string, status?: number): EmailSendError {
 	const safe = reason
 		.replaceAll(apiKey.trim() || apiKey, "[key]")
 		.replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+/g, "[address]");
@@ -72,7 +87,7 @@ function sendError({ apiKey }: EmailTransport, reason: string, status?: number):
 	);
 }
 
-async function postEmail(transport: EmailTransport, request: EmailRequest): Promise<void> {
+async function postEmail(transport: KeyedTransport, request: EmailRequest): Promise<void> {
 	let response: Response;
 	try {
 		response = await fetch(request.url, {
@@ -87,30 +102,24 @@ async function postEmail(transport: EmailTransport, request: EmailRequest): Prom
 		// AbortSignal.timeout rejects with a DOMException named "TimeoutError".
 		const reason =
 			(err as { name?: unknown } | null)?.name === "TimeoutError"
-				? `no response within ${EMAIL_TIMEOUT_MS / 1000}s`
-				: // A runtime error can repeat the address of the call, which holds Cloudflare's
-					// account ID, or the key in a form sendError would not find.
+				? NO_RESPONSE
+				: // A runtime error can repeat the key in a form sendError would not find.
 					transport.provider === "resend" && err instanceof Error
 					? err.message
 					: "network error";
 		throw sendError(transport, reason);
 	}
-	if (response.ok && !request.refusal) return;
+	if (response.ok) return;
 	// An unreadable body only costs the reason.
 	const body = await response.text().catch(() => "");
-	if (!response.ok) {
-		// The status and the service's own reason. The body is bounded and never echoed
-		// raw: a non-JSON body (a proxy's HTML error page) is not a reason worth logging.
-		const reason = request.readReason(parseJson(body.slice(0, ERROR_BODY_LIMIT)));
-		throw sendError(
-			transport,
-			(typeof reason === "string" && reason.trim()) || response.statusText || "no reason given",
-			response.status,
-		);
-	}
-	// The whole body: cut, it would not parse, and a refused address would count as sent.
-	const refusal = request.refusal?.(parseJson(body));
-	if (refusal) throw sendError(transport, refusal);
+	// The status and the service's own reason. The body is bounded and never echoed
+	// raw: a non-JSON body (a proxy's HTML error page) is not a reason worth logging.
+	const reason = request.readReason(parseJson(body.slice(0, ERROR_BODY_LIMIT)));
+	throw sendError(
+		transport,
+		(typeof reason === "string" && reason.trim()) || response.statusText || "no reason given",
+		response.status,
+	);
 }
 
 /** A service's machine code. Anything else can repeat what someone wrote. */
@@ -118,8 +127,8 @@ const machineCode = (value: unknown, form: RegExp) =>
 	typeof value === "string" && form.test(value) ? value : undefined;
 /** `not_enough_credits`, but Brevo also documents codes such as `Insufficient credits`. */
 const BREVO_CODE = /^[\w .-]{1,100}$/;
-/** Every code Cloudflare documents begins like this, so a bare account ID is none. */
-const CLOUDFLARE_CODE = /^email\.sending\.error\.[\w.-]{1,100}$/;
+/** Such as `E_DELIVERY_FAILED`. */
+const CLOUDFLARE_CODE = /^E_[A-Z_]{1,60}$/;
 
 /**
  * Brevo fills in `{{…}}`, `{%…%}` and `{#…#}` in every email, and a visitor's words are
@@ -131,7 +140,7 @@ const breakTemplates = (text: string, brace: string) => text.replace(/\{(?=[{%#]
 /** Brevo's longest sender name. */
 const BREVO_NAME_MAX = 70;
 
-function resendRequest({ apiKey, from }: EmailTransport, email: Email): EmailRequest {
+function resendRequest({ apiKey, from }: KeyedTransport, email: Email): EmailRequest {
 	return {
 		url: "https://api.resend.com/emails",
 		headers: {
@@ -152,7 +161,7 @@ function resendRequest({ apiKey, from }: EmailTransport, email: Email): EmailReq
 	};
 }
 
-function brevoRequest({ apiKey, from }: EmailTransport, email: Email): EmailRequest {
+function brevoRequest({ apiKey, from }: KeyedTransport, email: Email): EmailRequest {
 	const { email: address, name } = splitSender(from);
 	const plain = (text: string) => breakTemplates(text, "{ ");
 	return {
@@ -179,54 +188,58 @@ function brevoRequest({ apiKey, from }: EmailTransport, email: Email): EmailRequ
 	};
 }
 
-interface CloudflareAnswer {
-	success?: boolean;
-	errors?: { message?: unknown }[] | null;
-	result?: { permanent_bounces?: unknown[]; suppressed_recipients?: unknown[] } | null;
-}
-
-function cloudflareRequest(
-	{ apiKey, accountId, from }: Extract<EmailTransport, { provider: "cloudflare" }>,
+/**
+ * Cloudflare sends through the Worker's own binding, without a key. Its error message
+ * can repeat an address, so only the code is read.
+ */
+async function sendThroughBinding(
+	from: string,
 	email: Email,
-): EmailRequest {
+	binding: EmailBinding | undefined,
+): Promise<void> {
+	if (!binding) throw new EmailSendError("Failed to send email: no EMAIL binding", "NO_BINDING");
 	const { email: address, name } = splitSender(from);
-	const readReason = (answer: unknown) =>
-		machineCode(
-			(answer as CloudflareAnswer | null | undefined)?.errors?.[0]?.message,
-			CLOUDFLARE_CODE,
-		);
-	return {
-		url: `https://api.cloudflare.com/client/v4/accounts/${accountId}/email/sending/send`,
-		headers: {
-			"Content-Type": "application/json",
-			"User-Agent": "LinkDen",
-			Authorization: `Bearer ${apiKey}`,
-		},
-		body: {
-			from: { address, name },
-			to: email.to,
-			reply_to: email.replyTo,
-			subject: singleLine(email.subject),
-			html: email.html,
-			text: email.text,
-		},
-		readReason,
-		// Its 200 only means that the request was understood.
-		refusal: (answer) => {
-			const { success, result } = (answer ?? {}) as CloudflareAnswer;
-			if (success === false) return readReason(answer) ?? "no reason given";
-			if (result?.permanent_bounces?.length) return "the address bounced";
-			if (result?.suppressed_recipients?.length) return "the address is on the suppression list";
-		},
-	};
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await Promise.race([
+			binding.send({
+				// An address object without a name is refused.
+				from: name ? { email: address, name } : address,
+				to: email.to,
+				...(email.replyTo && { replyTo: email.replyTo }),
+				subject: singleLine(email.subject),
+				html: email.html,
+				text: email.text,
+			}),
+			// send() can't be aborted, so an email may still go out after this.
+			new Promise<never>((_resolve, reject) => {
+				timer = setTimeout(
+					() => reject(new EmailSendError(`Failed to send email: ${NO_RESPONSE}`)),
+					EMAIL_TIMEOUT_MS,
+				);
+			}),
+		]);
+	} catch (error) {
+		if (error instanceof EmailSendError) throw error;
+		const code = machineCode((error as { code?: unknown } | null)?.code, CLOUDFLARE_CODE);
+		throw new EmailSendError(`Failed to send email: ${code ?? "no reason given"}`, code);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
-/** Sends through the service the settings name. Nothing is tried twice. */
-export function createEmailService(transport: EmailTransport): EmailService {
+/**
+ * Sends through the service the settings name. Nothing is tried twice. `binding` is the
+ * API Worker's env.EMAIL, and only Cloudflare uses it.
+ */
+export function createEmailService(
+	transport: EmailTransport,
+	binding: EmailBinding | undefined,
+): EmailService {
 	return {
 		send(email) {
 			if (transport.provider === "cloudflare")
-				return postEmail(transport, cloudflareRequest(transport, email));
+				return sendThroughBinding(transport.from, email, binding);
 			const request = transport.provider === "brevo" ? brevoRequest : resendRequest;
 			return postEmail(transport, request(transport, email));
 		},

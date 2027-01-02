@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Switching the email service and the test email, with a fake fetch: no service is called.
-vi.mock("@linkden/env/server", () => ({ env: { CORS_ORIGIN: "https://links.example.com" } }));
+const { env } = vi.hoisted(() => ({
+	env: { CORS_ORIGIN: "https://links.example.com" } as {
+		CORS_ORIGIN: string;
+		EMAIL?: { send: (sent: unknown) => Promise<unknown> };
+	},
+}));
+vi.mock("@linkden/env/server", () => ({ env }));
 vi.mock("@linkden/db", async () => {
 	const { createTestDb } = await import("@linkden/db/testing");
 	return { db: (await createTestDb()).db };
@@ -17,18 +23,11 @@ const admin = appRouter.createCaller({
 	headers: new Headers(),
 } as never);
 
-const ACCOUNT = "0123456789abcdef0123456789abcdef";
 const email_from = "site@example.com";
 const RESEND = { email_api_key: "re_planted", email_from };
 const BREVO = { email_provider: "brevo", brevo_api_key: "xkeysib-planted" };
-const CLOUDFLARE = {
-	email_provider: "cloudflare",
-	cloudflare_email_token: "cf-planted",
-	cloudflare_account_id: ACCOUNT,
-};
-type Settings = Partial<
-	Record<keyof typeof RESEND | keyof typeof BREVO | keyof typeof CLOUDFLARE, string>
->;
+const CLOUDFLARE = { email_provider: "cloudflare" };
+type Settings = Partial<Record<keyof typeof RESEND | keyof typeof BREVO, string>>;
 
 const entries = (settings: Settings) =>
 	Object.entries(settings).map(([key, value]) => ({ key: key as keyof Settings, value }));
@@ -62,16 +61,10 @@ describe("switching the email service", () => {
 			"Paste your Brevo API key. LinkDen can't send email without it.",
 		],
 		[
-			"Cloudflare without a token",
-			RESEND,
-			{ email_provider: "cloudflare", cloudflare_account_id: ACCOUNT },
-			"Paste your Cloudflare API token. LinkDen can't send email without it.",
-		],
-		[
-			"Cloudflare without an account ID",
-			RESEND,
-			{ email_provider: "cloudflare", cloudflare_email_token: "cf-planted" },
-			"Enter your account ID. Email can't be sent without one.",
+			"Cloudflare without a from address",
+			{ email_api_key: "re_planted" },
+			CLOUDFLARE,
+			"Enter a from address. Email can't be sent without one.",
 		],
 		[
 			"Resend without a key, from Brevo",
@@ -96,12 +89,11 @@ describe("switching the email service", () => {
 		expect(await buildSettingsMap()).toEqual({ ...RESEND, ...BREVO });
 	});
 
-	it("takes the key in the same save, and switches back on the saved one", async () => {
+	it("switches to Cloudflare with only a from address, and back on the saved key", async () => {
 		await seed(RESEND);
 		await save(CLOUDFLARE);
 		await save({ email_provider: "resend", email_api_key: SECRET_MASK });
 		expect(await buildSettingsMap()).toEqual({
-			...CLOUDFLARE,
 			...RESEND,
 			email_provider: "resend",
 		});
@@ -128,7 +120,6 @@ describe("settings.sendTestEmail", () => {
 	it.each([
 		["api.resend.com", RESEND],
 		["api.brevo.com", { email_from, ...BREVO }],
-		["api.cloudflare.com", { email_from, ...CLOUDFLARE }],
 	] as [string, Settings][])(
 		"sends through the saved service, to the signed-in address only: %s",
 		async (host, settings) => {
@@ -152,8 +143,6 @@ describe("settings.sendTestEmail", () => {
 	);
 
 	const LIMIT = "Your email service's limit is reached. Try again later.";
-	const CLOUDFLARE_REFUSED =
-		"Cloudflare refused the send. Check the token's permission, your domain, and that your sign-in address is verified.";
 	it.each([
 		["resend", 401, "Resend refused the key. Paste a new one."],
 		["resend", 400, "Resend refused the key or the from address. Check both in Resend."],
@@ -164,14 +153,10 @@ describe("settings.sendTestEmail", () => {
 		["brevo", 402, "Brevo hasn't approved your account, or it is out of credits."],
 		["brevo", 429, LIMIT],
 		["brevo", 403, "Brevo couldn't send the email. Try again later."],
-		["cloudflare", 401, CLOUDFLARE_REFUSED],
-		["cloudflare", 403, CLOUDFLARE_REFUSED],
-		["cloudflare", 429, LIMIT],
-		["cloudflare", 500, "Cloudflare couldn't send the email. Try again later."],
 	] as const)("answers a %s %i in fixed words", async (provider, status, message) => {
-		await seed({ ...RESEND, ...BREVO, ...CLOUDFLARE, email_provider: provider });
-		const raw = `RAW re_planted xkeysib-planted cf-planted rowan@example.com`;
-		answerWith(status, { code: raw, message: raw, errors: [{ message: raw }] });
+		await seed({ ...RESEND, ...BREVO, email_provider: provider });
+		const raw = `RAW re_planted xkeysib-planted rowan@example.com`;
+		answerWith(status, { code: raw, message: raw });
 		expect(await admin.settings.sendTestEmail()).toEqual({ result: "failed", message });
 		const [audit] = await db.select().from(auditLog);
 		expect(audit?.action).toBe("settings.test_email_failed");
@@ -179,22 +164,118 @@ describe("settings.sendTestEmail", () => {
 		expect(audit?.details).not.toContain("rowan@example.com");
 	});
 
-	it("answers in fixed words when the service can't be reached or the address bounced", async () => {
-		await seed({ email_from, ...CLOUDFLARE });
-		const message = "Cloudflare couldn't send the email. Try again later.";
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async (url: string) => {
-				throw new TypeError(`Can't reach ${url}`);
-			}),
-		);
-		expect(await admin.settings.sendTestEmail()).toEqual({ result: "failed", message });
-		answerWith(200, { success: true, result: { permanent_bounces: ["rowan@example.com"] } });
-		expect(await admin.settings.sendTestEmail()).toEqual({ result: "failed", message });
-		const audits = JSON.stringify(await db.select().from(auditLog));
-		expect(audits).toContain("the address bounced");
-		expect(audits).not.toContain(ACCOUNT);
-		expect(audits).not.toContain("rowan@example.com");
+	describe("through Cloudflare", () => {
+		const failed = (message: string) => ({ result: "failed", message });
+		const audits = () => db.select().from(auditLog);
+		const send = vi.fn(async (_sent: unknown) => {});
+		beforeEach(async () => {
+			send.mockReset();
+			env.EMAIL = { send };
+			vi.stubGlobal("fetch", vi.fn());
+			await seed({ ...RESEND, ...BREVO, ...CLOUDFLARE });
+		});
+		afterEach(() => {
+			expect(fetch).not.toHaveBeenCalled();
+			env.CORS_ORIGIN = "https://links.example.com";
+			delete env.EMAIL;
+		});
+
+		it("sends to the signed-in address only", async () => {
+			const call = admin.settings.sendTestEmail as (input?: unknown) => Promise<unknown>;
+			expect(await call({ to: "ada@example.com", from: "ada@example.com" })).toEqual({
+				result: "sent",
+				message: "Sent to rowan@example.com. Check your inbox and spam folder.",
+			});
+			expect(send).toHaveBeenCalledExactlyOnceWith({
+				from: email_from,
+				to: "rowan@example.com",
+				subject: "Test email from LinkDen",
+				html: expect.any(String),
+				text: expect.any(String),
+			});
+			expect(await audits()).toMatchObject([{ action: "settings.test_email", details: null }]);
+		});
+
+		const DOMAIN =
+			"Cloudflare can't send from this address yet. Add its domain under Email Sending, in the Cloudflare account LinkDen runs on.";
+		const GENERAL = "Cloudflare couldn't send the email. Try again later.";
+		it.each([
+			["E_SENDER_DOMAIN_NOT_CONFIGURED", DOMAIN],
+			["E_SENDER_DOMAIN_NOT_AVAILABLE", DOMAIN],
+			["E_RECIPIENT_NOT_ALLOWED", DOMAIN],
+			[
+				"E_EMAIL_SENDING_NOT_READY",
+				"Cloudflare is still setting up your domain. This can take up to 24 hours. Try again later.",
+			],
+			[
+				"E_RECIPIENT_PLAN_RESTRICTED",
+				"On the Workers Free plan, Cloudflare sends only to addresses you verified there. Verify the address you sign in with.",
+			],
+			["E_DAILY_LIMIT_EXCEEDED", LIMIT],
+			["E_RATE_LIMIT_EXCEEDED", LIMIT],
+			[
+				"E_RECIPIENT_SUPPRESSED",
+				"Cloudflare has blocked your sign-in address or the from address, often after an email bounced. Check the suppression list in Cloudflare.",
+			],
+			[
+				"E_DELIVERY_FAILED",
+				"The mail service of your sign-in address refused the email. Check that address.",
+			],
+			[
+				"E_VALIDATION_ERROR",
+				"Cloudflare refused an address. Check the from address and the address you sign in with.",
+			],
+			[
+				"E_ACCOUNT_SUSPENDED",
+				"Cloudflare has paused email for your account. Look for a message in Cloudflare.",
+			],
+			["E_INTERNAL_SERVER_ERROR", GENERAL],
+			[undefined, GENERAL],
+		])("answers %s in fixed words, and keeps Cloudflare's own to itself", async (code, message) => {
+			const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+			send.mockRejectedValue(
+				Object.assign(new Error("RAW rowan@example.com bounced"), code && { code }),
+			);
+			expect(await admin.settings.sendTestEmail()).toEqual(failed(message));
+			expect(await audits()).toMatchObject([
+				{
+					action: "settings.test_email_failed",
+					details: JSON.stringify({ reason: `Failed to send email: ${code ?? "no reason given"}` }),
+				},
+			]);
+			expect(JSON.stringify(logged.mock.calls)).not.toMatch(/RAW|rowan@/);
+			logged.mockRestore();
+		});
+
+		it("says that the deploy has no Cloudflare email, also on a local copy", async () => {
+			delete env.EMAIL;
+			for (const origin of ["https://links.example.com", "http://localhost:3001"]) {
+				env.CORS_ORIGIN = origin;
+				expect(await admin.settings.sendTestEmail()).toEqual(
+					failed(
+						"LinkDen was deployed without Cloudflare email. Deploy it again, then try once more.",
+					),
+				);
+			}
+		});
+
+		it("never claims an email went out from a local copy", async () => {
+			env.CORS_ORIGIN = "http://localhost:3001";
+			expect(await admin.settings.sendTestEmail()).toEqual(
+				failed(
+					"This is a local copy of LinkDen, so no email went out. Test Cloudflare on your live site.",
+				),
+			);
+			expect(await audits()).toEqual([]);
+		});
+	});
+
+	it("still tests Resend from a local copy, which sends real email", async () => {
+		await seed(RESEND);
+		answerWith(200);
+		env.CORS_ORIGIN = "http://localhost:3001";
+		expect(await admin.settings.sendTestEmail()).toMatchObject({ result: "sent" });
+		env.CORS_ORIGIN = "https://links.example.com";
 	});
 
 	it("says that email isn't set up, and calls no service", async () => {
@@ -203,7 +284,7 @@ describe("settings.sendTestEmail", () => {
 		expect(await admin.settings.sendTestEmail()).toEqual({
 			result: "notSetUp",
 			message:
-				"Email isn't set up. Choose an email service and add its key and a from address under Settings, Email.",
+				"Email isn't set up. Choose an email service and add what it needs under Settings, Email.",
 		});
 		expect(fetchMock).not.toHaveBeenCalled();
 	});

@@ -34,6 +34,7 @@ vi.mock("alchemy/cloudflare", () => ({
 	R2Bucket: resource,
 	Worker: resource,
 	Nextjs: resource,
+	EmailSender: vi.fn(() => ({ type: "send_email" })),
 	RateLimit: vi.fn(() => ({})),
 	VersionMetadata: vi.fn(() => ({ type: "version_metadata" })),
 }));

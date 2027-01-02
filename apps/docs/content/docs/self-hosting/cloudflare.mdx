@@ -345,7 +345,7 @@ To estimate CPU, use the CPU time Cloudflare reports. Response time on your own 
 
 ### Workers Free and Paid
 
-Nothing LinkDen uses (D1, R2, rate limits, the daily job and service bindings) is documented as needing Workers Paid. On the free plan, the `alchemy-state` Worker must use a SQLite-backed Durable Object, and you need to turn on R2 separately. Static files that skip the Worker don't use up your Workers requests.
+Nothing LinkDen uses (D1, R2, rate limits, the daily job and service bindings) is documented as needing Workers Paid. If you send email through Cloudflare, the free plan sends only to [addresses you verified there](/docs/guide/contact-form#set-up-cloudflare). On the free plan, the `alchemy-state` Worker must use a SQLite-backed Durable Object, and you need to turn on R2 separately. Static files that skip the Worker don't use up your Workers requests.
 
 The free plan allows [10 ms of CPU for each run and 100,000 Worker requests a day](https://developers.cloudflare.com/workers/platform/limits/). Drawing your page, drawing share images at `/og`, signing Wallet passes, the daily cleanup and the nightly copy may need more CPU than that. LinkDen doesn't promise nightly copies on the free plan. If the daily job is cut off, **Settings → Data** warns you. The paid plan starts at 30 seconds of CPU for each request and gives the daily job more room. Both plans allow 128 MB of memory.
 

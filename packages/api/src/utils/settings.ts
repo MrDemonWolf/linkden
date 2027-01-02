@@ -66,12 +66,11 @@ export async function buildSettingsMap(keys?: readonly string[]): Promise<Record
 }
 
 export const EMAIL_NOT_SET_UP =
-	"Email isn't set up. Choose an email service and add its key and a from address under Settings, Email.";
+	"Email isn't set up. Choose an email service and add what it needs under Settings, Email.";
 
 const KEY_NAMES = {
 	resend: "Resend API key",
 	brevo: "Brevo API key",
-	cloudflare: "Cloudflare API token",
 } as const;
 
 /**
@@ -92,10 +91,9 @@ export async function assertEmailSwitchAllowed(
 	if (resolveEmailTransport(after)) return;
 	throw new TRPCError({
 		code: "BAD_REQUEST",
-		message: !after[EMAIL_KEY_SETTINGS[service]]
-			? `Paste your ${KEY_NAMES[service]}. LinkDen can't send email without it.`
-			: after.email_from
-				? "Enter your account ID. Email can't be sent without one."
+		message:
+			service !== "cloudflare" && !after[EMAIL_KEY_SETTINGS[service]]
+				? `Paste your ${KEY_NAMES[service]}. LinkDen can't send email without it.`
 				: "Enter a from address. Email can't be sent without one.",
 	});
 }
@@ -114,7 +112,7 @@ export async function assertMagicLinkAllowed(
 		? EMAIL_TRANSPORT_SETTING_KEYS.filter((key) => surviving.includes(key))
 		: EMAIL_TRANSPORT_SETTING_KEYS;
 	const transport = resolveEmailTransport({ ...(await buildSettingsMap(keys)), ...changes });
-	if (!transport || transport.apiKey === SECRET_MASK) {
+	if (!transport || ("apiKey" in transport && transport.apiKey === SECRET_MASK)) {
 		throw new TRPCError({ code: "BAD_REQUEST", message: EMAIL_NOT_SET_UP });
 	}
 	const [admin] = await db.select({ twoFactorEnabled: user.twoFactorEnabled }).from(user).limit(1);

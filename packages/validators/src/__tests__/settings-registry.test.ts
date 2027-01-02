@@ -119,7 +119,6 @@ describe("settings registry", () => {
 			[
 				"brevo_api_key",
 				"captcha_secret_key",
-				"cloudflare_email_token",
 				"email_api_key",
 				"mapkit_token",
 				"wallet_signer_cert",

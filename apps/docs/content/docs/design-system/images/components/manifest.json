@@ -212,7 +212,7 @@
 		"name": "email-provider-card-dark",
 		"width": 1584,
 		"height": 1494,
-		"bytes": 71532,
+		"bytes": 70936,
 		"description": "Settings → Email with no key saved: a SectionCard with the status line, the three service tiles (Resend chosen), the steps to connect Resend, SecretInput (Resend API key) and Input (From address), dark"
 	},
 	{
@@ -220,7 +220,7 @@
 		"name": "email-provider-card-light",
 		"width": 1584,
 		"height": 1494,
-		"bytes": 81868,
+		"bytes": 81350,
 		"description": "Settings → Email with no key saved: a SectionCard with the status line, the three service tiles (Resend chosen), the steps to connect Resend, SecretInput (Resend API key) and Input (From address), light"
 	},
 	{
@@ -244,7 +244,7 @@
 		"name": "field-error-save-bar-dark",
 		"width": 1616,
 		"height": 2858,
-		"bytes": 121614,
+		"bytes": 121136,
 		"description": "Invalid From address after a try to save: destructive border, the error under the field, and a save bar that says 1 field needs fixing, dark"
 	},
 	{
@@ -252,7 +252,7 @@
 		"name": "field-error-save-bar-light",
 		"width": 1616,
 		"height": 2858,
-		"bytes": 137578,
+		"bytes": 136934,
 		"description": "Invalid From address after a try to save: destructive border, the error under the field, and a save bar that says 1 field needs fixing, light"
 	},
 	{

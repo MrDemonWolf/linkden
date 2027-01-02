@@ -187,8 +187,6 @@ describe("public settings response", () => {
 				captcha_secret_key: "PRIVATE_CAPTCHA_SECRET",
 				email_api_key: "PRIVATE_EMAIL_KEY",
 				brevo_api_key: "PRIVATE_BREVO_KEY",
-				cloudflare_email_token: "PRIVATE_CLOUDFLARE_TOKEN",
-				cloudflare_account_id: "PRIVATE_ACCOUNT_ID",
 				unregistered: "PRIVATE_UNKNOWN",
 			},
 			false,

@@ -1,5 +1,8 @@
 import type { EmailServiceId } from "@linkden/api/utils/email";
 
+/** The services that need a key. LinkDen sends through Cloudflare as a part of it, with none. */
+export type KeyServiceId = Exclude<EmailServiceId, "cloudflare">;
+
 /** One step: the words before the link, the link, and the words after it. */
 interface Step {
 	before: string;
@@ -12,15 +15,10 @@ interface EmailService {
 	name: string;
 	/** What its tile says. */
 	description: string;
-	keyLabel: string;
-	keyHint: string;
-	/** True for a key that can be from this service. */
-	isKey: (key: string) => boolean;
-	keyError: string;
 	steps: readonly Step[];
 	/** Under the steps, until the service is connected. */
 	approval?: string;
-	/** Shown for as long as the service is chosen. */
+	/** In place of the steps, once the service is connected. */
 	limit?: string;
 	fromHint: string;
 	policyUrl: string;
@@ -28,8 +26,17 @@ interface EmailService {
 	policyFacts: string;
 }
 
+interface KeyedEmailService extends EmailService {
+	keyLabel: string;
+	keyHint: string;
+	/** True for a key that can be from this service. */
+	isKey: (key: string) => boolean;
+	keyError: string;
+}
+
 /** What the editor says about each service. The Email page and the privacy policy template read it. */
-export const EMAIL_SERVICES: Record<EmailServiceId, EmailService> = {
+export const EMAIL_SERVICES: Record<KeyServiceId, KeyedEmailService> &
+	Record<"cloudflare", EmailService> = {
 	resend: {
 		name: "Resend",
 		description: "Sends from a domain you verify. The free plan sends 100 emails a day.",
@@ -91,34 +98,23 @@ export const EMAIL_SERVICES: Record<EmailServiceId, EmailService> = {
 	},
 	cloudflare: {
 		name: "Cloudflare",
-		description: "In beta. For a domain that uses Cloudflare DNS.",
-		keyLabel: "Cloudflare API token",
-		keyHint: "Use a token made only for LinkDen. It needs the Email Sending: Edit permission.",
-		// Cloudflare states no format, so only a broken paste is refused.
-		isKey: (key) => !/\s/.test(key),
-		keyError: "Paste only the token, without spaces.",
+		description: "In beta. Needs no key. Your domain must use Cloudflare DNS.",
 		steps: [
 			{
-				before: "Add your domain under ",
+				before: "In the Cloudflare account LinkDen runs on, add your domain under ",
 				link: "Email Sending",
 				href: "https://dash.cloudflare.com/?to=/:account/email-service/sending",
 				after: ".",
 			},
 			{
-				before: "Make an ",
-				link: "API token",
-				href: "https://dash.cloudflare.com/profile/api-tokens",
-				after: " with the Email Sending: Edit permission and paste it here.",
-			},
-			{
-				before: "Copy your ",
-				link: "account ID",
-				href: "https://dash.cloudflare.com/",
-				after: " and paste it here.",
+				before: "On the Workers Free plan, ",
+				link: "verify the address you sign in with",
+				href: "https://developers.cloudflare.com/email-service/configuration/destination-addresses/",
+				after: ", because Cloudflare sends only to addresses you verified.",
 			},
 		],
 		limit:
-			"On the Workers Free plan, Cloudflare sends only to addresses you verified there. Verify the address you sign in with. If you change that address, verify the new one first.",
+			"On the Workers Free plan, Cloudflare sends only to addresses you verified there. If you change your sign-in address, verify the new one first.",
 		fromHint: "Use a domain you added to Email Sending.",
 		policyUrl: "https://www.cloudflare.com/privacypolicy/",
 		policyFacts:

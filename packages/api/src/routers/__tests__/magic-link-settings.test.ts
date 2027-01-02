@@ -25,15 +25,10 @@ const email = {
 	email_api_key: "re_test_configured",
 	email_from: "owner@example.com",
 };
-const ACCOUNT = "0123456789abcdef0123456789abcdef";
 /** What each other service needs beside the from address. */
 const OTHERS: Record<string, string>[] = [
 	{ email_provider: "brevo", brevo_api_key: "xkeysib-test" },
-	{
-		email_provider: "cloudflare",
-		cloudflare_email_token: "cf-test",
-		cloudflare_account_id: ACCOUNT,
-	},
+	{ email_provider: "cloudflare" },
 ];
 async function seed(settings: Record<string, string>) {
 	await db
@@ -79,17 +74,14 @@ describe("magic-link settings policy", () => {
 		expect(await stored("magic_link_enabled")).toBeUndefined();
 	});
 
-	it.each(["brevo", "cloudflare", "sendgrid"])(
-		"refuses %s with only a Resend key",
-		async (provider) => {
-			await seed({ ...email, email_provider: provider });
-			await expect(
-				admin.settings.update({ key: "magic_link_enabled", value: "true" }),
-			).rejects.toMatchObject({ code: "BAD_REQUEST" });
-		},
-	);
+	it.each(["brevo", "sendgrid"])("refuses %s with only a Resend key", async (provider) => {
+		await seed({ ...email, email_provider: provider });
+		await expect(
+			admin.settings.update({ key: "magic_link_enabled", value: "true" }),
+		).rejects.toMatchObject({ code: "BAD_REQUEST" });
+	});
 
-	it.each(OTHERS)("accepts $email_provider with its own key", async (own) => {
+	it.each(OTHERS)("accepts $email_provider with what it needs", async (own) => {
 		await seed({ ...email, ...own });
 		await admin.settings.update({ key: "magic_link_enabled", value: "true" });
 		expect(await stored("magic_link_enabled")).toBe("true");
@@ -171,7 +163,7 @@ describe("magic-link backup policy", () => {
 		expect(await stored("profile_name")).toBe("Restored profile");
 	});
 
-	it.each(["brevo", "cloudflare"])(
+	it.each(["brevo", "sendgrid"])(
 		"a merge that brings %s beside a Resend key keeps magic links off and sends nothing",
 		async (provider) => {
 			await seed(email);
@@ -203,13 +195,13 @@ describe("magic-link backup policy", () => {
 	});
 
 	it("keeps an unsupported provider on replace, so its key never goes to Resend", async () => {
-		await seed({ ...email, email_provider: "cloudflare" });
+		await seed({ ...email, email_provider: "sendgrid" });
 		const result = await admin.backup.import({
 			mode: "replace",
 			data: { settings: { magic_link_enabled: "true", email_from: email.email_from } },
 		});
 		expect(result.skipped.settings).toBe(1);
-		expect(await stored("email_provider")).toBe("cloudflare");
+		expect(await stored("email_provider")).toBe("sendgrid");
 		expect(await stored("magic_link_enabled")).toBeUndefined();
 	});
 

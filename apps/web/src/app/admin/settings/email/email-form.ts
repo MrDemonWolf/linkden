@@ -11,7 +11,7 @@ import {
 	SETTING_REGISTRY,
 } from "@linkden/validators/settings-registry";
 import { isValidEmail } from "@/lib/contact-form";
-import { EMAIL_SERVICES } from "./email-services";
+import { EMAIL_SERVICES, type KeyServiceId } from "./email-services";
 
 export type DeliveryMode = (typeof CONTACT_DELIVERY_MODES)[number];
 
@@ -39,8 +39,6 @@ export interface EmailState {
 	emailProvider: string;
 	emailApiKey: string;
 	brevoApiKey: string;
-	cloudflareToken: string;
-	cloudflareAccountId: string;
 	emailFrom: string;
 	contactDelivery: DeliveryMode;
 	/** The provider on the server, for `validate`. Nothing on the page edits it, and it is never sent. */
@@ -53,8 +51,6 @@ export const parse = (s: Record<string, string>): EmailState => ({
 	emailProvider: s.email_provider || "resend",
 	emailApiKey: s.email_api_key ?? "",
 	brevoApiKey: s.brevo_api_key ?? "",
-	cloudflareToken: s.cloudflare_email_token ?? "",
-	cloudflareAccountId: s.cloudflare_account_id ?? "",
 	emailFrom: s.email_from ?? "",
 	// Unset/unknown resolves to database-only on the server (resolveDeliveryMode).
 	contactDelivery: isDeliveryMode(s.contact_delivery) ? s.contact_delivery : "database",
@@ -66,30 +62,23 @@ export const serialize = (s: EmailState): Array<{ key: SettingKey; value: string
 	{ key: "email_provider", value: s.emailProvider },
 	{ key: "email_api_key", value: s.emailApiKey },
 	{ key: "brevo_api_key", value: s.brevoApiKey },
-	{ key: "cloudflare_email_token", value: s.cloudflareToken },
-	{ key: "cloudflare_account_id", value: s.cloudflareAccountId },
 	{ key: "email_from", value: s.emailFrom },
 	{ key: "contact_delivery", value: s.contactDelivery },
 ];
 
-/** The form field that holds each service's key. */
+/** The form field that holds each service's key. Cloudflare has none. */
 export const KEY_FIELDS = {
 	resend: "emailApiKey",
 	brevo: "brevoApiKey",
-	cloudflare: "cloudflareToken",
-} as const satisfies Record<EmailServiceId, keyof EmailState>;
+} as const satisfies Record<KeyServiceId, keyof EmailState>;
 
-type ServiceField = (typeof KEY_FIELDS)[EmailServiceId] | "cloudflareAccountId";
+type ServiceField = (typeof KEY_FIELDS)[KeyServiceId];
 
 /** What was typed for the services that are not chosen now. It is never sent. */
 export type Drafts = Partial<Record<ServiceField, string>>;
 
-const fieldsOf = (service: EmailServiceId | null): ServiceField[] => {
-	if (!service) return [];
-	return service === "cloudflare"
-		? [KEY_FIELDS.cloudflare, "cloudflareAccountId"]
-		: [KEY_FIELDS[service]];
-};
+const fieldsOf = (service: EmailServiceId | null): ServiceField[] =>
+	service && service !== "cloudflare" ? [KEY_FIELDS[service]] : [];
 
 /** The chosen service, or null for an old one LinkDen can't send with. */
 export const serviceOf = (s: Pick<EmailState, "emailProvider">) =>
@@ -98,8 +87,7 @@ export const serviceOf = (s: Pick<EmailState, "emailProvider">) =>
 /** Fields that are not on screen. One can still differ when another tab chose another service. */
 export const hiddenFields = (s: EmailState): ServiceField[] => {
 	const shown = fieldsOf(serviceOf(s));
-	const all = [...Object.values(KEY_FIELDS), "cloudflareAccountId"] as const;
-	return all.filter((name) => !shown.includes(name));
+	return Object.values(KEY_FIELDS).filter((name) => !shown.includes(name));
 };
 
 /** LinkDen can send with these values. */
@@ -110,12 +98,11 @@ export const isEmailSetUp = (s: EmailState): boolean =>
 
 /**
  * The key in `email_api_key` was saved for a service nobody can name any more: one LinkDen
- * can't send with, or Cloudflare from before it had a token of its own. It stays saved, but
- * is not offered as a Resend key, so another service's key never goes to Resend.
+ * can't send with, or Cloudflare, which once had its key there. It stays saved, but is not
+ * offered as a Resend key, so another service's key never goes to Resend.
  */
 export const hasUnknownKey = (saved: EmailState): boolean =>
-	!!saved.emailApiKey &&
-	(serviceOf(saved) === null || (serviceOf(saved) === "cloudflare" && !saved.cloudflareToken));
+	!!saved.emailApiKey && (serviceOf(saved) === null || serviceOf(saved) === "cloudflare");
 
 /** Chooses a service. Only its own fields can then differ from the saved ones, so nothing hidden is sent. */
 export function chooseService(
@@ -140,14 +127,6 @@ export function chooseService(
 	return { state: chosen, drafts: kept };
 }
 
-/** The account ID out of a pasted dashboard address, or the text as it is. */
-export function readAccountId(text: string): string {
-	const entry = text.trim();
-	return (
-		entry.match(/^(?:https?:\/\/)?dash\.cloudflare\.com\/([0-9a-f]{32})(?![0-9a-z])/i)?.[1] ?? entry
-	);
-}
-
 const KEY_MAX = SETTING_REGISTRY.email_api_key?.maxLength ?? 512;
 
 /** Field → message for invalid settings of the chosen service, in form order. */
@@ -155,8 +134,8 @@ export function emailErrors(s: EmailState): Record<string, string> {
 	const errors: Record<string, string> = {};
 	const service = serviceOf(s);
 	const isSwitch = service !== serviceOf({ emailProvider: s.savedProvider });
-	const key = service ? s[KEY_FIELDS[service]] : "";
-	if (service) {
+	const key = service && service !== "cloudflare" ? s[KEY_FIELDS[service]] : "";
+	if (service && service !== "cloudflare") {
 		const { keyLabel, isKey, keyError } = EMAIL_SERVICES[service];
 		if (key.length > KEY_MAX) {
 			errors[KEY_FIELDS[service]] = `Shorten this to ${KEY_MAX} characters or fewer.`;
@@ -165,15 +144,6 @@ export function emailErrors(s: EmailState): Record<string, string> {
 		} else if (!key && isSwitch) {
 			// Saved like this, a working setup would stop sending.
 			errors[KEY_FIELDS[service]] = `Paste your ${keyLabel}. LinkDen can't send email without it.`;
-		}
-	}
-	if (service === "cloudflare") {
-		if (s.cloudflareAccountId === "") {
-			if (key || isSwitch) {
-				errors.cloudflareAccountId = "Enter your account ID. Email can't be sent without one.";
-			}
-		} else if (!/^[0-9a-f]{32}$/i.test(s.cloudflareAccountId)) {
-			errors.cloudflareAccountId = "Paste the whole account ID. It has 32 letters and numbers.";
 		}
 	}
 	if (!s.emailFrom.trim()) {

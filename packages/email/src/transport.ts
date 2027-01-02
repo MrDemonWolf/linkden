@@ -2,19 +2,20 @@
 
 /**
  * Every service LinkDen can send with, and the setting that holds its key. A key is
- * read for its own service only, so it never reaches another service's API.
+ * read for its own service only, so it never reaches another service's API. Cloudflare
+ * has none: the API Worker sends through its own EMAIL binding.
  */
 export const EMAIL_KEY_SETTINGS = {
 	resend: "email_api_key",
 	brevo: "brevo_api_key",
-	cloudflare: "cloudflare_email_token",
+	cloudflare: null,
 } as const;
 
 export type EmailServiceId = keyof typeof EMAIL_KEY_SETTINGS;
 
 export type EmailTransport =
 	| { provider: "resend" | "brevo"; apiKey: string; from: string }
-	| { provider: "cloudflare"; apiKey: string; accountId: string; from: string };
+	| { provider: "cloudflare"; from: string };
 
 type Settings = Readonly<Partial<Record<string, string>>>;
 
@@ -31,14 +32,11 @@ export function emailServiceOf(settings: Settings): EmailServiceId | null {
  */
 export function resolveEmailTransport(settings: Settings): EmailTransport | null {
 	const provider = emailServiceOf(settings);
-	if (!provider) return null;
-	const apiKey = settings[EMAIL_KEY_SETTINGS[provider]];
 	const from = settings.email_from;
-	if (!apiKey || !from) return null;
-	if (provider !== "cloudflare") return { provider, apiKey, from };
-	const accountId = settings.cloudflare_account_id ?? "";
-	// Checked again here: it goes into a URL path, and a stored row may have skipped the save.
-	return /^[0-9a-f]{32}$/i.test(accountId) ? { provider, apiKey, accountId, from } : null;
+	if (!provider || !from) return null;
+	if (provider === "cloudflare") return { provider, from };
+	const apiKey = settings[EMAIL_KEY_SETTINGS[provider]];
+	return apiKey ? { provider, apiKey, from } : null;
 }
 
 /** The setting keys resolveEmailTransport reads. */
@@ -46,8 +44,6 @@ export const EMAIL_TRANSPORT_SETTING_KEYS = [
 	"email_provider",
 	"email_api_key",
 	"brevo_api_key",
-	"cloudflare_email_token",
-	"cloudflare_account_id",
 	"email_from",
 ] as const;
 

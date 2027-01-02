@@ -773,12 +773,8 @@ describe("AccountTab", { timeout: 30_000 }, () => {
 
 		it.each([
 			{ email_provider: "brevo", brevo_api_key: "••••••" },
-			{
-				email_provider: "cloudflare",
-				cloudflare_email_token: "••••••",
-				cloudflare_account_id: "a".repeat(32),
-			},
-		])("counts $email_provider with its own key as set up", async (saved) => {
+			{ email_provider: "cloudflare" },
+		])("counts $email_provider with what it needs as set up", async (saved) => {
 			api.getAll.mockResolvedValue({ ...saved, email_from: "me@example.com" });
 			renderTab();
 			const toggle = await links();

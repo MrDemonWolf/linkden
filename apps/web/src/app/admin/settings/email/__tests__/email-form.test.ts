@@ -6,12 +6,9 @@ import {
 	emailErrors,
 	hiddenFields,
 	parse,
-	readAccountId,
 	serialize,
 	validate,
 } from "../email-form";
-
-const ID = "0123456789abcdef0123456789abcdef";
 
 describe("Settings → Email form", () => {
 	it("offers every registry delivery mode, Inbox-only first", () => {
@@ -51,9 +48,8 @@ describe("Settings → Email form", () => {
 		expect(error({})).toBeUndefined();
 		expect(error({ email_provider: "brevo" })).toBe(message);
 		expect(error({ email_provider: "brevo", brevo_api_key: SECRET_MASK })).toBeUndefined();
-		const token = { email_provider: "cloudflare", cloudflare_email_token: SECRET_MASK };
-		expect(error(token)).toBe(message);
-		expect(error({ ...token, cloudflare_account_id: ID })).toBeUndefined();
+		expect(error({ email_provider: "cloudflare" })).toBeUndefined();
+		expect(error({ email_provider: "cloudflare", email_from: "" })).toBe(message);
 		expect(error({ email_provider: "sendgrid" })).toBe(message);
 	});
 
@@ -66,50 +62,19 @@ describe("Settings → Email form", () => {
 		expect(errors("brevo", "brevo_api_key", "xkeysib-1")).toEqual({});
 		expect(errors("brevo", "brevo_api_key", "x".repeat(513)).brevoApiKey).toMatch(/^Shorten/);
 		expect(errors("brevo", "email_api_key", "nonsense")).toEqual({});
-		const token = (value: string) =>
-			emailErrors(
-				parse({
-					...from,
-					email_provider: "cloudflare",
-					cloudflare_email_token: value,
-					cloudflare_account_id: ID,
-				}),
-			);
-		expect(token("any-Shape_1")).toEqual({});
-		expect(token("two words")).toEqual({
-			cloudflareToken: "Paste only the token, without spaces.",
+	});
+
+	it("asks for nothing but a from address for Cloudflare", () => {
+		const errors = (more: Record<string, string>) => {
+			const saved = parse({ email_provider: "resend", ...more });
+			return emailErrors(chooseService(saved, saved, {}, "cloudflare").state);
+		};
+		expect(errors({ email_from: "me@example.com" })).toEqual({});
+		expect(errors({ email_api_key: SECRET_MASK })).toEqual({
+			emailFrom: "Enter a from address. Email can't be sent without one.",
 		});
-	});
-
-	it("asks for the account ID with a token, and for a whole one", () => {
-		const error = (id: string, token = "token") =>
-			emailErrors(
-				parse({
-					email_provider: "cloudflare",
-					email_from: "me@example.com",
-					cloudflare_email_token: token,
-					cloudflare_account_id: id,
-				}),
-			).cloudflareAccountId;
-		expect(error("")).toBe("Enter your account ID. Email can't be sent without one.");
-		expect(error("", "")).toBeUndefined();
-		for (const id of [ID.slice(1), `${ID}0`, `${ID.slice(1)}/`]) {
-			expect(error(id)).toBe("Paste the whole account ID. It has 32 letters and numbers.");
-		}
-		expect(error(ID)).toBeUndefined();
-	});
-
-	it("finds the account ID in a dashboard address", () => {
-		for (const text of [
-			` ${ID} `,
-			`https://dash.cloudflare.com/${ID}`,
-			`dash.cloudflare.com/${ID}/workers?x=1`,
-		]) {
-			expect(readAccountId(text), text).toBe(ID);
-		}
-		for (const text of [`https://example.com/${ID}`, `dash.cloudflare.com/${ID}0`, "abc"]) {
-			expect(readAccountId(text), text).toBe(text);
-		}
+		// Clearing the address is how email through Cloudflare is turned off.
+		expect(emailErrors(parse({ email_provider: "cloudflare" }))).toEqual({});
 	});
 
 	// SEC-3: nobody knows whose key this is.
@@ -152,27 +117,20 @@ describe("Settings → Email form", () => {
 	it("never shows an empty field over a saved key, when a save arrived after its tile was left", () => {
 		const before = parse({ email_api_key: SECRET_MASK, email_from: "me@example.com" });
 		const saved = parse({
-			email_provider: "cloudflare",
-			cloudflare_email_token: SECRET_MASK,
-			cloudflare_account_id: ID,
+			email_provider: "brevo",
+			brevo_api_key: SECRET_MASK,
 			email_from: "me@example.com",
 		});
-		const left = { ...before, emailProvider: "brevo" };
-		const { state } = chooseService(left, saved, {}, "cloudflare");
-		expect(state.cloudflareToken).toBe(SECRET_MASK);
-		expect(state.cloudflareAccountId).toBe(ID);
+		const { state } = chooseService(before, saved, {}, "brevo");
+		expect(state.brevoApiKey).toBe(SECRET_MASK);
 	});
 
 	it("names every field of a service that is not chosen", () => {
-		expect(hiddenFields(parse({}))).toEqual([
-			"brevoApiKey",
-			"cloudflareToken",
-			"cloudflareAccountId",
-		]);
+		expect(hiddenFields(parse({}))).toEqual(["brevoApiKey"]);
 		expect(hiddenFields(parse({ email_provider: "cloudflare" }))).toEqual([
 			"emailApiKey",
 			"brevoApiKey",
 		]);
-		expect(hiddenFields(parse({ email_provider: "smtp" }))).toHaveLength(4);
+		expect(hiddenFields(parse({ email_provider: "smtp" }))).toHaveLength(2);
 	});
 });

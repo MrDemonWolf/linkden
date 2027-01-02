@@ -23,8 +23,6 @@ it("builds immutable public HTML/assets with verified hashes and no application 
 				settings: {
 					email_api_key: "PRIVATE_TEST_KEY",
 					brevo_api_key: "PRIVATE_BREVO_KEY",
-					cloudflare_email_token: "PRIVATE_CLOUDFLARE_TOKEN",
-					cloudflare_account_id: "PRIVATE_ACCOUNT_ID",
 					vcard_enabled: "true",
 					vcard_data: JSON.stringify({ fullName: "Public Name" }),
 				},

@@ -150,7 +150,7 @@ async function notifyAdmin(
 					siteUrl,
 				});
 				sending = true;
-				await createEmailService(transport).send({
+				await createEmailService(transport, env.EMAIL).send({
 					to: admin.email,
 					// Reply in a mail app answers the visitor.
 					replyTo: s.email,

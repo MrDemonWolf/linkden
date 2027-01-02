@@ -54,8 +54,6 @@ export const VALID_SETTING_KEYS = [
 	"email_provider",
 	"email_api_key",
 	"brevo_api_key",
-	"cloudflare_email_token",
-	"cloudflare_account_id",
 	"email_from",
 	"admin_branding_enabled",
 	"mapkit_enabled",

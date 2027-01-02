@@ -71,20 +71,22 @@ Read [validator guidance](../validators/AGENTS.md) for accepted settings and pub
 
 - **A message needs a visible form.** On the live page `submitContact` answers `FORBIDDEN` when the contact form block the message names is not visible (`publicBlockWhere`), or, when it names none that exists, when no form is visible. The static page's `POST /api/contact` skips that check, because a published page can be older than the blocks. The form's ID and name are read from the block; the `blockTitle` a browser sends is accepted and not used.
 
-- **Email goes through `createEmailService(resolveEmailTransport(settings))`**
+- **Email goes through `createEmailService(resolveEmailTransport(settings), env.EMAIL)`**
   (`packages/email/src/service.ts` and `transport.ts`), after a check for `null`, which means
   email is not set up. Read the settings with `EMAIL_TRANSPORT_SETTING_KEYS`, never a list typed
   by hand: a missing key name stops email without a word. `transport.ts` stays free of imports,
   because the browser loads it. Every request carries `User-Agent: LinkDen`, which Resend
-  requires. Brevo fills in `{{…}}` in every email, so its request breaks up template openers;
+  requires. Cloudflare has no key: the API Worker's `EMAIL` binding sends, and a missing binding is
+  a failed send, not "not set up". Brevo fills in `{{…}}` in every email, so its request breaks up template openers;
   keep that for any new text field. The reason in an `EmailSendError` holds no key, address or
-  raw answer: from Brevo's and Cloudflare's answers only a machine code is read, and
-  Cloudflare's must begin with `email.sending.error.`.
+  raw answer: from Brevo's answer only a machine code is read, and from Cloudflare's error only a
+  `code` of the form `E_…`, never its `message`.
 
 - **Test email.** `settings.sendTestEmail` (`utils/test-email.ts`) takes no input and sends only
-  to the signed-in account's address. A failure answers a fixed sentence per service and status,
+  to the signed-in account's address. A failure answers a fixed sentence per service and status or code,
   never the service's own words; the safe reason goes to the audit log as
-  `settings.test_email_failed`.
+  `settings.test_email_failed`. On a local stack the binding only pretends to send, so the answer
+  there is a failure that says so.
 
 - **Repeated contact message.** When delivery keeps messages in the Inbox (`database` or `both`), `submitContact` answers success after the spam check without storing, emailing or counting if the Inbox holds the same sender, name, text, `whereMet` and `blockId` from the last 15 minutes. With `both`, that includes a message whose email failed. Email-only delivery skips the check: a stored row there means its email failed, so a repeat is tried again. A failed lookup lets the message through.
 

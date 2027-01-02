@@ -218,7 +218,7 @@ export default function HomePage() {
 							<h3>Messages land in your inbox</h3>
 							<p>
 								By default, the contact form saves to an inbox in the editor. Spam protection and
-								email alerts are optional and use your own keys.{" "}
+								email alerts are optional.{" "}
 								<Link href="/docs/guide/contact-form">Set up the contact form</Link>
 							</p>
 						</div>

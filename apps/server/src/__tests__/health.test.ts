@@ -33,7 +33,7 @@ describe("buildHealth", () => {
 	it.each([
 		["resend", { email_api_key: "re_test_key" }],
 		["brevo", { brevo_api_key: "xkeysib-test" }],
-		["cloudflare", { cloudflare_email_token: "cf-test", cloudflare_account_id: "a".repeat(32) }],
+		["cloudflare", {}],
 	])("calls email configured once %s has all it needs", async (email_provider, own) => {
 		const { db } = await createTestDb();
 		const save = (settings: Record<string, string>) =>

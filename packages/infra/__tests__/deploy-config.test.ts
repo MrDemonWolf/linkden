@@ -469,13 +469,13 @@ describe("local wrangler.jsonc matches the production runtime", () => {
 	});
 });
 
-describe("the nightly database copy", () => {
+describe("bindings of the API Worker", () => {
 	const read = async (rel: string) => {
 		const { readFileSync } = await import("node:fs");
 		return readFileSync(new URL(rel, import.meta.url), "utf8");
 	};
 
-	it("binds the backup bucket to the API Worker only", async () => {
+	it("gives the backup bucket and Cloudflare email to the API Worker only", async () => {
 		const src = await read("../alchemy.run.ts");
 		const server = src.indexOf('await Worker("server"');
 		const web = src.indexOf("await Nextjs(");
@@ -484,6 +484,7 @@ describe("the nightly database copy", () => {
 		for (const binding of [
 			"BACKUPS_BUCKET: backupsBucket",
 			"CF_VERSION_METADATA: VersionMetadata()",
+			"EMAIL: EmailSender()",
 		]) {
 			expect(src.split(binding)).toHaveLength(2);
 			expect(src.slice(server, web)).toContain(binding);
@@ -494,6 +495,9 @@ describe("the nightly database copy", () => {
 		const local = await read("../../../apps/server/wrangler.jsonc");
 		expect(local).toMatch(/"binding": "BACKUPS_BUCKET",\s*"bucket_name": "linkden-backups"/);
 		expect(local).toMatch(/"version_metadata": \{ "binding": "CF_VERSION_METADATA" \}/);
+		expect(local).toContain('"send_email": [{ "name": "EMAIL" }]');
+		// A remote binding sends real email from a local stack.
+		for (const config of [src, local]) expect(config).not.toMatch(/"?remote"?: true/);
 	});
 
 	// The GitHub schedule is gone, so without this argument nothing makes a copy.

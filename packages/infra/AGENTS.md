@@ -88,6 +88,8 @@ Read [server guidance](../../apps/server/AGENTS.md) for request boundaries, [dat
     credentials and is not encrypted by LinkDen. It is in the same account as the database, so it
     does not help if the account is lost. `backup-db.yml` is a manual fallback for one release: do
     not give it a schedule again.
+  - **Email binding.** `EMAIL` is bound to the API Worker only, without address limits, because the
+    sender and the recipient are settings. Never set `remote`: a local stack would send real email.
   - The Workers compatibility date is pinned (`COMPATIBILITY_DATE` in `alchemy.run.ts`,
     2026-04-24); bump it together with `apps/server/wrangler.jsonc`.
   - Migration history is `0000`–`0015` (`0011_relative_image_paths` is a data-only upload-path

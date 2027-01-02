@@ -538,7 +538,7 @@ async function settings(ctx: CaptureContext): Promise<void> {
 	{
 		const page = await open(ctx, { device: "element", scheme: "light", signedIn: true });
 		// Tall enough for the bar to rest below the card.
-		await page.setViewportSize({ width: 1440, height: 1300 });
+		await page.setViewportSize({ width: 1440, height: 1700 });
 		await ctx.goto(page, "/admin/settings/email");
 		await page.getByRole("radio", { name: "Email only" }).click();
 		const bar = page.locator("[data-save-surface]");

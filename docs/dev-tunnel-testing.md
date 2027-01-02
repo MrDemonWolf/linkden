@@ -71,6 +71,8 @@ bun run --cwd apps/server wrangler d1 migrations apply linkden-db --local
   when no Cloudflare API binding exists, avoiding an internet round trip. The
   binding takes priority in Cloudflare. Credentials, paths, nonlocal hosts and
   HTTPS are not accepted for this local transport setting.
+- Through a tunnel, a test email through Cloudflare says it was sent, but a local
+  stack never sends one. On plain `http://localhost` the answer says so.
 - Rewrites buffer request bodies (default cap 10MB, 30s proxy timeout) —
   fine for normal uploads, raise `experimental.proxyClientMaxBodySize` /
   `proxyTimeout` if needed.

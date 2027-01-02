@@ -255,12 +255,15 @@ The version you run is at the bottom of the editor. This page follows
 #### Settings and inbox
 
 - **Choose who sends your email: Resend, Brevo or Cloudflare.** Settings → Email
-  has a tile for each service, with its own setup steps and its own saved key.
-  "Send a test email" sends one to your sign-in address and says what to check if
-  it fails. If you use Resend today, nothing changes. Brevo tracks opens and can
-  change links to count clicks. Cloudflare's email service is in beta and needs a
-  domain that uses Cloudflare DNS. If you have a privacy policy and switch
-  services, change the service's name in it yourself.
+  has a tile for each service, with its own setup steps. Resend and Brevo need a
+  key. Cloudflare needs none, because LinkDen already runs there: add your domain
+  in Cloudflare and set a from address. "Send a test email" sends one to your
+  sign-in address and says what to check if it fails. If you use Resend today,
+  nothing changes. Brevo tracks opens and can change links to count clicks.
+  Cloudflare's email service is in beta and needs a domain that uses Cloudflare
+  DNS. If you chose Cloudflare in an older version, which never sent, LinkDen now
+  tries to send through it. Send a test email to check it. If you have a privacy
+  policy and switch services, change the service's name in it yourself.
 - **Your database is copied every day inside your own Cloudflare account.**
   LinkDen saves it to your private backup bucket and keeps each copy for about 30
   days. Settings → Data shows the last copy and warns you if one fails or isn't
@@ -497,20 +500,22 @@ The version you run is at the bottom of the editor. This page follows
 
 #### Added
 
-- Email services: `createEmailService(resolveEmailTransport(settings))` sends
-  through Resend, Brevo or Cloudflare Email Sending with plain `fetch` calls
-  (`packages/email/src/service.ts`, `packages/email/src/transport.ts`).
-  `createResendEmailService` is gone and `EmailSendError` carries the HTTP
-  status. New settings `brevo_api_key`, `cloudflare_email_token` (both secret)
-  and `cloudflare_account_id`, and `brevo` as an `email_provider`
-  (`packages/validators/src/settings-registry.ts`). Each service reads only its
-  own key. No new dependency and no migration.
+- Email services: `createEmailService(resolveEmailTransport(settings), env.EMAIL)`
+  sends through Resend or Brevo with plain `fetch` calls, or through Cloudflare
+  Email Sending with the API Worker's new `send_email` binding `EMAIL`
+  (`packages/email/src/service.ts`, `packages/email/src/transport.ts`,
+  `packages/infra/alchemy.run.ts`, `apps/server/wrangler.jsonc`).
+  `createResendEmailService` is gone and `EmailSendError` carries the HTTP status
+  or Cloudflare's code. New secret setting `brevo_api_key`, and `brevo` as an
+  `email_provider` (`packages/validators/src/settings-registry.ts`). Each service
+  reads only its own key. No new dependency and no migration. Not proven yet: a
+  deploy with this binding to a Cloudflare account that never set up email.
 - `settings.sendTestEmail` (protected, no input, `RL_STRICT`) sends one email to
   the signed-in account's address and answers `sent`, `failed` or `notSetUp`
-  with a fixed sentence per service and status
+  with a fixed sentence per service and status or code
   (`packages/api/src/utils/test-email.ts`). `settings.update` and
-  `settings.updateBulk` refuse a switch to a service whose key, from address or
-  Cloudflare account ID is missing (`assertEmailSwitchAllowed`,
+  `settings.updateBulk` refuse a switch to a service whose key (Cloudflare has
+  none) or from address is missing (`assertEmailSwitchAllowed`,
   `packages/api/src/utils/settings.ts`).
 - Settings → Email has a service choice with fields, steps and checks per
   service (`apps/web/src/app/admin/settings/email/`). One table,
@@ -694,10 +699,10 @@ The version you run is at the bottom of the editor. This page follows
   require. Spaces around a pasted key are removed at the save, also for the
   CAPTCHA secret and the MapKit token
   (`packages/api/src/utils/sanitize-setting.ts`). A "replace" import keeps the
-  email service and Cloudflare account ID when the file names none
+  email service when the file names none
   (`packages/api/src/routers/backup.ts`). `/api/health` reports email as
-  `configured` only when the chosen service's key, a from address and, for
-  Cloudflare, the account ID are saved (`apps/server/src/lib/health.ts`); a site
+  `configured` only when the chosen service's key (Cloudflare has none) and a
+  from address are saved (`apps/server/src/lib/health.ts`); a site
   with a key but no from address now says `missing`. The sign-in settings and
   the Inbox use the same rule.
 - The GDPR and ISO 27001 documents list Brevo and Cloudflare Email Sending as

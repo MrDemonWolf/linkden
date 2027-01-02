@@ -55,7 +55,6 @@ afterEach(cleanup);
 
 const KEYS_SAVED = "Your key and from address are saved. Send a test email to check them.";
 const RESEND_SAVED = { email_api_key: SECRET_MASK, email_from: "me@example.com" };
-const ACCOUNT_ID = "0123456789abcdef0123456789abcdef";
 const tile = (name: string) => screen.getByRole("radio", { name });
 const type = (label: string, value: string) =>
 	fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -72,7 +71,7 @@ describe("supported Settings controls", () => {
 			);
 			expect(screen.getByLabelText("From address")).toBeTruthy();
 			expect(tile("Resend")).toBeChecked();
-			expect(screen.queryByLabelText(/^Brevo API|^Cloudflare A/)).toBeNull();
+			expect(screen.queryByLabelText(/^Brevo API/)).toBeNull();
 			expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
 			expect(api.updateBulk).not.toHaveBeenCalled();
 		},
@@ -87,7 +86,7 @@ describe("supported Settings controls", () => {
 		for (const radio of screen.getAllByRole("radio", { name: /^(Resend|Brevo|Cloudflare)$/ })) {
 			expect(radio).not.toBeChecked();
 		}
-		expect(screen.queryByLabelText(/API key$|API token$/)).toBeNull();
+		expect(screen.queryByLabelText(/API key$/)).toBeNull();
 		expect(screen.queryByText(/^Email isn't set up|^Your key and from/)).toBeNull();
 		type("From address", "new@example.com");
 		pressSave();
@@ -155,9 +154,7 @@ describe("supported Settings controls", () => {
 		fireEvent.click(tile("Brevo"));
 		type("Brevo API key", "xkeysib-once");
 		fireEvent.click(tile("Cloudflare"));
-		type("Cloudflare API token", "token");
-		type("Cloudflare account ID", `https://dash.cloudflare.com/${ACCOUNT_ID}/home`);
-		expect(screen.getByLabelText("Cloudflare account ID")).toHaveValue(ACCOUNT_ID);
+		expect(screen.queryByLabelText("Brevo API key")).toBeNull();
 		fireEvent.click(tile("Brevo"));
 		expect(screen.getByLabelText("Brevo API key")).toHaveValue("xkeysib-once");
 		fireEvent.click(screen.getByRole("button", { name: "Discard" }));
@@ -166,15 +163,10 @@ describe("supported Settings controls", () => {
 		expect(screen.getByLabelText("Brevo API key")).toHaveValue("");
 		type("Brevo API key", "xkeysib-hidden");
 		fireEvent.click(tile("Cloudflare"));
-		expect(screen.getByLabelText("Cloudflare API token")).toHaveValue("");
-		type("Cloudflare API token", "token");
-		type("Cloudflare account ID", ACCOUNT_ID);
 		pressSave();
 		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
 		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([
 			{ key: "email_provider", value: "cloudflare" },
-			{ key: "cloudflare_email_token", value: "token" },
-			{ key: "cloudflare_account_id", value: ACCOUNT_ID },
 		]);
 		await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
 		fireEvent.click(tile("Brevo"));
@@ -185,8 +177,7 @@ describe("supported Settings controls", () => {
 		api.getAll.mockResolvedValue(RESEND_SAVED);
 		renderPage(<EmailSettingsPage />);
 		await screen.findByText(KEYS_SAVED);
-		fireEvent.click(tile("Cloudflare"));
-		type("Cloudflare API token", "token");
+		type("Resend API key", "re_half");
 		fireEvent.click(tile("Brevo"));
 		type("Brevo API key", "xkeysib-once");
 		fireEvent.click(screen.getByRole("button", { name: "Discard" }));
@@ -196,8 +187,8 @@ describe("supported Settings controls", () => {
 		};
 		await act(async () => undo.onClick());
 		expect(screen.getByLabelText("Brevo API key")).toHaveValue("xkeysib-once");
-		fireEvent.click(tile("Cloudflare"));
-		expect(screen.getByLabelText("Cloudflare API token")).toHaveValue("token");
+		fireEvent.click(tile("Resend"));
+		expect(screen.getByLabelText("Resend API key")).toHaveValue("re_half");
 	});
 
 	it("keeps a typed key when Enter or Try again finds nothing unsaved", async () => {
@@ -243,8 +234,7 @@ describe("supported Settings controls", () => {
 		api.getAll.mockResolvedValue(RESEND_SAVED);
 		renderPage(<EmailSettingsPage />);
 		await screen.findByText(KEYS_SAVED);
-		fireEvent.click(tile("Cloudflare"));
-		type("Cloudflare API token", "token");
+		type("Resend API key", "re_half");
 		fireEvent.click(tile("Brevo"));
 		type("Brevo API key", "xkeysib-new");
 		const requests: Array<{ arrive: () => void; fail: () => void }> = [];
@@ -279,8 +269,8 @@ describe("supported Settings controls", () => {
 		await act(async () => requests[0]?.fail());
 		await waitFor(() => expect(tile("Brevo")).not.toHaveAttribute("aria-disabled"));
 		expect(tile("Brevo")).toHaveFocus();
-		fireEvent.click(tile("Cloudflare"));
-		expect(screen.getByLabelText("Cloudflare API token")).toHaveValue("token");
+		fireEvent.click(tile("Resend"));
+		expect(screen.getByLabelText("Resend API key")).toHaveValue("re_half");
 		fireEvent.click(tile("Brevo"));
 
 		await pickDuringSave(2);
@@ -333,31 +323,57 @@ describe("supported Settings controls", () => {
 		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([{ key: "email_provider", value: "resend" }]);
 	});
 
-	it("says token, not key, for Cloudflare, and shows its warning and its limit", async () => {
-		const cloudflare = {
-			email_provider: "cloudflare",
-			email_from: "me@example.com",
-			cloudflare_account_id: ACCOUNT_ID,
+	it("shows the warning but no key field for Cloudflare, and the Workers Free rule once, before and after the save", async () => {
+		const saved = { email_provider: "cloudflare", email_from: "me@example.com" };
+		const limit =
+			"On the Workers Free plan, Cloudflare sends only to addresses you verified there. If you change your sign-in address, verify the new one first.";
+		const expectWarning = () => {
+			const guide = screen.getByRole("link", { name: /^the LinkDen guide/ });
+			expect(guide).toHaveAttribute(
+				"href",
+				expect.stringMatching(/contact-form#set-up-cloudflare$/),
+			);
+			expect(guide.closest("p")).toHaveTextContent(
+				/a rule that makes other mail from it bounce\.$/,
+			);
+			expect(screen.getAllByText(/On the Workers Free plan/)).toHaveLength(1);
+			expect(screen.queryByLabelText(/key|token|account ID/i)).toBeNull();
 		};
-		api.getAll.mockResolvedValue(cloudflare);
+		api.getAll.mockResolvedValue({ ...saved, email_from: "" });
 		const client = renderPage(<EmailSettingsPage />);
 		await screen.findByText(/^Email isn't set up\./);
-		const guide = screen.getByRole("link", { name: /^the LinkDen guide/ });
-		expect(guide).toHaveAttribute("href", expect.stringMatching(/contact-form#set-up-cloudflare$/));
-		expect(guide.closest("p")).toHaveTextContent(/a rule that makes other mail from it bounce\.$/);
-		const limit =
-			/^On the Workers Free plan, Cloudflare sends only to addresses you verified there\./;
-		expect(screen.getByText(limit)).toBeTruthy();
+		expectWarning();
+		expect(screen.getByRole("list", { name: "Connect Cloudflare" })).toHaveTextContent(
+			/because Cloudflare sends only to addresses you verified\./,
+		);
+		expect(screen.queryByText(limit)).toBeNull();
 
-		api.getAll.mockResolvedValue({ ...cloudflare, cloudflare_email_token: SECRET_MASK });
+		api.getAll.mockResolvedValue(saved);
 		await act(() => client.invalidateQueries({ queryKey: ["settings"] }));
-		await screen.findByText(/^Your token, account ID and from address are saved\./);
+		await screen.findByText(
+			"Your from address is saved. Send a test email to check that Cloudflare can send from it.",
+		);
+		expectWarning();
 		expect(screen.getByText(limit)).toBeTruthy();
-		expect(screen.queryByRole("link", { name: /^the LinkDen guide/ })).toBeNull();
-		const token = screen.getByLabelText("Cloudflare API token");
-		expect(token).toHaveAccessibleDescription("Saved. Paste a new token to replace it.");
-		type("Cloudflare API token", "");
-		expect(token).toHaveAccessibleDescription(/^Saving now removes the token\./);
+		expect(screen.queryByRole("list", { name: "Connect Cloudflare" })).toBeNull();
+	});
+
+	it("warns that an empty from address turns Cloudflare's email off", async () => {
+		const off =
+			"Saving now turns email off. Password resets, sign-in links and message alerts then stop.";
+		api.getAll.mockResolvedValue({ email_provider: "cloudflare", email_from: "me@example.com" });
+		renderPage(<EmailSettingsPage />);
+		const from = await screen.findByLabelText("From address");
+		expect(from).toHaveAccessibleDescription(/^Use a domain you added to Email Sending\./);
+		type("From address", "");
+		expect(from).toHaveAccessibleDescription(off);
+		// Another service is then asked for an address, so nothing is turned off.
+		fireEvent.click(tile("Brevo"));
+		expect(from).not.toHaveAccessibleDescription(off);
+		fireEvent.click(tile("Cloudflare"));
+		pressSave();
+		await waitFor(() => expect(api.updateBulk).toHaveBeenCalledTimes(1));
+		expect(api.updateBulk.mock.calls[0]?.[0]).toEqual([{ key: "email_from", value: "" }]);
 	});
 
 	it.each([
@@ -374,8 +390,7 @@ describe("supported Settings controls", () => {
 			"Cloudflare",
 			[
 				"https://dash.cloudflare.com/?to=/:account/email-service/sending",
-				"https://dash.cloudflare.com/profile/api-tokens",
-				"https://dash.cloudflare.com/",
+				"https://developers.cloudflare.com/email-service/configuration/destination-addresses/",
 			],
 		],
 	])("lists the steps to connect %s, one link each", async (name, hrefs) => {

@@ -481,7 +481,7 @@ describe("backup export → import round-trip", () => {
 	});
 
 	it("replace keeps magic links off when the kept email provider cannot send", async () => {
-		await db.insert(siteSettings).values({ key: "email_provider", value: "cloudflare" });
+		await db.insert(siteSettings).values({ key: "email_provider", value: "sendgrid" });
 		await caller.backup.import({
 			mode: "replace",
 			data: {
@@ -495,8 +495,20 @@ describe("backup export → import round-trip", () => {
 		expect(await db.select().from(siteSettings).orderBy(asc(siteSettings.key))).toEqual([
 			{ key: "email_api_key", value: "re_live_secret" },
 			{ key: "email_from", value: "owner@example.com" },
-			{ key: "email_provider", value: "cloudflare" },
+			{ key: "email_provider", value: "sendgrid" },
 		]);
+	});
+
+	it("reads, exports and restores beside a setting this version doesn't know", async () => {
+		await db.insert(siteSettings).values({ key: "from_another_version", value: "old" });
+		expect(await caller.settings.getAll()).toHaveProperty("email_api_key");
+		const { data } = await caller.backup.export();
+		for (const mode of ["merge", "replace"] as const)
+			expect((await caller.backup.import({ mode, data })).skipped.settings).toBe(1);
+		// A replace clears it like any other setting the file can't bring.
+		const keys = (await db.select().from(siteSettings)).map(({ key }) => key);
+		expect(keys).toContain("email_api_key");
+		expect(keys).not.toContain("from_another_version");
 	});
 
 	it("replace restores magic links when the live sender is kept", async () => {

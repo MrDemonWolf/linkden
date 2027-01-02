@@ -28,12 +28,9 @@ describe("resolveEmailTransport", () => {
 	});
 
 	const from = "site@example.com";
-	const account = "0123456789abcdef0123456789abcdef";
 	const allKeys = {
 		email_api_key: "re_live",
 		brevo_api_key: "xkeysib-live",
-		cloudflare_email_token: "cf-live",
-		cloudflare_account_id: account,
 		email_from: from,
 	};
 
@@ -49,35 +46,22 @@ describe("resolveEmailTransport", () => {
 		});
 		expect(resolveEmailTransport({ ...allKeys, email_provider: "cloudflare" })).toStrictEqual({
 			provider: "cloudflare",
-			apiKey: "cf-live",
-			accountId: account,
 			from,
 		});
 	});
 
 	it("never falls back to the key of another service", () => {
-		for (const provider of ["brevo", "cloudflare"])
-			expect(
-				resolveEmailTransport({
-					...configured,
-					cloudflare_account_id: account,
-					email_provider: provider,
-				}),
-				provider,
-			).toBeNull();
+		expect(resolveEmailTransport({ ...configured, email_provider: "brevo" })).toBeNull();
 		expect(resolveEmailTransport({ ...allKeys, email_api_key: "" })).toBeNull();
 	});
 
-	it("needs a whole account ID for Cloudflare, also in a row no save has checked", () => {
-		for (const id of ["", "..", "../../../x?", "@evil.example/", `${account}/..`, `${account}\n`])
-			expect(
-				resolveEmailTransport({
-					...allKeys,
-					email_provider: "cloudflare",
-					cloudflare_account_id: id,
-				}),
-				id,
-			).toBeNull();
+	it("needs only a from address for Cloudflare", () => {
+		const cloudflare = { email_provider: "cloudflare" };
+		expect(resolveEmailTransport({ ...cloudflare, email_from: from })).toStrictEqual({
+			provider: "cloudflare",
+			from,
+		});
+		expect(resolveEmailTransport({ ...allKeys, ...cloudflare, email_from: "" })).toBeNull();
 	});
 });
 

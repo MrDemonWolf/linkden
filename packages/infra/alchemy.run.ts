@@ -1,6 +1,7 @@
 import alchemy from "alchemy";
 import {
 	D1Database,
+	EmailSender,
 	Nextjs,
 	R2Bucket,
 	RateLimit,
@@ -279,6 +280,9 @@ export const server = await Worker("server", {
 		// When this version was deployed. It only tells when nightly copies began, and counts until
 		// a run or that start (keepNightlyStart) is on record.
 		CF_VERSION_METADATA: VersionMetadata(),
+		// Cloudflare email needs no key. No address limits: both addresses are settings. Never set
+		// `dev.remote`, which sends real email from a local stack.
+		EMAIL: EmailSender(),
 		RL_AUTH: rlAuth,
 		RL_STRICT: rlStrict,
 		RL_UPLOAD: rlUpload,

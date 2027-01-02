@@ -25,7 +25,6 @@ const API_KEY = "re_live_123";
 const EMAIL_KEYS = {
 	email_api_key: API_KEY,
 	brevo_api_key: "xkeysib-live-123",
-	cloudflare_email_token: "cf-live-123",
 } as const;
 const EMAIL_KEY_NAMES = Object.keys(EMAIL_KEYS) as (keyof typeof EMAIL_KEYS)[];
 const SIGNER_KEY = "-----BEGIN PRIVATE KEY-----\nSECRETPEMBODY\n-----END PRIVATE KEY-----";
