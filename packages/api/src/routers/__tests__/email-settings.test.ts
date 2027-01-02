@@ -41,6 +41,11 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("switching the email service", () => {
+	const PASTE_RESEND = {
+		code: "BAD_REQUEST",
+		message: "Paste your Resend API key. LinkDen can't send email without it.",
+	};
+
 	it.each<[string, Settings, Settings, string]>([
 		[
 			"Brevo without a key",
@@ -107,18 +112,14 @@ describe("switching the email service", () => {
 			await seed({ email_provider: old, email_api_key: "old-secret", email_from });
 			await save(BREVO);
 			const stored = await buildSettingsMap();
-			const refused = {
-				code: "BAD_REQUEST",
-				message: "Paste your Resend API key. LinkDen can't send email without it.",
-			};
 			for (const email_provider of ["resend", ""]) {
-				await expect(save({ email_provider })).rejects.toMatchObject(refused);
+				await expect(save({ email_provider })).rejects.toMatchObject(PASTE_RESEND);
 				await expect(save({ email_provider, email_api_key: SECRET_MASK })).rejects.toMatchObject(
-					refused,
+					PASTE_RESEND,
 				);
 				await expect(
 					admin.settings.update({ key: "email_provider", value: email_provider }),
-				).rejects.toMatchObject(refused);
+				).rejects.toMatchObject(PASTE_RESEND);
 			}
 			expect(await buildSettingsMap()).toEqual(stored);
 			await save({ email_provider: "resend", email_api_key: "re_new" });
@@ -129,9 +130,54 @@ describe("switching the email service", () => {
 		},
 	);
 
+	it("never ends with Resend beside another service's key when two saves overlap", async () => {
+		const resend = { email_provider: "resend" };
+		const legacy = { email_provider: "smtp", email_api_key: "legacy-key" };
+		for (const stored of [RESEND, { ...RESEND, ...resend }, { ...RESEND, ...BREVO }]) {
+			for (const sends of [
+				[() => save(legacy), () => save(resend)],
+				[() => save(resend), () => save(legacy)],
+				[
+					() => save(legacy),
+					() => admin.settings.update({ key: "email_provider", value: "resend" }),
+				],
+			]) {
+				await db.delete(siteSettings);
+				await seed(stored);
+				const results = await Promise.allSettled(sends.map((send) => send()));
+				expect(results.find(({ status }) => status === "rejected")).toMatchObject({
+					reason: PASTE_RESEND,
+				});
+				expect(await buildSettingsMap()).toMatchObject(legacy);
+			}
+			// With its key in the same save, the two values always belong together.
+			await Promise.all([save(legacy), save({ ...resend, email_api_key: "re_new" })]);
+			const { email_provider, email_api_key } = await buildSettingsMap();
+			expect([
+				["smtp", "legacy-key"],
+				["resend", "re_new"],
+			]).toContainEqual([email_provider, email_api_key]);
+		}
+	});
+
+	it("takes the other settings of a saved Resend without its key", async () => {
+		for (const provider of [{}, { email_provider: "resend" }]) {
+			await db.delete(siteSettings);
+			await seed({ ...RESEND, ...provider });
+			await save({ email_from: "new@example.com" });
+			await save({ email_api_key: "re_new" });
+			await admin.settings.update({ key: "email_from", value: "last@example.com" });
+			expect(await buildSettingsMap()).toEqual({
+				...provider,
+				email_api_key: "re_new",
+				email_from: "last@example.com",
+			});
+		}
+	});
+
 	it("still lets an owner clear the key of the saved service, or save a name that never sends", async () => {
 		await seed(RESEND);
-		// Unset means Resend, so this is no switch.
+		// Unset means Resend, so this is no switch. An empty key can't be another service's.
 		await save({ email_provider: "resend", email_api_key: "" });
 		await save({ email_provider: "none" });
 		expect(await buildSettingsMap()).toMatchObject({ email_provider: "none", email_api_key: "" });
@@ -194,7 +240,7 @@ describe("settings.sendTestEmail", () => {
 		const [audit] = await db.select().from(auditLog);
 		expect(audit?.action).toBe("settings.test_email_failed");
 		expect(audit?.details).toContain(`(${status})`);
-		expect(audit?.details).not.toContain("rowan@example.com");
+		expect(audit?.details).not.toMatch(/RAW|planted|rowan@/);
 	});
 
 	describe("through Cloudflare", () => {

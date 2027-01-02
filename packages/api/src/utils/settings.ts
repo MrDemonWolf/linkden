@@ -73,9 +73,16 @@ const KEY_NAMES = {
 	brevo: "Brevo API key",
 } as const;
 
+const keyMissing = (service: keyof typeof KEY_NAMES) =>
+	new TRPCError({
+		code: "BAD_REQUEST",
+		message: `Paste your ${KEY_NAMES[service]}. LinkDen can't send email without it.`,
+	});
+
 /**
  * Refuse a switch to a service that can't send yet: password resets would stop without
- * a word. A switch to Resend brings its key along. The saved service may still lose its key, which is how an owner turns email off.
+ * a word. The saved service may still lose its key, which is how an owner turns email off.
+ * Callers leave out a secret that is only its mask.
  */
 export async function assertEmailSwitchAllowed(
 	entries: ReadonlyArray<{ key: string; value: string }>,
@@ -85,18 +92,17 @@ export async function assertEmailSwitchAllowed(
 	const service = emailServiceOf(changes);
 	// An old name that never sends stays writable.
 	if (!service) return;
+	// The stored key can be an older service's, so a save that names Resend always brings the
+	// key along. This must not depend on a read: another save can change the service after it.
+	if (service === "resend" && changes.email_api_key === undefined) throw keyMissing(service);
 	const stored = await buildSettingsMap(EMAIL_TRANSPORT_SETTING_KEYS);
 	if (service === emailServiceOf(stored)) return;
 	const after = { ...stored, ...changes };
-	// The stored key can be an older service's, so Resend takes only one saved with the switch.
-	if (service === "resend") after.email_api_key = changes.email_api_key ?? "";
 	if (resolveEmailTransport(after)) return;
+	if (service !== "cloudflare" && !after[EMAIL_KEY_SETTINGS[service]]) throw keyMissing(service);
 	throw new TRPCError({
 		code: "BAD_REQUEST",
-		message:
-			service !== "cloudflare" && !after[EMAIL_KEY_SETTINGS[service]]
-				? `Paste your ${KEY_NAMES[service]}. LinkDen can't send email without it.`
-				: "Enter a from address. Email can't be sent without one.",
+		message: "Enter a from address. Email can't be sent without one.",
 	});
 }
 

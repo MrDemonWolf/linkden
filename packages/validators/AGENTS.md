@@ -22,8 +22,9 @@ Keep framework-neutral contracts here. Consumers in [API procedures](../api/AGEN
   `email_provider`, and removes `email_from` when the file has none. A rejected
   enablement is skipped during restore, while a database failure aborts the operation.
   `assertEmailSwitchAllowed` (same file, scalar and bulk saves) refuses a change to a service
-  whose key (Cloudflare has none) or from address is missing after the save. A switch to Resend needs a new `email_api_key` in
-  the same save: while another service is saved, the stored one can be an older service's. A restore does not run it: a
+  whose key (Cloudflare has none) or from address is missing after the save. A save that names Resend needs its
+  `email_api_key` in the same save, also when Resend is saved already: the stored one can be an older
+  service's, and another save can change the service after any read. Keep that check free of reads. A restore does not run it: a
   service named in the file wins, so email can stop until its key is added, and a file that names
   Resend makes an old `email_api_key` count as a Resend key.
 

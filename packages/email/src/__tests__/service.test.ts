@@ -70,67 +70,6 @@ describe("Resend", () => {
 		expect(bodies[1]).not.toHaveProperty("reply_to");
 	});
 
-	it("surfaces the status and Resend's reason on a non-2xx response", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(
-				async () =>
-					new Response(
-						JSON.stringify({
-							statusCode: 403,
-							name: "validation_error",
-							message: "The example.com domain is not verified.",
-						}),
-						{ status: 403, statusText: "" },
-					),
-			),
-		);
-		const send = resend("re_secret", "me@example.com").send(message);
-		await expect(send).rejects.toThrow(
-			"Failed to send email (403): The example.com domain is not verified.",
-		);
-		await expect(send).rejects.not.toThrow(/re_secret/);
-	});
-
-	it("keeps every address out of the reason, in any case, because callers log it", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async () =>
-				Response.json(
-					{
-						message:
-							"You can only send testing emails to your own email address (admin@example.com). reply_to ADA@Example.com is not allowed, verify example.com.",
-					},
-					{ status: 403 },
-				),
-			),
-		);
-		await expect(
-			resend("re_key", "me@example.com").send({
-				...message,
-				replyTo: "ada@example.com",
-			}),
-		).rejects.toThrow(
-			new EmailSendError(
-				"Failed to send email (403): You can only send testing emails to your own email address ([address]). reply_to [address] is not allowed, verify example.com.",
-				403,
-			),
-		);
-	});
-
-	it("falls back to the status text when the body is not JSON", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(
-				async () =>
-					new Response("<html>Bad gateway</html>", { status: 502, statusText: "Bad Gateway" }),
-			),
-		);
-		await expect(resend("bad", "me@example.com").send(message)).rejects.toThrow(
-			"Failed to send email (502): Bad Gateway",
-		);
-	});
-
 	it("reports a stalled request as a timeout", async () => {
 		vi.stubGlobal(
 			"fetch",
@@ -320,32 +259,104 @@ describe("the reason of Brevo", () => {
 		expect((await failure(BREVO)).message).toBe("Failed to send email (402): not_enough_credits");
 	});
 
-	it("is never a sentence in the place of the code", async () => {
-		answerWith(() => json({ code: "Refused: Ada wrote <b>hi</b>!" }, 400));
+	it.each([
+		"Refused: Ada wrote <b>hi</b>!",
+		"Ada Smith wrote a private thing. Call 555 0100.",
+		"Insufficient credits for Ada",
+		"ada",
+	])("is never free text in the place of the code: %s", async (code) => {
+		answerWith(() => json({ code }, 400));
 		expect((await failure(BREVO)).message).toBe("Failed to send email (400): no reason given");
 	});
 
-	it("may hold spaces from Brevo, whose documented codes do", async () => {
-		answerWith(() => json({ code: "Insufficient credits" }, 402));
-		expect((await failure(BREVO)).message).toBe("Failed to send email (402): Insufficient credits");
+	it.each([
+		"unauthorized",
+		"Authentication failed",
+		"Insufficient credits",
+		"Invalid parameters passed",
+		"Domain does not exist",
+		"DMARC policy requires domain authentication",
+		"DNS records not properly configured",
+	])("may be Brevo's documented code %s", async (code) => {
+		answerWith(() => json({ code }, 400));
+		expect((await failure(BREVO)).message).toBe(`Failed to send email (400): ${code}`);
+	});
+});
+
+describe("the reason of Resend", () => {
+	const ANSWER = { statusCode: 403, message: "Customer private text from ada@example.com" };
+
+	it.each(["validation_error", "invalid_api_Key"])(
+		"is the machine code %s, never the sentence beside it",
+		async (name) => {
+			answerWith(() => json({ ...ANSWER, name }, 403));
+			expect((await failure(RESEND)).message).toBe(`Failed to send email (403): ${name}`);
+		},
+	);
+
+	it.each([
+		["a sentence in the place of the code", "Customer private text"],
+		["one word of it", "Customer"],
+		["a list", ["validation_error"]],
+		["nothing", undefined],
+	])("is a fixed word for %s", async (_name, name) => {
+		answerWith(() => json({ ...ANSWER, name }, 403));
+		expect((await failure(RESEND)).message).toBe("Failed to send email (403): no reason given");
+	});
+});
+
+describe.each([RESEND, BREVO])("what $provider answers", (transport) => {
+	it("never gives its status text as the reason", async () => {
+		answerWith(() => new Response("{}", { status: 400, statusText: "Customer private text" }));
+		expect((await failure(transport)).message).toBe("Failed to send email (400): no reason given");
 	});
 
-	it("is a fixed word when Brevo can't be reached", async () => {
-		answerWith(() => {
-			throw new TypeError(`Invalid header ${KEYS.brevo}`);
+	it("is read only up to the limit, and the rest is canceled", async () => {
+		const cancel = vi.fn();
+		let chunks = 0;
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				// An end, so that reading it all fails this test and does not hang it.
+				if (++chunks > 50) controller.close();
+				else controller.enqueue(new Uint8Array(100).fill(32));
+			},
+			cancel,
 		});
-		expect((await failure(BREVO)).message).toBe("Failed to send email: network error");
+		answerWith(() => new Response(body, { status: 500 }));
+		expect((await failure(transport)).message).toBe("Failed to send email (500): no reason given");
+		expect(cancel).toHaveBeenCalledOnce();
+		// Five fill the limit, the sixth is over it, and the stream makes one ahead of time.
+		expect(chunks).toBeLessThanOrEqual(7);
 	});
 
-	it("cuts the key out of what the runtime says about a call to Resend", async () => {
-		answerWith(() => {
-			throw new TypeError("Invalid header: Bearer re_planted");
+	it("does not wait for a cancel that never settles", async () => {
+		const body = new ReadableStream<Uint8Array>({
+			pull: (controller) => controller.enqueue(new Uint8Array(600)),
+			cancel: () => new Promise(() => {}),
 		});
-		// A pasted space at the end is not in what the runtime repeats.
-		const transport = { ...RESEND, apiKey: "re_planted " };
-		expect((await failure(transport)).message).toBe(
-			"Failed to send email: Invalid header: Bearer [key]",
+		answerWith(() => new Response(body, { status: 500 }));
+		expect((await failure(transport)).message).toBe("Failed to send email (500): no reason given");
+	});
+
+	it("never gives the key as the reason, also when it has the form of a code", async () => {
+		const apiKey = "re_planted";
+		answerWith(() => json({ name: apiKey, code: apiKey }, 401));
+		expect((await failure({ ...transport, apiKey })).message).toBe(
+			"Failed to send email (401): [key]",
 		);
+	});
+
+	it("costs only the reason when it breaks off", async () => {
+		const body = new ReadableStream({ start: (c) => c.error(new Error("private text")) });
+		answerWith(() => new Response(body, { status: 500 }));
+		expect((await failure(transport)).message).toBe("Failed to send email (500): no reason given");
+	});
+
+	it("is a fixed word when the service can't be reached", async () => {
+		answerWith(() => {
+			throw new TypeError(`Invalid header ${transport.apiKey}`);
+		});
+		expect((await failure(transport)).message).toBe("Failed to send email: network error");
 	});
 });
 

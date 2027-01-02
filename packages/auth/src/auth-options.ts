@@ -227,7 +227,7 @@ export function createAuthOptions(deps: AuthOptionsDeps) {
 			return true;
 		} catch (error) {
 			// Only the admin's address gets this far, so a failed send must not change the
-			// answer: log it and say what everyone hears. The provider's reason may repeat an
+			// answer: log it and say what everyone hears. An error from elsewhere may repeat an
 			// address, so addresses and the link are cut from it.
 			const reason = (error instanceof Error ? error.message : "unknown error")
 				.replaceAll(content.url, "[link]")

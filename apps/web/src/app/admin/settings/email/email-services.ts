@@ -39,7 +39,8 @@ export const EMAIL_SERVICES: Record<KeyServiceId, KeyedEmailService> &
 	Record<"cloudflare", EmailService> = {
 	resend: {
 		name: "Resend",
-		description: "Sends from a domain you verify. The free plan sends 100 emails a day.",
+		description:
+			"Sends from a domain you verify. The free plan sends 100 emails a day, 3,000 a month.",
 		keyLabel: "Resend API key",
 		keyHint: "It has re_ at the start.",
 		isKey: (key) => /^re_\S+$/.test(key),

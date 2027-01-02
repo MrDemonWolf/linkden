@@ -102,8 +102,8 @@ Settings are saved as keys and values for the whole site. Each one is checked ag
 |-----------|------|------|-------------|
 | `settings.get` | Query | Protected | Get one setting by key |
 | `settings.getAll` | Query | Protected | Get all settings as a key-value map |
-| `settings.update` | Mutation | Protected | Add or change one setting. A change of `email_provider` to Resend, Brevo or Cloudflare gets `BAD_REQUEST` and saves nothing when that service's key (Cloudflare has none) or the from address is missing. A change to Resend from another service is always refused here, because it needs a new `email_api_key` in the same save. Use `settings.updateBulk` |
-| `settings.updateBulk` | Mutation | Protected | Add or change several settings in one step; all of them save or none do. It refuses a change of `email_provider` when the key or the from address is missing, like `settings.update`. A change to Resend from another service must bring a new `email_api_key` |
+| `settings.update` | Mutation | Protected | Add or change one setting. A change of `email_provider` to Resend, Brevo or Cloudflare gets `BAD_REQUEST` and saves nothing when that service's key (Cloudflare has none) or the from address is missing. Setting it to Resend is always refused here, also when Resend is saved already, because that needs the `email_api_key` in the same save. Use `settings.updateBulk` |
+| `settings.updateBulk` | Mutation | Protected | Add or change several settings in one step; all of them save or none do. It refuses a change of `email_provider` when the key or the from address is missing, like `settings.update`. A save that sets it to Resend must bring the `email_api_key`, also when Resend is saved already. The key's mask doesn't count. Leave `email_provider` out when it doesn't change |
 | `settings.sendTestEmail` | Mutation | Protected | Send one test email to your sign-in address with the saved email settings. Takes no input. Returns `{ result, message }`, where `result` is `sent`, `failed` or `notSetUp`. Up to 5 a minute |
 
 ### Forms (Inbox)

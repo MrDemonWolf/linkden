@@ -264,8 +264,9 @@ The version you run is at the bottom of the editor. This page follows
   has a tile for each service, with its own setup steps. Resend and Brevo need a
   key. Cloudflare needs none, because LinkDen already runs there: add your domain
   in Cloudflare and set a from address. "Send a test email" sends one to your
-  sign-in address and says what to check if it fails. If you use Resend today,
-  nothing changes. Brevo tracks opens and can change links to count clicks.
+  sign-in address and says what to check if it fails. LinkDen's log of a failed
+  email holds a status or a short fixed code, never free text from the service. If you
+  use Resend today, nothing changes. Brevo tracks opens and can change links to count clicks.
   Cloudflare's email service is in beta and needs a domain that uses Cloudflare
   DNS. When you go from another service back to Resend, paste your Resend key
   again. A link to the setup guide stays on the page once a service is set up. If
@@ -528,9 +529,15 @@ The version you run is at the bottom of the editor. This page follows
   (`packages/api/src/utils/test-email.ts`). `settings.update` and
   `settings.updateBulk` refuse a switch to a service whose key (Cloudflare has
   none) or from address is missing (`assertEmailSwitchAllowed`,
-  `packages/api/src/utils/settings.ts`). A switch to Resend from another service
-  must bring a new `email_api_key` in the same save, because the stored one can be
-  an older service's. So `settings.update` alone can't make that switch.
+  `packages/api/src/utils/settings.ts`). A save that sets `email_provider` to Resend
+  must bring its `email_api_key`, also when Resend is saved already, because the
+  stored one can be an older service's. The check reads nothing, so two saves at
+  the same moment can't get past it. `settings.update` alone can't set Resend.
+- The reason of a failed email holds a status and a machine code at most (Resend's
+  `name`, Brevo's `code`, Cloudflare's `code`), never a service's `message` or
+  status text. Brevo's codes that are plain words pass only from an exact list.
+  LinkDen uses an error answer only up to 500 bytes and stops reading a longer
+  one (`packages/email/src/service.ts`).
 - Settings → Email has a service choice with fields, steps and checks per
   service (`apps/web/src/app/admin/settings/email/`). One table,
   `email-services.ts`, holds the words, links and key checks for the page and

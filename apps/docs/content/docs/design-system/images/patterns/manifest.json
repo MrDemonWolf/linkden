@@ -332,7 +332,7 @@
 		"name": "settings-form-dark",
 		"width": 1440,
 		"height": 1447,
-		"bytes": 52680,
+		"bytes": 53116,
 		"description": "Settings → Email at 1440px: section tabs, form cards, no preview rail (dark)"
 	},
 	{
@@ -340,7 +340,7 @@
 		"name": "settings-form-light",
 		"width": 1440,
 		"height": 1447,
-		"bytes": 58344,
+		"bytes": 58764,
 		"description": "Settings → Email at 1440px: section tabs, form cards, no preview rail (light)"
 	},
 	{
@@ -348,7 +348,7 @@
 		"name": "settings-form-mobile-light",
 		"width": 780,
 		"height": 1688,
-		"bytes": 67742,
+		"bytes": 68872,
 		"description": "Settings → Email on a phone: section tabs above the form"
 	},
 	{

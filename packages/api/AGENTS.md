@@ -79,8 +79,10 @@ Read [validator guidance](../validators/AGENTS.md) for accepted settings and pub
   requires. Cloudflare has no key: the API Worker's `EMAIL` binding sends, and a missing binding is
   a failed send, not "not set up". Brevo fills in `{{…}}` in every email, so its request breaks up template openers;
   keep that for any new text field. The reason in an `EmailSendError` holds no key, address or
-  raw answer: from Brevo's answer only a machine code is read, and from Cloudflare's error only a
-  `code` of the form `E_…`, never its `message`.
+  raw answer: only a machine code is read, in a fixed form, from Resend's `name`, Brevo's `code` and
+  Cloudflare's `code` (`E_…`), never a `message` or a status text. Brevo's documented codes
+  that are plain words pass only from the exact list in `BREVO_CODE`. An answer over 500 bytes gives no
+  reason, and reading stops at the chunk that passes the limit.
 
 - **Test email.** `settings.sendTestEmail` (`utils/test-email.ts`) takes no input and sends only
   to the signed-in account's address. A failure answers a fixed sentence per service and status or code,

@@ -133,7 +133,7 @@ async function notifyAdmin(
 	let reason = "Email delivery is not configured";
 	if (transport) {
 		// What the log says if a step throws. Only a send error's own words are used:
-		// they name the status or the sender, while a database or rendering error can
+		// they name the status or a code, while a database or rendering error can
 		// hold the visitor's text.
 		let failure = "Could not look up the notification address";
 		let sending = false;
@@ -161,7 +161,7 @@ async function notifyAdmin(
 		} catch (error) {
 			reason =
 				sending && error instanceof Error
-					? // The reason could repeat the reply address or the admin's own.
+					? // An error from elsewhere could repeat the reply address or the admin's own.
 						error.message
 							.replaceAll(s.email, "[visitor]")
 							.replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+/g, "[address]")

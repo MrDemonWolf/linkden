@@ -67,17 +67,17 @@
 		"group": "stateful",
 		"name": "secret-input-saved-dark",
 		"width": 1584,
-		"height": 1320,
-		"bytes": 62966,
-		"description": "Sending email card with Resend chosen and its key saved: the status line, the Send a test email button, the three service tiles, SecretInput with the mask and the Saved hint, and the from address, dark"
+		"height": 1422,
+		"bytes": 67552,
+		"description": "Sending email card with Resend chosen and its key saved: the status line, the Send a test email button, the three service tiles, the How to set up Resend link, SecretInput with the mask and the Saved hint, and the from address, dark"
 	},
 	{
 		"group": "stateful",
 		"name": "secret-input-saved-light",
 		"width": 1584,
-		"height": 1320,
-		"bytes": 71770,
-		"description": "Sending email card with Resend chosen and its key saved: the status line, the Send a test email button, the three service tiles, SecretInput with the mask and the Saved hint, and the from address, light"
+		"height": 1422,
+		"bytes": 76822,
+		"description": "Sending email card with Resend chosen and its key saved: the status line, the Send a test email button, the three service tiles, the How to set up Resend link, SecretInput with the mask and the Saved hint, and the from address, light"
 	},
 	{
 		"group": "stateful",

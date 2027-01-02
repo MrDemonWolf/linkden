@@ -158,7 +158,7 @@ If it's still old, open your browser's developer tools, find the service workers
 | **Resend refused the email. Check the from address and the key in Resend.** or **Brevo refused the email. Check the from address and the key in Brevo.** | Waiting doesn't help. Check that the service has verified your from address or its domain, that the key is active and that your account can send. |
 | **Resend couldn't send the email. Try again later.** or **Brevo couldn't send the email. Try again later.** | The service didn't answer in time or had a problem. Wait a little, then send the test again. |
 
-When a send fails, LinkDen notes it in its activity log as `settings.test_email_failed`, with the service's status number or code when it gave one. The editor doesn't show this log. A Cloudflare test on a local copy leaves no note.
+When a send fails, LinkDen notes it in its activity log as `settings.test_email_failed`, with the service's status number or code when it gave one. The editor doesn't show this log. On a local copy, a Cloudflare test that only pretends to send leaves no note. One that fails does, for example when that copy has no Cloudflare email binding.
 
 If Brevo worked for weeks and then stopped, check its blocking of unknown IP addresses first.
 

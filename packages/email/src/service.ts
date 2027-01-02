@@ -26,7 +26,7 @@ export function singleLine(value: string): string {
 /** A stalled call must not hold a visitor's request (or an auth email) open. */
 export const EMAIL_TIMEOUT_MS = 10_000;
 const NO_RESPONSE = `no response within ${EMAIL_TIMEOUT_MS / 1000}s`;
-/** Cap on how much of an error body is read into the thrown message. */
+/** An error body is used only up to this many bytes. Reading stops at the chunk that passes it. */
 const ERROR_BODY_LIMIT = 500;
 
 /** Why an email was not sent. Safe to log: no key, no address and no raw answer. */
@@ -61,8 +61,8 @@ interface EmailRequest {
 	url: string;
 	headers: Record<string, string>;
 	body: Record<string, unknown>;
-	/** The service's own reason in its JSON answer. Only words that are safe to log. */
-	readReason: (answer: unknown) => unknown;
+	/** The service's machine code in its JSON answer. Never its sentence, which can repeat an email. */
+	readReason: (answer: unknown) => string | undefined;
 }
 
 const parseJson = (text: string): unknown => {
@@ -74,17 +74,38 @@ const parseJson = (text: string): unknown => {
 };
 
 /**
- * Callers log the reason and keep it in the audit log, and a service may repeat the
- * recipient's or the visitor's address, or the key, so all of them are cut out here.
+ * Callers log the reason and keep it in the audit log, so it is LinkDen's own words or a
+ * service's machine code, never a service's prose. A code can still have the form of a key.
  */
 function sendError({ apiKey }: KeyedTransport, reason: string, status?: number): EmailSendError {
-	const safe = reason
-		.replaceAll(apiKey.trim() || apiKey, "[key]")
-		.replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+/g, "[address]");
+	const safe = reason.replaceAll(apiKey.trim() || apiKey, "[key]");
 	return new EmailSendError(
 		`Failed to send email${status === undefined ? "" : ` (${status})`}: ${safe}`,
 		status,
 	);
+}
+
+/** The body as text, or nothing when it is too long, breaks off or can't be read. */
+async function readShortBody(response: Response): Promise<string> {
+	const reader = response.body?.getReader();
+	if (!reader) return "";
+	const decoder = new TextDecoder();
+	let text = "";
+	let size = 0;
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) return text;
+			size += value.byteLength;
+			if (size > ERROR_BODY_LIMIT) return "";
+			text += decoder.decode(value, { stream: true });
+		}
+	} catch {
+		return "";
+	} finally {
+		// Not awaited: nobody needs the rest, and a stalled body must not hold the answer.
+		reader.cancel().catch(() => {});
+	}
 }
 
 async function postEmail(transport: KeyedTransport, request: EmailRequest): Promise<void> {
@@ -99,34 +120,27 @@ async function postEmail(transport: KeyedTransport, request: EmailRequest): Prom
 			redirect: "manual",
 		});
 	} catch (err) {
-		// AbortSignal.timeout rejects with a DOMException named "TimeoutError".
-		const reason =
-			(err as { name?: unknown } | null)?.name === "TimeoutError"
-				? NO_RESPONSE
-				: // A runtime error can repeat the key in a form sendError would not find.
-					transport.provider === "resend" && err instanceof Error
-					? err.message
-					: "network error";
-		throw sendError(transport, reason);
+		// AbortSignal.timeout rejects with a DOMException named "TimeoutError". A runtime error
+		// can repeat the key in a form sendError would not find, so its words are not used.
+		const isTimeout = (err as { name?: unknown } | null)?.name === "TimeoutError";
+		throw sendError(transport, isTimeout ? NO_RESPONSE : "network error");
 	}
 	if (response.ok) return;
-	// An unreadable body only costs the reason.
-	const body = await response.text().catch(() => "");
-	// The status and the service's own reason. The body is bounded and never echoed
-	// raw: a non-JSON body (a proxy's HTML error page) is not a reason worth logging.
-	const reason = request.readReason(parseJson(body.slice(0, ERROR_BODY_LIMIT)));
-	throw sendError(
-		transport,
-		(typeof reason === "string" && reason.trim()) || response.statusText || "no reason given",
-		response.status,
-	);
+	const reason = request.readReason(parseJson(await readShortBody(response)));
+	throw sendError(transport, reason ?? "no reason given", response.status);
 }
 
 /** A service's machine code. Anything else can repeat what someone wrote. */
 const machineCode = (value: unknown, form: RegExp) =>
 	typeof value === "string" && form.test(value) ? value : undefined;
-/** `not_enough_credits`, but Brevo also documents codes such as `Insufficient credits`. */
-const BREVO_CODE = /^[\w .-]{1,100}$/;
+/** Such as `validation_error`. Resend also documents `invalid_api_Key`. */
+const RESEND_CODE = /^[a-z]+(_[a-z]+)+$/i;
+/**
+ * Such as `not_enough_credits`. Brevo also documents codes that are plain words, so those a
+ * send can meet are listed one by one: https://developers.brevo.com/reference/send-transac-email
+ */
+const BREVO_CODE =
+	/^(?:[a-z]+(?:_[a-z]+)+|unauthorized|Authentication failed|Insufficient credits|Invalid parameters passed|Domain does not exist|DMARC policy requires domain authentication|DNS records not properly configured)$/;
 /** Such as `E_DELIVERY_FAILED`. */
 const CLOUDFLARE_CODE = /^E_[A-Z_]{1,60}$/;
 
@@ -156,8 +170,8 @@ function resendRequest({ apiKey, from }: KeyedTransport, email: Email): EmailReq
 			html: email.html,
 			text: email.text,
 		},
-		// For example "The example.com domain is not verified".
-		readReason: (answer) => (answer as { message?: unknown } | null | undefined)?.message,
+		readReason: (answer) =>
+			machineCode((answer as { name?: unknown } | null | undefined)?.name, RESEND_CODE),
 	};
 }
 
